@@ -160,7 +160,7 @@ export default async function WatchPage({
       titleEn: anime.name,
       episode,
       shikimoriId: card.shikimori_id || undefined,
-      # Prefer Shikimori kind; fall back to provider type mapped in anicliToAnime.
+      // Prefer Shikimori kind; fall back to provider type mapped in anicliToAnime.
       kind: shiki?.kind || anime.kind || undefined,
       year: animeYear(shiki || {}) ?? animeYear(anime) ?? undefined,
     };
