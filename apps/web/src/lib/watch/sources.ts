@@ -29,6 +29,10 @@ export type WatchResolveQuery = {
   titleEn?: string | null;
   episode: number;
   shikimoriId?: string | number | null;
+  /** Strict AniLibria release id when known from catalog slug. */
+  anilibriaId?: string | number | null;
+  /** SSR already has AniLibria streams — client enrich should skip AL search. */
+  skipAnilibria?: boolean;
 };
 
 export function toWatchSources(list: AnicliSource[]): WatchSource[] {
@@ -76,9 +80,16 @@ export function mergeWatchSources(
   incoming: WatchSource[],
 ): WatchSource[] {
   if (!incoming.length) return current;
+  // If SSR already resolved AniLibria by id, drop fuzzy AL hits from enrich —
+  // they can be a different title (e.g. Helluva Boss for «Адский рай»).
+  const hasAl = current.some((s) => s.provider === "anilibria");
+  const safeIncoming = hasAl
+    ? incoming.filter((s) => s.provider !== "anilibria")
+    : incoming;
+  if (!safeIncoming.length) return current;
   const map = new Map<string, WatchSource>();
   for (const s of current) map.set(sourceKey(s), s);
-  for (const s of incoming) {
+  for (const s of safeIncoming) {
     const k = sourceKey(s);
     if (!map.has(k)) map.set(k, s);
   }

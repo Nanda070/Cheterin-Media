@@ -247,6 +247,10 @@ export async function resolveEpisodeSources(params: {
   episode: number;
   shikimoriId?: string | number | null;
   kinopoiskId?: string | number | null;
+  /** Prefer strict AniLibria release id over fuzzy title search. */
+  anilibriaId?: string | number | null;
+  /** SSR already loaded AniLibria by id — only collect secondary providers. */
+  skipAnilibria?: boolean;
 }): Promise<AnicliResolve> {
   const q = new URLSearchParams({
     title: params.title,
@@ -259,6 +263,10 @@ export async function resolveEpisodeSources(params: {
   if (params.kinopoiskId != null && String(params.kinopoiskId)) {
     q.set("kinopoisk_id", String(params.kinopoiskId));
   }
+  if (params.anilibriaId != null && String(params.anilibriaId)) {
+    q.set("anilibria_id", String(params.anilibriaId));
+  }
+  if (params.skipAnilibria) q.set("skip_anilibria", "true");
 
   try {
     return await anicliFetch<AnicliResolve>(`/resolve?${q.toString()}`, { fresh: true });

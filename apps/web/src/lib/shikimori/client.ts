@@ -253,7 +253,7 @@ function pickBestTitleMatch(
 ): ShikimoriAnime | null {
   if (!results.length) return null;
   const needle = normalizeTitleKey(query);
-  if (!needle) return results[0] ?? null;
+  if (!needle) return null;
 
   const scored = results.map((item) => {
     const keys = [item.name, item.russian]
@@ -262,16 +262,16 @@ function pickBestTitleMatch(
     let rank = 0;
     for (const key of keys) {
       if (key === needle) rank = Math.max(rank, 3);
-      else if (key.includes(needle) || needle.includes(key)) rank = Math.max(rank, 2);
-      else if (key.split(" ").some((part) => part && needle.includes(part))) {
-        rank = Math.max(rank, 1);
+      else if (key.includes(needle) || (needle.includes(key) && key.length >= Math.max(6, needle.length * 0.55))) {
+        rank = Math.max(rank, 2);
       }
     }
     return { item, rank };
   });
 
   scored.sort((a, b) => b.rank - a.rank);
-  return scored[0]?.rank ? scored[0].item : results[0] ?? null;
+  // Require at least a solid contains/exact hit — never first-result fallback.
+  return scored[0]?.rank && scored[0].rank >= 2 ? scored[0].item : null;
 }
 
 /** Soft title search for AniLibria / secondary slugs ↔ Shikimori. Never throws. */

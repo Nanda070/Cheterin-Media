@@ -18,8 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from typing import Any, Callable, Optional
 
 # Per-provider wall clock for parallel collect (AniLibria stays default; extras enrich UI).
-# Kodik may need ~12–15s when extracting several озвучка + HLS; keep a bit of headroom.
-FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "12"))
+FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "6"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -263,19 +262,84 @@ def _title_queries(*titles: Optional[str]) -> list[str]:
     return out
 
 
+# Reject weak fuzzy hits (e.g. «Адский рай» → «Адский босс» / Helluva Boss).
+MIN_TITLE_MATCH_SCORE = 8
+
+_TITLE_STOPWORDS = frozenset(
+    {
+        "tv",
+        "ova",
+        "ona",
+        "movie",
+        "film",
+        "the",
+        "a",
+        "an",
+        "and",
+        "of",
+        "to",
+        "сезон",
+        "season",
+        "часть",
+        "part",
+    }
+)
+
+
+def _norm_for_match(value: Optional[str]) -> str:
+    s = (value or "").lower().replace("ё", "е")
+    s = re.sub(r"\[.*?\]", " ", s)
+    s = re.sub(r"[^\w\s]+", " ", s, flags=re.UNICODE)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _significant_tokens(value: Optional[str]) -> list[str]:
+    return [
+        p
+        for p in _norm_for_match(value).split()
+        if len(p) > 2 and p not in _TITLE_STOPWORDS
+    ]
+
+
 def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> int:
-    c = (candidate or "").lower()
-    n = (needle or "").lower()
-    if not c:
+    """Score title similarity. Prefer exact / full contains / all significant tokens.
+
+    Intentionally does NOT award points for bare substring tokens inside longer
+    words (hell ⊂ helluva) or a single shared adjective (адский рай ≠ адский босс).
+    """
+    c = _norm_for_match(candidate)
+    n = _norm_for_match(needle)
+    if not c or not n:
         return -1
+
     score = 0
     if c == n:
-        score += 12
-    elif n and n in c:
-        score += 6
-    elif n and any(p in c for p in n.split() if len(p) > 3):
-        score += 3
-    if season:
+        score = 20
+    elif n in c:
+        # Query contained in a longer catalog title (franchise → full name) — good.
+        score = 14
+    elif c in n:
+        # Candidate contained in query — block short fragments ("hells" ⊂ longer query).
+        if len(c) >= max(6, int(len(n) * 0.55)):
+            score = 14
+        else:
+            score = 2
+    else:
+        n_toks = _significant_tokens(needle)
+        c_toks = set(_significant_tokens(candidate))
+        if n_toks:
+            hits = sum(1 for t in n_toks if t in c_toks)
+            if hits == len(n_toks) and len(n_toks) >= 2:
+                score = 12
+            elif hits == len(n_toks) and len(n_toks) == 1 and len(n_toks[0]) >= 6:
+                score = 10
+            elif hits >= 2 and hits * 2 >= len(n_toks):
+                score = 5
+            else:
+                score = 0
+
+    if season and score > 0:
         season_hit = False
         if re.search(rf"(?<!\d){season}(?!\d)", c):
             season_hit = True
@@ -284,12 +348,42 @@ def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> in
         if season == 3 and re.search(r"\biii\b|трет", c):
             season_hit = True
         if season_hit:
-            score += 10
-        else:
+            score += 6
+        elif re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
             # Likely a different season of the same franchise — deprioritize.
-            if re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
-                score -= 6
+            score -= 6
     return score
+
+
+def best_title_score(
+    candidate_titles: list[Optional[str]],
+    title: str,
+    title_en: Optional[str] = None,
+    season: Optional[int] = None,
+) -> int:
+    """Best score of candidate title variants against RU/EN needles."""
+    if season is None:
+        season = _season_hint(title, title_en)
+    needles = [t for t in (title, title_en) if t and str(t).strip()]
+    if not needles:
+        return -1
+    best = -1
+    for cand in candidate_titles:
+        if not cand:
+            continue
+        for needle in needles:
+            best = max(best, _title_match_score(str(cand), str(needle), season))
+    return best
+
+
+def title_match_ok(
+    candidate_titles: list[Optional[str]],
+    title: str,
+    title_en: Optional[str] = None,
+    *,
+    min_score: int = MIN_TITLE_MATCH_SCORE,
+) -> bool:
+    return best_title_score(candidate_titles, title, title_en) >= min_score
 
 
 def _media_type(url: str) -> str:
@@ -655,14 +749,23 @@ def resolve_alloha(
         if not isinstance(root, dict):
             continue
         payload = root.get("data")
+        candidates: list[dict[str, Any]] = []
         if isinstance(payload, dict) and payload:
-            data = payload
-            break
-        if isinstance(payload, list) and payload:
-            first = payload[0]
-            if isinstance(first, dict):
-                data = first
+            candidates = [payload]
+        elif isinstance(payload, list):
+            candidates = [p for p in payload if isinstance(p, dict)]
+        # KP id lookups are authoritative; name search must pass title score.
+        by_kp = "kp" in params
+        for cand in candidates:
+            if by_kp or title_match_ok(
+                [cand.get("name"), cand.get("original_name"), cand.get("alternative_name")],
+                title,
+                title_en,
+            ):
+                data = cand
                 break
+        if data:
+            break
 
     if not data:
         return _empty("alloha")
@@ -828,17 +931,35 @@ def resolve_collaps(
             if isinstance(root, dict):
                 results = root.get("results") or root.get("data") or root.get("items")
             if isinstance(results, list) and results:
-                first = results[0]
-                if isinstance(first, dict):
-                    kp = first.get("kinopoisk_id") or first.get("kp_id") or first.get("id")
-                    release_title = first.get("name") or first.get("title") or title
-                    poster = first.get("poster") or first.get("icon")
-                    try:
-                        kp = int(kp) if kp else None
-                    except (TypeError, ValueError):
-                        kp = None
-                    if kp:
-                        break
+                best_row: Optional[dict[str, Any]] = None
+                best_sc = -1
+                for row in results:
+                    if not isinstance(row, dict):
+                        continue
+                    sc = best_title_score(
+                        [
+                            row.get("name"),
+                            row.get("title"),
+                            row.get("original_name"),
+                            row.get("name_eng"),
+                        ],
+                        title,
+                        title_en,
+                    )
+                    if sc > best_sc:
+                        best_sc = sc
+                        best_row = row
+                if best_row is None or best_sc < MIN_TITLE_MATCH_SCORE:
+                    continue
+                kp = best_row.get("kinopoisk_id") or best_row.get("kp_id") or best_row.get("id")
+                release_title = best_row.get("name") or best_row.get("title") or title
+                poster = best_row.get("poster") or best_row.get("icon")
+                try:
+                    kp = int(kp) if kp else None
+                except (TypeError, ValueError):
+                    kp = None
+                if kp:
+                    break
 
     if not kp:
         return _empty("collaps")
@@ -1049,17 +1170,13 @@ def _kodik_voice_label(item: dict[str, Any]) -> str:
 
 
 def _kodik_title_match(item: dict[str, Any], title: str, title_en: Optional[str]) -> bool:
-    title_l = (title or "").lower().strip()
-    title_en_l = (title_en or "").lower().strip()
-    t = (item.get("title") or "").lower()
-    to = (item.get("title_orig") or "").lower()
-    if not title_l and not title_en_l:
+    if not (title or "").strip() and not (title_en or "").strip():
         return True
-    if title_l and (t == title_l or title_l in t):
-        return True
-    if title_en_l and (to == title_en_l or title_en_l in to or title_en_l in t):
-        return True
-    return False
+    return title_match_ok(
+        [item.get("title"), item.get("title_orig")],
+        title,
+        title_en,
+    )
 
 
 def _kodik_normalize_player_link(player_link: str) -> Optional[str]:
@@ -1382,8 +1499,9 @@ def resolve_kodik(
     if not results:
         return _empty("kodik", error=_KODIK_LAST_ERROR or "not_found")
 
-    # Prefer anime-serial / anime with matching title + season
-    picked = results[0]
+    # Prefer anime-serial / anime with matching title + season.
+    # Never fall back to results[0] on a weak fuzzy hit (Helluva Boss vs Hell's Paradise).
+    picked: Optional[dict[str, Any]] = None
     best_key = (-1, 0)
     for item in results:
         t = item.get("title") or ""
@@ -1391,6 +1509,8 @@ def resolve_kodik(
         sc = max(
             _title_match_score(t, title, season),
             _title_match_score(to, title_en or title, season),
+            _title_match_score(t, title_en or "", season) if title_en else -1,
+            _title_match_score(to, title, season),
         )
         # Prefer fuller episode catalogs among equal title scores (long-runners).
         span = kodik_item_episodes_total(item) or 0
@@ -1399,22 +1519,14 @@ def resolve_kodik(
             best_key = ranked
             picked = item
 
-    # Collect every озвучка: shikimori_id search → all results; else title-matched only.
     if by_shiki:
         candidates = list(results)
+        if picked is None:
+            picked = results[0]
     else:
+        if not picked or best_key[0] < MIN_TITLE_MATCH_SCORE:
+            return _empty("kodik", error="title_mismatch")
         matched = [r for r in results if _kodik_title_match(r, title, title_en)]
-        if not matched and season is not None:
-            matched = [
-                r
-                for r in results
-                if _title_match_score(
-                    f"{r.get('title') or ''} {r.get('title_orig') or ''}",
-                    title_en or title,
-                    season,
-                )
-                >= 8
-            ]
         candidates = matched or [picked]
 
     # JP+subs first so «Озвучка» surfaces «JP · субтитры» within the dub cap.

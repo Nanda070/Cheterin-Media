@@ -46,3 +46,45 @@ export type AdminCommentReport = {
   createdAt: string;
   resolvedAt: string | null;
 };
+
+/** Derived room liveness for admin list (no presence table in schema). */
+export type AdminRoomStatus = "playing" | "paused" | "idle";
+
+export type AdminRoomRow = {
+  id: string;
+  code: string;
+  hostId: string | null;
+  hostName: string;
+  slug: string;
+  title: string;
+  shikimoriId: number;
+  episode: number;
+  playing: boolean;
+  currentTime: number;
+  messageCount: number;
+  muteCount: number;
+  /** Distinct chat senders — best available stand-in for members. */
+  chatterCount: number;
+  status: AdminRoomStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdminRoomMessage = {
+  id: string;
+  sender: string;
+  body: string;
+  createdAt: string;
+};
+
+export type AdminRoomMute = {
+  id: string;
+  nickname: string;
+  mutedBy: string | null;
+  createdAt: string;
+};
+
+export type AdminRoomDetail = AdminRoomRow & {
+  messages: AdminRoomMessage[];
+  mutes: AdminRoomMute[];
+};

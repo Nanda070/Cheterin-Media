@@ -1488,6 +1488,106 @@ a {
   color: #ffffff44;
 }
 
+/* Continue-watching overlay on the player */
+.cm-resume {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: clamp(4.5rem, 18%, 7.5rem);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  width: min(92%, 22rem);
+  pointer-events: auto;
+  animation: cm-resume-in 0.28s ease-out;
+}
+@keyframes cm-resume-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+.cm-resume-card {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid #ffffff18;
+  background: color-mix(in oklab, #121212 92%, var(--accent) 4%);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 40px #000000a0;
+  padding: 0.85rem 1rem 0.95rem;
+  text-align: center;
+}
+.cm-resume-close {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.45rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #ffffff66;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.cm-resume-close:hover {
+  color: #fff;
+  background: #ffffff12;
+}
+.cm-resume-title {
+  margin: 0;
+  padding-inline: 1.25rem;
+  font-family: var(--font-montserrat), Montserrat Alternates, Manrope, sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fff;
+  line-height: 1.35;
+}
+.cm-resume-meta {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.cm-resume-caret {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid #ffffff18;
+  border-bottom: 1px solid #ffffff18;
+  background: color-mix(in oklab, #121212 92%, var(--accent) 4%);
+}
+.cm-resume-btn {
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-manrope), Manrope, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 800;
+  padding: 0.7rem 1.35rem;
+  box-shadow: 0 8px 28px color-mix(in oklab, var(--accent) 35%, transparent);
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.cm-resume-btn:hover {
+  background: var(--accent-2);
+  transform: translateY(-1px);
+}
+
 @keyframes cm-empty-drift {
   from {
     transform: scale(1.08) translate3d(-1.2%, -0.6%, 0);
@@ -1543,6 +1643,21 @@ a {
     bottom: calc(78px + env(safe-area-inset-bottom, 0px));
     font-size: 0.75rem;
     padding: 0.45rem 0.7rem;
+  }
+  .cm-resume {
+    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    width: min(94%, 20rem);
+  }
+  .cm-resume-title {
+    font-size: 0.84rem;
+  }
+  .cm-resume-meta {
+    font-size: 0.72rem;
+  }
+  .cm-resume-btn {
+    min-height: 44px;
+    padding: 0.65rem 1.2rem;
+    font-size: 0.8125rem;
   }
   .cm-skip-op {
     bottom: calc(78px + env(safe-area-inset-bottom, 0px));

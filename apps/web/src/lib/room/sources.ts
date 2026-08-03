@@ -66,6 +66,7 @@ export async function resolveRoomSources(params: {
         title: detail.release.title || params.title,
         titleEn: detail.release.title_en,
         episode: params.episode,
+        anilibriaId: parsed.id,
       });
       sources = toRoomSources(resolved.sources || []);
     }

@@ -5,6 +5,8 @@ export type GuestProgress = {
   episode: number;
   seconds: number;
   poster?: string;
+  /** Last selected dub / озвучка label when known. */
+  voice?: string;
   updatedAt: number;
 };
 

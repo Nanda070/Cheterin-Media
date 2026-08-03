@@ -14,12 +14,16 @@ export async function GET(req: Request) {
 
   const titleEn = url.searchParams.get("title_en");
   const shikimoriId = url.searchParams.get("shikimori_id");
+  const anilibriaId = url.searchParams.get("anilibria_id");
+  const skipAnilibria = url.searchParams.get("skip_anilibria") === "true";
 
   const resolved = await resolveEpisodeSources({
     title,
     titleEn: titleEn || undefined,
     episode,
     shikimoriId: shikimoriId || undefined,
+    anilibriaId: anilibriaId || undefined,
+    skipAnilibria,
   });
 
   return NextResponse.json({

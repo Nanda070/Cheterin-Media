@@ -29,6 +29,8 @@ from env_loader import load_local_env
 load_local_env()
 
 from fallbacks import (
+    MIN_TITLE_MATCH_SCORE,
+    best_title_score,
     health_flags,
     merge_episodes_total,
     merge_provider_sources,
@@ -439,43 +441,137 @@ def resolve(
     title_en: Optional[str] = None,
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
+    anilibria_id: Optional[int] = Query(None, ge=1),
+    skip_anilibria: bool = Query(
+        False,
+        description="When SSR already loaded AniLibria by id — only collect secondary providers.",
+    ),
 ):
     """Find best AniLibria match and return HLS + secondary providers for episode.
 
     Always collects Alloha → Collaps → Kodik in parallel (timeout-bounded)
     so the watch UI can offer «Плеер» even when AniLibria HLS works. AniLibria stays
     the default playback provider when present.
-    """
-    queries = [title]
-    if title_en and title_en.lower() != title.lower():
-        queries.append(title_en)
 
+    Prefer `anilibria_id` (strict) over fuzzy title search. Never accept a weak
+    first-hit from AniLibria search (e.g. «Адский рай» → Helluva Boss).
+    """
     picked = None
-    for query in queries:
+    picked_data: Optional[dict[str, Any]] = None
+
+    if not skip_anilibria and anilibria_id:
         try:
-            results = extractor.search(query)
+            from anicli_api.source.parsers.aniliberty_parser import AnilibertyApi
+
+            result = AnilibertyApi.get_release(extractor.http, id=int(anilibria_id))
+            if result and getattr(result, "data", None):
+                picked_data = result.data if isinstance(result.data, dict) else None
         except Exception:
-            continue
-        if not results:
-            continue
-        # prefer exact/contains match
-        title_l = title.lower()
-        title_en_l = (title_en or "").lower()
-        for item in results:
-            main = ((item.data.get("name") or {}).get("main") or "").lower()
-            eng = ((item.data.get("name") or {}).get("english") or "").lower()
-            if main == title_l or (title_en_l and eng == title_en_l):
-                picked = item
-                break
-            if title_l in main or (title_en_l and title_en_l in eng):
-                picked = item
-                break
-        if not picked:
-            picked = results[0]
-        if picked:
-            break
+            picked_data = None
+
+    if not skip_anilibria and not picked_data:
+        queries = [title]
+        if title_en and title_en.lower() != title.lower():
+            queries.append(title_en)
+
+        best_item = None
+        best_sc = -1
+        for query in queries:
+            try:
+                results = extractor.search(query) or []
+            except Exception:
+                continue
+            for item in results:
+                data = getattr(item, "data", None)
+                if not isinstance(data, dict):
+                    continue
+                name = data.get("name") or {}
+                if isinstance(name, str):
+                    main, eng = name, ""
+                else:
+                    main = name.get("main") or ""
+                    eng = name.get("english") or ""
+                sc = best_title_score([main, eng, data.get("alias")], title, title_en)
+                if sc > best_sc:
+                    best_sc = sc
+                    best_item = item
+        if best_item is not None and best_sc >= MIN_TITLE_MATCH_SCORE:
+            picked = best_item
+            data = getattr(best_item, "data", None)
+            if isinstance(data, dict):
+                picked_data = data
 
     def _anilibria_episode_payload() -> dict[str, Any]:
+        # Strict id path: build HLS from Aniliberty episode rows (no search object).
+        if picked_data and not picked:
+            raw_eps = picked_data.get("episodes") or []
+            if not raw_eps:
+                try:
+                    from anicli_api.source.parsers.aniliberty_parser import AnilibertyApi
+
+                    rid = int(picked_data.get("id") or anilibria_id or 0)
+                    sparse = AnilibertyApi.get_release_episodes(extractor.http, id=rid)
+                    raw_eps = (sparse.data if sparse else None) or []
+                except Exception:
+                    raw_eps = []
+            episodes_out = [
+                _episode_out(ep) for ep in raw_eps if isinstance(ep, dict)
+            ]
+            ep_row = next(
+                (
+                    ep
+                    for ep in episodes_out
+                    if int(ep.get("ordinal") or 0) == int(episode)
+                ),
+                None,
+            )
+            if not ep_row:
+                raw_hit = next(
+                    (
+                        ep
+                        for ep in raw_eps
+                        if isinstance(ep, dict)
+                        and _normalize_ordinal(ep.get("ordinal")) is not None
+                        and int(float(ep.get("ordinal"))) == int(episode)
+                    ),
+                    None,
+                )
+                if raw_hit:
+                    ep_row = _episode_out(raw_hit)
+            if not ep_row:
+                return {
+                    "sources": [],
+                    "ep": None,
+                    "episodes": episodes_out,
+                    "error": "episode_not_found",
+                }
+            sources: list[dict[str, Any]] = []
+            for quality, key in ((480, "hls_480"), (720, "hls_720"), (1080, "hls_1080")):
+                url = ep_row.get(key)
+                if not url:
+                    continue
+                sources.append(
+                    {
+                        "provider": "anilibria",
+                        "label": f"AniLibria {quality}p",
+                        "quality": quality,
+                        "type": "hls",
+                        "hlsUrl": url,
+                        "voiceLabel": "AniLibria",
+                        "translation": "AniLibria",
+                        "opening": ep_row.get("opening"),
+                        "ending": ep_row.get("ending"),
+                    }
+                )
+            sources.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
+            return {
+                "sources": sources,
+                "ep": ep_row,
+                "episodes": episodes_out,
+                "error": None if sources else "no_hls",
+                "from_id": True,
+            }
+
         if not picked:
             return {"sources": [], "ep": None, "episodes": [], "error": "no_match"}
         anime = picked.get_anime()
@@ -496,7 +592,7 @@ def resolve(
                 "episodes": episodes,
                 "error": "episode_not_found",
             }
-        sources: list[dict[str, Any]] = []
+        sources = []
         for src in ep.get_sources():
             for video in src.get_videos():
                 sources.append(
@@ -522,7 +618,11 @@ def resolve(
 
     # AniLibria episode HLS + secondary providers in parallel.
     with ThreadPoolExecutor(max_workers=2) as pool:
-        al_fut = pool.submit(_anilibria_episode_payload)
+        al_fut = (
+            pool.submit(lambda: {"sources": [], "ep": None, "episodes": [], "error": "skipped"})
+            if skip_anilibria
+            else pool.submit(_anilibria_episode_payload)
+        )
         fb_fut = pool.submit(
             _run_fallbacks, title, episode, title_en, shikimori_id, kinopoisk_id
         )
@@ -534,15 +634,23 @@ def resolve(
     sources = al.get("sources") or []
     ep = al.get("ep")
     episodes = al.get("episodes") or []
+    from_id = bool(al.get("from_id"))
 
-    al_ordinals = [
-        int(float(e.ordinal))
-        for e in episodes
-        if _normalize_ordinal(e.ordinal) is not None
-    ]
+    if from_id:
+        al_ordinals = [
+            int(e["ordinal"])
+            for e in episodes
+            if isinstance(e, dict) and int(e.get("ordinal") or 0) > 0
+        ]
+    else:
+        al_ordinals = [
+            int(float(e.ordinal))
+            for e in episodes
+            if hasattr(e, "ordinal") and _normalize_ordinal(e.ordinal) is not None
+        ]
     al_total = merge_episodes_total(
-        (picked.data if picked else {}).get("episodes_total") if picked else None,
-        (picked.data if picked else {}).get("episodes_count") if picked else None,
+        (picked_data or {}).get("episodes_total"),
+        (picked_data or {}).get("episodes_count"),
         max(al_ordinals) if al_ordinals else None,
         len(al_ordinals) if al_ordinals else None,
     )
@@ -563,12 +671,11 @@ def resolve(
                     rel.get("episodes_total"), episodes_total
                 )
                 out["release"] = rel
-        # Full AniLibria ordinal list when present (no artificial [:50] cap).
         if al_ordinals and "episodes_available" not in out:
             out["episodes_available"] = al_ordinals
         return out
 
-    if not picked:
+    if not picked_data and not picked:
         if fb_sources or fb_total:
             return _with_episode_meta(fb if fb_sources or fb.get("release") else {
                 "found": True,
@@ -581,11 +688,17 @@ def resolve(
             })
         return {"found": False, "sources": [], "release": None, "provider": "anilibria"}
 
-    release_card = _release_card(picked.data)
+    release_card = _release_card(picked_data or (picked.data if picked else {}))
     if episodes_total:
         release_card["episodes_total"] = merge_episodes_total(
             release_card.get("episodes_total"), episodes_total
         )
+
+    ep_title = None
+    if isinstance(ep, dict):
+        ep_title = ep.get("title")
+    elif ep is not None:
+        ep_title = getattr(ep, "title", None)
 
     if not ep:
         payload = {
@@ -616,7 +729,7 @@ def resolve(
                 "providers": providers,
                 "release": release_card,
                 "episode": episode,
-                "episode_title": ep.title,
+                "episode_title": ep_title,
                 "sources": merged,
                 "episodes_available": al_ordinals,
                 "episodes_total": episodes_total,
@@ -627,7 +740,7 @@ def resolve(
         out = dict(fb)
         out["fallback_of"] = "anilibria"
         out["release"] = out.get("release") or release_card
-        out["episode_title"] = ep.title
+        out["episode_title"] = ep_title
         out["episodes_available"] = al_ordinals or out.get("episodes_available") or []
         return _with_episode_meta(out)
 
@@ -637,13 +750,14 @@ def resolve(
             "provider": "anilibria",
             "release": release_card,
             "episode": episode,
-            "episode_title": ep.title,
+            "episode_title": ep_title,
             "sources": [],
-            "error": "no_hls",
+            "error": al.get("error") or "no_hls",
             "episodes_available": al_ordinals,
             "episodes_total": episodes_total,
         }
     )
+
 
 
 if __name__ == "__main__":

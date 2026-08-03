@@ -28,7 +28,7 @@ import {
 const SECONDARY: CatalogSlugSource[] = ["animevost", "kodik", "alloha", "collaps"];
 
 /** Don't block TTFB on slow multi-provider merge; client finishes via /api/watch/resolve. */
-const RESOLVE_SSR_BUDGET_MS = 2800;
+const RESOLVE_SSR_BUDGET_MS = 2200;
 
 export default async function WatchPage({
   params,
@@ -86,6 +86,9 @@ export default async function WatchPage({
           episode,
           shikimoriId:
             shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : undefined,
+          anilibriaId: parsed.id,
+          // SSR already fetched this release by id — don't re-search AniLibria by title.
+          skipAnilibria: sources.length > 0,
         }
       : undefined;
 

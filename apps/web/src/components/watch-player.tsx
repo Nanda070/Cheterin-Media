@@ -11,6 +11,18 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { upsertGuestProgress } from "@/lib/guest/storage";
+import { ResumeWatchPrompt } from "@/components/resume-watch-prompt";
+import {
+  dismissResumeOffer,
+  findGuestProgressForAnime,
+  isResumeDismissed,
+  pickResumeOffer,
+  resumeFingerprint,
+  setPendingResume,
+  shouldOfferResume,
+  takePendingResume,
+  type ResumeOffer,
+} from "@/lib/watch/resume";
 import {
   getPlayerProvider,
   getPlayerQuality,
@@ -291,6 +303,7 @@ export function WatchPlayer({
   const hlsRef = useRef<Hls | null>(null);
   // Wait for room state before autoplay when joined via ?room=
   const userPausedRef = useRef(Boolean(roomCode));
+  const holdForResumeRef = useRef(false);
   const seekResumeRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const volumeBeforeMute = useRef(getPlayerVolume() || 1);
@@ -332,6 +345,7 @@ export function WatchPlayer({
     hostName: string;
   } | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
   const inviteCopyTimer = useRef<number | null>(null);
   const roomIsHostRef = useRef(false);
   const epPickerRef = useRef<HTMLDivElement | null>(null);
@@ -363,6 +377,10 @@ export function WatchPlayer({
     if (resolveQuery.shikimoriId != null && String(resolveQuery.shikimoriId)) {
       q.set("shikimori_id", String(resolveQuery.shikimoriId));
     }
+    if (resolveQuery.anilibriaId != null && String(resolveQuery.anilibriaId)) {
+      q.set("anilibria_id", String(resolveQuery.anilibriaId));
+    }
+    if (resolveQuery.skipAnilibria) q.set("skip_anilibria", "true");
 
     setProvidersLoading(true);
     void fetch(`/api/watch/resolve?${q.toString()}`, {
@@ -430,6 +448,8 @@ export function WatchPlayer({
     resolveQuery?.titleEn,
     resolveQuery?.episode,
     resolveQuery?.shikimoriId,
+    resolveQuery?.anilibriaId,
+    resolveQuery?.skipAnilibria,
     episode,
     slug,
   ]);
@@ -478,31 +498,87 @@ export function WatchPlayer({
   }, []);
 
   useEffect(() => {
-    upsertGuestProgress({
-      shikimoriId,
-      slug,
-      title,
-      episode,
-      seconds: 0,
-      poster: poster || undefined,
-      updatedAt: Date.now(),
-    });
-    void fetch("/api/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        shikimoriId,
-        slug,
-        title,
-        poster,
-        episode,
-        seconds: 0,
-      }),
-    }).catch(() => undefined);
-  }, [shikimoriId, slug, title, episode, poster]);
+    // Apply pending seek after «Продолжить» navigated to another episode.
+    const pending = takePendingResume(shikimoriId);
+    if (pending && pending.episode === episode && pending.seconds > 0) {
+      seekResumeRef.current = pending.seconds;
+      if (pending.voice) {
+        preferredDubRef.current = pending.voice;
+        setPlayerVoice(pending.voice);
+      }
+      setResumeOffer(null);
+      return;
+    }
+
+    // Room sync owns playback position — don't interrupt with a resume card.
+    if (roomCode) {
+      setResumeOffer(null);
+      return;
+    }
+
+    let cancelled = false;
+    const guest = findGuestProgressForAnime(shikimoriId);
+
+    const finish = (offer: ResumeOffer | null) => {
+      if (cancelled) return;
+      if (!offer) {
+        holdForResumeRef.current = false;
+        setResumeOffer(null);
+        return;
+      }
+      const fp = resumeFingerprint(offer);
+      if (isResumeDismissed(shikimoriId, fp)) {
+        holdForResumeRef.current = false;
+        setResumeOffer(null);
+        return;
+      }
+      if (!shouldOfferResume(offer, episode)) {
+        holdForResumeRef.current = false;
+        setResumeOffer(null);
+        return;
+      }
+      setResumeOffer(offer);
+      // Hold autoplay until the viewer chooses continue / dismiss.
+      holdForResumeRef.current = true;
+      userPausedRef.current = true;
+      const video = videoRef.current;
+      if (video && !video.paused) video.pause();
+      setPaused(true);
+      setUiVisible(true);
+    };
+
+    void fetch("/api/progress", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json()) as {
+          items?: Array<{
+            shikimoriId: number;
+            slug: string;
+            title: string;
+            episode: number;
+            seconds?: number;
+            updatedAt?: string;
+          }>;
+        };
+        return (
+          data.items?.find((x) => Number(x.shikimoriId) === Number(shikimoriId)) ||
+          null
+        );
+      })
+      .catch(() => null)
+      .then((apiRow) => {
+        if (cancelled) return;
+        finish(pickResumeOffer(shikimoriId, guest, apiRow));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shikimoriId, episode, slug, roomCode]);
 
   const saveProgress = useCallback(
     (seconds: number) => {
+      const voice = preferredDubRef.current || getPlayerVoice() || undefined;
       upsertGuestProgress({
         shikimoriId,
         slug,
@@ -510,6 +586,7 @@ export function WatchPlayer({
         episode,
         seconds,
         poster: poster || undefined,
+        voice,
         updatedAt: Date.now(),
       });
       void fetch("/api/progress", {
@@ -527,6 +604,49 @@ export function WatchPlayer({
     },
     [shikimoriId, slug, title, episode, poster],
   );
+
+  const onResumeContinue = useCallback(() => {
+    if (!resumeOffer) return;
+    const offer = resumeOffer;
+    dismissResumeOffer(shikimoriId, resumeFingerprint(offer));
+    setResumeOffer(null);
+    holdForResumeRef.current = false;
+    if (offer.voice) {
+      preferredDubRef.current = offer.voice;
+      setPlayerVoice(offer.voice);
+    }
+    if (offer.episode !== episode) {
+      setPendingResume(offer);
+      window.location.href = `/watch/${offer.slug}/${offer.episode}`;
+      return;
+    }
+    const video = videoRef.current;
+    if (offer.seconds > 0) {
+      seekResumeRef.current = offer.seconds;
+      if (video) {
+        try {
+          video.currentTime = offer.seconds;
+        } catch {
+          /* seek after meta */
+        }
+      }
+    }
+    userPausedRef.current = false;
+    if (video) void video.play().catch(() => undefined);
+    setPaused(false);
+  }, [resumeOffer, shikimoriId, episode]);
+
+  const onResumeDismiss = useCallback(() => {
+    if (resumeOffer) {
+      dismissResumeOffer(shikimoriId, resumeFingerprint(resumeOffer));
+    }
+    setResumeOffer(null);
+    holdForResumeRef.current = false;
+    userPausedRef.current = false;
+    const video = videoRef.current;
+    if (video) void video.play().catch(() => undefined);
+    setPaused(false);
+  }, [resumeOffer, shikimoriId]);
 
   const reportRoomSync = useCallback(
     (playing: boolean, time?: number) => {
@@ -775,7 +895,7 @@ export function WatchPlayer({
     if (!video) return;
     // Keep pause intent across quality switches; only autoplay on fresh episode load.
     const resumeAt = seekResumeRef.current;
-    if (resumeAt == null) userPausedRef.current = false;
+    if (resumeAt == null && !holdForResumeRef.current) userPausedRef.current = false;
     applyPlayerVolume(video);
     setVolume(video.volume);
     setMuted(video.muted);
@@ -1451,6 +1571,14 @@ export function WatchPlayer({
           <button type="button" className="cm-skip cm-skip-ed" onClick={skipEnding}>
             {episode < episodesTotal ? "Следующая серия" : "К концу"}
           </button>
+        ) : null}
+
+        {resumeOffer ? (
+          <ResumeWatchPrompt
+            offer={resumeOffer}
+            onContinue={onResumeContinue}
+            onDismiss={onResumeDismiss}
+          />
         ) : null}
 
         {!iframeMode ? (

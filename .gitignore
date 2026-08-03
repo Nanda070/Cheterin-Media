@@ -1,15 +1,37 @@
-node_modules
-.next
-dist
-.turbo
+# Dependencies & build
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Env (keep *.example tracked)
 .env
 .env.local
+.env.*.local
+
+# SQLite runtime (DB not tracked in this repo)
 *.db
 *.db-journal
-.DS_Store
-Thumbs.db
 data/
 apps/web/data/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# AniCLI local/cache artifacts
 services/anicli/catalog_cache.json
 services/anicli/catalog_cache.json.tmp
 services/anicli/_probe_*.py
