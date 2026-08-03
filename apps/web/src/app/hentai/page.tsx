@@ -220,10 +220,15 @@ export default async function HentaiCatalogPage({
           </code>
           ,{" "}
           <code className="text-[var(--foreground)]">
-            HANIME_API_URL
+            systemctl show chetmedia-web -p EnvironmentFiles
           </code>{" "}
-          in systemd EnvironmentFile, then restart{" "}
+          (<code className="text-[var(--foreground)]">HANIME_API_URL</code> in
+          that <code className="text-[var(--foreground)]">.env.local</code>), then
+          restart{" "}
           <code className="text-[var(--foreground)]">chetmedia-web</code>.
+          {" "}
+          <code className="text-[var(--foreground)]">ECONNREFUSED</code> = bridge
+          down/wrong port; other causes may be timeout or bad EnvironmentFile path.
         </p>
       ) : null}
 

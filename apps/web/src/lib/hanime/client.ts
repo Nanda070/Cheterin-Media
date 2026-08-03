@@ -9,7 +9,14 @@
  * must come from EnvironmentFile=…/.env.local (or the process env). Default:
  * http://127.0.0.1:5060. Do not wrap the value in quotes in .env.local — systemd
  * EnvironmentFile keeps the quotes as part of the value.
+ *
+ * Loopback URLs use node:http — undici/fetch treats port **5060** (SIP) as a
+ * forbidden port, so `fetch("http://127.0.0.1:5060/…")` always fails with
+ * `fetch failed` / cause `bad port` even when curl and the bridge are healthy.
  */
+
+import http from "node:http";
+import https from "node:https";
 
 const DEFAULT_HANIME_API_URL = "http://127.0.0.1:5060";
 const HEALTH_TIMEOUT_MS = 2500;
@@ -86,17 +93,187 @@ function readRuntimeEnv(name: string): string | undefined {
   return trimmed;
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "127.0.0.1" || h === "::1";
+}
+
+/** Prefer IPv4 loopback — Node may resolve `localhost` to ::1 while the bridge binds 127.0.0.1. */
+function normalizeLoopbackBaseUrl(base: string): string {
+  try {
+    const u = new URL(base);
+    if (isLoopbackHostname(u.hostname) && u.hostname.toLowerCase() !== "127.0.0.1") {
+      u.hostname = "127.0.0.1";
+    }
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return base.replace(/\/$/, "");
+  }
+}
+
 /** Resolve bridge base URL at call time (runtime env / systemd EnvironmentFile). */
 export function getHanimeApiBaseUrl(): string {
-  return (readRuntimeEnv("HANIME_API_URL") || DEFAULT_HANIME_API_URL).replace(
-    /\/$/,
-    "",
+  return normalizeLoopbackBaseUrl(
+    readRuntimeEnv("HANIME_API_URL") || DEFAULT_HANIME_API_URL,
   );
 }
 
+/** Undici often only says "fetch failed"; the useful bit is err.cause (ECONNREFUSED, etc.). */
+export function formatErrorCause(err: unknown): string {
+  const parts: string[] = [];
+  let cur: unknown = err;
+  for (let depth = 0; cur != null && depth < 6; depth++) {
+    if (cur instanceof Error) {
+      const code =
+        typeof (cur as NodeJS.ErrnoException).code === "string"
+          ? (cur as NodeJS.ErrnoException).code
+          : undefined;
+      const msg = (cur.message || cur.name || "").trim();
+      if (code && msg && !msg.includes(code)) {
+        parts.push(`${msg} [${code}]`);
+      } else if (msg) {
+        parts.push(msg);
+      } else if (code) {
+        parts.push(code);
+      }
+      cur = cur.cause;
+      continue;
+    }
+    if (typeof cur === "object" && cur !== null) {
+      const o = cur as { code?: unknown; message?: unknown; errno?: unknown };
+      const code = typeof o.code === "string" ? o.code : undefined;
+      const msg = typeof o.message === "string" ? o.message : undefined;
+      if (code || msg) {
+        parts.push(code && msg && !msg.includes(code) ? `${msg} [${code}]` : code || msg || "");
+      } else {
+        parts.push(String(cur));
+      }
+      break;
+    }
+    parts.push(String(cur));
+    break;
+  }
+  const unique = [...new Set(parts.map((p) => p.trim()).filter(Boolean))];
+  return unique.join(" → ") || "unknown error";
+}
+
 function logHanimeError(context: string, err: unknown, baseUrl: string) {
-  const msg = err instanceof Error ? err.message : String(err);
-  console.error(`[hanime] ${context} base=${baseUrl}: ${msg}`);
+  console.error(`[hanime] ${context} base=${baseUrl}: ${formatErrorCause(err)}`);
+}
+
+type HttpResult = {
+  ok: boolean;
+  status: number;
+  body: string;
+  json: <T>() => Promise<T>;
+};
+
+/**
+ * Direct TCP via node:http. Required for HANIME on :5060 — undici blocks that
+ * port (Fetch "bad port" / SIP), so global `fetch` can never reach the bridge.
+ */
+export function localhostRequest(
+  url: string,
+  opts?: { timeoutMs?: number; method?: string },
+): Promise<HttpResult> {
+  const parsed = new URL(url);
+  if (!isLoopbackHostname(parsed.hostname)) {
+    return Promise.reject(
+      new Error(`localhostRequest only for loopback hosts, got ${parsed.hostname}`),
+    );
+  }
+  // Force IPv4 literal — bridge binds HOST=127.0.0.1, not ::1.
+  if (parsed.hostname.toLowerCase() !== "127.0.0.1") {
+    parsed.hostname = "127.0.0.1";
+  }
+
+  const lib = parsed.protocol === "https:" ? https : http;
+  const timeoutMs = opts?.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const method = opts?.method ?? "GET";
+  const port =
+    parsed.port ||
+    (parsed.protocol === "https:" ? "443" : "80");
+
+  return new Promise((resolve, reject) => {
+    const req = lib.request(
+      {
+        protocol: parsed.protocol,
+        hostname: "127.0.0.1",
+        port,
+        path: `${parsed.pathname}${parsed.search}`,
+        method,
+        headers: { Accept: "application/json", Connection: "close" },
+        family: 4,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer | string) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        });
+        res.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          const status = res.statusCode ?? 0;
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            body,
+            json: async <T>() => JSON.parse(body) as T,
+          });
+        });
+      },
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(
+        Object.assign(new Error(`timeout after ${timeoutMs}ms`), {
+          code: "ETIMEDOUT",
+        }),
+      );
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function remoteFetch(
+  url: string,
+  opts?: { timeoutMs?: number; cache?: RequestCache; revalidate?: number },
+): Promise<HttpResult> {
+  const timeoutMs = opts?.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const init: RequestInit & { next?: { revalidate?: number } } = {
+    signal: AbortSignal.timeout(timeoutMs),
+  };
+  if (opts?.cache) {
+    init.cache = opts.cache;
+  } else if (opts?.revalidate != null) {
+    init.next = { revalidate: opts.revalidate };
+  } else {
+    init.cache = "no-store";
+  }
+  const res = await fetch(url, init);
+  const body = await res.text();
+  return {
+    ok: res.ok,
+    status: res.status,
+    body,
+    json: async <T>() => JSON.parse(body) as T,
+  };
+}
+
+async function hanimeRequest(
+  url: string,
+  opts?: { timeoutMs?: number; cache?: RequestCache; revalidate?: number },
+): Promise<HttpResult> {
+  let hostname = "";
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    /* fall through to remoteFetch */
+  }
+  if (hostname && isLoopbackHostname(hostname)) {
+    return localhostRequest(url, { timeoutMs: opts?.timeoutMs });
+  }
+  return remoteFetch(url, opts);
 }
 
 type FetchOk<T> = { ok: true; data: T };
@@ -109,28 +286,22 @@ async function hanimeFetchJson<T>(
 ): Promise<FetchOutcome<T>> {
   const baseUrl = getHanimeApiBaseUrl();
   const url = `${baseUrl}${path}`;
-  const timeoutMs = opts?.timeoutMs ?? FETCH_TIMEOUT_MS;
   try {
-    const init: RequestInit & { next?: { revalidate?: number } } = {
-      signal: AbortSignal.timeout(timeoutMs),
-    };
-    if (opts?.cache) {
-      init.cache = opts.cache;
-    } else if (opts?.revalidate != null) {
-      init.next = { revalidate: opts.revalidate };
-    } else {
-      // Avoid caching connection failures / empty mid-outage for 120s.
-      init.cache = "no-store";
-    }
-    const res = await fetch(url, init);
+    const res = await hanimeRequest(url, opts);
     if (!res.ok) {
       const error = `HTTP ${res.status} ${path}`;
       logHanimeError(error, new Error(error), baseUrl);
       return { ok: false, error, status: res.status };
     }
-    return { ok: true, data: (await res.json()) as T };
+    try {
+      return { ok: true, data: (await res.json()) as T };
+    } catch (err) {
+      const error = `invalid JSON ${path}: ${formatErrorCause(err)}`;
+      logHanimeError(error, err, baseUrl);
+      return { ok: false, error };
+    }
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+    const error = formatErrorCause(err);
     logHanimeError(`fetch ${path}`, err, baseUrl);
     return { ok: false, error };
   }
@@ -149,9 +320,9 @@ export async function checkHanimeHealth(): Promise<boolean> {
 export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
   const baseUrl = getHanimeApiBaseUrl();
   try {
-    const res = await fetch(`${baseUrl}/health`, {
+    const res = await hanimeRequest(`${baseUrl}/health`, {
+      timeoutMs: HEALTH_TIMEOUT_MS,
       cache: "no-store",
-      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
     if (!res.ok) {
       const error = `health HTTP ${res.status}`;
@@ -180,7 +351,7 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
       return { baseUrl, healthy: true, catalogSize: null, error: null };
     }
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+    const error = formatErrorCause(err);
     logHanimeError("health", err, baseUrl);
     return { baseUrl, healthy: false, catalogSize: null, error };
   }

@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 User=chetmedia
 Group=chetmedia
+# Template path /opt/chetmedia — setup.sh rewrites to APP_ROOT (e.g. /home/ubuntu/Cheterin-Media).
 WorkingDirectory=/opt/chetmedia/services/hanime
 Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1

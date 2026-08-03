@@ -1,8 +1,17 @@
+import dns from "node:dns";
 import type { NextConfig } from "next";
+
+# Prefer IPv4 for `localhost` (bridges bind 127.0.0.1). Separate issue: undici
+# forbids port 5060 (SIP) — hanime client uses node:http, not fetch, for that.
+dns.setDefaultResultOrder("ipv4first");
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3", "otplib"],
   images: {
+    // Next 16 SSRF guard blocks optimizing images from private IPs by default.
+    // Regular server fetch to 127.0.0.1 is unrelated; hanime uses node:http for loopback.
+    // Keep this false unless you intentionally optimize images from LAN hosts.
+    // dangerouslyAllowLocalIP: false,
     remotePatterns: [
       { protocol: "https", hostname: "shikimori.one" },
       { protocol: "https", hostname: "nyaa.shikimori.one" },

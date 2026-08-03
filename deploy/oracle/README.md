@@ -42,6 +42,17 @@ ssh -i ~/.ssh/your-key ubuntu@YOUR_PUBLIC_IP
 
 ## 2) Код на сервер
 
+`APP_ROOT` — реальный checkout на VM. Шаблон unit-файлов использует `/opt/chetmedia`;
+`setup.sh` подставит твой путь. Если код лежит в `/home/ubuntu/Cheterin-Media`:
+
+```bash
+export APP_ROOT=/home/ubuntu/Cheterin-Media
+export CHETMEDIA_USER=ubuntu   # или отдельный system user
+sudo -E bash deploy/oracle/setup.sh
+```
+
+Стандартный вариант `/opt/chetmedia`:
+
 ```bash
 sudo mkdir -p /opt/chetmedia
 sudo chown ubuntu:ubuntu /opt/chetmedia
@@ -57,6 +68,11 @@ git clone <YOUR_REPO_URL> /opt/chetmedia
 ## 3) Быстрый путь — `setup.sh`
 
 ```bash
+# If APP_ROOT is /home/ubuntu/Cheterin-Media:
+cd /home/ubuntu/Cheterin-Media
+sudo APP_ROOT=/home/ubuntu/Cheterin-Media CHETMEDIA_USER=ubuntu bash deploy/oracle/setup.sh
+
+# Or default /opt/chetmedia:
 cd /opt/chetmedia
 sudo bash deploy/oracle/setup.sh
 ```
@@ -82,8 +98,12 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
 - `ANICLI_API_URL=http://127.0.0.1:5055`
 - `HANIME_API_URL=http://127.0.0.1:5060` (18+ `/hentai`; отдельно от жанра AniLibria «Хентай»)
   - **runtime** server env (не `NEXT_PUBLIC_*`). systemd `chetmedia-web.service` грузит
-    `EnvironmentFile=-…/apps/web/.env.local` — после правки: `sudo systemctl restart chetmedia-web`
+    `EnvironmentFile=-$APP_ROOT/apps/web/.env.local` (префикс `-` = missing file silently ignored)
+  - путь должен совпадать с реальным checkout (`/opt/chetmedia` **или**
+    `/home/ubuntu/Cheterin-Media`, …). Проверка: `systemctl show chetmedia-web -p EnvironmentFiles`
+  - после правки: `sudo systemctl restart chetmedia-web`
   - без кавычек вокруг URL (`HANIME_API_URL=http://…`, не `"http://…"`)
+  - Next SSR ходит в bridge через `node:http` (не undici `fetch`) для loopback
 - `SITE_URL=https://chetmedia.com`
 - `DISCORD_REDIRECT_URI=https://chetmedia.com/api/auth/discord/callback`
 - SMTP / Discord / Kodik (и пр.) — **только плейсхолдеры в репо**, реальные секреты только на VM
@@ -135,6 +155,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
 
 ### Hanime bridge debug (`/hentai` пустой / soft message)
 
+**Root cause note:** undici/`fetch` forbids port **5060** (SIP) → opaque
+`fetch failed` / `bad port` while `curl http://127.0.0.1:5060/health` still works.
+The web app must talk to the bridge via `node:http` (`localhostRequest` in
+`apps/web/src/lib/hanime/client.ts`), not global `fetch`.
+
 ```bash
 # Bridge up?
 curl -sS http://127.0.0.1:5060/health
@@ -142,13 +167,26 @@ curl -sS 'http://127.0.0.1:5060/trending/week/0' | head -c 400
 curl -sS http://127.0.0.1:5060/tags | head -c 200
 
 sudo systemctl status chetmedia-hanime chetmedia-web --no-pager
+# EnvironmentFile must match real APP_ROOT (not stale /opt/chetmedia if code is elsewhere):
 sudo systemctl show chetmedia-web -p EnvironmentFiles
 # Confirm HANIME_API_URL reached the Node process (no quotes around URL):
 sudo systemctl show chetmedia-web -p Environment | tr ' ' '\n' | grep HANIME
 
-# After .env.local change:
+# After code/.env.local change:
 sudo systemctl restart chetmedia-hanime chetmedia-web
 sudo journalctl -u chetmedia-web -u chetmedia-hanime -n 80 --no-pager
+```
+
+If units still point at `/opt/chetmedia` but the app lives under
+`/home/ubuntu/Cheterin-Media`:
+
+```bash
+sudo sed -i 's|/opt/chetmedia|/home/ubuntu/Cheterin-Media|g' \
+  /etc/systemd/system/chetmedia-web.service \
+  /etc/systemd/system/chetmedia-hanime.service \
+  /etc/systemd/system/chetmedia-bridge.service
+sudo systemctl daemon-reload
+sudo systemctl restart chetmedia-hanime chetmedia-web
 ```
 
 ---

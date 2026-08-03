@@ -7,12 +7,17 @@ Wants=chetmedia-bridge.service chetmedia-hanime.service
 Type=simple
 User=chetmedia
 Group=chetmedia
+# Template path /opt/chetmedia — setup.sh rewrites to APP_ROOT (e.g.
+# /home/ubuntu/Cheterin-Media). If you copy units by hand, replace ALL
+# /opt/chetmedia occurrences to match the real checkout, then daemon-reload.
 WorkingDirectory=/opt/chetmedia/apps/web
 Environment=NODE_ENV=production
 Environment=PORT=3000
 # Runtime env for server-side fetches (ANICLI_API_URL, HANIME_API_URL, secrets).
 # HANIME_API_URL must be available at *runtime* (not NEXT_PUBLIC / not build-only).
 # Use KEY=value without surrounding quotes — systemd EnvironmentFile keeps quotes literal.
+# Leading "-" = missing file is ignored (silent); confirm path with:
+#   systemctl show chetmedia-web -p EnvironmentFiles
 # After editing .env.local: sudo systemctl restart chetmedia-web
 EnvironmentFile=-/opt/chetmedia/apps/web/.env.local
 ExecStart=/usr/bin/npm run start --prefix /opt/chetmedia/apps/web
