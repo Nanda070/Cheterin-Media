@@ -3,6 +3,7 @@
  *
  * Usage (from apps/web):
  *   npx tsx scripts/crawl-shorts.ts
+ *   npm run shorts:crawl
  *
  * Env:
  *   YOUTUBE_API_KEY=...
@@ -16,7 +17,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { crawlShorts } from "../src/lib/shorts/crawl";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(__dirname, "..");
@@ -41,8 +41,15 @@ function loadEnvFile(filePath: string) {
   }
 }
 
+// Load env + pin cwd before importing getDb (path resolved lazily, but cwd helps relative tools).
 loadEnvFile(path.join(webRoot, ".env.local"));
 loadEnvFile(path.join(webRoot, ".env"));
+process.chdir(webRoot);
+
+const { getDbPath } = await import("../src/lib/db");
+const { crawlShorts } = await import("../src/lib/shorts/crawl");
+
+console.log(`DB: ${getDbPath()}`);
 
 crawlShorts({ log: (msg) => console.log(msg) })
   .then((r) => {

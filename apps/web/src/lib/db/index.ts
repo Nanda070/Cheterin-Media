@@ -4,10 +4,39 @@ import fs from "node:fs";
 import path from "node:path";
 import * as schema from "./schema";
 
-const dataDir = path.join(process.cwd(), "data");
-const dbPath = process.env.DATABASE_URL?.replace("file:", "") || path.join(dataDir, "chetmedia.db");
-
 let _db: ReturnType<typeof drizzle<typeof schema>> | null = null;
+let _resolvedDbPath: string | null = null;
+
+/**
+ * Resolve DATABASE_URL to an absolute SQLite path.
+ * Supports file:./data/…, file:/abs/…, bare relative/absolute paths.
+ * Relative paths resolve against process.cwd() (apps/web for Next + npm scripts).
+ */
+export function resolveDbPath(url = process.env.DATABASE_URL): string {
+  const raw = (url || "").trim();
+  let filePath = raw;
+  if (filePath.startsWith("file:")) {
+    filePath = filePath.slice("file:".length);
+    // file:///abs/path → /abs/path
+    if (filePath.startsWith("///")) filePath = filePath.slice(2);
+  }
+  if (!filePath) {
+    return path.join(process.cwd(), "data", "chetmedia.db");
+  }
+  if (path.isAbsolute(filePath)) return path.normalize(filePath);
+  return path.resolve(process.cwd(), filePath);
+}
+
+export function getDbPath() {
+  if (!_resolvedDbPath) _resolvedDbPath = resolveDbPath();
+  return _resolvedDbPath;
+}
+
+export function getUploadsDir(...parts: string[]) {
+  const dir = path.join(process.cwd(), "data", "uploads", ...parts);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
 
 function columnExists(sqlite: Database.Database, table: string, column: string) {
   const rows = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -294,14 +323,9 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "users", "hidden_default_lists", "hidden_default_lists TEXT");
 }
 
-export function getUploadsDir(...parts: string[]) {
-  const dir = path.join(dataDir, "uploads", ...parts);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
 export function getDb() {
   if (_db) return _db;
+  const dbPath = getDbPath();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
