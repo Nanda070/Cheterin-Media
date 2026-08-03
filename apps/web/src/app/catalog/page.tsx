@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CatalogFilters } from "@/components/catalog-filters";
 import { AnimeGrid } from "@/components/anime-grid";
 import {
@@ -58,9 +59,12 @@ export default async function CatalogPage({
   const params = await searchParams;
   const { q, page: pageRaw, sort: sortRaw, order: orderRaw } = params;
   const selectedGenresRaw = parseGenres(params.genre);
-  const selectedGenres = allowAdult
-    ? selectedGenresRaw
-    : selectedGenresRaw.filter((g) => !isAdultGenreName(g));
+  // Adult genre is only via /hentai — never as a catalog filter chip/URL.
+  const requestedAdultGenre = selectedGenresRaw.some(isAdultGenreName);
+  if (requestedAdultGenre && allowAdult) {
+    redirect("/hentai");
+  }
+  const selectedGenres = selectedGenresRaw.filter((g) => !isAdultGenreName(g));
   const sort = sortRaw && VALID_SORTS.has(sortRaw) ? sortRaw : undefined;
   const order =
     orderRaw === "asc" || orderRaw === "desc"
@@ -84,14 +88,15 @@ export default async function CatalogPage({
 
   if (useLiveSearch) {
     const unified = await fetchUnifiedSearch(query!, 42);
-    items = filterAdultAnime(unified.map(anicliToAnime), allowAdult);
+    // Adult titles only on /hentai — never in public catalog listings.
+    items = filterAdultAnime(unified.map(anicliToAnime), false);
     if (!items.length) {
-      items = filterAdultAnime(await searchAnime(query!, 42), allowAdult);
+      items = filterAdultAnime(await searchAnime(query!, 42), false);
     }
     // Still load genre chips from browse meta (cheap page=1).
     const { meta } = await fetchUnifiedCatalog({ page: 1, limit: 1 });
     const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres, allowAdult);
+    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
   } else {
     const { results, meta } = await fetchUnifiedCatalog({
       page,
@@ -101,11 +106,11 @@ export default async function CatalogPage({
       sort,
       order,
     });
-    items = filterAdultAnime(results.map(anicliToAnime), allowAdult);
+    items = filterAdultAnime(results.map(anicliToAnime), false);
     const total = (meta as { total?: number } | undefined)?.total;
     if (typeof total === "number") catalogTotal = total;
     const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres, allowAdult);
+    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
   }
 
   const hasNext =

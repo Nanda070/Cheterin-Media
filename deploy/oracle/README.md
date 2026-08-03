@@ -81,6 +81,9 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
 
 - `ANICLI_API_URL=http://127.0.0.1:5055`
 - `HANIME_API_URL=http://127.0.0.1:5060` (18+ `/hentai`; отдельно от жанра AniLibria «Хентай»)
+  - **runtime** server env (не `NEXT_PUBLIC_*`). systemd `chetmedia-web.service` грузит
+    `EnvironmentFile=-…/apps/web/.env.local` — после правки: `sudo systemctl restart chetmedia-web`
+  - без кавычек вокруг URL (`HANIME_API_URL=http://…`, не `"http://…"`)
 - `SITE_URL=https://chetmedia.com`
 - `DISCORD_REDIRECT_URI=https://chetmedia.com/api/auth/discord/callback`
 - SMTP / Discord / Kodik (и пр.) — **только плейсхолдеры в репо**, реальные секреты только на VM
@@ -126,7 +129,26 @@ sudo systemctl enable --now chetmedia-bridge chetmedia-hanime chetmedia-web
 ```bash
 curl -sS http://127.0.0.1:5055/health
 curl -sS http://127.0.0.1:5060/health
+curl -sS 'http://127.0.0.1:5060/trending/week/0' | head -c 200
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
+```
+
+### Hanime bridge debug (`/hentai` пустой / soft message)
+
+```bash
+# Bridge up?
+curl -sS http://127.0.0.1:5060/health
+curl -sS 'http://127.0.0.1:5060/trending/week/0' | head -c 400
+curl -sS http://127.0.0.1:5060/tags | head -c 200
+
+sudo systemctl status chetmedia-hanime chetmedia-web --no-pager
+sudo systemctl show chetmedia-web -p EnvironmentFiles
+# Confirm HANIME_API_URL reached the Node process (no quotes around URL):
+sudo systemctl show chetmedia-web -p Environment | tr ' ' '\n' | grep HANIME
+
+# After .env.local change:
+sudo systemctl restart chetmedia-hanime chetmedia-web
+sudo journalctl -u chetmedia-web -u chetmedia-hanime -n 80 --no-pager
 ```
 
 ---
@@ -167,11 +189,11 @@ Post-login redirects (`/settings`, `/`) строятся из `SITE_URL`, не �
 ## 8) Ops
 
 ```bash
-sudo systemctl status chetmedia-web chetmedia-bridge nginx
-sudo journalctl -u chetmedia-web -u chetmedia-bridge -f
+sudo systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime nginx
+sudo journalctl -u chetmedia-web -u chetmedia-bridge -u chetmedia-hanime -f
 # после git pull:
 cd /opt/chetmedia/apps/web && sudo -u chetmedia npm ci && sudo -u chetmedia npm run build
-sudo systemctl restart chetmedia-bridge chetmedia-web
+sudo systemctl restart chetmedia-bridge chetmedia-hanime chetmedia-web
 ```
 
 Админ локально: `npm run create-admin` из `apps/web` (под user `chetmedia`, с тем же env).

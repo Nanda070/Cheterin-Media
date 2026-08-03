@@ -415,7 +415,7 @@ export function AdminUsersPanel({
                 Доступ 18+
               </h2>
               <p className="mt-1 text-sm text-[var(--muted)]">
-                Для @{adultTarget.username}. Включает жанр «Хентай» в каталоге AniLibria и раздел /hentai (hanime).
+                Для @{adultTarget.username}. Открывает раздел /hentai (тайтлы 18+ с озвучкой и дополнительные источники).
               </p>
             </div>
             <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--card-border)] bg-[#ffffff06] px-4 py-3">

@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
 import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
 import { filterAdultCards } from "@/lib/anime/adult";
-import { getCurrentUser } from "@/lib/auth/session";
 import { animeSlug } from "@/lib/shikimori/types";
 import { sortByTitleMatch, type SearchSuggestion } from "@/lib/search/rank";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  const allowAdult = Boolean(user?.canViewAdult);
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get("q") || "").trim();
   const limitRaw = Number(searchParams.get("limit") || "8");
@@ -21,7 +18,7 @@ export async function GET(request: Request) {
 
   const cards = filterAdultCards(
     await fetchUnifiedSearch(q, Math.max(limit, 24)),
-    allowAdult,
+    false,
   );
   const ranked = sortByTitleMatch(cards, q, (card) => [card.title, card.title_en]).slice(
     0,

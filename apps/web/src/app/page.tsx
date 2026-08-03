@@ -17,8 +17,8 @@ import Link from "next/link";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  const allowAdult = Boolean(user?.canViewAdult);
-  const ongoing = filterAdultCards(await fetchAnicliOngoing(), allowAdult);
+  // Adult titles live only under /hentai — keep home rails clean for everyone.
+  const ongoing = filterAdultCards(await fetchAnicliOngoing(), false);
   const catalog = ongoing.map(anicliToAnime);
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
@@ -26,9 +26,9 @@ export default async function HomePage() {
   const [popularShiki, topShiki, recommended] = await Promise.all([
     catalog.length
       ? Promise.resolve([])
-      : fetchPopularAnime(24).then((items) => filterAdultAnime(items, allowAdult)),
-    fetchTopAnime(18).then((items) => filterAdultAnime(items, allowAdult)),
-    loadHomeRecommendations(18, { allowAdult }),
+      : fetchPopularAnime(24).then((items) => filterAdultAnime(items, false)),
+    fetchTopAnime(18).then((items) => filterAdultAnime(items, false)),
+    loadHomeRecommendations(18, { allowAdult: false }),
   ]);
 
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);

@@ -4,10 +4,13 @@ import type { ShikimoriAnime } from "@/lib/shikimori/types";
 
 /**
  * AniLibria / Shikimori genre keys for 18+.
- * Separate from the hanime-api catalog (`/hentai`) — both use the same
- * `adultContent` / `canViewAdult` gate; do not weaken either path.
+ * Public catalog never exposes this as a genre filter — adult titles live
+ * under `/hentai` (AL hentai + optional hanime bridge), gated by canViewAdult.
  */
 const ADULT_GENRE_KEYS = new Set(["хентай", "hentai"]);
+
+/** Canonical AniLibria genre label used for `/hentai` AL queries. */
+export const ADULT_GENRE_LABEL = "Хентай";
 
 export function isAdultGenreName(name: string | null | undefined): boolean {
   const key = String(name || "")
@@ -74,12 +77,15 @@ export function filterAdultCards<T extends Pick<AnicliReleaseCard, "genres">>(
   return cards.filter((card) => !isAdultReleaseCard(card));
 }
 
-/** Hide hentai from genre chips / filter meta. */
+/**
+ * Hide hentai from public genre chips / filter meta.
+ * Always strips — adult catalog is only `/hentai`, never `/catalog?genre=…`.
+ * `allowAdult` kept for call-site compatibility; unused.
+ */
 export function filterAdultGenreMeta(
   genres: CatalogGenreMeta[],
-  allowAdult: boolean,
+  _allowAdult?: boolean,
 ): CatalogGenreMeta[] {
-  if (allowAdult) return genres;
   return genres.filter((g) => !isAdultGenreName(g.name));
 }
 

@@ -1,22 +1,38 @@
 import Link from "next/link";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
-import { HentaiGrid } from "@/components/hentai-card";
+import {
+  HentaiGrid,
+  type HentaiFeedItem,
+} from "@/components/hentai-card";
+import {
+  anicliToAnime,
+  fetchUnifiedCatalog,
+  fetchUnifiedSearch,
+} from "@/lib/anicli/client";
+import {
+  ADULT_GENRE_LABEL,
+  isAdultAnime,
+} from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
 import {
-  checkHanimeHealth,
-  fetchHanimeByTag,
-  fetchHanimeTags,
-  fetchHanimeTrending,
-  searchHanime,
-  type HanimeCard,
+  formatHanimeViews,
+  loadHanimeSection,
   type HanimeTimeWindow,
 } from "@/lib/hanime/client";
+import {
+  animePoster,
+  animeSlug,
+  animeTitle,
+  type ShikimoriAnime,
+} from "@/lib/shikimori/types";
+import { preferFullSizePoster } from "@/lib/media";
 
 export const metadata = {
   title: "18+ · Хентай",
   robots: { index: false, follow: false },
 };
 
+const AL_PAGE_SIZE = 24;
 const TIMES: { id: HanimeTimeWindow; label: string }[] = [
   { id: "day", label: "День" },
   { id: "week", label: "Неделя" },
@@ -38,6 +54,63 @@ function buildHref(opts: {
   if (opts.page && opts.page > 0) sp.set("page", String(opts.page));
   const qs = sp.toString();
   return qs ? `/hentai?${qs}` : "/hentai";
+}
+
+function alToFeedItem(anime: ShikimoriAnime): HentaiFeedItem {
+  const slug = animeSlug(anime);
+  const score =
+    anime.score != null && Number.isFinite(Number(anime.score))
+      ? `★ ${Number(anime.score).toFixed(1)}`
+      : null;
+  return {
+    key: `al-${anime.id}`,
+    name: animeTitle(anime),
+    href: `/anime/${slug}`,
+    cover_url: preferFullSizePoster(animePoster(anime)),
+    meta: score,
+    source: "anilibria",
+  };
+}
+
+async function fetchAlHentai(opts: {
+  query: string;
+  page: number;
+}): Promise<{ items: HentaiFeedItem[]; hasMore: boolean }> {
+  const page1 = opts.page + 1;
+  if (opts.query) {
+    const unified = await fetchUnifiedSearch(opts.query, AL_PAGE_SIZE, {
+      genre: ADULT_GENRE_LABEL,
+    });
+    let anime = unified.map(anicliToAnime).filter(isAdultAnime);
+    if (!anime.length) {
+      const { results } = await fetchUnifiedCatalog({
+        page: page1,
+        limit: AL_PAGE_SIZE,
+        q: opts.query,
+        genre: ADULT_GENRE_LABEL,
+      });
+      anime = results.map(anicliToAnime).filter(isAdultAnime);
+    }
+    return {
+      items: anime.map(alToFeedItem),
+      hasMore: anime.length >= AL_PAGE_SIZE,
+    };
+  }
+
+  const { results, meta } = await fetchUnifiedCatalog({
+    page: page1,
+    limit: AL_PAGE_SIZE,
+    genre: ADULT_GENRE_LABEL,
+    sort: "popular",
+    order: "desc",
+  });
+  const anime = results.map(anicliToAnime).filter(isAdultAnime);
+  const total = (meta as { total?: number } | undefined)?.total;
+  const hasMore =
+    typeof total === "number"
+      ? page1 * AL_PAGE_SIZE < total
+      : anime.length >= AL_PAGE_SIZE;
+  return { items: anime.map(alToFeedItem), hasMore };
 }
 
 export default async function HentaiCatalogPage({
@@ -64,49 +137,93 @@ export default async function HentaiCatalogPage({
   ) as HanimeTimeWindow;
   const page = Math.max(0, Number(params.page) || 0);
 
-  const healthy = await checkHanimeHealth();
-  let items: HanimeCard[] = [];
-  let tags: Awaited<ReturnType<typeof fetchHanimeTags>> = [];
+  // Tag filters are hanime-only; AL section skipped.
+  const skipAl = Boolean(tag);
 
-  if (healthy) {
-    tags = await fetchHanimeTags();
-    if (query) {
-      items = await searchHanime(query, page);
-    } else if (tag) {
-      items = await fetchHanimeByTag(tag, page);
-    } else {
-      items = await fetchHanimeTrending(time, page);
+  // Health is soft: list/tags still run if /health is flaky or times out.
+  const [alResult, hanime] = await Promise.all([
+    skipAl
+      ? Promise.resolve({ items: [] as HentaiFeedItem[], hasMore: false })
+      : fetchAlHentai({ query, page }),
+    loadHanimeSection({ query, tag, time, page }),
+  ]);
+
+  const hanimeItems: HentaiFeedItem[] = hanime.cards.map((item) => ({
+    key: `h-${item.id}-${item.slug}`,
+    name: item.name,
+    href: `/hentai/${encodeURIComponent(item.slug)}`,
+    cover_url: item.cover_url,
+    meta: formatHanimeViews(item.views),
+    source: "hanime" as const,
+  }));
+
+  const hanimeUp =
+    hanime.status.healthy ||
+    hanimeItems.length > 0 ||
+    hanime.tags.length > 0;
+  const popularTags = hanime.tags.slice(0, 24);
+  const showAdminDiag = Boolean(user.isAdmin && !hanimeUp);
+
+  // Combined grid: AL first, then hanime (tag mode = hanime only).
+  const feed = [...alResult.items, ...hanimeItems];
+  const hasMore =
+    alResult.hasMore || hanimeItems.length >= 12;
+
+  const emptyMessage = (() => {
+    if (query || tag) return "Ничего не найдено";
+    if (!feed.length && !hanimeUp) {
+      return "Пока нет доступных тайтлов. Загляните позже.";
     }
-  }
-
-  const popularTags = tags.slice(0, 24);
+    return "Ничего не найдено";
+  })();
 
   return (
     <div className="page-wrap py-8 md:py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--danger)]">
-            18+
-          </p>
-          <h1 className="mt-2 font-logo text-3xl font-black md:text-4xl">
-            Хентай
-          </h1>
-          <p className="mt-2 max-w-xl text-sm text-[var(--muted-2)]">
-            Отдельный каталог через hanime-api. Не связан с жанром «Хентай» в
-            AniLibria — доступ тот же: флаг 18+ у аккаунта.
-          </p>
-        </div>
-        <Link href="/catalog?genre=%D0%A5%D0%B5%D0%BD%D1%82%D0%B0%D0%B9" className="btn btn-ghost text-sm">
-          AniLibria · Хентай
-        </Link>
+      <div>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--danger)]">
+          18+
+        </p>
+        <h1 className="mt-2 font-logo text-3xl font-black md:text-4xl">
+          Хентай
+        </h1>
+        <p className="mt-2 max-w-xl text-sm text-[var(--muted-2)]">
+          Каталог 18+: тайтлы с озвучкой и дополнительные источники. Доступ
+          только по флагу аккаунта.
+        </p>
       </div>
 
-      {!healthy ? (
-        <p className="mt-8 rounded-2xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-4 py-3 text-sm text-[var(--muted-2)]">
-          Мост hanime недоступен. Запустите{" "}
-          <code className="text-[var(--foreground)]">services/hanime</code> и
-          проверьте{" "}
-          <code className="text-[var(--foreground)]">HANIME_API_URL</code>.
+      {!hanimeUp && alResult.items.length > 0 ? (
+        <p className="mt-6 text-sm text-[var(--muted)]">
+          Часть каталога временно недоступна — показаны доступные тайтлы.
+        </p>
+      ) : null}
+
+      {showAdminDiag ? (
+        <p className="mt-4 rounded-xl border border-[var(--danger)]/35 bg-[var(--danger)]/10 px-4 py-3 text-xs text-[var(--muted-2)]">
+          <span className="font-semibold text-[var(--danger)]">admin</span>
+          {" · "}
+          hanime bridge unreachable at{" "}
+          <code className="text-[var(--foreground)]">
+            {hanime.status.baseUrl}
+          </code>
+          {hanime.status.error ? (
+            <>
+              {" — "}
+              <code className="text-[var(--foreground)]">
+                {hanime.status.error}
+              </code>
+            </>
+          ) : null}
+          . Check{" "}
+          <code className="text-[var(--foreground)]">
+            systemctl status chetmedia-hanime
+          </code>
+          ,{" "}
+          <code className="text-[var(--foreground)]">
+            HANIME_API_URL
+          </code>{" "}
+          in systemd EnvironmentFile, then restart{" "}
+          <code className="text-[var(--foreground)]">chetmedia-web</code>.
         </p>
       ) : null}
 
@@ -127,7 +244,7 @@ export default async function HentaiCatalogPage({
         </button>
       </form>
 
-      {!query ? (
+      {!query && hanimeUp ? (
         <div className="mt-6 flex flex-wrap gap-2">
           {TIMES.map((t) => (
             <Link
@@ -174,14 +291,7 @@ export default async function HentaiCatalogPage({
       ) : null}
 
       <div className="mt-8">
-        <HentaiGrid
-          items={items}
-          empty={
-            healthy
-              ? "Ничего не найдено"
-              : "Каталог недоступен — мост не запущен"
-          }
-        />
+        <HentaiGrid items={feed} empty={emptyMessage} />
       </div>
 
       <div className="mt-8 flex items-center justify-between gap-3">
@@ -200,7 +310,7 @@ export default async function HentaiCatalogPage({
         ) : (
           <span />
         )}
-        {items.length >= 12 ? (
+        {hasMore ? (
           <Link
             href={buildHref({
               q: query || undefined,

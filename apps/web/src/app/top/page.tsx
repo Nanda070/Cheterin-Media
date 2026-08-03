@@ -5,7 +5,6 @@ import {
   fetchAnicliTop,
 } from "@/lib/anicli/client";
 import { filterAdultAnime } from "@/lib/anime/adult";
-import { getCurrentUser } from "@/lib/auth/session";
 import { fetchTopAnime, type ShikimoriAnime } from "@/lib/shikimori/client";
 
 export const metadata = { title: "Топ 100" };
@@ -32,14 +31,12 @@ function mergeUnique(
 }
 
 export default async function TopPage() {
-  const user = await getCurrentUser();
-  const allowAdult = Boolean(user?.canViewAdult);
   let items: ShikimoriAnime[] = [];
   let subtitle = "Рейтинг AniLibria";
 
   const catalogTop = await fetchAnicliTop(TOP_LIMIT);
   if (catalogTop.length) {
-    items = filterAdultAnime(catalogTop.map(anicliToAnime), allowAdult);
+    items = filterAdultAnime(catalogTop.map(anicliToAnime), false);
   }
 
   if (items.length < TOP_LIMIT) {
@@ -47,7 +44,7 @@ export default async function TopPage() {
     if (ongoing.length) {
       items = mergeUnique(
         items,
-        filterAdultAnime(ongoing.map(anicliToAnime), allowAdult),
+        filterAdultAnime(ongoing.map(anicliToAnime), false),
         TOP_LIMIT,
       );
       if (!catalogTop.length) subtitle = "Онгоинги AniLibria";
@@ -55,7 +52,7 @@ export default async function TopPage() {
   }
 
   if (items.length < TOP_LIMIT) {
-    const shikiTop = filterAdultAnime(await fetchTopAnime(TOP_LIMIT), allowAdult);
+    const shikiTop = filterAdultAnime(await fetchTopAnime(TOP_LIMIT), false);
     if (shikiTop.length) {
       if (!items.length) {
         items = shikiTop.slice(0, TOP_LIMIT);

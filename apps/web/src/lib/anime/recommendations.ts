@@ -169,7 +169,6 @@ export async function loadHomeRecommendations(
     const genres = filterAdultGenreMeta(
       (meta as { genres?: { name: string; count: number }[] } | undefined)?.genres ||
         [],
-      allowAdult,
     );
     if (genres.length) {
       const top = genres.slice(0, 2).map((g) => g.name);

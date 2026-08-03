@@ -4,7 +4,11 @@ import { AddToListMenu } from "@/components/add-to-list-menu";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { AnimeSocial } from "@/components/anime-social";
-import { filterAdultAnime, isAdultAnime } from "@/lib/anime/adult";
+import {
+  filterAdultAnime,
+  isAdultAnime,
+  isAdultGenreName,
+} from "@/lib/anime/adult";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
@@ -174,6 +178,9 @@ export default async function AnimePage({
     return <AdultContentBlocked />;
   }
 
+  // Related adult titles only when already on an adult page (discovery stays on /hentai).
+  const relatedAllowAdult = allowAdult && isAdultAnime(anime);
+
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = animeSlug(anime);
@@ -187,12 +194,12 @@ export default async function AnimePage({
     shikimoriId,
     titles: [anime.name, anime.russian, release?.title_en, release?.title],
   });
-  const related = filterAdultAnime(relatedRaw, allowAdult);
+  const related = filterAdultAnime(relatedRaw, relatedAllowAdult);
   const similar = await loadSimilarByGenres({
     anime,
     exclude: related,
     limit: 18,
-    allowAdult,
+    allowAdult: relatedAllowAdult,
   });
 
   return (
@@ -271,10 +278,15 @@ export default async function AnimePage({
             <div className="mt-5 flex flex-wrap gap-2">
               {anime.genres.map((g) => {
                 const label = g.russian || g.name;
+                const adult = isAdultGenreName(label);
                 return (
                   <Link
                     key={g.id}
-                    href={`/catalog?genre=${encodeURIComponent(label)}`}
+                    href={
+                      adult
+                        ? "/hentai"
+                        : `/catalog?genre=${encodeURIComponent(label)}`
+                    }
                     className="rounded-full border border-[var(--card-border)] bg-[var(--card)] px-3 py-1 text-xs text-[var(--muted)] transition-colors hover:border-[var(--accent)]/45 hover:text-white"
                   >
                     {label}

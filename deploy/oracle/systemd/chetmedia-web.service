@@ -10,6 +10,10 @@ Group=chetmedia
 WorkingDirectory=/opt/chetmedia/apps/web
 Environment=NODE_ENV=production
 Environment=PORT=3000
+# Runtime env for server-side fetches (ANICLI_API_URL, HANIME_API_URL, secrets).
+# HANIME_API_URL must be available at *runtime* (not NEXT_PUBLIC / not build-only).
+# Use KEY=value without surrounding quotes — systemd EnvironmentFile keeps quotes literal.
+# After editing .env.local: sudo systemctl restart chetmedia-web
 EnvironmentFile=-/opt/chetmedia/apps/web/.env.local
 ExecStart=/usr/bin/npm run start --prefix /opt/chetmedia/apps/web
 Restart=on-failure
