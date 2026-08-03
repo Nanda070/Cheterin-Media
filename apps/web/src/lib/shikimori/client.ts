@@ -6,7 +6,7 @@ import {
 } from "@/lib/shikimori/types";
 
 export type { ShikimoriAnime };
-export { animePoster, animeSlug, animeTitle };
+export { animePoster, animeSlug, animeTitle, animeYear } from "@/lib/shikimori/types";
 
 const SHIKIMORI_GRAPHQL = "https://shikimori.one/api/graphql";
 const SHIKIMORI_REST = "https://shikimori.one/api";

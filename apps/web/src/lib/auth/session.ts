@@ -7,10 +7,17 @@ import { sessions, users, type User } from "@/lib/db/schema";
 export const SESSION_COOKIE = "chetmedia_session";
 const SESSION_DAYS = 30;
 
-export type AuthUser = User & { isAdmin: boolean };
+export type AuthUser = User & { isAdmin: boolean; canViewAdult: boolean };
 
 export function isAdminUser(user: Pick<User, "role"> | null | undefined): boolean {
   return user?.role === "admin";
+}
+
+export function canViewAdult(
+  user: Pick<User, "role" | "adultContent"> | null | undefined,
+): boolean {
+  if (!user) return false;
+  return isAdminUser(user) || Boolean(user.adultContent);
 }
 
 function newId() {
@@ -77,7 +84,12 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     return null;
   }
 
-  return { ...row.user, isAdmin: isAdminUser(row.user) };
+  const isAdmin = isAdminUser(row.user);
+  return {
+    ...row.user,
+    isAdmin,
+    canViewAdult: isAdmin || Boolean(row.user.adultContent),
+  };
 }
 
 /** Redirects to login (or home if signed in but not admin). */
@@ -95,15 +107,21 @@ export type PublicUser = {
   displayName: string | null;
   role: string;
   isAdmin: boolean;
+  adultContent: boolean;
+  canViewAdult: boolean;
 };
 
 export function toPublicUser(user: User): PublicUser {
+  const isAdmin = isAdminUser(user);
+  const adultContent = Boolean(user.adultContent);
   return {
     id: user.id,
     email: user.email,
     username: user.username,
     displayName: user.displayName,
     role: user.role,
-    isAdmin: isAdminUser(user),
+    isAdmin,
+    adultContent,
+    canViewAdult: isAdmin || adultContent,
   };
 }

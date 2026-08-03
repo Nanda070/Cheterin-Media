@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { WatchPlayer } from "@/components/watch-player";
 import {
   anicliToAnime,
@@ -11,12 +12,16 @@ import {
   resolveEpisodeSources,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
+import { isAdultAnime } from "@/lib/anime/adult";
+import { getCurrentUser } from "@/lib/auth/session";
 import {
   animePoster,
   animeSlug,
   animeTitle,
+  animeYear,
   fetchAnimeById,
   softFetchAnimeByTitles,
+  type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 import {
   honestEpisodesTotal,
@@ -29,6 +34,12 @@ const SECONDARY: CatalogSlugSource[] = ["animevost", "kodik", "alloha", "collaps
 
 /** Don't block TTFB on slow multi-provider merge; client finishes via /api/watch/resolve. */
 const RESOLVE_SSR_BUDGET_MS = 2200;
+
+function enrichGenres(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | undefined) {
+  if (!anime.genres?.length && shiki?.genres?.length) {
+    anime.genres = shiki.genres;
+  }
+}
 
 export default async function WatchPage({
   params,
@@ -43,6 +54,9 @@ export default async function WatchPage({
   const parsed = parseCatalogSlug(slug);
   const episode = Number(episodeRaw);
   if (!parsed || !Number.isFinite(episode) || episode < 1) notFound();
+
+  const user = await getCurrentUser();
+  const allowAdult = Boolean(user?.canViewAdult);
 
   if (parsed.source === "anilibria") {
     const [bridgeOk, detail] = await Promise.all([
@@ -62,6 +76,12 @@ export default async function WatchPage({
       anime.name,
       anime.russian,
     ]);
+    enrichGenres(anime, shiki);
+
+    if (isAdultAnime(anime) && !allowAdult) {
+      return <AdultContentBlocked />;
+    }
+
     // Fast path: local AniLibria HLS only — other providers load client-side.
     const sources = toWatchSources(episodeSourcesFromRelease(detail, episode));
     const fromEps = detail.episodes
@@ -96,6 +116,7 @@ export default async function WatchPage({
 
     return (
       <WatchPlayer
+        key={`${canonicalSlug}-${episode}`}
         shikimoriId={Number(shiki?.id) || Number(parsed.id)}
         slug={canonicalSlug}
         title={title}
@@ -118,6 +139,18 @@ export default async function WatchPage({
     if (!card) notFound();
 
     const anime = anicliToAnime(card);
+    const shiki = await softFetchAnimeByTitles([
+      card.title_en,
+      card.title,
+      anime.name,
+      anime.russian,
+    ]);
+    enrichGenres(anime, shiki);
+
+    if (isAdultAnime(anime) && !allowAdult) {
+      return <AdultContentBlocked />;
+    }
+
     const title = animeTitle(anime);
     const poster = animePoster(anime);
     const canonicalSlug = animeSlug(anime);
@@ -127,6 +160,9 @@ export default async function WatchPage({
       titleEn: anime.name,
       episode,
       shikimoriId: card.shikimori_id || undefined,
+      # Prefer Shikimori kind; fall back to provider type mapped in anicliToAnime.
+      kind: shiki?.kind || anime.kind || undefined,
+      year: animeYear(shiki || {}) ?? animeYear(anime) ?? undefined,
     };
 
     const resolved = bridgeOk
@@ -150,6 +186,7 @@ export default async function WatchPage({
 
     return (
       <WatchPlayer
+        key={`${canonicalSlug}-${episode}`}
         shikimoriId={Number(card.shikimori_id) || 0}
         slug={canonicalSlug}
         title={title}
@@ -170,6 +207,10 @@ export default async function WatchPage({
   ]);
   if (!anime) notFound();
 
+  if (isAdultAnime(anime) && !allowAdult) {
+    return <AdultContentBlocked />;
+  }
+
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = animeSlug(anime);
@@ -180,6 +221,8 @@ export default async function WatchPage({
     titleEn: anime.name,
     episode,
     shikimoriId: parsed.id,
+    kind: anime.kind || undefined,
+    year: animeYear(anime),
   };
 
   const resolved = bridgeOk
@@ -203,6 +246,7 @@ export default async function WatchPage({
 
   return (
     <WatchPlayer
+      key={`${canonicalSlug}-${episode}`}
       shikimoriId={Number(parsed.id)}
       slug={canonicalSlug}
       title={title}

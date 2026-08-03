@@ -40,6 +40,13 @@ import {
   toggleMediaFullscreen,
 } from "@/lib/player/apple";
 import {
+  bindHlsRecovery,
+  destroyHls,
+  HLS_FAST,
+  withCacheBust,
+  type HlsRecovery,
+} from "@/lib/player/hls";
+import {
   applyPlayerVolume,
   getPlayerMuted,
   getPlayerVolume,
@@ -292,25 +299,6 @@ function inOpeningRange(
   return t >= 0 && t < end - 1;
 }
 
-const HLS_FAST = {
-  enableWorker: true,
-  lowLatencyMode: false,
-  backBufferLength: 30,
-  maxBufferLength: 18,
-  maxMaxBufferLength: 40,
-  maxBufferSize: 40 * 1000 * 1000,
-  maxBufferHole: 0.3,
-  startFragPrefetch: true,
-  testBandwidth: true,
-  progressive: true,
-  fragLoadingTimeOut: 12000,
-  manifestLoadingTimeOut: 8000,
-  levelLoadingTimeOut: 8000,
-  abrEwmaDefaultEstimate: 1_500_000,
-  abrBandWidthFactor: 0.85,
-  abrBandWidthUpFactor: 0.7,
-} as const;
-
 const ROOM_DRIFT_SEC = 2.5;
 
 type SubtitleTrackOption = { id: number; label: string };
@@ -342,6 +330,7 @@ export function WatchPlayer({
   const shellRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const hlsRecoveryRef = useRef<HlsRecovery | null>(null);
   // Wait for room state before autoplay when joined via ?room=
   const userPausedRef = useRef(Boolean(roomCode));
   const holdForResumeRef = useRef(false);
@@ -353,6 +342,14 @@ export function WatchPlayer({
   const lastRoomReportAt = useRef(0);
   const autoNextArmedRef = useRef(true);
   const activeRef = useRef(0);
+  const episodeRef = useRef(episode);
+  const episodesTotalRef = useRef(episodesTotalProp);
+  const slugRef = useRef(slug);
+  const roomCodeRef = useRef(roomCode);
+  const refreshingStreamRef = useRef(false);
+  const mediaGenerationRef = useRef(0);
+  const hardReloadUrlRef = useRef<string | null>(null);
+  const streamRefreshAttemptsRef = useRef(0);
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
@@ -397,10 +394,15 @@ export function WatchPlayer({
   } | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
+  const [mediaReloadNonce, setMediaReloadNonce] = useState(0);
   const inviteCopyTimer = useRef<number | null>(null);
   const roomIsHostRef = useRef(false);
   const epPickerRef = useRef<HTMLDivElement | null>(null);
   activeRef.current = active;
+  episodeRef.current = episode;
+  episodesTotalRef.current = episodesTotal;
+  slugRef.current = slug;
+  roomCodeRef.current = roomCode;
 
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
@@ -408,6 +410,9 @@ export function WatchPlayer({
     setEpisodesTotal(episodesTotalProp);
     setActive(pickDefaultSource(sourcesProp));
     autoNextArmedRef.current = true;
+    hardReloadUrlRef.current = null;
+    streamRefreshAttemptsRef.current = 0;
+    setMediaReloadNonce(0);
     setSubtitleTracks([]);
     setSubtitleTrack(-1);
     setHlsLevels([]);
@@ -439,6 +444,10 @@ export function WatchPlayer({
     }
     if (resolveQuery.anilibriaId != null && String(resolveQuery.anilibriaId)) {
       q.set("anilibria_id", String(resolveQuery.anilibriaId));
+    }
+    if (resolveQuery.kind) q.set("kind", String(resolveQuery.kind));
+    if (resolveQuery.year != null && Number.isFinite(Number(resolveQuery.year))) {
+      q.set("year", String(Math.trunc(Number(resolveQuery.year))));
     }
     // When user picks Kodik/Alloha, skip AniLibria search (faster). When they
     // pick AniLibria or force a full retry, never skip — empty-state must not
@@ -529,6 +538,8 @@ export function WatchPlayer({
     resolveQuery?.episode,
     resolveQuery?.shikimoriId,
     resolveQuery?.anilibriaId,
+    resolveQuery?.kind,
+    resolveQuery?.year,
     resolveQuery?.skipAnilibria,
     episode,
     slug,
@@ -729,6 +740,7 @@ export function WatchPlayer({
         voice,
         updatedAt: Date.now(),
       });
+      // Progress API must never interrupt playback (guest / expired session → ok).
       void fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -745,6 +757,94 @@ export function WatchPlayer({
     [shikimoriId, slug, title, episode, poster],
   );
 
+  /** Full document navigation avoids App Router soft-nav races with empty SSR sources. */
+  const goToEpisode = useCallback(
+    (target: number) => {
+      if (!Number.isFinite(target) || target < 1) return;
+      const total = episodesTotalRef.current;
+      if (total > 0 && target > total) return;
+      const room = roomCodeRef.current;
+      const q = room ? `?room=${encodeURIComponent(room)}` : "";
+      window.location.assign(`/watch/${slugRef.current}/${target}${q}`);
+    },
+    [],
+  );
+
+  /**
+   * Re-fetch resolve and swap the active source URL when CDN/proxy links die
+   * (typical after ~20–40 min on signed playlists). Preserves playhead via seekResumeRef.
+   */
+  const refreshStreamSource = useCallback(async (): Promise<boolean> => {
+    if (!resolveQuery?.title || !bridgeOk || refreshingStreamRef.current) return false;
+    if (streamRefreshAttemptsRef.current >= 2) return false;
+    streamRefreshAttemptsRef.current += 1;
+    refreshingStreamRef.current = true;
+    try {
+      const video = videoRef.current;
+      if (video && video.currentTime > 0.5) {
+        seekResumeRef.current = video.currentTime;
+      }
+      const q = new URLSearchParams({
+        title: resolveQuery.title,
+        episode: String(resolveQuery.episode),
+      });
+      if (resolveQuery.titleEn) q.set("title_en", resolveQuery.titleEn);
+      if (resolveQuery.shikimoriId != null && String(resolveQuery.shikimoriId)) {
+        q.set("shikimori_id", String(resolveQuery.shikimoriId));
+      }
+      if (resolveQuery.anilibriaId != null && String(resolveQuery.anilibriaId)) {
+        q.set("anilibria_id", String(resolveQuery.anilibriaId));
+      }
+      if (resolveQuery.kind) q.set("kind", String(resolveQuery.kind));
+      if (resolveQuery.year != null && Number.isFinite(Number(resolveQuery.year))) {
+        q.set("year", String(Math.trunc(Number(resolveQuery.year))));
+      }
+      const res = await fetch(`/api/watch/resolve?${q.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { sources?: WatchSource[] };
+      const incoming = Array.isArray(data.sources) ? data.sources : [];
+      if (!incoming.length) return false;
+
+      const current = sources[activeRef.current] || null;
+      let nextIdx = 0;
+      if (current) {
+        const match = incoming.findIndex(
+          (s) =>
+            s.provider === current.provider &&
+            voiceOf(s) === voiceOf(current) &&
+            (s.quality || 0) === (current.quality || 0),
+        );
+        const soft =
+          match >= 0
+            ? match
+            : incoming.findIndex((s) => s.provider === current.provider);
+        nextIdx = soft >= 0 ? soft : pickDefaultSource(incoming);
+      } else {
+        nextIdx = pickDefaultSource(incoming);
+      }
+
+      const next = incoming[nextIdx];
+      if (!next?.hlsUrl) return false;
+      // Force media effect to re-run even if the CDN path looks identical.
+      next.hlsUrl = withCacheBust(next.hlsUrl);
+
+      setSources(incoming);
+      setActive(nextIdx);
+      setError(null);
+      setBuffering(true);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshingStreamRef.current = false;
+    }
+  }, [resolveQuery, bridgeOk, sources]);
+
+  const refreshStreamSourceRef = useRef(refreshStreamSource);
+  refreshStreamSourceRef.current = refreshStreamSource;
+
   const onResumeContinue = useCallback(() => {
     if (!resumeOffer) return;
     const offer = resumeOffer;
@@ -757,7 +857,7 @@ export function WatchPlayer({
     }
     if (offer.episode !== episode) {
       setPendingResume(offer);
-      window.location.href = `/watch/${offer.slug}/${offer.episode}`;
+      window.location.assign(`/watch/${offer.slug}/${offer.episode}`);
       return;
     }
     const video = videoRef.current;
@@ -832,28 +932,80 @@ export function WatchPlayer({
 
   const skipEnding = useCallback(() => {
     if (episode < episodesTotal) {
-      const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
-      window.location.href = `/watch/${slug}/${episode + 1}${q}`;
+      goToEpisode(episode + 1);
       return;
     }
     const video = videoRef.current;
     if (video) video.currentTime = video.duration || video.currentTime;
-  }, [episode, episodesTotal, slug, roomCode]);
+  }, [episode, episodesTotal, goToEpisode]);
+
+  const recoverPlayback = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    setError(null);
+    setBuffering(true);
+    hlsRecoveryRef.current?.nudge();
+    try {
+      const hls = hlsRef.current;
+      if (hls) hls.startLoad();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await video.play();
+      if (!video.paused && video.readyState >= 2) {
+        setBuffering(false);
+        return;
+      }
+    } catch {
+      /* fall through */
+    }
+    if (video.currentTime > 0.5) seekResumeRef.current = video.currentTime;
+    // Soft remount of the same URL (cache-bust inside media effect via nonce).
+    setMediaReloadNonce((n) => n + 1);
+    // If remount still fails, media effect onExhausted will re-resolve.
+    window.setTimeout(() => {
+      const v = videoRef.current;
+      if (v && v.paused && !userPausedRef.current) {
+        void refreshStreamSourceRef.current();
+      }
+    }, 4000);
+  }, []);
 
   const togglePause = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
       userPausedRef.current = false;
-      void video.play().catch(() => undefined);
-      reportRoomSync(true);
+      void (async () => {
+        try {
+          await video.play();
+          reportRoomSync(true);
+          // Stalled after long pause: play() resolves but nothing buffers.
+          window.setTimeout(() => {
+            const v = videoRef.current;
+            if (
+              !v ||
+              userPausedRef.current ||
+              v.ended ||
+              !v.paused && v.readyState >= 3
+            ) {
+              return;
+            }
+            void recoverPlayback();
+          }, 1500);
+        } catch {
+          await recoverPlayback();
+          reportRoomSync(true);
+        }
+      })();
     } else {
       userPausedRef.current = true;
       video.pause();
       reportRoomSync(false);
     }
     revealUi();
-  }, [revealUi, reportRoomSync]);
+  }, [revealUi, reportRoomSync, recoverPlayback]);
 
   const toggleMute = useCallback(() => {
     const video = videoRef.current;
@@ -1055,6 +1207,7 @@ export function WatchPlayer({
     const video = videoRef.current;
     if (!source?.hlsUrl) return;
 
+    const generation = ++mediaGenerationRef.current;
     setError(null);
     setBuffering(true);
     setShowOp(false);
@@ -1077,20 +1230,32 @@ export function WatchPlayer({
     setMuted(video.muted);
     if (video.volume > 0) volumeBeforeMute.current = video.volume;
     let lastSaved = 0;
+    const streamUrl =
+      mediaReloadNonce > 0 ? withCacheBust(source.hlsUrl) : source.hlsUrl;
 
     const onWaiting = () => {
       if (!video.paused) setBuffering(true);
     };
     const onPlaying = () => {
-      userPausedRef.current = false;
       setPaused(false);
       setBuffering(false);
     };
     const onPause = () => {
-      userPausedRef.current = true;
+      // Do NOT set userPausedRef here — buffer stalls / tab freezes also fire pause.
+      // Intentional pauses go through togglePause / resume hold.
       setPaused(true);
       setBuffering(false);
       setUiVisible(true);
+    };
+    const onStalled = () => {
+      if (userPausedRef.current || video.ended) return;
+      setBuffering(true);
+      hlsRecoveryRef.current?.nudge();
+      try {
+        hlsRef.current?.startLoad();
+      } catch {
+        /* ignore */
+      }
     };
     const onCanPlay = () => {
       if (!video.paused) setBuffering(false);
@@ -1128,10 +1293,13 @@ export function WatchPlayer({
 
     const goNextEpisode = () => {
       if (!autoNextArmedRef.current) return;
-      if (!(episode < episodesTotal)) return;
+      const ep = episodeRef.current;
+      const total = episodesTotalRef.current;
+      if (!(ep < total)) return;
       autoNextArmedRef.current = false;
-      const roomQ = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
-      window.location.href = `/watch/${slug}/${episode + 1}${roomQ}`;
+      const room = roomCodeRef.current;
+      const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
+      window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
     };
 
     const onEnded = () => {
@@ -1194,14 +1362,19 @@ export function WatchPlayer({
         e.preventDefault();
         toggleMuteRef.current();
       } else if (e.key === "n" || e.key === "N") {
-        if (episode < episodesTotal) {
-          const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
-          window.location.href = `/watch/${slug}/${episode + 1}${q}`;
+        const ep = episodeRef.current;
+        const total = episodesTotalRef.current;
+        if (ep < total) {
+          const room = roomCodeRef.current;
+          const q = room ? `?room=${encodeURIComponent(room)}` : "";
+          window.location.assign(`/watch/${slugRef.current}/${ep + 1}${q}`);
         }
       } else if (e.key === "p" || e.key === "P") {
-        if (episode > 1) {
-          const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
-          window.location.href = `/watch/${slug}/${episode - 1}${q}`;
+        const ep = episodeRef.current;
+        if (ep > 1) {
+          const room = roomCodeRef.current;
+          const q = room ? `?room=${encodeURIComponent(room)}` : "";
+          window.location.assign(`/watch/${slugRef.current}/${ep - 1}${q}`);
         }
       } else if (e.key === "s" || e.key === "S") {
         skipOpeningRef.current();
@@ -1216,9 +1389,15 @@ export function WatchPlayer({
     };
 
     const loadTimeout = window.setTimeout(() => {
+      if (generation !== mediaGenerationRef.current) return;
       if (video.readyState < 2 && !userPausedRef.current) {
-        setBuffering(false);
-        setError("Поток не отвечает. Смени качество или обнови страницу.");
+        setBuffering(true);
+        void refreshStreamSourceRef.current().then((ok) => {
+          if (!ok && generation === mediaGenerationRef.current) {
+            setBuffering(false);
+            setError("Поток не отвечает. Смени качество или обнови страницу.");
+          }
+        });
       }
     }, 20000);
 
@@ -1232,13 +1411,29 @@ export function WatchPlayer({
       void video.play().catch(() => undefined);
     };
 
+    const onFatalExhausted = () => {
+      if (generation !== mediaGenerationRef.current) return;
+      if (video.currentTime > 0.5) seekResumeRef.current = video.currentTime;
+      // One cache-busted remount per underlying URL, then re-resolve.
+      if (hardReloadUrlRef.current !== source.hlsUrl) {
+        hardReloadUrlRef.current = source.hlsUrl;
+        setMediaReloadNonce((n) => n + 1);
+        return;
+      }
+      hardReloadUrlRef.current = null;
+      void refreshStreamSourceRef.current().then((ok) => {
+        if (!ok && generation === mediaGenerationRef.current) {
+          setBuffering(false);
+          setError("Не удалось загрузить поток. Попробуй другое качество.");
+        }
+      });
+    };
+
     // Destroy any prior instance first (React Strict Mode remount / source switch).
-    if (hlsRef.current) {
-      hlsRef.current.stopLoad();
-      hlsRef.current.detachMedia();
-      hlsRef.current.destroy();
-      hlsRef.current = null;
-    }
+    hlsRecoveryRef.current?.dispose();
+    hlsRecoveryRef.current = null;
+    destroyHls(hlsRef.current);
+    hlsRef.current = null;
     setHlsLevels([]);
     setHlsLevelId(-1);
 
@@ -1247,7 +1442,7 @@ export function WatchPlayer({
       !isProgressiveMp4(source) && shouldPreferNativeHls(video);
 
     if (isProgressiveMp4(source) || useNativeHls) {
-      video.src = source.hlsUrl;
+      video.src = streamUrl;
       video.addEventListener("loadedmetadata", tryPlay, { once: true });
       video.addEventListener(
         "loadedmetadata",
@@ -1257,12 +1452,20 @@ export function WatchPlayer({
         },
         { once: true },
       );
+      video.addEventListener("error", onFatalExhausted);
       // Safari often adds textTracks after metadata.
       video.textTracks?.addEventListener("addtrack", onNativeTextTrackAdded);
     } else if (Hls.isSupported()) {
       const hls = new Hls({ ...HLS_FAST });
       hlsRef.current = hls;
-      hls.loadSource(source.hlsUrl);
+      const recovery = bindHlsRecovery(hls, {
+        onRecovering: () => {
+          if (generation === mediaGenerationRef.current) setBuffering(true);
+        },
+        onExhausted: () => onFatalExhausted(),
+      });
+      hlsRecoveryRef.current = recovery;
+      hls.loadSource(streamUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         const levels = (hls.levels || [])
@@ -1314,22 +1517,30 @@ export function WatchPlayer({
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         if (!video.paused) setBuffering(false);
       });
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        setBuffering(false);
-        setError("Не удалось загрузить поток. Попробуй другое качество.");
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      });
     } else {
-      video.src = source.hlsUrl;
+      video.src = streamUrl;
       video.addEventListener("loadedmetadata", tryPlay, { once: true });
+      video.addEventListener("error", onFatalExhausted);
     }
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (userPausedRef.current || video.ended) return;
+      // Tab back after long idle — CDN tokens often die; nudge then remount if needed.
+      hlsRecoveryRef.current?.nudge();
+      if (video.paused || video.readyState < 2) {
+        void video.play().catch(() => {
+          if (video.currentTime > 0.5) seekResumeRef.current = video.currentTime;
+          setMediaReloadNonce((n) => n + 1);
+        });
+      }
+    };
 
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("waiting", onWaiting);
     video.addEventListener("playing", onPlaying);
     video.addEventListener("pause", onPause);
+    video.addEventListener("stalled", onStalled);
     video.addEventListener("canplay", onCanPlay);
     video.addEventListener("loadedmetadata", onMeta);
     video.addEventListener("durationchange", onMeta);
@@ -1337,6 +1548,7 @@ export function WatchPlayer({
     video.addEventListener("progress", onProgress);
     video.addEventListener("ended", onEnded);
     window.addEventListener("keydown", onKey, true);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       window.clearTimeout(loadTimeout);
@@ -1344,35 +1556,34 @@ export function WatchPlayer({
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("pause", onPause);
+      video.removeEventListener("stalled", onStalled);
       video.removeEventListener("canplay", onCanPlay);
       video.removeEventListener("loadedmetadata", onMeta);
       video.removeEventListener("durationchange", onMeta);
       video.removeEventListener("volumechange", onVol);
       video.removeEventListener("progress", onProgress);
       video.removeEventListener("ended", onEnded);
+      video.removeEventListener("error", onFatalExhausted);
       video.textTracks?.removeEventListener("addtrack", onNativeTextTrackAdded);
       window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("visibilitychange", onVisibility);
       video.pause();
-      const hls = hlsRef.current;
-      if (hls) {
-        hls.stopLoad();
-        hls.detachMedia();
-        hls.destroy();
-        hlsRef.current = null;
-      }
+      hlsRecoveryRef.current?.dispose();
+      hlsRecoveryRef.current = null;
+      destroyHls(hlsRef.current);
+      hlsRef.current = null;
       video.removeAttribute("src");
       video.load();
     };
+    // episode/episodesTotal/slug/roomCode read via refs — must NOT remount media mid-watch
+    // when resolve bumps the episode total.
   }, [
     source?.hlsUrl,
     source?.type,
     source?.opening?.start,
     source?.opening?.stop,
     source?.ending?.start,
-    episode,
-    episodesTotal,
-    slug,
-    roomCode,
+    mediaReloadNonce,
   ]);
 
   useEffect(() => subscribeFullscreenChange(setIsFs), []);
@@ -1671,9 +1882,13 @@ export function WatchPlayer({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {episode > 1 ? (
-            <Link href={`/watch/${slug}/${episode - 1}${roomQuery}`} className="cm-chip">
+            <button
+              type="button"
+              className="cm-chip"
+              onClick={() => goToEpisode(episode - 1)}
+            >
               ← {episode - 1}
-            </Link>
+            </button>
           ) : null}
           {episodesTotal > 0 ? (
             <div className="cm-ep-picker" ref={epPickerRef}>
@@ -1697,16 +1912,19 @@ export function WatchPlayer({
                     {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
                       const on = n === episode;
                       return (
-                        <Link
+                        <button
                           key={n}
-                          href={`/watch/${slug}/${n}${roomQuery}`}
+                          type="button"
                           role="option"
                           aria-selected={on}
                           className={`cm-ep-item ${on ? "is-on" : ""}`}
-                          onClick={() => setEpPickerOpen(false)}
+                          onClick={() => {
+                            setEpPickerOpen(false);
+                            if (n !== episode) goToEpisode(n);
+                          }}
                         >
                           {n}
-                        </Link>
+                        </button>
                       );
                     })}
                   </div>
@@ -1715,9 +1933,13 @@ export function WatchPlayer({
             </div>
           ) : null}
           {episode < episodesTotal ? (
-            <Link href={`/watch/${slug}/${episode + 1}${roomQuery}`} className="cm-chip">
+            <button
+              type="button"
+              className="cm-chip"
+              onClick={() => goToEpisode(episode + 1)}
+            >
               {episode + 1} →
-            </Link>
+            </button>
           ) : null}
           <Link
             href={`/anime/${slug}`}

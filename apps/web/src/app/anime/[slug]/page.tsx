@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddToListMenu } from "@/components/add-to-list-menu";
+import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { AnimeSocial } from "@/components/anime-social";
+import { filterAdultAnime, isAdultAnime } from "@/lib/anime/adult";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
@@ -166,13 +168,18 @@ export default async function AnimePage({
 
   const { anime, numericId, episodeCount, source, releaseId, release, shikimoriId } = loaded;
   const user = await getCurrentUser();
+  const allowAdult = Boolean(user?.canViewAdult);
+
+  if (isAdultAnime(anime) && !allowAdult) {
+    return <AdultContentBlocked />;
+  }
 
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = animeSlug(anime);
   const scoreLabel = displayScore(anime.score);
 
-  const related = await loadRelatedAnime({
+  const relatedRaw = await loadRelatedAnime({
     source,
     releaseId,
     anime,
@@ -180,10 +187,12 @@ export default async function AnimePage({
     shikimoriId,
     titles: [anime.name, anime.russian, release?.title_en, release?.title],
   });
+  const related = filterAdultAnime(relatedRaw, allowAdult);
   const similar = await loadSimilarByGenres({
     anime,
     exclude: related,
     limit: 18,
+    allowAdult,
   });
 
   return (

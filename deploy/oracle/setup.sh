@@ -66,6 +66,12 @@ sudo -u "$APP_USER" bash -c "
   .venv/bin/pip install -r requirements.txt
 "
 
+echo "==> hanime bridge (npm)"
+sudo -u "$APP_USER" bash -c "
+  cd '$APP_ROOT/services/hanime'
+  npm ci || npm install
+"
+
 echo "==> env file"
 ENV_FILE="$APP_ROOT/apps/web/.env.local"
 if [[ ! -f "$ENV_FILE" ]]; then
@@ -89,20 +95,24 @@ sudo -u "$APP_USER" bash -c "
 
 echo "==> systemd units"
 cp "$SCRIPT_DIR/systemd/chetmedia-bridge.service" /etc/systemd/system/
+cp "$SCRIPT_DIR/systemd/chetmedia-hanime.service" /etc/systemd/system/
 cp "$SCRIPT_DIR/systemd/chetmedia-web.service" /etc/systemd/system/
 # Patch paths if APP_ROOT differs from /opt/chetmedia
 if [[ "$APP_ROOT" != "/opt/chetmedia" ]]; then
   sed -i "s|/opt/chetmedia|$APP_ROOT|g" /etc/systemd/system/chetmedia-bridge.service
+  sed -i "s|/opt/chetmedia|$APP_ROOT|g" /etc/systemd/system/chetmedia-hanime.service
   sed -i "s|/opt/chetmedia|$APP_ROOT|g" /etc/systemd/system/chetmedia-web.service
 fi
 if [[ "$APP_USER" != "chetmedia" ]]; then
   sed -i "s|User=chetmedia|User=$APP_USER|g" /etc/systemd/system/chetmedia-bridge.service
   sed -i "s|Group=chetmedia|Group=$APP_USER|g" /etc/systemd/system/chetmedia-bridge.service
+  sed -i "s|User=chetmedia|User=$APP_USER|g" /etc/systemd/system/chetmedia-hanime.service
+  sed -i "s|Group=chetmedia|Group=$APP_USER|g" /etc/systemd/system/chetmedia-hanime.service
   sed -i "s|User=chetmedia|User=$APP_USER|g" /etc/systemd/system/chetmedia-web.service
   sed -i "s|Group=chetmedia|Group=$APP_USER|g" /etc/systemd/system/chetmedia-web.service
 fi
 systemctl daemon-reload
-systemctl enable chetmedia-bridge chetmedia-web
+systemctl enable chetmedia-bridge chetmedia-hanime chetmedia-web
 
 echo "==> nginx"
 cp "$SCRIPT_DIR/nginx/websocket-map.conf" /etc/nginx/conf.d/websocket-map.conf
@@ -121,8 +131,8 @@ ufw --force enable || true
 echo ""
 echo "Done. Next:"
 echo "  1) Edit secrets: $ENV_FILE"
-echo "  2) sudo systemctl restart chetmedia-bridge chetmedia-web"
+echo "  2) sudo systemctl restart chetmedia-bridge chetmedia-hanime chetmedia-web"
 echo "  3) DNS A/AAAA → this VM, then: sudo apt install -y certbot python3-certbot-nginx"
 echo "     sudo certbot --nginx -d chetmedia.com -d www.chetmedia.com"
 echo "  4) Discord portal Redirect URI: https://chetmedia.com/api/auth/discord/callback"
-echo "  5) journalctl -u chetmedia-web -u chetmedia-bridge -f"
+echo "  5) journalctl -u chetmedia-web -u chetmedia-bridge -u chetmedia-hanime -f"

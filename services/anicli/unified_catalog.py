@@ -325,6 +325,7 @@ def _make_card(
     genres: Optional[list[str]] = None,
     score: Optional[float] = None,
     popularity: Optional[int] = None,
+    media_type: Optional[str] = None,
 ) -> dict[str, Any]:
     cid = _card_id(provider, raw_id)
     clean_genres = _normalize_genres(genres)
@@ -336,6 +337,7 @@ def _make_card(
         "title": title,
         "title_en": title_en,
         "year": year,
+        "type": str(media_type).upper() if media_type else None,
         "poster": poster,
         "backdrop": backdrop,
         "episodes_total": episodes_total,
@@ -387,6 +389,8 @@ def _merge_into(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str,
     base["shikimori_id"] = base.get("shikimori_id") or donor.get("shikimori_id")
     base["mal_id"] = base.get("mal_id") or donor.get("mal_id")
     base["kinopoisk_id"] = base.get("kinopoisk_id") or donor.get("kinopoisk_id")
+    if not base.get("type"):
+        base["type"] = donor.get("type")
     if not base.get("year"):
         base["year"] = donor.get("year")
     if not base.get("episodes_total"):
@@ -490,6 +494,7 @@ def fetch_anilibria_cards(extractor: Any, release_card_fn: Any) -> list[dict[str
             genres=genres,
             score=score,
             popularity=popularity,
+            media_type=built.get("type"),
         )
         with lock:
             cards.append(card)
@@ -1110,6 +1115,7 @@ def search_anilibria(extractor: Any, release_card_fn: Any, query: str) -> list[d
                 genres=genres,
                 score=score,
                 popularity=popularity,
+                media_type=built.get("type"),
             )
         )
     return cards

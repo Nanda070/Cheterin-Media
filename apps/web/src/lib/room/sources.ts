@@ -6,8 +6,9 @@ import {
   parseCatalogSlug,
   proxiedHlsUrl,
   resolveEpisodeSources,
+  anicliToAnime,
 } from "@/lib/anicli/client";
-import { animeTitle, fetchAnimeById } from "@/lib/shikimori/client";
+import { animeTitle, animeYear, fetchAnimeById } from "@/lib/shikimori/client";
 
 export type RoomHlsSource = {
   label: string;
@@ -82,11 +83,14 @@ export async function resolveRoomSources(params: {
     const card = await fetchProviderLookup(parsed.source, parsed.id, parsed.titleHint);
     const title = card?.title || params.title;
     const titleEn = card?.title_en;
+    const anime = card ? anicliToAnime(card) : null;
     const resolved = await resolveEpisodeSources({
       title,
       titleEn,
       episode: params.episode,
       shikimoriId: card?.shikimori_id || undefined,
+      kind: anime?.kind || undefined,
+      year: card?.year ?? undefined,
     });
     return { sources: toRoomSources(resolved.sources || []), bridgeOk };
   }
@@ -98,6 +102,8 @@ export async function resolveRoomSources(params: {
     titleEn: anime?.name,
     episode: params.episode,
     shikimoriId: parsed.id,
+    kind: anime?.kind || undefined,
+    year: anime ? animeYear(anime) : undefined,
   });
 
   return { sources: toRoomSources(resolved.sources || []), bridgeOk };

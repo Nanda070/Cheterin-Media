@@ -7,6 +7,12 @@ import {
   fetchUnifiedSearch,
 } from "@/lib/anicli/client";
 import {
+  filterAdultAnime,
+  filterAdultGenreMeta,
+  isAdultGenreName,
+} from "@/lib/anime/adult";
+import { getCurrentUser } from "@/lib/auth/session";
+import {
   buildCatalogHref,
   type CatalogGenreMeta,
 } from "@/lib/catalog-url";
@@ -47,9 +53,14 @@ export default async function CatalogPage({
     order?: string;
   }>;
 }) {
+  const user = await getCurrentUser();
+  const allowAdult = Boolean(user?.canViewAdult);
   const params = await searchParams;
   const { q, page: pageRaw, sort: sortRaw, order: orderRaw } = params;
-  const selectedGenres = parseGenres(params.genre);
+  const selectedGenresRaw = parseGenres(params.genre);
+  const selectedGenres = allowAdult
+    ? selectedGenresRaw
+    : selectedGenresRaw.filter((g) => !isAdultGenreName(g));
   const sort = sortRaw && VALID_SORTS.has(sortRaw) ? sortRaw : undefined;
   const order =
     orderRaw === "asc" || orderRaw === "desc"
@@ -73,14 +84,14 @@ export default async function CatalogPage({
 
   if (useLiveSearch) {
     const unified = await fetchUnifiedSearch(query!, 42);
-    items = unified.map(anicliToAnime);
+    items = filterAdultAnime(unified.map(anicliToAnime), allowAdult);
     if (!items.length) {
-      items = await searchAnime(query!, 42);
+      items = filterAdultAnime(await searchAnime(query!, 42), allowAdult);
     }
     // Still load genre chips from browse meta (cheap page=1).
     const { meta } = await fetchUnifiedCatalog({ page: 1, limit: 1 });
     const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
+    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres, allowAdult);
   } else {
     const { results, meta } = await fetchUnifiedCatalog({
       page,
@@ -90,11 +101,11 @@ export default async function CatalogPage({
       sort,
       order,
     });
-    items = results.map(anicliToAnime);
+    items = filterAdultAnime(results.map(anicliToAnime), allowAdult);
     const total = (meta as { total?: number } | undefined)?.total;
     if (typeof total === "number") catalogTotal = total;
     const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
+    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres, allowAdult);
   }
 
   const hasNext =

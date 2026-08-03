@@ -33,6 +33,10 @@ export type WatchResolveQuery = {
   anilibriaId?: string | number | null;
   /** SSR already has AniLibria streams — client enrich should skip AL search. */
   skipAnilibria?: boolean;
+  /** Shikimori kind (tv/movie/ova) — bridge rejects franchise film↔TV swaps. */
+  kind?: string | null;
+  /** Premiere year — disambiguates Rebuild / remakes. */
+  year?: number | null;
 };
 
 export function toWatchSources(list: AnicliSource[]): WatchSource[] {

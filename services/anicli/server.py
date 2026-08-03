@@ -29,11 +29,10 @@ from env_loader import load_local_env
 load_local_env()
 
 from fallbacks import (
-    MIN_TITLE_MATCH_SCORE,
-    best_title_score,
     health_flags,
     merge_episodes_total,
     merge_provider_sources,
+    pick_anilibria_search_item,
     try_fallbacks,
 )
 from unified_catalog import (
@@ -186,6 +185,11 @@ def _release_card(
         "title_en": name.get("english"),
         "alias": data.get("alias"),
         "year": data.get("year"),
+        "type": (
+            (data.get("type") or {}).get("value")
+            if isinstance(data.get("type"), dict)
+            else data.get("type")
+        ),
         "is_ongoing": data.get("is_ongoing"),
         "episodes_total": _episodes_total(data, episodes_for_total),
         "description": data.get("description"),
@@ -442,6 +446,16 @@ def resolve(
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
     anilibria_id: Optional[int] = Query(None, ge=1),
+    kind: Optional[str] = Query(
+        None,
+        description="Shikimori/media kind (tv, movie, ova, …) — rejects franchise film↔TV swaps.",
+    ),
+    year: Optional[int] = Query(
+        None,
+        ge=1900,
+        le=2100,
+        description="Title premiere year — disambiguates franchise remakes/rebuilds.",
+    ),
     skip_anilibria: bool = Query(
         False,
         description="When SSR already loaded AniLibria by id — only collect secondary providers.",
@@ -455,6 +469,8 @@ def resolve(
 
     Prefer `anilibria_id` (strict) over fuzzy title search. Never accept a weak
     first-hit from AniLibria search (e.g. «Адский рай» → Helluva Boss).
+    When kind=tv (or episode>1 / year is the TV premiere), franchise movies,
+    short OVA packs, and 1-ep catalogs must not replace series episode 1.
     """
     picked = None
     picked_data: Optional[dict[str, Any]] = None
@@ -483,21 +499,18 @@ def resolve(
                 results = extractor.search(query) or []
             except Exception:
                 continue
-            for item in results:
-                data = getattr(item, "data", None)
-                if not isinstance(data, dict):
-                    continue
-                name = data.get("name") or {}
-                if isinstance(name, str):
-                    main, eng = name, ""
-                else:
-                    main = name.get("main") or ""
-                    eng = name.get("english") or ""
-                sc = best_title_score([main, eng, data.get("alias")], title, title_en)
-                if sc > best_sc:
-                    best_sc = sc
-                    best_item = item
-        if best_item is not None and best_sc >= MIN_TITLE_MATCH_SCORE:
+            item, sc = pick_anilibria_search_item(
+                results,
+                title,
+                title_en,
+                kind=kind,
+                year=year,
+                episode=episode,
+            )
+            if item is not None and sc > best_sc:
+                best_sc = sc
+                best_item = item
+        if best_item is not None:
             picked = best_item
             data = getattr(best_item, "data", None)
             if isinstance(data, dict):

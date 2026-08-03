@@ -1,7 +1,7 @@
 [Unit]
 Description=ChetMedia Next.js web (127.0.0.1:3000)
-After=network.target chetmedia-bridge.service
-Wants=chetmedia-bridge.service
+After=network.target chetmedia-bridge.service chetmedia-hanime.service
+Wants=chetmedia-bridge.service chetmedia-hanime.service
 
 [Service]
 Type=simple

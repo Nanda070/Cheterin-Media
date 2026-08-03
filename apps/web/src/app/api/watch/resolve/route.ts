@@ -15,6 +15,9 @@ export async function GET(req: Request) {
   const titleEn = url.searchParams.get("title_en");
   const shikimoriId = url.searchParams.get("shikimori_id");
   const anilibriaId = url.searchParams.get("anilibria_id");
+  const kind = url.searchParams.get("kind");
+  const yearRaw = url.searchParams.get("year");
+  const year = yearRaw != null && yearRaw !== "" ? Number(yearRaw) : undefined;
   const skipAnilibria = url.searchParams.get("skip_anilibria") === "true";
 
   const resolved = await resolveEpisodeSources({
@@ -23,6 +26,8 @@ export async function GET(req: Request) {
     episode,
     shikimoriId: shikimoriId || undefined,
     anilibriaId: anilibriaId || undefined,
+    kind: kind || undefined,
+    year: year != null && Number.isFinite(year) ? year : undefined,
     skipAnilibria,
   });
 

@@ -1,5 +1,7 @@
 import { AnimeGrid } from "@/components/anime-grid";
 import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
+import { filterAdultAnime } from "@/lib/anime/adult";
+import { getCurrentUser } from "@/lib/auth/session";
 import { searchAnime } from "@/lib/shikimori/client";
 
 export const metadata = { title: "Поиск" };
@@ -9,6 +11,8 @@ export default async function SearchPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  const user = await getCurrentUser();
+  const allowAdult = Boolean(user?.canViewAdult);
   const { q } = await searchParams;
   const query = q?.trim();
 
@@ -16,9 +20,9 @@ export default async function SearchPage({
 
   if (query) {
     const unified = await fetchUnifiedSearch(query, 42);
-    items = unified.map(anicliToAnime);
+    items = filterAdultAnime(unified.map(anicliToAnime), allowAdult);
     if (!items.length) {
-      items = await searchAnime(query, 42);
+      items = filterAdultAnime(await searchAnime(query, 42), allowAdult);
     }
   }
 

@@ -391,6 +391,303 @@ def title_match_ok(
     return best_title_score(candidate_titles, title, title_en) >= min_score
 
 
+def _int_positive(value: Any) -> Optional[int]:
+    try:
+        n = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def release_type_value(data: dict[str, Any]) -> Optional[str]:
+    """AniLibria `type.value` (TV / MOVIE / OVA / …) uppercased."""
+    raw = data.get("type")
+    if isinstance(raw, dict):
+        val = raw.get("value") or raw.get("description")
+        return str(val).strip().upper() or None if val is not None else None
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip().upper()
+    return None
+
+
+def normalize_media_kind(kind: Optional[str]) -> Optional[str]:
+    """Collapse Shikimori kind / AniLibria type into tv|movie|ova|ona|special."""
+    if not kind:
+        return None
+    k = str(kind).strip().lower().replace("-", "_")
+    if k in {"tv", "tv_13", "tv_24", "tv_48", "serial", "series"}:
+        return "tv"
+    if k in {"movie", "film", "films", "movies"}:
+        return "movie"
+    if k in {"ova"}:
+        return "ova"
+    if k in {"ona"}:
+        return "ona"
+    if k in {"special", "tv_special", "music", "pv", "cm"}:
+        return "special"
+    return None
+
+
+# Theatrical / OVA-pack / remake markers that distinguish franchise films from TV.
+# Keep Evangelion Rebuild tokens; also catch Ordinal Scale, Heaven's Feel, etc.
+_FRANCHISE_MARKER_RE = re.compile(
+    r"""
+    \brebuild\b
+    | \byou\s+are\s*\(?\s*not\s*\)?\s*alone\b
+    | \byou\s+can\s*\(?\s*not\s*\)?\s*advance\b
+    | \bthrice\s+upon\s+a\s+time\b
+    | \b3\.0\s*\+\s*1(?:\.0+)?\b
+    | \b(?:1|2)\.(?:0|11|22)\b
+    | \b1\.11\b
+    | \b2\.22\b
+    | \bdeath\s*(?:&|and)\s*rebirth\b
+    | \bend\s+of\s+evangelion\b
+    | \bordinal\s+scale\b
+    | \bheavens?\s+feel\b
+    | \bthe\s+last\b
+    | \bfilm\b
+    | \bфильм\b
+    | \bmovie\b
+    | \bcinema\b
+    | \btheatrical\b
+    | \bкино(?:версия|театр)?\b
+    | \bova\b
+    | \bona\b
+    | \bspecial\b
+    | \bспец(?:иал|выпуск|сери)\w*\b
+    | \bспешл\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+# Typical short OVA / film packs — not a TV cour.
+_SHORT_OVA_EPS = 3
+
+
+def franchise_disambiguators(*titles: Optional[str]) -> frozenset[str]:
+    """Normalized franchise markers present in any title variant."""
+    found: set[str] = set()
+    for raw in titles:
+        if not raw:
+            continue
+        text = str(raw)
+        for m in _FRANCHISE_MARKER_RE.finditer(text):
+            found.add(_norm_for_match(m.group(0)))
+    return frozenset(found)
+
+
+def _candidate_title_list(data: dict[str, Any]) -> list[Optional[str]]:
+    name = data.get("name") or {}
+    if isinstance(name, str):
+        main, eng = name, data.get("name_english") or data.get("title_en")
+    else:
+        main = name.get("main")
+        eng = name.get("english")
+    return [main, eng, data.get("alias"), data.get("title"), data.get("title_en")]
+
+
+def release_episodes_total(data: dict[str, Any]) -> int:
+    """AniLibria episodes_total / episodes_count (0 if unknown)."""
+    for key in ("episodes_total", "episodes_count"):
+        n = _int_positive(data.get(key))
+        if n:
+            return n
+    eps = data.get("episodes")
+    if isinstance(eps, list) and eps:
+        return len(eps)
+    if isinstance(eps, dict) and eps:
+        return len(eps)
+    return 0
+
+
+def _wants_series_catalog(
+    kind: Optional[str], episode: Optional[int]
+) -> bool:
+    """True when resolve should prefer multi-ep TV over franchise films/OVA packs."""
+    expected = normalize_media_kind(kind)
+    if expected == "tv":
+        return True
+    if expected in {"movie", "ova", "ona", "special"}:
+        return False
+    # No kind from Shikimori: ep 2+ cannot be a theatrical one-shot.
+    return episode is not None and int(episode) > 1
+
+
+def _looks_like_feature_release(
+    data: dict[str, Any], actual: Optional[str]
+) -> bool:
+    """Movie / special / single-ep (or short OVA pack) — not a TV cour."""
+    if actual in {"movie", "special"}:
+        return True
+    eps = release_episodes_total(data)
+    if eps == 1:
+        return True
+    if actual in {"ova", "ona"} and (eps == 0 or eps <= _SHORT_OVA_EPS):
+        return True
+    return False
+
+
+def _extra_franchise_tokens(
+    candidate_titles: list[Optional[str]],
+    *query_titles: Optional[str],
+) -> frozenset[str]:
+    """Significant tokens in the AL title that are absent from the query.
+
+    Catches «Наруто» ⊂ «Наруто: Последний фильм», «SAO» ⊂ «… Ordinal Scale»
+    without relying on Evangelion-specific rebuild markers alone.
+    """
+    q_toks: set[str] = set()
+    for raw in query_titles:
+        if raw:
+            q_toks.update(_significant_tokens(raw))
+    c_toks: set[str] = set()
+    for raw in candidate_titles:
+        if raw:
+            c_toks.update(_significant_tokens(raw))
+    return frozenset(c_toks - q_toks)
+
+
+def anilibria_match_score(
+    data: dict[str, Any],
+    title: str,
+    title_en: Optional[str] = None,
+    *,
+    kind: Optional[str] = None,
+    year: Optional[int] = None,
+    episode: Optional[int] = None,
+) -> int:
+    """Score an AniLibria release for fuzzy resolve.
+
+    Title score is primary (keeps Hell's Paradise / Helluva Boss rejected).
+    Kind + year + film/OVA markers + episode span stop franchise movies /
+    short OVA packs replacing TV ep 1 (Evangelion, Naruto, Fate, SAO, …).
+    Movie queries still match MOVIE releases.
+    """
+    titles = _candidate_title_list(data)
+    score = best_title_score(titles, title, title_en)
+    if score < 0:
+        return score
+
+    expected = normalize_media_kind(kind)
+    actual = normalize_media_kind(release_type_value(data))
+    eps_total = release_episodes_total(data)
+    wants_series = _wants_series_catalog(kind, episode)
+    is_feature = _looks_like_feature_release(data, actual)
+
+    # Explicit kind from catalog/Shikimori is authoritative.
+    if expected and actual and expected != actual:
+        if expected == "tv" and actual in {"movie", "special"}:
+            return -1
+        if expected == "tv" and actual in {"ova", "ona"}:
+            # Short OVA packs must never win a TV resolve; longer OVA series
+            # are heavily deprioritized so a real TV row still wins.
+            if eps_total == 0 or eps_total <= _SHORT_OVA_EPS:
+                return -1
+            score -= 10
+        elif expected == "movie" and actual == "tv":
+            return -1
+        elif {expected, actual} <= {"ova", "ona", "special"}:
+            score -= 3
+        elif {expected, actual} <= {"tv", "ova", "ona"}:
+            score -= 3
+        else:
+            return -1
+
+    query_markers = franchise_disambiguators(title, title_en)
+    cand_markers = franchise_disambiguators(*titles)
+    extra_markers = cand_markers - query_markers
+    extra_tokens = _extra_franchise_tokens(titles, title, title_en)
+
+    if wants_series and is_feature:
+        # TV (or ep≥2) must not latch onto franchise films / 1-ep packs.
+        # Extra markers OR extra title tokens = different work in the franchise.
+        if extra_markers or extra_tokens or actual == "movie" or eps_total <= 1:
+            return -1
+        score -= 12
+
+    if extra_markers:
+        # Candidate is a rebuild/film/OVA edition; query is the bare name.
+        if wants_series or (expected is None and actual == "movie"):
+            return -1
+        score -= 8
+    elif expected is None and actual == "movie" and not query_markers:
+        # No kind from client: never latch a theatrical onto a bare franchise
+        # title (exact or substring). Movie pages send kind=movie or markers.
+        return -1
+
+    cand_year = data.get("year")
+    try:
+        cy = int(cand_year) if cand_year is not None else None
+    except (TypeError, ValueError):
+        cy = None
+    if year and cy:
+        delta = abs(int(year) - cy)
+        if delta == 0:
+            score += 4
+        elif delta <= 1:
+            score += 1
+        elif delta >= 5:
+            # NGE 1995 vs Rebuild 2009/2021 — different works in the franchise.
+            if wants_series or (expected is None and actual == "movie"):
+                return -1
+            score -= 8
+
+    # Episode span: reject catalogs that cannot contain the requested ep.
+    ep_n = int(episode) if episode is not None else None
+    if ep_n is not None and ep_n > 1 and eps_total > 0 and eps_total < ep_n:
+        return -1
+
+    if wants_series:
+        if eps_total == 1:
+            return -1
+        if actual == "tv" and eps_total >= 2:
+            score += 2
+            # Prefer a full cour / long-runner over a 2-ep teaser row.
+            if eps_total >= 12:
+                score += 2
+            elif eps_total >= 6:
+                score += 1
+        if ep_n is not None and eps_total >= ep_n:
+            score += 1
+    elif expected == "movie" and actual == "movie":
+        score += 2
+
+    return score
+
+
+def pick_anilibria_search_item(
+    items: list[Any],
+    title: str,
+    title_en: Optional[str] = None,
+    *,
+    kind: Optional[str] = None,
+    year: Optional[int] = None,
+    episode: Optional[int] = None,
+    min_score: int = MIN_TITLE_MATCH_SCORE,
+) -> tuple[Optional[Any], int]:
+    """Pick best AniLibria search hit; never accept below min_score."""
+    best_item = None
+    best_sc = -1
+    for item in items:
+        data = getattr(item, "data", None)
+        if not isinstance(data, dict):
+            continue
+        sc = anilibria_match_score(
+            data,
+            title,
+            title_en,
+            kind=kind,
+            year=year,
+            episode=episode,
+        )
+        if sc > best_sc:
+            best_sc = sc
+            best_item = item
+    if best_item is None or best_sc < min_score:
+        return None, best_sc
+    return best_item, best_sc
+
+
 def _media_type(url: str) -> str:
     path = url.split("?")[0].lower()
     if path.endswith(".m3u8") or "manifest.m3u8" in path or ":hls:" in path:
@@ -1394,14 +1691,6 @@ def _kodik_item_has_episode(
     season_hint: Optional[int] = None,
 ) -> bool:
     return _kodik_episode_link(item, episode, season_hint=season_hint) is not None
-
-
-def _int_positive(value: Any) -> Optional[int]:
-    try:
-        n = int(float(value))
-    except (TypeError, ValueError):
-        return None
-    return n if n > 0 else None
 
 
 def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:

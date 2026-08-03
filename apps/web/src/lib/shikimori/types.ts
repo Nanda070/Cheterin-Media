@@ -34,6 +34,18 @@ export function animeTitle(anime: Pick<ShikimoriAnime, "name" | "russian">) {
   return anime.russian || anime.name;
 }
 
+/** Premiere year from Shikimori `season` (`1995_winter`) or aired-on (`1995-10`). */
+export function animeYear(
+  anime: Pick<ShikimoriAnime, "season">,
+): number | undefined {
+  const raw = anime.season;
+  if (!raw) return undefined;
+  const m = String(raw).match(/(?:19|20)\d{2}/);
+  if (!m) return undefined;
+  const y = Number(m[0]);
+  return Number.isFinite(y) ? y : undefined;
+}
+
 export function animePoster(anime: Pick<ShikimoriAnime, "poster">) {
   return anime.poster?.originalUrl || anime.poster?.mainUrl || null;
 }

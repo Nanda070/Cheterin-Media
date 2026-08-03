@@ -12,6 +12,8 @@ export const users = sqliteTable("users", {
   role: text("role").notNull().default("user"),
   banned: integer("banned", { mode: "boolean" }).notNull().default(false),
   bannedAt: integer("banned_at", { mode: "timestamp" }),
+  /** Admin-granted flag: user may see hentai / 18+ catalog titles. */
+  adultContent: integer("adult_content", { mode: "boolean" }).notNull().default(false),
   emailVerifiedAt: integer("email_verified_at", { mode: "timestamp" }),
   emailPending: text("email_pending"),
   totpSecret: text("totp_secret"),

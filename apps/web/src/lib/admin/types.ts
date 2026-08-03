@@ -7,6 +7,8 @@ export type AdminUserRow = {
   role: string;
   banned: boolean;
   bannedAt: string | null;
+  /** Admin-granted 18+ / hentai access. */
+  adultContent: boolean;
   createdAt: string;
 };
 

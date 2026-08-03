@@ -36,6 +36,14 @@ function upstreamHeadersFor(hostname: string): Record<string, string> {
   } else if (hostname.includes("alloha") || hostname.includes("apbugall")) {
     headers.Referer = "https://alloha.tv/";
     headers.Origin = "https://alloha.tv";
+  } else if (
+    hostname.includes("hanime") ||
+    hostname.endsWith("nscdn.ml") ||
+    hostname.endsWith("htv-services.com") ||
+    hostname.endsWith("highwinds-cdn.com")
+  ) {
+    headers.Referer = "https://hanime.tv/";
+    headers.Origin = "https://hanime.tv";
   } else {
     headers.Referer = "https://anilibria.top/";
     headers.Origin = "https://anilibria.top";
@@ -75,7 +83,16 @@ function hostAllowed(hostname: string): boolean {
     h.endsWith("apbugall.org") ||
     h.includes("videocdn") ||
     h.includes("cdnfilms") ||
-    h.includes("svetacdn")
+    h.includes("svetacdn") ||
+    // hanime.tv / htv CDN (18+ bridge — gated in app pages)
+    h.endsWith("hanime.tv") ||
+    h.includes("hanime") ||
+    h.endsWith("hanime-cdn.com") ||
+    h.endsWith("nscdn.ml") ||
+    h.endsWith("htv-services.com") ||
+    h.endsWith("highwinds-cdn.com") ||
+    h.endsWith("freeanimehentai.net") ||
+    h.endsWith("streamable.cloud")
   );
 }
 
@@ -168,7 +185,13 @@ export async function GET(req: NextRequest) {
     if (!upstream.ok && upstream.status !== 206) {
       return NextResponse.json(
         { error: "upstream", status: upstream.status },
-        { status: 502 },
+        {
+          status: upstream.status === 403 || upstream.status === 410 ? upstream.status : 502,
+          headers: {
+            "Cache-Control": "no-store",
+            "Access-Control-Allow-Origin": "*",
+          },
+        },
       );
     }
 
@@ -181,7 +204,7 @@ export async function GET(req: NextRequest) {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.apple.mpegurl",
-          "Cache-Control": "public, max-age=8",
+          "Cache-Control": "no-store",
           "Access-Control-Allow-Origin": "*",
         },
       });

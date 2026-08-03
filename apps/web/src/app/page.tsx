@@ -8,6 +8,7 @@ import {
   anilibriaSlug,
   fetchAnicliOngoing,
 } from "@/lib/anicli/client";
+import { filterAdultAnime, filterAdultCards } from "@/lib/anime/adult";
 import { loadHomeRecommendations } from "@/lib/anime/recommendations";
 import { getCurrentUser } from "@/lib/auth/session";
 import { preferFullSizePoster } from "@/lib/media";
@@ -16,15 +17,18 @@ import Link from "next/link";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  const ongoing = await fetchAnicliOngoing();
+  const allowAdult = Boolean(user?.canViewAdult);
+  const ongoing = filterAdultCards(await fetchAnicliOngoing(), allowAdult);
   const catalog = ongoing.map(anicliToAnime);
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
   // Avoid enrichAnicliBackdrops N+1 /release calls — hero already falls back to posters.
   const [popularShiki, topShiki, recommended] = await Promise.all([
-    catalog.length ? Promise.resolve([]) : fetchPopularAnime(24),
-    fetchTopAnime(18),
-    loadHomeRecommendations(18),
+    catalog.length
+      ? Promise.resolve([])
+      : fetchPopularAnime(24).then((items) => filterAdultAnime(items, allowAdult)),
+    fetchTopAnime(18).then((items) => filterAdultAnime(items, allowAdult)),
+    loadHomeRecommendations(18, { allowAdult }),
   ]);
 
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);

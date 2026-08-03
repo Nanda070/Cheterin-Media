@@ -12,6 +12,7 @@ export async function SiteHeader() {
         username: user.username,
         avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
+        canViewAdult: user.canViewAdult,
       }
     : null;
 
@@ -51,6 +52,7 @@ export async function SiteHeader() {
                 username={userPayload.username}
                 avatarUrl={userPayload.avatarUrl}
                 isAdmin={userPayload.isAdmin}
+                canViewAdult={userPayload.canViewAdult}
               />
             ) : null}
           </div>

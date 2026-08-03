@@ -68,6 +68,7 @@ function ensureSchema(sqlite: Database.Database) {
       role TEXT NOT NULL DEFAULT 'user',
       banned INTEGER NOT NULL DEFAULT 0,
       banned_at INTEGER,
+      adult_content INTEGER NOT NULL DEFAULT 0,
       email_verified_at INTEGER,
       email_pending TEXT,
       totp_secret TEXT,
@@ -321,6 +322,12 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "users", "totp_enabled", "totp_enabled INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "users", "totp_backup_codes", "totp_backup_codes TEXT");
   addColumnIfMissing(sqlite, "users", "hidden_default_lists", "hidden_default_lists TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "adult_content",
+    "adult_content INTEGER NOT NULL DEFAULT 0",
+  );
 }
 
 export function getDb() {

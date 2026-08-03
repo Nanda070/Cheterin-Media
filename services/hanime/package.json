@@ -1,0 +1,14 @@
+{
+  "name": "chetmedia-hanime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ChetMedia localhost bridge over Lishan778/hanime-api (hanime.tv)",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "node src/app.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

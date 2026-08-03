@@ -9,10 +9,12 @@ export function UserMenu({
   username,
   avatarUrl,
   isAdmin,
+  canViewAdult,
 }: {
   username: string;
   avatarUrl?: string | null;
   isAdmin?: boolean;
+  canViewAdult?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,11 @@ export function UserMenu({
           <MenuLink href="/list" onClick={() => setOpen(false)}>
             Списки
           </MenuLink>
+          {canViewAdult ? (
+            <MenuLink href="/hentai" onClick={() => setOpen(false)}>
+              18+ каталог
+            </MenuLink>
+          ) : null}
           {isAdmin ? (
             <MenuLink href="/admin" onClick={() => setOpen(false)}>
               Админ

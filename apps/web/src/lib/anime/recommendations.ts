@@ -2,6 +2,12 @@ import {
   anicliToAnime,
   fetchUnifiedCatalog,
 } from "@/lib/anicli/client";
+import {
+  filterAdultAnime,
+  filterAdultGenreMeta,
+  isAdultAnime,
+  isAdultGenreName,
+} from "@/lib/anime/adult";
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
 
 function normalizeTitleKey(value: string) {
@@ -65,9 +71,13 @@ export async function loadSimilarByGenres(opts: {
   /** Already shown (franchise / related) — excluded from results. */
   exclude?: ShikimoriAnime[];
   limit?: number;
+  allowAdult?: boolean;
 }): Promise<ShikimoriAnime[]> {
   const limit = Math.min(Math.max(opts.limit ?? 18, 1), 24);
-  const genres = genreLabels(opts.anime);
+  const allowAdult = opts.allowAdult ?? true;
+  const genres = genreLabels(opts.anime).filter(
+    (g) => allowAdult || !isAdultGenreName(g),
+  );
   if (!genres.length) return [];
 
   const have = genreKeySet(opts.anime);
@@ -82,7 +92,7 @@ export async function loadSimilarByGenres(opts: {
       sort: "popular",
       order: "desc",
     });
-    const candidates = results.map(anicliToAnime);
+    const candidates = filterAdultAnime(results.map(anicliToAnime), allowAdult);
     const exclude = [opts.anime, ...(opts.exclude || [])];
 
     const scored = candidates
@@ -111,13 +121,16 @@ export async function loadSimilarAnime(opts: {
   anime: ShikimoriAnime;
   related?: ShikimoriAnime[];
   limit?: number;
+  allowAdult?: boolean;
 }): Promise<ShikimoriAnime[]> {
   const limit = Math.min(Math.max(opts.limit ?? 18, 1), 24);
-  const related = opts.related || [];
+  const allowAdult = opts.allowAdult ?? true;
+  const related = filterAdultAnime(opts.related || [], allowAdult);
   const byGenre = await loadSimilarByGenres({
     anime: opts.anime,
     exclude: related,
     limit,
+    allowAdult,
   });
 
   const out: ShikimoriAnime[] = [];
@@ -135,8 +148,10 @@ export async function loadSimilarAnime(opts: {
  */
 export async function loadHomeRecommendations(
   limit = 18,
+  opts?: { allowAdult?: boolean },
 ): Promise<ShikimoriAnime[]> {
   const cap = Math.min(Math.max(limit, 1), 24);
+  const allowAdult = opts?.allowAdult ?? true;
   try {
     const { results, meta } = await fetchUnifiedCatalog({
       page: 1,
@@ -145,16 +160,18 @@ export async function loadHomeRecommendations(
       order: "desc",
     });
 
-    let items = results.map(anicliToAnime);
+    let items = filterAdultAnime(results.map(anicliToAnime), allowAdult);
     if (items.length >= Math.min(8, cap)) {
       return items.slice(0, cap);
     }
 
     // If popular sort is thin, try top genres from meta for a denser mix.
-    const genres = (
-      meta as { genres?: { name: string; count: number }[] } | undefined
-    )?.genres;
-    if (Array.isArray(genres) && genres.length) {
+    const genres = filterAdultGenreMeta(
+      (meta as { genres?: { name: string; count: number }[] } | undefined)?.genres ||
+        [],
+      allowAdult,
+    );
+    if (genres.length) {
       const top = genres.slice(0, 2).map((g) => g.name);
       const { results: byGenre } = await fetchUnifiedCatalog({
         page: 1,
@@ -166,6 +183,7 @@ export async function loadHomeRecommendations(
       const seen = new Set(items.map((i) => String(i.id)));
       for (const card of byGenre) {
         const anime = anicliToAnime(card);
+        if (!allowAdult && isAdultAnime(anime)) continue;
         if (seen.has(String(anime.id))) continue;
         seen.add(String(anime.id));
         items.push(anime);

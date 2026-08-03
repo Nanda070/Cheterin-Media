@@ -1,7 +1,7 @@
 # ChetMedia → Oracle Cloud (Ubuntu 24.04)
 
-Деплой Next.js + Python anicli bridge + SQLite + nginx на одну VM.  
-Публично только **80/443 → Next (:3000)**. Bridge **:5055 только localhost**.
+Деплой Next.js + Python anicli bridge + Node hanime bridge + SQLite + nginx на одну VM.  
+Публично только **80/443 → Next (:3000)**. Bridge **:5055** и hanime **:5060** только localhost.
 
 ## VM
 
@@ -17,7 +17,9 @@ OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 1. **OCI** VCN → Security List / NSG: ingress **22, 80, 443** (TCP) from `0.0.0.0/0` (или свой IP для 22).
 2. **ufw** на VM: `OpenSSH` + `Nginx Full` (скрипт делает это).
 
-Не открывать **3000** и **5055** наружу.
+Не открывать **3000**, **5055** и **5060** наружу.
+
+Hanime bridge (`chetmedia-hanime`): каталог `/hentai` через guest API. Потоки могут быть пустыми, если Cloudflare блокирует handshake с IP VM — метаданные всё равно отдаются.
 
 Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
 
@@ -78,6 +80,7 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
 Ключевые значения:
 
 - `ANICLI_API_URL=http://127.0.0.1:5055`
+- `HANIME_API_URL=http://127.0.0.1:5060` (18+ `/hentai`; отдельно от жанра AniLibria «Хентай»)
 - `SITE_URL=https://chetmedia.com`
 - `DISCORD_REDIRECT_URI=https://chetmedia.com/api/auth/discord/callback`
 - SMTP / Discord / Kodik (и пр.) — **только плейсхолдеры в репо**, реальные секреты только на VM
@@ -100,6 +103,10 @@ cd /opt/chetmedia/services/anicli
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
+# Hanime 18+ bridge (optional but needed for /hentai)
+cd /opt/chetmedia/services/hanime
+npm ci || npm install
+
 # Web
 cd /opt/chetmedia/apps/web
 npm ci && npm run build
@@ -111,13 +118,14 @@ sudo ln -sfn /etc/nginx/sites-available/chetmedia.conf /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 sudo systemctl daemon-reload
-sudo systemctl enable --now chetmedia-bridge chetmedia-web
+sudo systemctl enable --now chetmedia-bridge chetmedia-hanime chetmedia-web
 ```
 
 Проверка локально на VM:
 
 ```bash
 curl -sS http://127.0.0.1:5055/health
+curl -sS http://127.0.0.1:5060/health
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
 ```
 

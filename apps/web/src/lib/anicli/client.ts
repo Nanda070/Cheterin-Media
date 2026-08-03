@@ -51,6 +51,8 @@ export type AnicliReleaseCard = {
   title?: string;
   title_en?: string;
   year?: number;
+  /** AniLibria type.value when known (TV / MOVIE / OVA / …). */
+  type?: string | null;
   is_ongoing?: boolean;
   episodes_total?: number;
   description?: string;
@@ -204,13 +206,26 @@ export function anicliToAnime(card: AnicliReleaseCard): ShikimoriAnime {
       name,
       russian: name,
     }));
+  const type = String(card.type || "").trim().toLowerCase();
+  const kind =
+    type === "movie" || type === "film"
+      ? "movie"
+      : type === "ova"
+        ? "ova"
+        : type === "ona"
+          ? "ona"
+          : type === "special"
+            ? "special"
+            : type === "tv" || !type
+              ? "tv"
+              : type;
   return {
     id: catalogCardId(card),
     name: card.title_en || card.title || "Anime",
     russian: card.title || card.title_en || null,
     score: scoreNum,
     status: card.is_ongoing ? "ongoing" : "released",
-    kind: "tv",
+    kind,
     episodes: card.episodes_total ?? null,
     episodesAired: card.episodes_total ?? null,
     season: card.year ? String(card.year) : null,
@@ -251,6 +266,10 @@ export async function resolveEpisodeSources(params: {
   anilibriaId?: string | number | null;
   /** SSR already loaded AniLibria by id — only collect secondary providers. */
   skipAnilibria?: boolean;
+  /** Shikimori/media kind — rejects franchise movie↔TV swaps on AniLibria. */
+  kind?: string | null;
+  /** Premiere year for franchise disambiguation. */
+  year?: number | null;
 }): Promise<AnicliResolve> {
   const q = new URLSearchParams({
     title: params.title,
@@ -265,6 +284,10 @@ export async function resolveEpisodeSources(params: {
   }
   if (params.anilibriaId != null && String(params.anilibriaId)) {
     q.set("anilibria_id", String(params.anilibriaId));
+  }
+  if (params.kind) q.set("kind", String(params.kind));
+  if (params.year != null && Number.isFinite(Number(params.year))) {
+    q.set("year", String(Math.trunc(Number(params.year))));
   }
   if (params.skipAnilibria) q.set("skip_anilibria", "true");
 
@@ -466,6 +489,7 @@ function franchiseReleaseToCard(row: AnilibertyFranchiseRelease): AnicliReleaseC
     title: rel?.name?.main || undefined,
     title_en: rel?.name?.english || undefined,
     year: rel?.year ?? undefined,
+    type: rel?.type?.value || undefined,
     is_ongoing: Boolean(rel?.is_ongoing),
     episodes_total: rel?.episodes_total ?? undefined,
     poster,

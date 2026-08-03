@@ -25,6 +25,12 @@ import {
   shouldPreferNativeHls,
 } from "@/lib/player/apple";
 import {
+  bindHlsRecovery,
+  destroyHls,
+  HLS_FAST,
+  type HlsRecovery,
+} from "@/lib/player/hls";
+import {
   applyPlayerVolume,
   getPlayerMuted,
   getPlayerVolume,
@@ -43,23 +49,6 @@ const PROVIDER_LABEL: Record<string, string> = {
   kodik: "Kodik",
   animevost: "AnimeVost",
 };
-
-const HLS_FAST = {
-  enableWorker: true,
-  lowLatencyMode: false,
-  backBufferLength: 30,
-  maxBufferLength: 18,
-  maxMaxBufferLength: 40,
-  maxBufferSize: 40 * 1000 * 1000,
-  maxBufferHole: 0.3,
-  startFragPrefetch: true,
-  testBandwidth: true,
-  progressive: true,
-  fragLoadingTimeOut: 12000,
-  manifestLoadingTimeOut: 8000,
-  levelLoadingTimeOut: 8000,
-  abrEwmaDefaultEstimate: 1_500_000,
-} as const;
 
 function isProgressiveMp4(source: RoomHlsSource) {
   if (source.type === "mp4") return true;
@@ -139,6 +128,7 @@ export const RoomPlayer = forwardRef<
 >(function RoomPlayer({ sources, bridgeOk, remotePlaying, remoteTime, onSeek }, ref) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const hlsRecoveryRef = useRef<HlsRecovery | null>(null);
   const preferredDubRef = useRef<string | null>(getPlayerVoice());
   const onSeekRef = useRef(onSeek);
   onSeekRef.current = onSeek;
@@ -413,27 +403,25 @@ export const RoomPlayer = forwardRef<
         { once: true },
       );
     } else if (Hls.isSupported()) {
-      if (hlsRef.current) {
-        hlsRef.current.stopLoad();
-        hlsRef.current.detachMedia();
-        hlsRef.current.destroy();
-        hlsRef.current = null;
-      }
+      hlsRecoveryRef.current?.dispose();
+      hlsRecoveryRef.current = null;
+      destroyHls(hlsRef.current);
+      hlsRef.current = null;
       const hls = new Hls({ ...HLS_FAST });
       hlsRef.current = hls;
+      hlsRecoveryRef.current = bindHlsRecovery(hls, {
+        onRecovering: () => setBuffering(true),
+        onExhausted: () => {
+          setBuffering(false);
+          setError("Не удалось загрузить поток. Попробуй другое качество.");
+        },
+      });
       hls.loadSource(source.hlsUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (resumeAt > 0.5) video.currentTime = resumeAt;
         setBuffering(false);
         onMeta();
-      });
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        setBuffering(false);
-        setError("Не удалось загрузить поток. Попробуй другое качество.");
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
       });
     } else {
       video.src = source.hlsUrl;
@@ -459,13 +447,10 @@ export const RoomPlayer = forwardRef<
       video.removeEventListener("volumechange", onVol);
       video.removeEventListener("progress", onProgress);
       video.pause();
-      const hls = hlsRef.current;
-      if (hls) {
-        hls.stopLoad();
-        hls.detachMedia();
-        hls.destroy();
-        hlsRef.current = null;
-      }
+      hlsRecoveryRef.current?.dispose();
+      hlsRecoveryRef.current = null;
+      destroyHls(hlsRef.current);
+      hlsRef.current = null;
       video.removeAttribute("src");
       video.load();
     };

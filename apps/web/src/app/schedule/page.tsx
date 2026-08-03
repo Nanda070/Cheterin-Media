@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { anilibriaSlug, fetchAnicliOngoing } from "@/lib/anicli/client";
+import { filterAdultCards } from "@/lib/anime/adult";
+import { getCurrentUser } from "@/lib/auth/session";
 import { ensureAbsolutePoster } from "@/lib/media";
 
 export const metadata = { title: "Расписание" };
@@ -7,7 +9,9 @@ export const metadata = { title: "Расписание" };
 const DAYS = ["?", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
 
 export default async function SchedulePage() {
-  const ongoing = await fetchAnicliOngoing();
+  const user = await getCurrentUser();
+  const allowAdult = Boolean(user?.canViewAdult);
+  const ongoing = filterAdultCards(await fetchAnicliOngoing(), allowAdult);
 
   const byDay = new Map<number, typeof ongoing>();
   for (const item of ongoing) {
