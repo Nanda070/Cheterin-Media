@@ -1,19 +1,33 @@
+import type { StreamProvider } from "@/lib/anicli/client";
+
 const PROVIDER_KEY = "chetmedia.player.provider";
 const VOICE_KEY = "chetmedia.player.voice";
 const QUALITY_KEY = "chetmedia.player.quality";
+
+const STREAM_PROVIDERS: readonly StreamProvider[] = [
+  "anilibria",
+  "alloha",
+  "collaps",
+  "kodik",
+  "animevost",
+];
 
 function canUseStorage() {
   return typeof window !== "undefined";
 }
 
-/** Saved stream provider id (e.g. anilibria, kodik); null when unset. */
-export function getPlayerProvider(): string | null {
+export function isStreamProvider(value: string): value is StreamProvider {
+  return (STREAM_PROVIDERS as readonly string[]).includes(value);
+}
+
+/** Saved stream provider id (e.g. anilibria, kodik); null when unset/invalid. */
+export function getPlayerProvider(): StreamProvider | null {
   if (!canUseStorage()) return null;
   try {
     const raw = localStorage.getItem(PROVIDER_KEY);
     if (raw == null) return null;
     const v = raw.trim();
-    return v || null;
+    return v && isStreamProvider(v) ? v : null;
   } catch {
     return null;
   }
@@ -45,11 +59,11 @@ export function getPlayerQuality(): number | null {
   }
 }
 
-export function setPlayerProvider(provider: string) {
+export function setPlayerProvider(provider: StreamProvider) {
   if (!canUseStorage()) return;
   try {
     const v = provider.trim();
-    if (!v) return;
+    if (!v || !isStreamProvider(v)) return;
     localStorage.setItem(PROVIDER_KEY, v);
   } catch {
     /* ignore quota / private mode */

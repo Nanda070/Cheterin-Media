@@ -15,6 +15,7 @@ import {
   getPlayerProvider,
   getPlayerQuality,
   getPlayerVoice,
+  isStreamProvider,
   setPlayerProvider,
   setPlayerQuality,
   setPlayerVoice,
@@ -271,6 +272,7 @@ export const RoomPlayer = forwardRef<
 
   const changeProvider = useCallback(
     (provider: string) => {
+      if (!isStreamProvider(provider)) return;
       setPlayerProvider(provider);
       const preferDub = preferredDubRef.current || activeDub;
       const pool = sources
