@@ -1,0 +1,1842 @@
+"use client";
+
+import Hls from "hls.js";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { upsertGuestProgress } from "@/lib/guest/storage";
+import {
+  getPlayerProvider,
+  getPlayerQuality,
+  getPlayerVoice,
+  setPlayerProvider,
+  setPlayerQuality,
+  setPlayerVoice,
+} from "@/lib/player/prefs";
+import {
+  applyNativeSubtitleTrack,
+  armMediaGestureUnlock,
+  listNativeSubtitleTracks,
+  shouldPreferNativeHls,
+  subscribeFullscreenChange,
+  toggleMediaFullscreen,
+} from "@/lib/player/apple";
+import {
+  applyPlayerVolume,
+  getPlayerMuted,
+  getPlayerVolume,
+  setPlayerVolumePrefs,
+} from "@/lib/player/volume";
+import { readRoomHostClaim, resolveClientIsHost } from "@/lib/room/host";
+import type { StreamProvider } from "@/lib/anicli/client";
+import {
+  honestEpisodesTotal,
+  mergeWatchSources,
+  sameWatchSource,
+  type WatchResolveQuery,
+  type WatchSource,
+} from "@/lib/watch/sources";
+
+export type { WatchSource };
+
+const PROVIDER_LABEL: Record<StreamProvider, string> = {
+  anilibria: "AniLibria",
+  alloha: "Alloha",
+  collaps: "Collaps",
+  kodik: "Kodik",
+  animevost: "AnimeVost",
+};
+
+const PROVIDER_ORDER: StreamProvider[] = [
+  "anilibria",
+  "alloha",
+  "collaps",
+  "kodik",
+];
+
+function isIframe(source: WatchSource) {
+  return source.type === "iframe";
+}
+
+function isProgressiveMp4(source: WatchSource) {
+  if (source.type === "mp4") return true;
+  const path = source.hlsUrl.split("?")[0].toLowerCase();
+  return path.includes(".mp4");
+}
+
+function voiceOf(s: WatchSource): string {
+  return (s.voiceLabel || s.translation || "").trim();
+}
+
+function providerRank(p: StreamProvider) {
+  const i = PROVIDER_ORDER.indexOf(p);
+  return i >= 0 ? i : 99;
+}
+
+function pickBestInPool(
+  pool: { s: WatchSource; i: number }[],
+  preferQuality?: number | null,
+) {
+  if (!pool.length) return 0;
+  const native = pool.filter(({ s }) => !isIframe(s));
+  const use = native.length ? native : pool;
+  const preferred = preferQuality ?? getPlayerQuality();
+  if (preferred) {
+    const hit = use.find(({ s }) => s.quality === preferred);
+    if (hit) return hit.i;
+  }
+  for (const q of [720, 480, 1080]) {
+    const hit = use.find(({ s }) => s.quality === q);
+    if (hit) return hit.i;
+  }
+  return use[0]?.i ?? pool[0].i;
+}
+
+function pickDefaultSource(sources: WatchSource[]) {
+  if (!sources.length) return 0;
+
+  const savedProvider = getPlayerProvider();
+  const savedVoice = getPlayerVoice();
+  const indexed = sources.map((s, i) => ({ s, i }));
+
+  // 1. Prefer saved provider when present for this title; else AniLibria / chain order.
+  let pool: { s: WatchSource; i: number }[];
+  if (savedProvider && sources.some((s) => s.provider === savedProvider)) {
+    pool = indexed.filter(({ s }) => s.provider === savedProvider);
+  } else {
+    const ranked = [...indexed].sort((a, b) => {
+      const pr = providerRank(a.s.provider) - providerRank(b.s.provider);
+      if (pr !== 0) return pr;
+      const an = isIframe(a.s) ? 1 : 0;
+      const bn = isIframe(b.s) ? 1 : 0;
+      if (an !== bn) return an - bn;
+      return 0;
+    });
+    const topProvider = ranked[0].s.provider;
+    pool = ranked.filter(({ s }) => s.provider === topProvider);
+  }
+
+  // 2. Prefer saved озвучка among that provider’s dubs; else best quality in pool.
+  if (savedVoice) {
+    const withVoice = pool.filter(({ s }) => voiceOf(s) === savedVoice);
+    if (withVoice.length) return pickBestInPool(withVoice);
+  }
+
+  return pickBestInPool(pool);
+}
+
+function uniqueProviders(sources: WatchSource[]): StreamProvider[] {
+  const seen = new Set<StreamProvider>();
+  const out: StreamProvider[] = [];
+  for (const p of PROVIDER_ORDER) {
+    if (sources.some((s) => s.provider === p) && !seen.has(p)) {
+      seen.add(p);
+      out.push(p);
+    }
+  }
+  for (const s of sources) {
+    if (!seen.has(s.provider)) {
+      seen.add(s.provider);
+      out.push(s.provider);
+    }
+  }
+  return out;
+}
+
+function uniqueDubs(sources: WatchSource[], provider: StreamProvider): string[] {
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const s of sources) {
+    if (s.provider !== provider) continue;
+    const v = voiceOf(s);
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    labels.push(v);
+  }
+  // Surface Japanese+subs near the top of «Озвучка».
+  labels.sort((a, b) => {
+    const ap = a.startsWith("JP") ? 0 : 1;
+    const bp = b.startsWith("JP") ? 0 : 1;
+    if (ap !== bp) return ap - bp;
+    return 0;
+  });
+  return labels;
+}
+
+function findSourceIndex(
+  sources: WatchSource[],
+  provider: StreamProvider,
+  dub: string,
+  preferQuality?: number,
+) {
+  const pool = sources
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => {
+      if (s.provider !== provider) return false;
+      const v = voiceOf(s);
+      if (dub) return v === dub;
+      return true;
+    });
+  if (!pool.length) {
+    const byProv = sources
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => s.provider === provider);
+    return pickBestInPool(byProv.length ? byProv : sources.map((s, i) => ({ s, i })));
+  }
+  const q = preferQuality ?? getPlayerQuality() ?? undefined;
+  if (q) {
+    const hit = pool.find(({ s }) => s.quality === q && !isIframe(s));
+    if (hit) return hit.i;
+  }
+  return pickBestInPool(pool, q);
+}
+
+function formatTime(sec: number) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+/** AniLibria-style OP end; null when no real marker. */
+function openingStopOf(opening?: WatchSource["opening"]): number | null {
+  const stop = opening?.stop;
+  return typeof stop === "number" && stop > 0 ? stop : null;
+}
+
+/**
+ * Soft fallback when opening.stop is missing (non-AniLibria / incomplete payload).
+ * Jump target = min(90s, 12% of duration) — typical OP length, last resort only.
+ */
+function fallbackOpeningStop(duration: number): number {
+  if (duration > 0 && Number.isFinite(duration)) {
+    return Math.min(90, duration * 0.12);
+  }
+  return 90;
+}
+
+function inOpeningRange(
+  t: number,
+  opening: WatchSource["opening"] | undefined,
+  duration: number,
+): boolean {
+  const metaStop = openingStopOf(opening);
+  if (metaStop != null) {
+    const start =
+      typeof opening?.start === "number" && opening.start >= 0 ? opening.start : 0;
+    return t >= start && t < metaStop - 1;
+  }
+  const end = fallbackOpeningStop(duration || 0);
+  return t >= 0 && t < end - 1;
+}
+
+const HLS_FAST = {
+  enableWorker: true,
+  lowLatencyMode: false,
+  backBufferLength: 30,
+  maxBufferLength: 18,
+  maxMaxBufferLength: 40,
+  maxBufferSize: 40 * 1000 * 1000,
+  maxBufferHole: 0.3,
+  startFragPrefetch: true,
+  testBandwidth: true,
+  progressive: true,
+  fragLoadingTimeOut: 12000,
+  manifestLoadingTimeOut: 8000,
+  levelLoadingTimeOut: 8000,
+  abrEwmaDefaultEstimate: 1_500_000,
+  abrBandWidthFactor: 0.85,
+  abrBandWidthUpFactor: 0.7,
+} as const;
+
+const ROOM_DRIFT_SEC = 2.5;
+
+type SubtitleTrackOption = { id: number; label: string };
+
+export function WatchPlayer({
+  shikimoriId,
+  slug,
+  title,
+  poster,
+  episode,
+  episodesTotal: episodesTotalProp,
+  sources: sourcesProp,
+  bridgeOk,
+  roomCode,
+  resolveQuery,
+}: {
+  shikimoriId: number;
+  slug: string;
+  title: string;
+  poster?: string | null;
+  episode: number;
+  episodesTotal: number;
+  sources: WatchSource[];
+  bridgeOk: boolean;
+  roomCode?: string;
+  /** When set, client merges other providers via /api/watch/resolve (non-blocking SSR). */
+  resolveQuery?: WatchResolveQuery;
+}) {
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  // Wait for room state before autoplay when joined via ?room=
+  const userPausedRef = useRef(Boolean(roomCode));
+  const seekResumeRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const volumeBeforeMute = useRef(getPlayerVolume() || 1);
+  const menuOpenRef = useRef(false);
+  const preferredDubRef = useRef<string | null>(getPlayerVoice());
+  const lastRoomReportAt = useRef(0);
+  const autoNextArmedRef = useRef(true);
+  const activeRef = useRef(0);
+
+  const [sources, setSources] = useState(sourcesProp);
+  const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
+  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp));
+  const [error, setError] = useState<string | null>(null);
+  const [buffering, setBuffering] = useState(true);
+  const [paused, setPaused] = useState(true);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  const [volume, setVolume] = useState(getPlayerVolume);
+  const [muted, setMuted] = useState(getPlayerMuted);
+  const [uiVisible, setUiVisible] = useState(true);
+  const [menuOpen, setMenuOpen] = useState<"player" | "dub" | "quality" | "subs" | null>(
+    null,
+  );
+  const [epPickerOpen, setEpPickerOpen] = useState(false);
+  const [showOp, setShowOp] = useState(false);
+  const [showEd, setShowEd] = useState(false);
+  const [isFs, setIsFs] = useState(false);
+  const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
+  const [subtitleTrack, setSubtitleTrack] = useState(-1);
+  const [providersLoading, setProvidersLoading] = useState(Boolean(resolveQuery && bridgeOk));
+  const [roomRemote, setRoomRemote] = useState<{
+    playing: boolean;
+    currentTime: number;
+  } | null>(null);
+  const [roomIsHost, setRoomIsHost] = useState(false);
+  const [roomHostMeta, setRoomHostMeta] = useState<{
+    hostId: string | null;
+    hostName: string;
+  } | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const inviteCopyTimer = useRef<number | null>(null);
+  const roomIsHostRef = useRef(false);
+  const epPickerRef = useRef<HTMLDivElement | null>(null);
+  activeRef.current = active;
+
+  // Reset progressive state when navigating to another episode/title.
+  useEffect(() => {
+    setSources(sourcesProp);
+    setEpisodesTotal(episodesTotalProp);
+    setActive(pickDefaultSource(sourcesProp));
+    autoNextArmedRef.current = true;
+    setSubtitleTracks([]);
+    setSubtitleTrack(-1);
+    setProvidersLoading(Boolean(resolveQuery && bridgeOk));
+  }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
+
+  // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
+  useEffect(() => {
+    if (!resolveQuery?.title || !bridgeOk) {
+      setProvidersLoading(false);
+      return;
+    }
+    const ac = new AbortController();
+    const q = new URLSearchParams({
+      title: resolveQuery.title,
+      episode: String(resolveQuery.episode),
+    });
+    if (resolveQuery.titleEn) q.set("title_en", resolveQuery.titleEn);
+    if (resolveQuery.shikimoriId != null && String(resolveQuery.shikimoriId)) {
+      q.set("shikimori_id", String(resolveQuery.shikimoriId));
+    }
+
+    setProvidersLoading(true);
+    void fetch(`/api/watch/resolve?${q.toString()}`, {
+      signal: ac.signal,
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as {
+          sources?: WatchSource[];
+          episodes_available?: number[];
+          episodes_total?: number;
+        };
+      })
+      .then((data) => {
+        if (!data || ac.signal.aborted) return;
+        const incoming = Array.isArray(data.sources) ? data.sources : [];
+        if (incoming.length) {
+          setSources((prev) => {
+            const current = prev[activeRef.current] || prev[0] || null;
+            const merged = mergeWatchSources(prev, incoming);
+            const savedProvider = getPlayerProvider();
+            const savedJustArrived =
+              !!savedProvider &&
+              current?.provider !== savedProvider &&
+              !prev.some((s) => s.provider === savedProvider) &&
+              merged.some((s) => s.provider === savedProvider);
+            queueMicrotask(() => {
+              if (savedJustArrived) {
+                setActive(pickDefaultSource(merged));
+                return;
+              }
+              if (current) {
+                const keep = merged.findIndex((s) => sameWatchSource(s, current));
+                if (keep >= 0) setActive(keep);
+              }
+            });
+            return merged;
+          });
+          setEpisodesTotal((prev) =>
+            honestEpisodesTotal({
+              declared: Math.max(prev, data.episodes_total || 0),
+              availableOrdinals: data.episodes_available || [],
+              playable: true,
+              requestedEpisode: episode,
+            }),
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setProvidersLoading(false);
+      });
+
+    return () => ac.abort();
+    // Intentionally keyed on resolve fields, not `active` (would re-fetch on quality switch).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bridgeOk,
+    resolveQuery?.title,
+    resolveQuery?.titleEn,
+    resolveQuery?.episode,
+    resolveQuery?.shikimoriId,
+    episode,
+    slug,
+  ]);
+
+  const source = sources[active] || null;
+  const providers = useMemo(() => uniqueProviders(sources), [sources]);
+  const activeProvider = source?.provider || providers[0] || "anilibria";
+  const dubs = useMemo(
+    () => uniqueDubs(sources, activeProvider),
+    [sources, activeProvider],
+  );
+  const activeDub = source ? voiceOf(source) : dubs[0] || "";
+  const qualityOptions = useMemo(() => {
+    return sources
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => {
+        if (s.provider !== activeProvider) return false;
+        if (dubs.length <= 1) return true;
+        return voiceOf(s) === activeDub;
+      })
+      .sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
+  }, [sources, activeProvider, activeDub, dubs.length]);
+
+  const showPlayerMenu = providers.length > 1;
+  const showDubMenu = dubs.length > 1;
+  const showDubChip = dubs.length >= 1;
+  const showQualityMenu = qualityOptions.length > 1;
+  const showQualityChip = qualityOptions.length >= 1;
+  const showSubsMenu = subtitleTracks.length > 0;
+  const qualityLabel = source?.quality
+    ? `${source.quality}p`
+    : source && isIframe(source)
+      ? "iframe"
+      : "—";
+  const subsLabel =
+    subtitleTrack < 0
+      ? "Выкл"
+      : subtitleTracks.find((track) => track.id === subtitleTrack)?.label || "Вкл";
+
+  const revealUi = useCallback(() => {
+    setUiVisible(true);
+    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = window.setTimeout(() => {
+      if (!userPausedRef.current && !menuOpenRef.current) setUiVisible(false);
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    upsertGuestProgress({
+      shikimoriId,
+      slug,
+      title,
+      episode,
+      seconds: 0,
+      poster: poster || undefined,
+      updatedAt: Date.now(),
+    });
+    void fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shikimoriId,
+        slug,
+        title,
+        poster,
+        episode,
+        seconds: 0,
+      }),
+    }).catch(() => undefined);
+  }, [shikimoriId, slug, title, episode, poster]);
+
+  const saveProgress = useCallback(
+    (seconds: number) => {
+      upsertGuestProgress({
+        shikimoriId,
+        slug,
+        title,
+        episode,
+        seconds,
+        poster: poster || undefined,
+        updatedAt: Date.now(),
+      });
+      void fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shikimoriId,
+          slug,
+          title,
+          poster,
+          episode,
+          seconds,
+        }),
+      }).catch(() => undefined);
+    },
+    [shikimoriId, slug, title, episode, poster],
+  );
+
+  const reportRoomSync = useCallback(
+    (playing: boolean, time?: number) => {
+      if (!roomCode || !roomIsHostRef.current) return;
+      const video = videoRef.current;
+      const currentTime =
+        typeof time === "number" ? time : video?.currentTime || 0;
+      const claim =
+        roomHostMeta && !roomHostMeta.hostId
+          ? readRoomHostClaim(roomCode) || roomHostMeta.hostName
+          : null;
+      lastRoomReportAt.current = Date.now();
+      void fetch("/api/rooms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: roomCode,
+          playing,
+          currentTime,
+          hostName: claim || undefined,
+        }),
+      }).catch(() => undefined);
+    },
+    [roomCode, roomHostMeta],
+  );
+
+  const hasOpeningMeta = openingStopOf(source?.opening) != null;
+
+  const skipOpening = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const metaStop = openingStopOf(source?.opening);
+    const target =
+      metaStop != null
+        ? metaStop
+        : fallbackOpeningStop(video.duration || duration || 0);
+    if (!(target > 0) || video.currentTime >= target - 0.25) return;
+    video.currentTime = target;
+    setShowOp(false);
+    reportRoomSync(!video.paused, target);
+    revealUi();
+  }, [source?.opening, duration, revealUi, reportRoomSync]);
+
+  const skipEnding = useCallback(() => {
+    if (episode < episodesTotal) {
+      const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+      window.location.href = `/watch/${slug}/${episode + 1}${q}`;
+      return;
+    }
+    const video = videoRef.current;
+    if (video) video.currentTime = video.duration || video.currentTime;
+  }, [episode, episodesTotal, slug, roomCode]);
+
+  const togglePause = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      userPausedRef.current = false;
+      void video.play().catch(() => undefined);
+      reportRoomSync(true);
+    } else {
+      userPausedRef.current = true;
+      video.pause();
+      reportRoomSync(false);
+    }
+    revealUi();
+  }, [revealUi, reportRoomSync]);
+
+  const toggleMute = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.muted || video.volume === 0) {
+      video.muted = false;
+      video.volume = volumeBeforeMute.current || 1;
+      setMuted(false);
+      setVolume(video.volume);
+      setPlayerVolumePrefs(video.volume, false);
+    } else {
+      volumeBeforeMute.current = video.volume || 1;
+      video.muted = true;
+      setMuted(true);
+      setPlayerVolumePrefs(video.volume, true);
+    }
+    revealUi();
+  }, [revealUi]);
+
+  const toggleFs = useCallback(() => {
+    void toggleMediaFullscreen({
+      shell: shellRef.current,
+      video: videoRef.current,
+    });
+  }, []);
+
+  const skipOpeningRef = useRef(skipOpening);
+  const togglePauseRef = useRef(togglePause);
+  const toggleMuteRef = useRef(toggleMute);
+  const toggleFsRef = useRef(toggleFs);
+  const revealUiRef = useRef(revealUi);
+  const saveProgressRef = useRef(saveProgress);
+  const reportRoomSyncRef = useRef(reportRoomSync);
+  skipOpeningRef.current = skipOpening;
+  togglePauseRef.current = togglePause;
+  toggleMuteRef.current = toggleMute;
+  toggleFsRef.current = toggleFs;
+  revealUiRef.current = revealUi;
+  saveProgressRef.current = saveProgress;
+  reportRoomSyncRef.current = reportRoomSync;
+  menuOpenRef.current = menuOpen != null;
+
+  const closeMenus = useCallback(() => {
+    menuOpenRef.current = false;
+    setMenuOpen(null);
+  }, []);
+
+  const toggleMenu = useCallback(
+    (id: "player" | "dub" | "quality" | "subs") => {
+      setMenuOpen((cur) => {
+        const next = cur === id ? null : id;
+        menuOpenRef.current = next != null;
+        return next;
+      });
+      revealUi();
+    },
+    [revealUi],
+  );
+
+  const changeSource = useCallback(
+    (idx: number) => {
+      if (idx < 0 || idx >= sources.length || idx === active) {
+        closeMenus();
+        return;
+      }
+      const video = videoRef.current;
+      if (video) seekResumeRef.current = video.currentTime;
+      const next = sources[idx];
+      if (next) {
+        const dub = voiceOf(next);
+        if (dub) preferredDubRef.current = dub;
+        if (typeof next.quality === "number" && next.quality > 0) {
+          setPlayerQuality(next.quality);
+        }
+      }
+      setActive(idx);
+      closeMenus();
+      revealUi();
+    },
+    [sources, active, closeMenus, revealUi],
+  );
+
+  const changeProvider = useCallback(
+    (provider: StreamProvider) => {
+      setPlayerProvider(provider);
+      const preferDub = preferredDubRef.current || activeDub;
+      const preferQ = source?.quality ?? getPlayerQuality() ?? undefined;
+      const idx = findSourceIndex(sources, provider, preferDub, preferQ);
+      changeSource(idx);
+    },
+    [sources, activeDub, source?.quality, changeSource],
+  );
+
+  const changeDub = useCallback(
+    (dub: string) => {
+      preferredDubRef.current = dub;
+      setPlayerVoice(dub);
+      const preferQ = source?.quality ?? getPlayerQuality() ?? undefined;
+      const idx = findSourceIndex(sources, activeProvider, dub, preferQ);
+      changeSource(idx);
+    },
+    [sources, activeProvider, source?.quality, changeSource],
+  );
+
+  const applySubtitleTrack = useCallback(
+    (id: number) => {
+      setSubtitleTrack(id);
+      const hls = hlsRef.current;
+      if (hls) {
+        hls.subtitleDisplay = id >= 0;
+        hls.subtitleTrack = id;
+      }
+      const video = videoRef.current;
+      if (video) applyNativeSubtitleTrack(video, id);
+      closeMenus();
+      revealUi();
+    },
+    [closeMenus, revealUi],
+  );
+
+  // Re-apply localStorage provider/voice/quality after mount (SSR has no storage).
+  useEffect(() => {
+    const savedProvider = getPlayerProvider();
+    const savedVoice = getPlayerVoice();
+    const savedQuality = getPlayerQuality();
+    if (!savedProvider && !savedVoice && !savedQuality) return;
+
+    setActive((cur) => {
+      const current = sources[cur];
+      if (!current) return pickDefaultSource(sources);
+
+      const savedProvAvailable =
+        !!savedProvider && sources.some((s) => s.provider === savedProvider);
+      const providerOk = !savedProvAvailable || current.provider === savedProvider;
+
+      const savedVoiceAvailable =
+        !!savedVoice &&
+        sources.some((s) => {
+          if (savedProvAvailable && s.provider !== savedProvider) return false;
+          if (!savedProvAvailable && s.provider !== current.provider) return false;
+          return voiceOf(s) === savedVoice;
+        });
+      const voiceOk = !savedVoiceAvailable || voiceOf(current) === savedVoice;
+
+      const qualityPool = sources.filter((s) => {
+        if (savedProvAvailable && s.provider !== savedProvider) return false;
+        if (!savedProvAvailable && s.provider !== current.provider) return false;
+        if (savedVoiceAvailable && voiceOf(s) !== savedVoice) return false;
+        return true;
+      });
+      const savedQualityAvailable =
+        !!savedQuality && qualityPool.some((s) => s.quality === savedQuality);
+      const qualityOk =
+        !savedQualityAvailable || current.quality === savedQuality;
+
+      if (providerOk && voiceOk && qualityOk) return cur;
+      return pickDefaultSource(sources);
+    });
+  }, [sources]);
+
+  // Media attach (HLS / MP4 / iframe last-resort)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!source?.hlsUrl) return;
+
+    setError(null);
+    setBuffering(true);
+    setShowOp(false);
+    setShowEd(false);
+    setSubtitleTracks([]);
+    setSubtitleTrack(-1);
+
+    if (isIframe(source)) {
+      setBuffering(false);
+      setPaused(false);
+      return () => undefined;
+    }
+
+    if (!video) return;
+    // Keep pause intent across quality switches; only autoplay on fresh episode load.
+    const resumeAt = seekResumeRef.current;
+    if (resumeAt == null) userPausedRef.current = false;
+    applyPlayerVolume(video);
+    setVolume(video.volume);
+    setMuted(video.muted);
+    if (video.volume > 0) volumeBeforeMute.current = video.volume;
+    let lastSaved = 0;
+
+    const onWaiting = () => {
+      if (!video.paused) setBuffering(true);
+    };
+    const onPlaying = () => {
+      userPausedRef.current = false;
+      setPaused(false);
+      setBuffering(false);
+    };
+    const onPause = () => {
+      userPausedRef.current = true;
+      setPaused(true);
+      setBuffering(false);
+      setUiVisible(true);
+    };
+    const onCanPlay = () => {
+      if (!video.paused) setBuffering(false);
+    };
+    const onMeta = () => setDuration(video.duration || 0);
+    const onVol = () => {
+      setVolume(video.volume);
+      setMuted(video.muted);
+      setPlayerVolumePrefs(video.volume, video.muted);
+      if (video.volume > 0 && !video.muted) volumeBeforeMute.current = video.volume;
+    };
+    const onProgress = () => {
+      try {
+        if (!video.buffered.length) return;
+        const end = video.buffered.end(video.buffered.length - 1);
+        setBuffered(end);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onTime = () => {
+      const t = video.currentTime || 0;
+      setCurrent(t);
+      setShowOp(inOpeningRange(t, source.opening, video.duration || 0));
+      const edStart = source.ending?.start;
+      if (typeof edStart === "number" && edStart > 0 && t >= edStart - 1) {
+        setShowEd(true);
+      }
+      const sec = Math.floor(t);
+      if (sec - lastSaved < 8) return;
+      lastSaved = sec;
+      saveProgressRef.current(sec);
+    };
+
+    const goNextEpisode = () => {
+      if (!autoNextArmedRef.current) return;
+      if (!(episode < episodesTotal)) return;
+      autoNextArmedRef.current = false;
+      const roomQ = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+      window.location.href = `/watch/${slug}/${episode + 1}${roomQ}`;
+    };
+
+    const onEnded = () => {
+      saveProgressRef.current(Math.floor(video.duration || video.currentTime || 0));
+      goNextEpisode();
+    };
+
+    const syncNativeTextTracks = () => {
+      const tracks = listNativeSubtitleTracks(video, (n) =>
+        `Дорожка ${n}`,
+      );
+      if (tracks.length) setSubtitleTracks(tracks);
+    };
+
+    const hideNativeSubs = () => {
+      if (!video.textTracks) return;
+      for (let i = 0; i < video.textTracks.length; i++) {
+        const track = video.textTracks[i];
+        if (!track) continue;
+        if (track.kind !== "subtitles" && track.kind !== "captions") continue;
+        track.mode = "hidden";
+      }
+    };
+
+    const onNativeTextTrackAdded = (ev: Event) => {
+      const track = (ev as TrackEvent).track;
+      if (
+        track &&
+        (track.kind === "subtitles" || track.kind === "captions") &&
+        track.mode === "showing"
+      ) {
+        track.mode = "hidden";
+      }
+      syncNativeTextTracks();
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.code === "Space" || e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePauseRef.current();
+      } else if (e.key === "j" || e.key === "J" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        video.currentTime = Math.max(0, video.currentTime - (e.key.startsWith("Arrow") ? 5 : 10));
+        reportRoomSyncRef.current(!video.paused, video.currentTime);
+        revealUiRef.current();
+      } else if (e.key === "l" || e.key === "L" || e.key === "ArrowRight") {
+        e.preventDefault();
+        video.currentTime = video.currentTime + (e.key.startsWith("Arrow") ? 5 : 10);
+        reportRoomSyncRef.current(!video.paused, video.currentTime);
+        revealUiRef.current();
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        toggleFsRef.current();
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        toggleMuteRef.current();
+      } else if (e.key === "n" || e.key === "N") {
+        if (episode < episodesTotal) {
+          const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+          window.location.href = `/watch/${slug}/${episode + 1}${q}`;
+        }
+      } else if (e.key === "p" || e.key === "P") {
+        if (episode > 1) {
+          const q = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+          window.location.href = `/watch/${slug}/${episode - 1}${q}`;
+        }
+      } else if (e.key === "s" || e.key === "S") {
+        skipOpeningRef.current();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        video.volume = Math.min(1, video.volume + 0.05);
+        video.muted = false;
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        video.volume = Math.max(0, video.volume - 0.05);
+      }
+    };
+
+    const loadTimeout = window.setTimeout(() => {
+      if (video.readyState < 2 && !userPausedRef.current) {
+        setBuffering(false);
+        setError("Поток не отвечает. Смени качество или обнови страницу.");
+      }
+    }, 20000);
+
+    const tryPlay = () => {
+      const resume = seekResumeRef.current;
+      if (typeof resume === "number" && resume > 0) {
+        video.currentTime = resume;
+        seekResumeRef.current = null;
+      }
+      if (userPausedRef.current) return;
+      void video.play().catch(() => undefined);
+    };
+
+    // Destroy any prior instance first (React Strict Mode remount / source switch).
+    if (hlsRef.current) {
+      hlsRef.current.stopLoad();
+      hlsRef.current.detachMedia();
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    // Prefer Apple native HLS when available (iOS / Safari) — don't force hls.js.
+    const useNativeHls =
+      !isProgressiveMp4(source) && shouldPreferNativeHls(video);
+
+    if (isProgressiveMp4(source) || useNativeHls) {
+      video.src = source.hlsUrl;
+      video.addEventListener("loadedmetadata", tryPlay, { once: true });
+      video.addEventListener(
+        "loadedmetadata",
+        () => {
+          hideNativeSubs();
+          syncNativeTextTracks();
+        },
+        { once: true },
+      );
+      // Safari often adds textTracks after metadata.
+      video.textTracks?.addEventListener("addtrack", onNativeTextTrackAdded);
+    } else if (Hls.isSupported()) {
+      const hls = new Hls({ ...HLS_FAST });
+      hlsRef.current = hls;
+      hls.loadSource(source.hlsUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+        const tracks = (hls.subtitleTracks || []).map((track, i) => ({
+          id: i,
+          label: track.name || track.lang || `Дорожка ${i + 1}`,
+        }));
+        setSubtitleTracks(tracks);
+        hls.subtitleDisplay = false;
+        hls.subtitleTrack = -1;
+        setSubtitleTrack(-1);
+      });
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        if (!video.paused) setBuffering(false);
+      });
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (!data.fatal) return;
+        setBuffering(false);
+        setError("Не удалось загрузить поток. Попробуй другое качество.");
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+      });
+    } else {
+      video.src = source.hlsUrl;
+      video.addEventListener("loadedmetadata", tryPlay, { once: true });
+    }
+
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("canplay", onCanPlay);
+    video.addEventListener("loadedmetadata", onMeta);
+    video.addEventListener("durationchange", onMeta);
+    video.addEventListener("volumechange", onVol);
+    video.addEventListener("progress", onProgress);
+    video.addEventListener("ended", onEnded);
+    window.addEventListener("keydown", onKey, true);
+
+    return () => {
+      window.clearTimeout(loadTimeout);
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("canplay", onCanPlay);
+      video.removeEventListener("loadedmetadata", onMeta);
+      video.removeEventListener("durationchange", onMeta);
+      video.removeEventListener("volumechange", onVol);
+      video.removeEventListener("progress", onProgress);
+      video.removeEventListener("ended", onEnded);
+      video.textTracks?.removeEventListener("addtrack", onNativeTextTrackAdded);
+      window.removeEventListener("keydown", onKey, true);
+      video.pause();
+      const hls = hlsRef.current;
+      if (hls) {
+        hls.stopLoad();
+        hls.detachMedia();
+        hls.destroy();
+        hlsRef.current = null;
+      }
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [
+    source?.hlsUrl,
+    source?.type,
+    source?.opening?.start,
+    source?.opening?.stop,
+    source?.ending?.start,
+    episode,
+    episodesTotal,
+    slug,
+    roomCode,
+  ]);
+
+  useEffect(() => subscribeFullscreenChange(setIsFs), []);
+
+  // Room / Safari: unlock audio on first gesture so sync play() can succeed.
+  useEffect(() => {
+    if (!roomCode) return;
+    return armMediaGestureUnlock(() => videoRef.current, {
+      shouldStayPaused: () => userPausedRef.current,
+    });
+  }, [roomCode]);
+
+  useEffect(() => {
+    revealUi();
+    return () => {
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    };
+  }, [revealUi]);
+
+  useEffect(() => {
+    if (!epPickerOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      const el = epPickerRef.current;
+      if (el && !el.contains(e.target as Node)) setEpPickerOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEpPickerOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    // Keep current episode visible in long lists
+    requestAnimationFrame(() => {
+      epPickerRef.current
+        ?.querySelector<HTMLElement>(".cm-ep-item.is-on")
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [epPickerOpen]);
+
+  // Watch Party: poll room state when opened with ?room=
+  useEffect(() => {
+    if (!roomCode) return;
+    let cancelled = false;
+
+    async function pull() {
+      try {
+        const res = await fetch(`/api/rooms?code=${encodeURIComponent(roomCode!)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled || !data.room) return;
+        const hostId = (data.room.hostId as string | null) ?? null;
+        const hostName = String(data.room.hostName || "");
+        const isHost = resolveClientIsHost({
+          code: roomCode!,
+          hostId,
+          hostName,
+          apiIsHost: Boolean(data.isHost),
+        });
+        roomIsHostRef.current = isHost;
+        setRoomIsHost(isHost);
+        setRoomHostMeta({ hostId, hostName });
+        setRoomRemote((prev) => {
+          const next = {
+            playing: Boolean(data.room.playing),
+            currentTime: Number(data.room.currentTime) || 0,
+          };
+          if (
+            prev &&
+            prev.playing === next.playing &&
+            Math.abs(prev.currentTime - next.currentTime) < 0.01
+          ) {
+            return prev;
+          }
+          return next;
+        });
+      } catch {
+        /* ignore transient network errors */
+      }
+    }
+
+    void pull();
+    const id = window.setInterval(() => void pull(), 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [roomCode]);
+
+  useEffect(() => {
+    return () => {
+      if (inviteCopyTimer.current) window.clearTimeout(inviteCopyTimer.current);
+    };
+  }, []);
+
+  const copyRoomInvite = useCallback(async () => {
+    if (!roomCode) return;
+    const url = `${window.location.origin}/room/${roomCode}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setInviteCopied(true);
+    if (inviteCopyTimer.current) window.clearTimeout(inviteCopyTimer.current);
+    inviteCopyTimer.current = window.setTimeout(() => setInviteCopied(false), 1600);
+  }, [roomCode]);
+
+  // Watch Party: apply remote play/pause + seek (ignore own recent PATCH / small drift)
+  useEffect(() => {
+    if (!roomCode || !roomRemote) return;
+    if (roomIsHost && Date.now() - lastRoomReportAt.current < 700) return;
+
+    const video = videoRef.current;
+    if (!video || !source?.hlsUrl || isIframe(source)) return;
+
+    const drift = Math.abs((video.currentTime || 0) - roomRemote.currentTime);
+    if (Number.isFinite(roomRemote.currentTime) && roomRemote.currentTime >= 0 && drift > ROOM_DRIFT_SEC) {
+      video.currentTime = roomRemote.currentTime;
+      setCurrent(roomRemote.currentTime);
+    }
+
+    if (roomRemote.playing) {
+      userPausedRef.current = false;
+      if (video.paused) void video.play().catch(() => undefined);
+    } else {
+      userPausedRef.current = true;
+      if (!video.paused) video.pause();
+    }
+  }, [roomCode, roomRemote, source, roomIsHost]);
+
+  const emptyState = useMemo(() => {
+    if (sources.length) return null;
+    if (providersLoading) {
+      return {
+        eyebrow: "Загрузка",
+        heading: "Ищем источники…",
+        body: "Плееры подгружаются — это займёт пару секунд.",
+        code: null as string | null,
+      };
+    }
+    if (!bridgeOk) {
+      return {
+        eyebrow: "Источник недоступен",
+        heading: "Видео недоступно",
+        body: "Сервис видео временно недоступен. Попробуйте обновить страницу позже.",
+        code: null as string | null,
+      };
+    }
+    if (episodesTotal <= 0) {
+      return {
+        eyebrow: "Источник не найден",
+        heading: "Серии пока нет",
+        body: "AniLibria и запасные источники не отдали поток для этого тайтла. Открой страницу аниме или загляни в каталог.",
+        code: null as string | null,
+      };
+    }
+    return {
+      eyebrow: "Источник не найден",
+      heading: `Серия ${episode} не найдена`,
+      body: "AniLibria и запасные источники не отдали поток для этой серии. Открой тайтл или выбери другой в каталоге.",
+      code: null as string | null,
+    };
+  }, [sources.length, bridgeOk, episodesTotal, episode, providersLoading]);
+
+  function seekFromClientX(clientX: number, el: HTMLElement) {
+    const video = videoRef.current;
+    if (!video || !duration) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    video.currentTime = ratio * duration;
+    setCurrent(video.currentTime);
+  }
+
+  function onSeekPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    seekFromClientX(e.clientX, el);
+    const move = (ev: PointerEvent) => seekFromClientX(ev.clientX, el);
+    const up = () => {
+      el.releasePointerCapture(e.pointerId);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const video = videoRef.current;
+      if (video) reportRoomSync(!video.paused, video.currentTime || 0);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    revealUi();
+  }
+
+  const progressPct = duration > 0 ? (current / duration) * 100 : 0;
+  const bufferedPct = duration > 0 ? (buffered / duration) * 100 : 0;
+  const hasSource = Boolean(source?.hlsUrl);
+  const iframeMode = Boolean(source && isIframe(source));
+  const providerName = source ? PROVIDER_LABEL[source.provider] || source.provider : "";
+  const roomQuery = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+
+  if (!hasSource && emptyState) {
+    return (
+      <div className="page-wrap py-5 md:py-7">
+        <div className="cm-watch-empty" role="status">
+          {poster ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={poster} alt="" className="cm-watch-empty-poster" />
+          ) : null}
+          <div className="cm-watch-empty-veil" />
+          <div className="cm-watch-empty-glow" aria-hidden />
+          <div className="cm-watch-empty-body">
+            <p className="cm-watch-empty-eyebrow">{emptyState.eyebrow}</p>
+            <h1 className="cm-watch-empty-title">{title}</h1>
+            <p className="cm-watch-empty-heading">{emptyState.heading}</p>
+            <p className="cm-watch-empty-copy">{emptyState.body}</p>
+            {emptyState.code ? (
+              <code className="cm-watch-empty-code">{emptyState.code}</code>
+            ) : null}
+            <div className="cm-watch-empty-actions">
+              <Link href={`/anime/${slug}`} className="btn btn-primary">
+                {"К тайтлу"}
+              </Link>
+              <Link href="/catalog" className="btn btn-ghost">
+                {"Каталог"}
+              </Link>
+              <Link href="/schedule" className="cm-watch-empty-link">
+                {"Расписание"}
+              </Link>
+            </div>
+            {episodesTotal > 0 ? (
+              <p className="cm-watch-empty-meta">
+                {`Запрошена серия ${episode}`}
+                {` · в релизе около ${episodesTotal}`}
+              </p>
+            ) : (
+              <p className="cm-watch-empty-meta">{"Ни один источник не отдал серии"}</p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-wrap py-5 md:py-7">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm text-[var(--muted)]">
+            <Link href={`/anime/${slug}`} className="text-[var(--accent)] hover:underline">
+              {title}
+            </Link>
+            <span className="text-white/30"> · </span>
+            {"серия"} {episode}
+            {episodesTotal ? ` / ${episodesTotal}` : ""}
+          </p>
+          <h1 className="font-logo text-2xl font-black tracking-tight md:text-[1.75rem]">{"Смотреть"}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {episode > 1 ? (
+            <Link href={`/watch/${slug}/${episode - 1}${roomQuery}`} className="cm-chip">
+              ← {episode - 1}
+            </Link>
+          ) : null}
+          {episodesTotal > 0 ? (
+            <div className="cm-ep-picker" ref={epPickerRef}>
+              <button
+                type="button"
+                className="cm-chip cm-ep-trigger"
+                aria-expanded={epPickerOpen}
+                aria-haspopup="listbox"
+                aria-label={`Серия ${episode} из ${episodesTotal}`}
+                onClick={() => setEpPickerOpen((v) => !v)}
+              >
+                <span>{`Серия ${episode}`}</span>
+                <span className="cm-ep-caret" aria-hidden>
+                  ▾
+                </span>
+              </button>
+              {epPickerOpen ? (
+                <div className="cm-ep-menu" role="listbox" aria-label={"Выбор серии"}>
+                  <p className="cm-ep-heading">{"Серии"}</p>
+                  <div className="cm-ep-grid">
+                    {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
+                      const on = n === episode;
+                      return (
+                        <Link
+                          key={n}
+                          href={`/watch/${slug}/${n}${roomQuery}`}
+                          role="option"
+                          aria-selected={on}
+                          className={`cm-ep-item ${on ? "is-on" : ""}`}
+                          onClick={() => setEpPickerOpen(false)}
+                        >
+                          {n}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {episode < episodesTotal ? (
+            <Link href={`/watch/${slug}/${episode + 1}${roomQuery}`} className="cm-chip">
+              {episode + 1} →
+            </Link>
+          ) : null}
+          <Link
+            href={`/anime/${slug}`}
+            className="btn btn-ghost !px-3 !py-2 text-sm"
+          >
+            <span className="hidden sm:inline">{"На страницу тайтла"}</span>
+            <span className="sm:hidden">{"К тайтлу"}</span>
+          </Link>
+          {roomCode ? (
+            <>
+              <Link href={`/room/${roomCode}`} className="cm-chip cm-chip-accent">
+                {`Комната ${roomCode}`}
+                {!roomIsHost ? " · гость" : " · хост"}
+              </Link>
+              <button
+                type="button"
+                className="cm-chip"
+                onClick={() => void copyRoomInvite()}
+              >
+                {inviteCopied ? "Скопировано" : "Ссылка"}
+              </button>
+            </>
+          ) : (
+            <Link
+              href={`/room/new?slug=${encodeURIComponent(slug)}&title=${encodeURIComponent(title)}&id=${shikimoriId}&episode=${episode}`}
+              className="cm-chip cm-chip-accent"
+            >
+              Watch Party
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <div
+        ref={shellRef}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""}`}
+        onMouseMove={revealUi}
+        onTouchStart={revealUi}
+        onMouseLeave={() => {
+          if (!paused && !menuOpen) setUiVisible(false);
+        }}
+        onPointerDown={() => {
+          closeMenus();
+        }}
+      >
+        {iframeMode ? (
+          <iframe
+            className="cm-player-video cm-player-iframe"
+            src={source!.hlsUrl}
+            title={`${title} · ${providerName}`}
+            allow="autoplay; fullscreen; picture-in-picture"
+            referrerPolicy="no-referrer-when-downgrade"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            className="cm-player-video"
+            playsInline
+            preload="auto"
+            poster={poster || undefined}
+            onClick={togglePause}
+            onDoubleClick={toggleFs}
+          />
+        )}
+
+        <div className="cm-player-gradient" />
+
+        {iframeMode ? (
+          <p className="cm-iframe-badge" title={"Прямой поток недоступен — ads в iframe не блокируются полностью"}>
+            {`${providerName} · iframe (запасной)`}
+          </p>
+        ) : null}
+
+        {!iframeMode && buffering ? (
+          <div className="cm-player-loading" aria-live="polite">
+            <span className="cm-spinner" />
+          </div>
+        ) : null}
+
+        {!iframeMode && !buffering && paused ? (
+          <button type="button" className="cm-center-play" onClick={togglePause} aria-label={"Смотреть"}>
+            <PlayIcon />
+          </button>
+        ) : null}
+
+        {!iframeMode && showOp ? (
+          <button
+            type="button"
+            className={`cm-skip cm-skip-op ${hasOpeningMeta ? "" : "is-fallback"}`}
+            onClick={skipOpening}
+            title={"Пропустить Опенинг (S)"}
+          >{"Пропустить Опенинг"}</button>
+        ) : null}
+        {!iframeMode && showEd ? (
+          <button type="button" className="cm-skip cm-skip-ed" onClick={skipEnding}>
+            {episode < episodesTotal ? "Следующая серия" : "К концу"}
+          </button>
+        ) : null}
+
+        {!iframeMode ? (
+        <div
+          className={`cm-player-controls ${uiVisible || paused ? "is-on" : ""}`}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="cm-seek" onPointerDown={onSeekPointerDown}>
+            <div className="cm-seek-buf" style={{ width: `${bufferedPct}%` }} />
+            <div className="cm-seek-fill" style={{ width: `${progressPct}%` }} />
+            <div className="cm-seek-thumb" style={{ left: `${progressPct}%` }} />
+          </div>
+
+          <div className="cm-bar">
+            <div className="cm-bar-left">
+              <button type="button" className="cm-icon" onClick={togglePause} aria-label={paused ? "Смотреть" : "Пауза"}>
+                {paused ? <PlayIcon /> : <PauseIcon />}
+              </button>
+              <span className="cm-time">
+                {formatTime(current)}
+                <span className="cm-time-sep">/</span>
+                {formatTime(duration)}
+              </span>
+            </div>
+
+            <div className="cm-bar-right">
+              {hasOpeningMeta ? (
+                <button
+                  type="button"
+                  className="cm-skip-bar"
+                  onClick={skipOpening}
+                  title={"Пропустить Опенинг (S)"}
+                >{"Пропустить Опенинг"}</button>
+              ) : null}
+
+              <div className="cm-vol">
+                <button type="button" className="cm-icon" onClick={toggleMute} aria-label={"Звук"}>
+                  {muted || volume === 0 ? <MuteIcon /> : <VolIcon />}
+                </button>
+                <input
+                  className="cm-vol-range"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={muted ? 0 : volume}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    const video = videoRef.current;
+                    if (!video) return;
+                    video.volume = v;
+                    video.muted = v === 0;
+                    setVolume(v);
+                    setMuted(v === 0);
+                    if (v > 0) volumeBeforeMute.current = v;
+                    setPlayerVolumePrefs(v, v === 0);
+                  }}
+                  aria-label={"Громкость"}
+                />
+              </div>
+
+              <div className="cm-sels">
+                {showPlayerMenu ? (
+                  <div className="cm-quality">
+                    <button
+                      type="button"
+                      className="cm-q-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu("player");
+                      }}
+                      aria-expanded={menuOpen === "player"}
+                      title={"Плеер"}
+                    >
+                      <span className="cm-q-caption">{"Плеер"}</span>
+                      <span className="cm-q-value">
+                        {PROVIDER_LABEL[activeProvider] || activeProvider}
+                      </span>
+                    </button>
+                    {menuOpen === "player" ? (
+                      <div className="cm-q-menu cm-q-menu-wide" role="menu">
+                        <p className="cm-q-heading">{"Плеер"}</p>
+                        {providers.map((p) => {
+                          const on = p === activeProvider;
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={on}
+                              className={`cm-q-item ${on ? "is-on" : ""}`}
+                              onClick={() => changeProvider(p)}
+                            >
+                              <span>{PROVIDER_LABEL[p] || p}</span>
+                              {on ? <span className="cm-q-check">✓</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : providers.length === 1 ? (
+                  <div className="cm-quality">
+                    <span className="cm-q-btn" title={"Плеер"} aria-disabled="true">
+                      <span className="cm-q-caption">{"Плеер"}</span>
+                      <span className="cm-q-value">
+                        {PROVIDER_LABEL[activeProvider] || activeProvider}
+                      </span>
+                    </span>
+                  </div>
+                ) : null}
+
+                {showDubChip ? (
+                  <div className="cm-quality">
+                    {showDubMenu ? (
+                      <button
+                        type="button"
+                        className="cm-q-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu("dub");
+                        }}
+                        aria-expanded={menuOpen === "dub"}
+                        title={"Озвучка"}
+                      >
+                        <span className="cm-q-caption">{"Озвучка"}</span>
+                        <span className="cm-q-value">{activeDub || "—"}</span>
+                      </button>
+                    ) : (
+                      <span className="cm-q-btn" title={"Озвучка"} aria-disabled="true">
+                        <span className="cm-q-caption">{"Озвучка"}</span>
+                        <span className="cm-q-value">{activeDub || dubs[0] || "—"}</span>
+                      </span>
+                    )}
+                    {showDubMenu && menuOpen === "dub" ? (
+                      <div className="cm-q-menu cm-q-menu-wide" role="menu">
+                        <p className="cm-q-heading">{"Озвучка"}</p>
+                        {dubs.map((d) => {
+                          const on = d === activeDub;
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={on}
+                              className={`cm-q-item ${on ? "is-on" : ""}`}
+                              onClick={() => changeDub(d)}
+                            >
+                              <span>{d}</span>
+                              {on ? <span className="cm-q-check">✓</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {showQualityChip ? (
+                  <div className="cm-quality">
+                    {showQualityMenu ? (
+                      <button
+                        type="button"
+                        className="cm-q-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu("quality");
+                        }}
+                        aria-expanded={menuOpen === "quality"}
+                        title={"Качество"}
+                      >
+                        <span className="cm-q-caption">{"Качество"}</span>
+                        <span className="cm-q-value">{qualityLabel}</span>
+                      </button>
+                    ) : (
+                      <span className="cm-q-btn" title={"Качество"} aria-disabled="true">
+                        <span className="cm-q-caption">{"Качество"}</span>
+                        <span className="cm-q-value">{qualityLabel}</span>
+                      </span>
+                    )}
+                    {showQualityMenu && menuOpen === "quality" ? (
+                      <div className="cm-q-menu" role="menu">
+                        <p className="cm-q-heading">{"Качество"}</p>
+                        {qualityOptions.map(({ s, i }) => {
+                          const on = i === active;
+                          return (
+                            <button
+                              key={`${s.provider}-${s.quality}-${s.type}-${i}`}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={on}
+                              className={`cm-q-item ${on ? "is-on" : ""}`}
+                              onClick={() => changeSource(i)}
+                            >
+                              <span>
+                                {isIframe(s)
+                                  ? "iframe"
+                                  : s.quality
+                                    ? `${s.quality}p`
+                                    : s.label || "Источник"}
+                              </span>
+                              {on ? <span className="cm-q-check">✓</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {showSubsMenu ? (
+                  <div className="cm-quality">
+                    <button
+                      type="button"
+                      className="cm-q-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu("subs");
+                      }}
+                      aria-expanded={menuOpen === "subs"}
+                      title={"Субтитры"}
+                    >
+                      <span className="cm-q-caption">{"Субтитры"}</span>
+                      <span className="cm-q-value">{subsLabel}</span>
+                    </button>
+                    {menuOpen === "subs" ? (
+                      <div className="cm-q-menu" role="menu">
+                        <p className="cm-q-heading">{"Субтитры"}</p>
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={subtitleTrack < 0}
+                          className={`cm-q-item ${subtitleTrack < 0 ? "is-on" : ""}`}
+                          onClick={() => applySubtitleTrack(-1)}
+                        >
+                          <span>{"Выкл"}</span>
+                          {subtitleTrack < 0 ? <span className="cm-q-check">✓</span> : null}
+                        </button>
+                        {subtitleTracks.map((track) => {
+                          const on = track.id === subtitleTrack;
+                          return (
+                            <button
+                              key={track.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={on}
+                              className={`cm-q-item ${on ? "is-on" : ""}`}
+                              onClick={() => applySubtitleTrack(track.id)}
+                            >
+                              <span>{track.label}</span>
+                              {on ? <span className="cm-q-check">✓</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <button type="button" className="cm-icon" onClick={toggleFs} aria-label={"Полный экран"}>
+                {isFs ? <ExitFsIcon /> : <FsIcon />}
+              </button>
+            </div>
+          </div>
+        </div>
+        ) : sources.length > 1 ? (
+          <div className="cm-iframe-sources" onPointerDown={(e) => e.stopPropagation()}>
+            {showPlayerMenu
+              ? providers.map((p) => {
+                  const on = p === activeProvider;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`cm-chip ${on ? "cm-chip-accent" : ""}`}
+                      onClick={() => changeProvider(p)}
+                    >
+                      {PROVIDER_LABEL[p] || p}
+                    </button>
+                  );
+                })
+              : null}
+            {showDubChip
+              ? dubs.map((d) => {
+                  const on = d === activeDub;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      className={`cm-chip ${on ? "cm-chip-accent" : ""}`}
+                      onClick={() => changeDub(d)}
+                      disabled={!showDubMenu}
+                    >
+                      {d}
+                    </button>
+                  );
+                })
+              : null}
+            {!showPlayerMenu && !showDubChip
+              ? qualityOptions.map(({ s, i }) => {
+                  const on = i === active;
+                  return (
+                    <button
+                      key={`${s.provider}-${i}`}
+                      type="button"
+                      className={`cm-chip ${on ? "cm-chip-accent" : ""}`}
+                      onClick={() => changeSource(i)}
+                    >
+                      {s.quality ? `${s.quality}p` : s.label}
+                    </button>
+                  );
+                })
+              : null}
+          </div>
+        ) : null}
+      </div>
+
+      {error ? (
+        <p className="mt-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)]">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="cm-hotkeys" aria-label={"Горячие клавиши"}>
+        {(
+          [
+            { keys: "Space", label: "пауза" },
+            { keys: "←→", label: "seek" },
+            { keys: "J/L", label: "±10с" },
+            { keys: "M", label: "звук" },
+            { keys: "F", label: "полный экран" },
+            { keys: "S", label: "опенинг" },
+            { keys: "N/P", label: "серия" },
+          ] as const
+        ).map(({ keys, label }) => (
+          <span key={keys} className="cm-hotkey">
+            <kbd className="cm-kbd">{keys}</kbd>
+            <span className="cm-hotkey-label">{label}</span>
+          </span>
+        ))}
+        {roomCode ? (
+          <span className="cm-hotkeys-note">{`комната ${roomCode}`}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M8 5.14v13.72L19 12 8 5.14z" />
+    </svg>
+  );
+}
+function PauseIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M7 5h3v14H7V5zm7 0h3v14h-3V5z" />
+    </svg>
+  );
+}
+function VolIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M4 10v4h3l4 4V6L7 10H4zm11.5 2a3.5 3.5 0 0 0-1.8-3.05v6.1A3.5 3.5 0 0 0 15.5 12zM13.7 4.07v2.06A6.5 6.5 0 0 1 18.5 12a6.5 6.5 0 0 1-4.8 5.87v2.06A8.5 8.5 0 0 0 20.5 12a8.5 8.5 0 0 0-6.8-7.93z" />
+    </svg>
+  );
+}
+function MuteIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M4 10v4h3l4 4V6L7 10H4zm12.7-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4 2.3 2.3 2.3-2.3z" />
+    </svg>
+  );
+}
+function FsIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
+    </svg>
+  );
+}
+function ExitFsIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5" />
+    </svg>
+  );
+}

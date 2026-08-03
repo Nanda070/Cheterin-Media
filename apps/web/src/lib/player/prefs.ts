@@ -1,0 +1,78 @@
+const PROVIDER_KEY = "chetmedia.player.provider";
+const VOICE_KEY = "chetmedia.player.voice";
+const QUALITY_KEY = "chetmedia.player.quality";
+
+function canUseStorage() {
+  return typeof window !== "undefined";
+}
+
+/** Saved stream provider id (e.g. anilibria, kodik); null when unset. */
+export function getPlayerProvider(): string | null {
+  if (!canUseStorage()) return null;
+  try {
+    const raw = localStorage.getItem(PROVIDER_KEY);
+    if (raw == null) return null;
+    const v = raw.trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saved dub / озвучка label (voiceLabel or translation); null when unset. */
+export function getPlayerVoice(): string | null {
+  if (!canUseStorage()) return null;
+  try {
+    const raw = localStorage.getItem(VOICE_KEY);
+    if (raw == null) return null;
+    const v = raw.trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saved preferred quality (e.g. 720); null when unset. */
+export function getPlayerQuality(): number | null {
+  if (!canUseStorage()) return null;
+  try {
+    const raw = localStorage.getItem(QUALITY_KEY);
+    if (raw == null) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setPlayerProvider(provider: string) {
+  if (!canUseStorage()) return;
+  try {
+    const v = provider.trim();
+    if (!v) return;
+    localStorage.setItem(PROVIDER_KEY, v);
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export function setPlayerVoice(voice: string) {
+  if (!canUseStorage()) return;
+  try {
+    const v = voice.trim();
+    if (!v) return;
+    localStorage.setItem(VOICE_KEY, v);
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export function setPlayerQuality(quality: number) {
+  if (!canUseStorage()) return;
+  try {
+    if (!Number.isFinite(quality) || quality <= 0) return;
+    localStorage.setItem(QUALITY_KEY, String(Math.round(quality)));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}

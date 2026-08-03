@@ -1,0 +1,109 @@
+import { eq } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { getDb } from "@/lib/db";
+import { sessions, users, type User } from "@/lib/db/schema";
+
+export const SESSION_COOKIE = "chetmedia_session";
+const SESSION_DAYS = 30;
+
+export type AuthUser = User & { isAdmin: boolean };
+
+export function isAdminUser(user: Pick<User, "role"> | null | undefined): boolean {
+  return user?.role === "admin";
+}
+
+function newId() {
+  return crypto.randomUUID();
+}
+
+export async function createSession(userId: string) {
+  const db = getDb();
+  const id = newId();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+
+  db.insert(sessions)
+    .values({ id, userId, expiresAt, createdAt: now })
+    .run();
+
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt,
+  });
+
+  return id;
+}
+
+export async function destroySession() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (token) {
+    getDb().delete(sessions).where(eq(sessions.id, token)).run();
+    cookieStore.delete(SESSION_COOKIE);
+  }
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+
+  const db = getDb();
+  const row = db
+    .select({
+      user: users,
+      expiresAt: sessions.expiresAt,
+      sessionId: sessions.id,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(eq(sessions.id, token))
+    .get();
+
+  if (!row) return null;
+  if (row.expiresAt.getTime() < Date.now()) {
+    db.delete(sessions).where(eq(sessions.id, row.sessionId)).run();
+    return null;
+  }
+
+  if (row.user.banned) {
+    db.delete(sessions).where(eq(sessions.userId, row.user.id)).run();
+    cookieStore.delete(SESSION_COOKIE);
+    return null;
+  }
+
+  return { ...row.user, isAdmin: isAdminUser(row.user) };
+}
+
+/** Redirects to login (or home if signed in but not admin). */
+export async function requireAdmin(): Promise<AuthUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/admin");
+  if (!user.isAdmin) redirect("/");
+  return user;
+}
+
+export type PublicUser = {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string | null;
+  role: string;
+  isAdmin: boolean;
+};
+
+export function toPublicUser(user: User): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    isAdmin: isAdminUser(user),
+  };
+}

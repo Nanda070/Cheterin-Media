@@ -1,0 +1,203 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import type { AdminUserRow, BanAuditRow } from "@/lib/admin/types";
+import { hashPassword, validatePassword } from "@/lib/auth/password";
+import { getCurrentUser, isAdminUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import { banAuditLog, sessions, users } from "@/lib/db/schema";
+
+export type { AdminUserRow };
+
+function serializeUser(u: typeof users.$inferSelect): AdminUserRow {
+  return {
+    id: u.id,
+    email: u.email,
+    username: u.username,
+    displayName: u.displayName,
+    avatarUrl: u.avatarUrl,
+    role: u.role,
+    banned: Boolean(u.banned),
+    bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
+    createdAt: u.createdAt.toISOString(),
+  };
+}
+
+function serializeBanAudit(row: typeof banAuditLog.$inferSelect): BanAuditRow {
+  return {
+    id: row.id,
+    actorId: row.actorId,
+    actorUsername: row.actorUsername,
+    targetId: row.targetId,
+    targetUsername: row.targetUsername,
+    action: row.action === "unban" ? "unban" : "ban",
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function countAdmins() {
+  const db = getDb();
+  const row = db
+    .select({ n: sql<number>`count(*)` })
+    .from(users)
+    .where(eq(users.role, "admin"))
+    .get();
+  return Number(row?.n ?? 0);
+}
+
+async function requireAdminApi() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { error: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
+  }
+  if (!user.isAdmin) {
+    return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) } as const;
+  }
+  return { user } as const;
+}
+
+export async function GET() {
+  const gate = await requireAdminApi();
+  if ("error" in gate) return gate.error;
+
+  const db = getDb();
+  const rows = db.select().from(users).orderBy(desc(users.createdAt)).all();
+
+  return NextResponse.json({
+    users: rows.map(serializeUser),
+    meId: gate.user.id,
+  });
+}
+
+type PatchBody = {
+  userId?: string;
+  password?: string;
+  banned?: boolean;
+  role?: "admin" | "user";
+};
+
+export async function PATCH(req: Request) {
+  const gate = await requireAdminApi();
+  if ("error" in gate) return gate.error;
+  const admin = gate.user;
+
+  let body: PatchBody;
+  try {
+    body = (await req.json()) as PatchBody;
+  } catch {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+  if (!userId) {
+    return NextResponse.json({ error: "user_required" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const target = db.select().from(users).where(eq(users.id, userId)).get();
+  if (!target) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
+  const isSelf = target.id === admin.id;
+  const targetIsAdmin = isAdminUser(target);
+  const adminCount = countAdmins();
+  const now = new Date();
+  const updates: Partial<typeof users.$inferInsert> = { updatedAt: now };
+
+  if (typeof body.banned === "boolean") {
+    if (isSelf && body.banned) {
+      return NextResponse.json(
+        { error: "cannot_ban_self", message: "Нельзя заблокировать свой аккаунт" },
+        { status: 400 },
+      );
+    }
+    if (body.banned && targetIsAdmin && adminCount <= 1) {
+      return NextResponse.json(
+        {
+          error: "last_admin",
+          message: "Нельзя заблокировать последнего администратора",
+        },
+        { status: 400 },
+      );
+    }
+    updates.banned = body.banned;
+    updates.bannedAt = body.banned ? now : null;
+  }
+
+  if (body.role === "admin" || body.role === "user") {
+    if (body.role === "user") {
+      if (isSelf) {
+        return NextResponse.json(
+          {
+            error: "cannot_demote_self",
+            message: "Нельзя снять админ-права с себя",
+          },
+          { status: 400 },
+        );
+      }
+      if (targetIsAdmin && adminCount <= 1) {
+        return NextResponse.json(
+          {
+            error: "last_admin",
+            message: "Нельзя снять права у последнего администратора",
+          },
+          { status: 400 },
+        );
+      }
+    }
+    updates.role = body.role;
+  }
+
+  if (typeof body.password === "string") {
+    const passwordError = validatePassword(body.password);
+    if (passwordError) {
+      return NextResponse.json({ error: "weak_password", message: passwordError }, { status: 400 });
+    }
+    updates.passwordHash = await hashPassword(body.password);
+  }
+
+  const hasChange =
+    "banned" in updates || "role" in updates || "passwordHash" in updates;
+  if (!hasChange) {
+    return NextResponse.json({ error: "nothing_to_update" }, { status: 400 });
+  }
+
+  db.update(users).set(updates).where(eq(users.id, target.id)).run();
+
+  let banAudit: BanAuditRow | undefined;
+  if (typeof body.banned === "boolean" && body.banned !== Boolean(target.banned)) {
+    const action = body.banned ? "ban" : "unban";
+    const auditId = crypto.randomUUID();
+    db.insert(banAuditLog)
+      .values({
+        id: auditId,
+        actorId: admin.id,
+        actorUsername: admin.username,
+        targetId: target.id,
+        targetUsername: target.username,
+        action,
+        createdAt: now,
+      })
+      .run();
+    banAudit = serializeBanAudit({
+      id: auditId,
+      actorId: admin.id,
+      actorUsername: admin.username,
+      targetId: target.id,
+      targetUsername: target.username,
+      action,
+      createdAt: now,
+    });
+  }
+
+  if (updates.banned === true) {
+    db.delete(sessions).where(eq(sessions.userId, target.id)).run();
+  }
+
+  const refreshed = db.select().from(users).where(eq(users.id, target.id)).get()!;
+  return NextResponse.json({
+    ok: true,
+    user: serializeUser(refreshed),
+    ...(banAudit ? { banAudit } : {}),
+  });
+}

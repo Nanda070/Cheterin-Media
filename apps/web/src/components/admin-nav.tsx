@@ -1,0 +1,27 @@
+import Link from "next/link";
+
+export function AdminNav({ active }: { active: "users" | "moderation" | "health" }) {
+  const link = (href: string, key: typeof active, label: string) => {
+    const on = active === key;
+    return (
+      <Link
+        href={href}
+        className={`rounded-lg px-3 py-1.5 text-sm transition ${
+          on
+            ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+            : "text-[var(--muted)] hover:text-[var(--fg)]"
+        }`}
+      >
+        {label}
+      </Link>
+    );
+  };
+
+  return (
+    <nav className="mt-4 flex flex-wrap gap-1 border-b border-white/[.06] pb-3">
+      {link("/admin", "users", "Пользователи")}
+      {link("/admin/moderation", "moderation", "Жалобы")}
+      {link("/admin/health", "health", "Health")}
+    </nav>
+  );
+}

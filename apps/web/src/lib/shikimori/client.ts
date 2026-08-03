@@ -1,0 +1,414 @@
+import {
+  animePoster,
+  animeSlug,
+  animeTitle,
+  type ShikimoriAnime,
+} from "@/lib/shikimori/types";
+
+export type { ShikimoriAnime };
+export { animePoster, animeSlug, animeTitle };
+
+const SHIKIMORI_GRAPHQL = "https://shikimori.one/api/graphql";
+const SHIKIMORI_REST = "https://shikimori.one/api";
+
+const DEFAULT_UA =
+  process.env.SHIKIMORI_USER_AGENT ||
+  "ChetMedia/0.1 (local; https://chetmedia.com; contact@chetmedia.com)";
+
+type GraphQlResponse<T> = {
+  data?: T;
+  errors?: { message: string }[];
+};
+
+type RestAnime = {
+  id: number;
+  name: string;
+  russian?: string | null;
+  score?: string | number | null;
+  status?: string | null;
+  kind?: string | null;
+  episodes?: number | null;
+  episodes_aired?: number | null;
+  aired_on?: string | null;
+  url?: string | null;
+  description?: string | null;
+  image?: { original?: string; preview?: string } | null;
+  genres?: { id: number; name: string; russian?: string | null }[] | null;
+};
+
+function restPosterUrl(path?: string | null) {
+  if (!path) return null;
+  if (path.startsWith("http")) return path;
+  return `https://shikimori.one${path}`;
+}
+
+function mapRestAnime(item: RestAnime): ShikimoriAnime {
+  const original = restPosterUrl(item.image?.original);
+  const preview = restPosterUrl(item.image?.preview);
+  return {
+    id: String(item.id),
+    name: item.name,
+    russian: item.russian,
+    score: item.score != null ? Number(item.score) : null,
+    status: item.status,
+    kind: item.kind,
+    episodes: item.episodes,
+    episodesAired: item.episodes_aired,
+    season: item.aired_on?.slice(0, 7) || null,
+    url: item.url ? `https://shikimori.one${item.url}` : null,
+    description: item.description,
+    poster: original || preview ? { originalUrl: original, mainUrl: preview || original } : null,
+    genres: item.genres?.map((g) => ({
+      id: String(g.id),
+      name: g.name,
+      russian: g.russian,
+    })),
+  };
+}
+
+async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string, unknown>) {
+  const res = await fetch(SHIKIMORI_GRAPHQL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": DEFAULT_UA,
+    },
+    body: JSON.stringify({ query, variables }),
+    next: { revalidate: 3600 },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Shikimori HTTP ${res.status}`);
+  }
+
+  const json = (await res.json()) as GraphQlResponse<T>;
+  if (json.errors?.length) {
+    throw new Error(json.errors.map((e) => e.message).join("; "));
+  }
+  if (!json.data) {
+    throw new Error("Shikimori: empty response");
+  }
+  return json.data;
+}
+
+async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${SHIKIMORI_REST}${path}`, {
+    headers: {
+      "User-Agent": DEFAULT_UA,
+      Accept: "application/json",
+    },
+    next: { revalidate: 3600 },
+  });
+  if (!res.ok) {
+    throw new Error(`Shikimori HTTP ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+const ANIME_FIELDS = `
+  id
+  malId
+  name
+  russian
+  score
+  status
+  kind
+  episodes
+  episodesAired
+  season
+  url
+  description
+  poster { originalUrl mainUrl }
+  genres { id name russian }
+`;
+
+async function withRestFallback(
+  graphql: () => Promise<ShikimoriAnime[]>,
+  restPath: string,
+): Promise<ShikimoriAnime[]> {
+  try {
+    return await graphql();
+  } catch {
+    try {
+      const rows = await shikimoriRestFetchJson<RestAnime[]>(restPath);
+      return rows.map(mapRestAnime);
+    } catch {
+      return [];
+    }
+  }
+}
+
+export async function fetchPopularAnime(limit = 12): Promise<ShikimoriAnime[]> {
+  return withRestFallback(
+    async () => {
+      const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+        `query ($limit: PositiveInt) {
+          animes(limit: $limit, order: popularity, kind: "!special") {
+            ${ANIME_FIELDS}
+          }
+        }`,
+        { limit },
+      );
+      return data.animes;
+    },
+    `/animes?limit=${limit}&order=popularity&kind=!special`,
+  );
+}
+
+export async function fetchTopAnime(limit = 24): Promise<ShikimoriAnime[]> {
+  const pageSize = 50;
+  if (limit <= pageSize) {
+    return withRestFallback(
+      async () => {
+        const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+          `query ($limit: PositiveInt) {
+            animes(limit: $limit, order: ranked, kind: "!special") {
+              ${ANIME_FIELDS}
+            }
+          }`,
+          { limit },
+        );
+        return data.animes;
+      },
+      `/animes?limit=${limit}&order=ranked&kind=!special`,
+    );
+  }
+
+  const out: ShikimoriAnime[] = [];
+  const pages = Math.ceil(limit / pageSize);
+  for (let page = 1; page <= pages; page++) {
+    const batchLimit = Math.min(pageSize, limit - out.length);
+    const batch = await withRestFallback(
+      async () => {
+        const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+          `query ($limit: PositiveInt, $page: PositiveInt) {
+            animes(limit: $limit, page: $page, order: ranked, kind: "!special") {
+              ${ANIME_FIELDS}
+            }
+          }`,
+          { limit: batchLimit, page },
+        );
+        return data.animes;
+      },
+      `/animes?limit=${batchLimit}&page=${page}&order=ranked&kind=!special`,
+    );
+    if (!batch.length) break;
+    out.push(...batch);
+    if (batch.length < batchLimit) break;
+  }
+  return out.slice(0, limit);
+}
+
+export async function searchAnime(search: string, limit = 24): Promise<ShikimoriAnime[]> {
+  return withRestFallback(
+    async () => {
+      const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+        `query ($search: String, $limit: PositiveInt) {
+          animes(search: $search, limit: $limit, order: popularity) {
+            ${ANIME_FIELDS}
+          }
+        }`,
+        { search, limit },
+      );
+      return data.animes;
+    },
+    `/animes?limit=${limit}&search=${encodeURIComponent(search)}&order=popularity`,
+  );
+}
+
+export async function fetchAnimeById(id: string): Promise<ShikimoriAnime | null> {
+  try {
+    const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+      `query ($ids: String) {
+        animes(ids: $ids, limit: 1) {
+          ${ANIME_FIELDS}
+        }
+      }`,
+      { ids: id },
+    );
+    if (data.animes[0]) return data.animes[0];
+  } catch {
+    // GraphQL currently 404s; fall through to REST.
+  }
+
+  try {
+    const item = await shikimoriRestFetchJson<RestAnime>(`/animes/${id}`);
+    return item ? mapRestAnime(item) : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeTitleKey(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function pickBestTitleMatch(
+  results: ShikimoriAnime[],
+  query: string,
+): ShikimoriAnime | null {
+  if (!results.length) return null;
+  const needle = normalizeTitleKey(query);
+  if (!needle) return results[0] ?? null;
+
+  const scored = results.map((item) => {
+    const keys = [item.name, item.russian]
+      .filter(Boolean)
+      .map((v) => normalizeTitleKey(String(v)));
+    let rank = 0;
+    for (const key of keys) {
+      if (key === needle) rank = Math.max(rank, 3);
+      else if (key.includes(needle) || needle.includes(key)) rank = Math.max(rank, 2);
+      else if (key.split(" ").some((part) => part && needle.includes(part))) {
+        rank = Math.max(rank, 1);
+      }
+    }
+    return { item, rank };
+  });
+
+  scored.sort((a, b) => b.rank - a.rank);
+  return scored[0]?.rank ? scored[0].item : results[0] ?? null;
+}
+
+/** Soft title search for AniLibria / secondary slugs ↔ Shikimori. Never throws. */
+export async function softFetchAnimeByTitles(
+  titles: (string | null | undefined)[],
+): Promise<ShikimoriAnime | null> {
+  const seen = new Set<string>();
+  for (const raw of titles) {
+    const query = raw?.trim();
+    if (!query) continue;
+    const key = normalizeTitleKey(query);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    try {
+      const results = await searchAnime(query, 8);
+      const match = pickBestTitleMatch(results, query);
+      if (match) return match;
+    } catch {
+      // 404 / network — skip and try next title.
+    }
+  }
+  return null;
+}
+
+/** Soft title search for score enrichment (AniLibria ↔ Shikimori). Never throws. */
+export async function softFetchAnimeScoreByTitles(
+  titles: (string | null | undefined)[],
+): Promise<number | null> {
+  const match = await softFetchAnimeByTitles(titles);
+  const score = match?.score != null ? Number(match.score) : NaN;
+  return Number.isFinite(score) && score > 0 ? score : null;
+}
+
+type RestRelatedRow = {
+  relation?: string | null;
+  relation_russian?: string | null;
+  anime?: RestAnime | null;
+  manga?: unknown;
+};
+
+type RestFranchiseNode = {
+  id: number;
+  date?: number | null;
+  name?: string | null;
+  image_url?: string | null;
+  url?: string | null;
+  year?: number | null;
+  kind?: string | null;
+  weight?: number | null;
+};
+
+type RestFranchise = {
+  nodes?: RestFranchiseNode[] | null;
+  current_id?: number | null;
+};
+
+function mapFranchiseNode(node: RestFranchiseNode): ShikimoriAnime {
+  const poster = restPosterUrl(node.image_url);
+  // Prefer latin slug from /animes/{id}-{slug} when present.
+  const slugName = node.url?.match(/\/animes\/\d+-(.+)$/)?.[1]?.replace(/-/g, " ");
+  return {
+    id: String(node.id),
+    name: slugName || node.name || "Anime",
+    russian: node.name || null,
+    score: null,
+    status: null,
+    kind: node.kind || null,
+    episodes: null,
+    episodesAired: null,
+    season: node.year != null ? String(node.year) : null,
+    url: node.url ? `https://shikimori.one${node.url}` : null,
+    poster: poster ? { originalUrl: poster, mainUrl: poster } : null,
+  };
+}
+
+async function softRestRelated(id: string | number): Promise<ShikimoriAnime[]> {
+  try {
+    const rows = await shikimoriRestFetchJson<RestRelatedRow[]>(`/animes/${id}/related`);
+    return (rows || [])
+      .map((row) => (row.anime ? mapRestAnime(row.anime) : null))
+      .filter((a): a is ShikimoriAnime => Boolean(a));
+  } catch {
+    return [];
+  }
+}
+
+async function softRestFranchise(id: string | number): Promise<ShikimoriAnime[]> {
+  try {
+    const data = await shikimoriRestFetchJson<RestFranchise>(`/animes/${id}/franchise`);
+    const current = data.current_id != null ? String(data.current_id) : String(id);
+    return (data.nodes || [])
+      .filter((node) => String(node.id) !== current)
+      .sort((a, b) => (b.weight || 0) - (a.weight || 0) || (b.date || 0) - (a.date || 0))
+      .map(mapFranchiseNode);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Soft fetch franchise / related anime from Shikimori REST.
+ * GraphQL may 404 — never throws; empty on failure.
+ */
+export async function softFetchRelatedAnime(
+  shikimoriId: string | number,
+): Promise<ShikimoriAnime[]> {
+  const id = String(shikimoriId || "").trim();
+  if (!id || !/^\d+$/.test(id)) return [];
+
+  const [related, franchise] = await Promise.all([
+    softRestRelated(id),
+    softRestFranchise(id),
+  ]);
+
+  const byId = new Map<string, ShikimoriAnime>();
+  // Related rows usually have richer posters / scores; franchise fills seasons/OVAs gaps.
+  for (const item of related) {
+    if (item.id === id) continue;
+    byId.set(item.id, item);
+  }
+  for (const item of franchise) {
+    if (item.id === id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+      continue;
+    }
+    byId.set(item.id, {
+      ...item,
+      ...prev,
+      poster: prev.poster || item.poster,
+      score: prev.score ?? item.score,
+      kind: prev.kind || item.kind,
+      season: prev.season || item.season,
+    });
+  }
+
+  return Array.from(byId.values());
+}

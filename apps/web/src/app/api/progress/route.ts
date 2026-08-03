@@ -1,0 +1,78 @@
+import { eq, and } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import { episodeProgress } from "@/lib/db/schema";
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ items: [] });
+  const items = getDb()
+    .select()
+    .from(episodeProgress)
+    .where(eq(episodeProgress.userId, user.id))
+    .all()
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  return NextResponse.json({ items });
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ ok: true, guest: true });
+
+  const body = (await req.json()) as {
+    shikimoriId: number;
+    slug: string;
+    title: string;
+    poster?: string | null;
+    episode: number;
+    seconds?: number;
+  };
+
+  if (!body.shikimoriId || !body.slug || !body.title || !body.episode) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const now = new Date();
+  const existing = db
+    .select()
+    .from(episodeProgress)
+    .where(
+      and(
+        eq(episodeProgress.userId, user.id),
+        eq(episodeProgress.shikimoriId, body.shikimoriId),
+      ),
+    )
+    .get();
+
+  if (existing) {
+    db.update(episodeProgress)
+      .set({
+        slug: body.slug,
+        title: body.title,
+        poster: body.poster || existing.poster,
+        episode: body.episode,
+        seconds: body.seconds ?? existing.seconds,
+        updatedAt: now,
+      })
+      .where(eq(episodeProgress.id, existing.id))
+      .run();
+  } else {
+    db.insert(episodeProgress)
+      .values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        shikimoriId: body.shikimoriId,
+        slug: body.slug,
+        title: body.title,
+        poster: body.poster || null,
+        episode: body.episode,
+        seconds: body.seconds || 0,
+        updatedAt: now,
+      })
+      .run();
+  }
+
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,117 @@
+import {
+  proxiedHlsUrl,
+  type AnicliSource,
+  type StreamProvider,
+} from "@/lib/anicli/client";
+
+const PROVIDER_ORDER: StreamProvider[] = [
+  "anilibria",
+  "alloha",
+  "collaps",
+  "kodik",
+];
+
+export type WatchSource = {
+  provider: StreamProvider;
+  label: string;
+  quality?: number;
+  type?: string;
+  hlsUrl: string;
+  /** Dub / voice team (озвучка). */
+  voiceLabel?: string | null;
+  translation?: string | null;
+  opening?: { start?: number | null; stop?: number | null } | null;
+  ending?: { start?: number | null; stop?: number | null } | null;
+};
+
+export type WatchResolveQuery = {
+  title: string;
+  titleEn?: string | null;
+  episode: number;
+  shikimoriId?: string | number | null;
+};
+
+export function toWatchSources(list: AnicliSource[]): WatchSource[] {
+  return list.map((s) => ({
+    provider: s.provider,
+    label: s.label,
+    quality: s.quality,
+    type: s.type,
+    // Iframe embeds must stay absolute — HLS/MP4 go through same-origin proxy.
+    hlsUrl: s.type === "iframe" ? s.hlsUrl : proxiedHlsUrl(s.hlsUrl),
+    voiceLabel: s.voiceLabel,
+    translation: s.translation,
+    opening: s.opening,
+    ending: s.ending,
+  }));
+}
+
+export function honestEpisodesTotal(opts: {
+  declared?: number | null;
+  availableOrdinals?: number[];
+  playable: boolean;
+  requestedEpisode: number;
+}) {
+  const fromList = opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+  const maxFromList = fromList.length ? Math.max(...fromList) : 0;
+  let total = Math.max(opts.declared || 0, maxFromList, fromList.length);
+  // Only pad with the URL episode when playback actually resolved — avoids fake "1 / 1".
+  if (opts.playable) total = Math.max(total, opts.requestedEpisode);
+  return total;
+}
+
+function sourceKey(s: WatchSource) {
+  const voice = (s.voiceLabel || s.translation || "").trim();
+  return `${s.provider}|${s.type || ""}|${s.quality ?? ""}|${voice}|${s.hlsUrl}`;
+}
+
+function providerRank(p: StreamProvider) {
+  const i = PROVIDER_ORDER.indexOf(p);
+  return i >= 0 ? i : 99;
+}
+
+/** Merge progressive client resolve into SSR sources without dropping the active stream. */
+export function mergeWatchSources(
+  current: WatchSource[],
+  incoming: WatchSource[],
+): WatchSource[] {
+  if (!incoming.length) return current;
+  const map = new Map<string, WatchSource>();
+  for (const s of current) map.set(sourceKey(s), s);
+  for (const s of incoming) {
+    const k = sourceKey(s);
+    if (!map.has(k)) map.set(k, s);
+  }
+  return Array.from(map.values()).sort((a, b) => {
+    const pr = providerRank(a.provider) - providerRank(b.provider);
+    if (pr !== 0) return pr;
+    const av = (a.voiceLabel || a.translation || "").localeCompare(
+      b.voiceLabel || b.translation || "",
+    );
+    if (av !== 0) return av;
+    return (b.quality || 0) - (a.quality || 0);
+  });
+}
+
+export function sameWatchSource(a: WatchSource | null | undefined, b: WatchSource | null | undefined) {
+  if (!a || !b) return false;
+  return sourceKey(a) === sourceKey(b);
+}
+
+/** Bound a resolve so SSR can return first sources without waiting forever. */
+export async function resolveWithTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

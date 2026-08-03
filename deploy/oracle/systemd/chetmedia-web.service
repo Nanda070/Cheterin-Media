@@ -1,0 +1,20 @@
+[Unit]
+Description=ChetMedia Next.js web (127.0.0.1:3000)
+After=network.target chetmedia-bridge.service
+Wants=chetmedia-bridge.service
+
+[Service]
+Type=simple
+User=chetmedia
+Group=chetmedia
+WorkingDirectory=/opt/chetmedia/apps/web
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=-/opt/chetmedia/apps/web/.env.local
+ExecStart=/usr/bin/npm run start --prefix /opt/chetmedia/apps/web
+Restart=on-failure
+RestartSec=5
+# next start already binds 127.0.0.1:3000 (see package.json)
+
+[Install]
+WantedBy=multi-user.target

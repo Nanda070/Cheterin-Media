@@ -1,0 +1,587 @@
+import type { ShikimoriAnime } from "@/lib/shikimori/types";
+import { preferFullSizePoster } from "@/lib/media";
+
+const ANICLI_API_URL = process.env.ANICLI_API_URL || "http://127.0.0.1:5055";
+
+export type StreamProvider =
+  | "anilibria"
+  | "alloha"
+  | "collaps"
+  | "kodik"
+  /** Legacy -av slug / cached cards only — player no longer lists AnimeVost. */
+  | "animevost";
+
+export type AnicliSource = {
+  provider: StreamProvider;
+  label: string;
+  quality: number;
+  type: string;
+  hlsUrl: string;
+  /** Dub / voice team label (озвучка), when the provider exposes one. */
+  voiceLabel?: string | null;
+  /** Alias of voiceLabel from bridge payloads (Kodik/Alloha/Collaps). */
+  translation?: string | null;
+  opening?: { start?: number | null; stop?: number | null } | null;
+  ending?: { start?: number | null; stop?: number | null } | null;
+};
+
+export type AnicliResolve = {
+  found: boolean;
+  provider?: StreamProvider | "none";
+  fallback_of?: string;
+  release?: {
+    id: number;
+    title?: string;
+    title_en?: string;
+    poster?: string;
+    backdrop?: string;
+    episodes_total?: number;
+  } | null;
+  episode?: number;
+  episode_title?: string;
+  sources: AnicliSource[];
+  error?: string;
+  episodes_available?: number[];
+};
+
+export type AnicliReleaseCard = {
+  id: number | string;
+  title?: string;
+  title_en?: string;
+  year?: number;
+  is_ongoing?: boolean;
+  episodes_total?: number;
+  description?: string;
+  /** Full poster.src from Aniliberty (~455×650) — use for cards. */
+  poster?: string;
+  /** Landscape art: banner/wallpaper or episode preview.src (~1920×1080). */
+  backdrop?: string;
+  publish_day?: { value?: number | null; description?: string | null };
+  fresh_at?: string;
+  /** Unified catalog: which wired sources have this title. */
+  providers?: StreamProvider[];
+  primary_provider?: StreamProvider;
+  shikimori_id?: string | number | null;
+  slug?: string;
+  genres?: string[] | null;
+  /** 0–10 style score when a source provides one (Kodik/Alloha). */
+  score?: number | null;
+  rating?: number | null;
+  /** Favorites / votes proxy for popularity sorting. */
+  popularity?: number | null;
+  /** Present when bridge/AniLiberty includes franchise members on the release. */
+  related?: AnicliReleaseCard[] | null;
+  franchise?: AnicliReleaseCard[] | null;
+};
+
+export type AnicliEpisode = {
+  ordinal: number;
+  /** Original float ordinal when present (e.g. 1.5 specials). */
+  ordinal_raw?: number | null;
+  title?: string;
+  opening?: { start?: number | null; stop?: number | null } | null;
+  ending?: { start?: number | null; stop?: number | null } | null;
+  duration?: number;
+  /** Episode preview.src (often 1920×1080 landscape). */
+  preview?: string | null;
+  hls_480?: string | null;
+  hls_720?: string | null;
+  hls_1080?: string | null;
+};
+
+export type AnicliReleaseDetail = {
+  release: AnicliReleaseCard;
+  episodes: AnicliEpisode[];
+};
+
+function absolutePoster(url?: string | null): string | undefined {
+  return preferFullSizePoster(url) || undefined;
+}
+
+function normalizeCard(card: AnicliReleaseCard): AnicliReleaseCard {
+  return {
+    ...card,
+    poster: absolutePoster(card.poster),
+    backdrop: absolutePoster(card.backdrop),
+  };
+}
+
+function backdropFromDetail(detail: AnicliReleaseDetail): string | undefined {
+  if (detail.release.backdrop) return absolutePoster(detail.release.backdrop);
+  const withPreview = detail.episodes.find((ep) => ep.preview);
+  return absolutePoster(withPreview?.preview);
+}
+
+async function anicliFetch<T>(path: string, opts?: { fresh?: boolean }): Promise<T> {
+  const res = await fetch(`${ANICLI_API_URL}${path}`, {
+    ...(opts?.fresh
+      ? { cache: "no-store" as const }
+      : { next: { revalidate: 120 } }),
+  });
+  if (!res.ok) {
+    throw new Error(`anicli bridge HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function anilibriaSlug(card: Pick<AnicliReleaseCard, "id" | "title" | "title_en">) {
+  const raw = card.title_en || card.title || "anime";
+  const base = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  const id = String(card.id);
+  const idPart = /^(al|av|kd|ah|cl)\d+$/i.test(id) ? id : `al${id}`;
+  return `${base || "anime"}-${idPart}`;
+}
+
+export type CatalogSlugSource =
+  | "anilibria"
+  | "animevost"
+  | "kodik"
+  | "alloha"
+  | "collaps"
+  | "shikimori";
+
+const SLUG_PREFIX: Record<string, CatalogSlugSource> = {
+  al: "anilibria",
+  av: "animevost",
+  kd: "kodik",
+  ah: "alloha",
+  cl: "collaps",
+};
+
+export function parseCatalogSlug(slug: string): {
+  source: CatalogSlugSource;
+  id: string;
+  titleHint?: string;
+} | null {
+  const tagged = slug.match(/^(.*)-(al|av|kd|ah|cl)(\d+)$/i);
+  if (tagged) {
+    const prefix = tagged[2].toLowerCase();
+    const source = SLUG_PREFIX[prefix];
+    if (!source) return null;
+    const hint = tagged[1].replace(/-+/g, " ").trim();
+    return { source, id: tagged[3], titleHint: hint || undefined };
+  }
+  const shiki = slug.match(/-(\d+)$/);
+  if (shiki) return { source: "shikimori", id: shiki[1] };
+  return null;
+}
+
+/** Canonical id for animeSlug: al123 / av3922 / … */
+export function catalogCardId(card: AnicliReleaseCard): string {
+  const raw = String(card.id);
+  if (/^(al|av|kd|ah|cl)\d+$/i.test(raw)) return raw.toLowerCase();
+  const provider = card.primary_provider || "anilibria";
+  const prefix =
+    provider === "kodik"
+      ? "kd"
+      : provider === "alloha"
+        ? "ah"
+        : provider === "collaps"
+          ? "cl"
+          : provider === "animevost"
+            ? "av"
+            : "al";
+  return `${prefix}${raw}`;
+}
+
+export function anicliToAnime(card: AnicliReleaseCard): ShikimoriAnime {
+  const poster = card.poster || null;
+  const backdrop = card.backdrop || null;
+  const scoreRaw = card.score ?? card.rating;
+  const scoreNum =
+    scoreRaw != null && Number.isFinite(Number(scoreRaw)) ? Number(scoreRaw) : null;
+  const genres = (card.genres || [])
+    .map((name) => String(name || "").trim())
+    .filter(Boolean)
+    .map((name) => ({
+      id: name.toLowerCase(),
+      name,
+      russian: name,
+    }));
+  return {
+    id: catalogCardId(card),
+    name: card.title_en || card.title || "Anime",
+    russian: card.title || card.title_en || null,
+    score: scoreNum,
+    status: card.is_ongoing ? "ongoing" : "released",
+    kind: "tv",
+    episodes: card.episodes_total ?? null,
+    episodesAired: card.episodes_total ?? null,
+    season: card.year ? String(card.year) : null,
+    description: card.description ?? null,
+    poster: poster ? { originalUrl: poster, mainUrl: poster } : null,
+    backdrop,
+    providers: card.providers,
+    genres: genres.length ? genres : null,
+  };
+}
+
+/** Enrich release cards with landscape episode-preview backdrops for hero use. */
+export async function enrichAnicliBackdrops(
+  cards: AnicliReleaseCard[],
+  limit = 8,
+): Promise<AnicliReleaseCard[]> {
+  const targets = cards.slice(0, limit);
+  const details = await Promise.all(
+    targets.map((card) => fetchAnicliRelease(card.id).catch(() => null)),
+  );
+  return cards.map((card, index) => {
+    if (index >= targets.length) return card;
+    const detail = details[index];
+    if (!detail) return card;
+    const backdrop = backdropFromDetail(detail);
+    if (!backdrop) return card;
+    return { ...card, backdrop };
+  });
+}
+
+export async function resolveEpisodeSources(params: {
+  title: string;
+  titleEn?: string | null;
+  episode: number;
+  shikimoriId?: string | number | null;
+  kinopoiskId?: string | number | null;
+}): Promise<AnicliResolve> {
+  const q = new URLSearchParams({
+    title: params.title,
+    episode: String(params.episode),
+  });
+  if (params.titleEn) q.set("title_en", params.titleEn);
+  if (params.shikimoriId != null && String(params.shikimoriId)) {
+    q.set("shikimori_id", String(params.shikimoriId));
+  }
+  if (params.kinopoiskId != null && String(params.kinopoiskId)) {
+    q.set("kinopoisk_id", String(params.kinopoiskId));
+  }
+
+  try {
+    return await anicliFetch<AnicliResolve>(`/resolve?${q.toString()}`, { fresh: true });
+  } catch {
+    return { found: false, sources: [], error: "bridge_unavailable" };
+  }
+}
+
+export async function fetchAnicliOngoing(): Promise<AnicliReleaseCard[]> {
+  try {
+    const data = await anicliFetch<{ results: AnicliReleaseCard[] }>("/ongoing");
+    return (data.results || []).map(normalizeCard);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchUnifiedCatalog(opts?: {
+  page?: number;
+  limit?: number;
+  refresh?: boolean;
+  q?: string;
+  genre?: string | string[];
+  sort?: string;
+  order?: "asc" | "desc" | string;
+}): Promise<{ results: AnicliReleaseCard[]; meta?: Record<string, unknown> }> {
+  const page = opts?.page ?? 1;
+  const limit = Math.min(Math.max(opts?.limit ?? 36, 1), 48);
+  const q = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (opts?.refresh) q.set("refresh", "true");
+  if (opts?.q?.trim()) q.set("q", opts.q.trim());
+  const genre = Array.isArray(opts?.genre)
+    ? opts.genre.filter(Boolean).join(",")
+    : opts?.genre?.trim();
+  if (genre) q.set("genre", genre);
+  if (opts?.sort) q.set("sort", opts.sort);
+  if (opts?.order) q.set("order", opts.order);
+  try {
+    const data = await anicliFetch<{
+      results: AnicliReleaseCard[];
+      meta?: Record<string, unknown>;
+    }>(`/catalog/unified?${q}`);
+    return {
+      results: (data.results || []).map(normalizeCard),
+      meta: data.meta,
+    };
+  } catch {
+    return { results: [] };
+  }
+}
+
+export async function fetchUnifiedSearch(
+  query: string,
+  limit = 42,
+  opts?: { genre?: string | string[]; sort?: string; order?: string },
+): Promise<AnicliReleaseCard[]> {
+  try {
+    const q = new URLSearchParams({
+      q: query,
+      limit: String(limit),
+    });
+    const genre = Array.isArray(opts?.genre)
+      ? opts.genre.filter(Boolean).join(",")
+      : opts?.genre?.trim();
+    if (genre) q.set("genre", genre);
+    if (opts?.sort) q.set("sort", opts.sort);
+    if (opts?.order) q.set("order", opts.order);
+    const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(
+      `/search/unified?${q}`,
+    );
+    return (data.results || []).map(normalizeCard);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchProviderLookup(
+  provider: CatalogSlugSource,
+  id: string,
+  titleHint?: string,
+): Promise<AnicliReleaseCard | null> {
+  if (provider === "anilibria" || provider === "shikimori") return null;
+  const q = new URLSearchParams();
+  if (titleHint) q.set("title_hint", titleHint);
+  const qs = q.toString();
+  try {
+    const card = await anicliFetch<AnicliReleaseCard>(
+      `/lookup/${provider}/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`,
+      { fresh: true },
+    );
+    return normalizeCard(card);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAnicliCatalog(opts?: {
+  page?: number;
+  limit?: number;
+  sorting?: string;
+}): Promise<AnicliReleaseCard[]> {
+  const page = opts?.page ?? 1;
+  const limit = Math.min(Math.max(opts?.limit ?? 50, 1), 50);
+  const sorting = opts?.sorting ?? "RATING_DESC";
+  const q = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    sorting,
+  });
+  try {
+    const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(`/catalog?${q}`);
+    return (data.results || []).map(normalizeCard);
+  } catch {
+    return [];
+  }
+}
+
+/** Popular AniLibria releases via catalog `RATING_DESC` (max 50 per page). */
+export async function fetchAnicliTop(limit = 100): Promise<AnicliReleaseCard[]> {
+  const out: AnicliReleaseCard[] = [];
+  const pageSize = 50;
+  let page = 1;
+  while (out.length < limit && page <= 4) {
+    const batch = await fetchAnicliCatalog({
+      page,
+      limit: pageSize,
+      sorting: "RATING_DESC",
+    });
+    if (!batch.length) break;
+    out.push(...batch);
+    if (batch.length < pageSize) break;
+    page += 1;
+  }
+  return out.slice(0, limit);
+}
+
+export async function fetchAnicliSearch(query: string): Promise<AnicliReleaseCard[]> {
+  try {
+    const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(
+      `/search?q=${encodeURIComponent(query)}`,
+    );
+    return (data.results || []).map(normalizeCard);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchAnicliRelease(id: number | string): Promise<AnicliReleaseDetail | null> {
+  try {
+    const detail = await anicliFetch<AnicliReleaseDetail>(`/release/${id}`, { fresh: true });
+    return {
+      ...detail,
+      release: normalizeCard(detail.release),
+      episodes: (detail.episodes || []).map((ep) => ({
+        ...ep,
+        preview: absolutePoster(ep.preview) ?? ep.preview ?? null,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const ANILIBERTY_API =
+  process.env.ANILIBERTY_API_URL ||
+  process.env.NEXT_PUBLIC_ANILIBRIA_CDN ||
+  "https://aniliberty.top";
+
+type AnilibertyFranchiseRelease = {
+  sort_order?: number | null;
+  release_id?: number | null;
+  release?: {
+    id?: number;
+    type?: { value?: string | null; description?: string | null } | null;
+    year?: number | null;
+    name?: { main?: string | null; english?: string | null } | null;
+    poster?: { src?: string | null; preview?: string | null } | null;
+    is_ongoing?: boolean | null;
+    episodes_total?: number | null;
+  } | null;
+};
+
+type AnilibertyFranchise = {
+  franchise_releases?: AnilibertyFranchiseRelease[] | null;
+};
+
+function franchiseReleaseToCard(row: AnilibertyFranchiseRelease): AnicliReleaseCard | null {
+  const rel = row.release;
+  const id = rel?.id ?? row.release_id;
+  if (id == null) return null;
+  const poster = absolutePoster(rel?.poster?.src || rel?.poster?.preview);
+  return normalizeCard({
+    id,
+    title: rel?.name?.main || undefined,
+    title_en: rel?.name?.english || undefined,
+    year: rel?.year ?? undefined,
+    is_ongoing: Boolean(rel?.is_ongoing),
+    episodes_total: rel?.episodes_total ?? undefined,
+    poster,
+    primary_provider: "anilibria",
+    providers: ["anilibria"],
+  });
+}
+
+/**
+ * Soft-fetch AniLiberty franchise members for a release.
+ * Never throws; empty when the endpoint 404s or is unavailable.
+ */
+export async function softFetchAnilibriaFranchise(
+  releaseId: number | string,
+): Promise<AnicliReleaseCard[]> {
+  const id = String(releaseId || "").trim();
+  if (!id || !/^\d+$/.test(id)) return [];
+
+  try {
+    const res = await fetch(
+      `${ANILIBERTY_API}/api/v1/anime/franchises/release/${encodeURIComponent(id)}`,
+      {
+        headers: { Accept: "application/json" },
+        next: { revalidate: 3600 },
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as AnilibertyFranchise[] | AnilibertyFranchise;
+    const franchises = Array.isArray(data) ? data : data ? [data] : [];
+    const byId = new Map<string, AnicliReleaseCard>();
+    for (const fr of franchises) {
+      const rows = [...(fr.franchise_releases || [])].sort(
+        (a, b) => (a.sort_order || 0) - (b.sort_order || 0),
+      );
+      for (const row of rows) {
+        const card = franchiseReleaseToCard(row);
+        if (!card) continue;
+        if (String(card.id) === id) continue;
+        byId.set(String(card.id), card);
+      }
+    }
+    return Array.from(byId.values());
+  } catch {
+    return [];
+  }
+}
+
+/** Prefer related/franchise arrays already present on a release card. */
+export function relatedFromReleaseCard(
+  release: AnicliReleaseCard | null | undefined,
+): AnicliReleaseCard[] {
+  if (!release) return [];
+  const rows = [...(release.related || []), ...(release.franchise || [])];
+  const byId = new Map<string, AnicliReleaseCard>();
+  for (const card of rows) {
+    const normalized = normalizeCard(card);
+    const key = String(normalized.id);
+    if (!key || key === String(release.id)) continue;
+    byId.set(key, normalized);
+  }
+  return Array.from(byId.values());
+}
+
+/** Browser-safe HLS URL via same-origin proxy (fixes CORS). */
+export { proxiedHlsUrl } from "@/lib/media";
+
+function episodeOrdinal(ep: AnicliEpisode): number {
+  const raw = ep.ordinal_raw ?? ep.ordinal;
+  const n = typeof raw === "string" ? Number(String(raw).trim()) : Number(raw);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+export function matchReleaseEpisode(
+  detail: AnicliReleaseDetail,
+  episode: number,
+): AnicliEpisode | undefined {
+  const target = Number(episode);
+  if (!Number.isFinite(target)) return undefined;
+  return (
+    detail.episodes.find((e) => episodeOrdinal(e) === target) ||
+    detail.episodes.find((e) => Math.floor(episodeOrdinal(e)) === target)
+  );
+}
+
+/** Honest episode count from release metadata + loaded episode list. */
+export function episodesTotalFromDetail(detail: AnicliReleaseDetail): number {
+  const ordinals = detail.episodes
+    .map(episodeOrdinal)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const maxOrd = ordinals.length ? Math.max(...ordinals) : 0;
+  return Math.max(detail.release.episodes_total || 0, maxOrd, ordinals.length);
+}
+
+export function episodeSourcesFromRelease(
+  detail: AnicliReleaseDetail,
+  episode: number,
+): AnicliSource[] {
+  const ep = matchReleaseEpisode(detail, episode);
+  if (!ep) return [];
+
+  const sources: AnicliSource[] = [];
+  const push = (quality: number, url?: string | null) => {
+    if (!url) return;
+    sources.push({
+      provider: "anilibria",
+      label: `AniLibria ${quality}p`,
+      quality,
+      type: "m3u8",
+      hlsUrl: url,
+      voiceLabel: "AniLibria",
+      translation: "AniLibria",
+      opening: ep.opening,
+      ending: ep.ending,
+    });
+  };
+  push(1080, ep.hls_1080);
+  push(720, ep.hls_720);
+  push(480, ep.hls_480);
+  return sources;
+}
+
+export async function checkAnicliHealth(): Promise<boolean> {
+  try {
+    const data = await anicliFetch<{ ok?: boolean }>("/health");
+    return Boolean(data.ok);
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,95 @@
+import { and, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import { userLists } from "@/lib/db/schema";
+import { DEFAULT_LIST_STATUS_SET } from "@/lib/lists/defaults";
+
+const STATUSES = DEFAULT_LIST_STATUS_SET
+
+export async function GET(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+
+  const status = new URL(req.url).searchParams.get("status");
+  const db = getDb();
+  let items = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
+  if (status && STATUSES.has(status)) {
+    items = items.filter((x) => x.status === status);
+  }
+  items.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  return NextResponse.json({ items });
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+
+  const body = (await req.json()) as {
+    shikimoriId: number;
+    slug: string;
+    title: string;
+    poster?: string | null;
+    status: string;
+    score?: number | null;
+    episodesWatched?: number;
+  };
+
+  if (!body.shikimoriId || !body.slug || !body.title || !STATUSES.has(body.status)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const db = getDb();
+  const now = new Date();
+  const existing = db
+    .select()
+    .from(userLists)
+    .where(and(eq(userLists.userId, user.id), eq(userLists.shikimoriId, body.shikimoriId)))
+    .get();
+
+  if (existing) {
+    db.update(userLists)
+      .set({
+        status: body.status,
+        score: body.score ?? existing.score,
+        episodesWatched: body.episodesWatched ?? existing.episodesWatched,
+        title: body.title,
+        slug: body.slug,
+        poster: body.poster || existing.poster,
+        updatedAt: now,
+      })
+      .where(eq(userLists.id, existing.id))
+      .run();
+  } else {
+    db.insert(userLists)
+      .values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        shikimoriId: body.shikimoriId,
+        slug: body.slug,
+        title: body.title,
+        poster: body.poster || null,
+        status: body.status,
+        score: body.score ?? null,
+        episodesWatched: body.episodesWatched || 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+  }
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
+  if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+
+  getDb()
+    .delete(userLists)
+    .where(and(eq(userLists.userId, user.id), eq(userLists.shikimoriId, shikimoriId)))
+    .run();
+  return NextResponse.json({ ok: true });
+}

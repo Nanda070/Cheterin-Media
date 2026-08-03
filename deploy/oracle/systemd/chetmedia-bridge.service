@@ -1,0 +1,19 @@
+[Unit]
+Description=ChetMedia anicli bridge (127.0.0.1:5055)
+After=network.target
+
+[Service]
+Type=simple
+User=chetmedia
+Group=chetmedia
+WorkingDirectory=/opt/chetmedia/services/anicli
+Environment=PYTHONUNBUFFERED=1
+# Tokens (KODIK/ALLOHA/…) — same file Next uses; env_loader also reads .env.local
+EnvironmentFile=-/opt/chetmedia/apps/web/.env.local
+ExecStart=/opt/chetmedia/services/anicli/.venv/bin/python /opt/chetmedia/services/anicli/server.py
+Restart=on-failure
+RestartSec=5
+# server.py binds host=127.0.0.1 port=5055 — do not change to 0.0.0.0
+
+[Install]
+WantedBy=multi-user.target

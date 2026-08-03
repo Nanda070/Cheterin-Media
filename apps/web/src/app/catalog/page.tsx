@@ -1,0 +1,163 @@
+import Link from "next/link";
+import { CatalogFilters } from "@/components/catalog-filters";
+import { AnimeGrid } from "@/components/anime-grid";
+import {
+  anicliToAnime,
+  fetchUnifiedCatalog,
+  fetchUnifiedSearch,
+} from "@/lib/anicli/client";
+import {
+  buildCatalogHref,
+  type CatalogGenreMeta,
+} from "@/lib/catalog-url";
+import { searchAnime, type ShikimoriAnime } from "@/lib/shikimori/client";
+
+export const metadata = {
+  title: "Каталог",
+};
+
+const PAGE_SIZE = 36;
+const VALID_SORTS = new Set(["rating", "year", "episodes", "title", "popular"]);
+
+function parseGenres(raw?: string | string[]): string[] {
+  const parts = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const chunk of parts) {
+    for (const piece of String(chunk).split(",")) {
+      const name = piece.trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+  }
+  return out;
+}
+
+export default async function CatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    q?: string;
+    page?: string;
+    genre?: string | string[];
+    sort?: string;
+    order?: string;
+  }>;
+}) {
+  const params = await searchParams;
+  const { q, page: pageRaw, sort: sortRaw, order: orderRaw } = params;
+  const selectedGenres = parseGenres(params.genre);
+  const sort = sortRaw && VALID_SORTS.has(sortRaw) ? sortRaw : undefined;
+  const order =
+    orderRaw === "asc" || orderRaw === "desc"
+      ? orderRaw
+      : sort
+        ? sort === "title"
+          ? "asc"
+          : "desc"
+        : undefined;
+
+  let items: ShikimoriAnime[] = [];
+  let catalogTotal: number | undefined;
+  let genreMeta: CatalogGenreMeta[] = [];
+  const page = Math.max(1, Number(pageRaw) || 1);
+  const query = q?.trim();
+  const genreParam = selectedGenres.length ? selectedGenres.join(",") : undefined;
+
+  // Live multi-source search when only ?q= (no filters) — preserve previous behavior.
+  // With genre/sort, prefer cached unified catalog (server-side filter/sort).
+  const useLiveSearch = Boolean(query) && !genreParam && !sort;
+
+  if (useLiveSearch) {
+    const unified = await fetchUnifiedSearch(query!, 42);
+    items = unified.map(anicliToAnime);
+    if (!items.length) {
+      items = await searchAnime(query!, 42);
+    }
+    // Still load genre chips from browse meta (cheap page=1).
+    const { meta } = await fetchUnifiedCatalog({ page: 1, limit: 1 });
+    const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
+    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
+  } else {
+    const { results, meta } = await fetchUnifiedCatalog({
+      page,
+      limit: PAGE_SIZE,
+      q: query,
+      genre: genreParam,
+      sort,
+      order,
+    });
+    items = results.map(anicliToAnime);
+    const total = (meta as { total?: number } | undefined)?.total;
+    if (typeof total === "number") catalogTotal = total;
+    const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
+    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
+  }
+
+  const hasNext =
+    !useLiveSearch &&
+    (typeof catalogTotal === "number"
+      ? page * PAGE_SIZE < catalogTotal
+      : items.length >= PAGE_SIZE);
+
+  const pageHref = (p: number) =>
+    buildCatalogHref({
+      q: query,
+      genre: selectedGenres,
+      sort,
+      order,
+      page: p,
+    });
+
+  return (
+    <div className="page-wrap py-8 md:py-10">
+      <h1 className="font-logo text-3xl font-black md:text-4xl">Каталог</h1>
+      <p className="mt-2 text-sm font-semibold text-white/45">
+        Смотри без аккаунта
+        {typeof catalogTotal === "number" ? `. Всего ${catalogTotal}` : ""}.
+      </p>
+
+      <CatalogFilters
+        q={query}
+        selectedGenres={selectedGenres}
+        sort={sort}
+        order={order}
+        genres={genreMeta}
+      />
+
+      <div className="mt-8">
+        <AnimeGrid
+          items={items}
+          empty={
+            query || selectedGenres.length
+              ? "Ничего не найдено по запросу"
+              : "Bridge недоступен. Запусти python services/anicli/server.py"
+          }
+        />
+      </div>
+      {!useLiveSearch && (page > 1 || hasNext) ? (
+        <div className="mt-8 flex items-center justify-center gap-3">
+          {page > 1 ? (
+            <Link href={pageHref(page - 1)} className="btn btn-ghost text-sm font-bold">
+              ← Назад
+            </Link>
+          ) : null}
+          <span className="text-sm font-semibold text-white/40">
+            стр. {page}
+            {typeof catalogTotal === "number"
+              ? ` / ${Math.max(1, Math.ceil(catalogTotal / PAGE_SIZE))}`
+              : ""}
+          </span>
+          {hasNext ? (
+            <Link href={pageHref(page + 1)} className="btn btn-ghost text-sm font-bold">
+              Дальше →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,213 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const DEFAULT_UPSTREAM_HEADERS: Record<string, string> = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+  Accept: "*/*",
+};
+
+/** Path fragments that typically belong to ad/preroll CDNs — drop from rewritten playlists. */
+const AD_PATH_RE =
+  /(?:^|\/)(?:ads?|advert|advertisement|preroll|midroll|postroll|vast|vmap|promo|banner|tracker)(?:\/|$)/i;
+
+function upstreamHeadersFor(hostname: string): Record<string, string> {
+  const headers = { ...DEFAULT_UPSTREAM_HEADERS };
+  if (hostname.endsWith("animetop.info") || hostname.endsWith("animevost.org")) {
+    headers.Referer = "https://animevost.org/";
+    headers.Origin = "https://animevost.org";
+  } else if (
+    hostname.includes("kodik") ||
+    hostname.endsWith("aniqit.com") ||
+    hostname.includes("kodik-storage") ||
+    hostname.endsWith("solodcdn.com")
+  ) {
+    headers.Referer = "https://kodikplayer.com/";
+    headers.Origin = "https://kodikplayer.com";
+  } else if (
+    hostname.endsWith("bhcesh.me") ||
+    hostname.endsWith("luxembd.ws") ||
+    hostname.includes("collaps")
+  ) {
+    headers.Referer = "https://kinokrad.my/";
+    headers.Origin = "https://kinokrad.my";
+  } else if (hostname.includes("alloha") || hostname.includes("apbugall")) {
+    headers.Referer = "https://alloha.tv/";
+    headers.Origin = "https://alloha.tv";
+  } else {
+    headers.Referer = "https://anilibria.top/";
+    headers.Origin = "https://anilibria.top";
+  }
+  return headers;
+}
+
+function hostAllowed(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h.endsWith(".libria.fun") ||
+    h === "libria.fun" ||
+    h.endsWith(".anilibria.tv") ||
+    h.endsWith(".anilibria.top") ||
+    h.endsWith(".aniliberty.top") ||
+    h === "anilibria.tv" ||
+    h === "anilibria.top" ||
+    h === "aniliberty.top" ||
+    h === "www.anilibria.tv" ||
+    // AnimeVost progressive MP4
+    h === "video.animetop.info" ||
+    h.endsWith(".animetop.info") ||
+    h === "animetop.info" ||
+    // Kodik CDN / player storage
+    h.endsWith("kodik-storage.com") ||
+    h.endsWith(".kodik-storage.com") ||
+    h.endsWith("kodik.info") ||
+    h.endsWith("kodik.biz") ||
+    h.endsWith("kodikplayer.com") ||
+    h.endsWith("aniqit.com") ||
+    h.endsWith("solodcdn.com") ||
+    h.endsWith("kodik-cdn.com") ||
+    // Collaps / Alloha related CDNs (resolved URLs only)
+    h.endsWith("bhcesh.me") ||
+    h.endsWith("luxembd.ws") ||
+    h.endsWith("alloha.tv") ||
+    h.endsWith("apbugall.org") ||
+    h.includes("videocdn") ||
+    h.includes("cdnfilms") ||
+    h.includes("svetacdn")
+  );
+}
+
+function isAllowed(raw: string) {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    if (AD_PATH_RE.test(u.pathname)) return false;
+    return hostAllowed(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function looksLikePlaylist(raw: string, contentType: string) {
+  const path = raw.split("?")[0].toLowerCase();
+  return (
+    path.endsWith(".m3u8") ||
+    contentType.includes("mpegurl") ||
+    contentType.includes("m3u8")
+  );
+}
+
+function isAdSegmentLine(absolute: string) {
+  try {
+    const u = new URL(absolute);
+    return AD_PATH_RE.test(u.pathname) || /[?&](?:ad|vast|promo)=/i.test(u.search);
+  } catch {
+    return false;
+  }
+}
+
+function rewritePlaylist(body: string, playlistUrl: string) {
+  const base = new URL(playlistUrl);
+  const out: string[] = [];
+  let skipNextUri = false;
+
+  for (const line of body.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      out.push(line);
+      continue;
+    }
+    if (trimmed.startsWith("#")) {
+      // Drop ad-marker tags when present
+      if (/EXT-X-DATERANGE/i.test(trimmed) && /CLASS="?ad/i.test(trimmed)) {
+        skipNextUri = true;
+        continue;
+      }
+      if (/EXT-X-SCTE35|EXT-X-CUE-OUT|EXT-X-CUE-IN/i.test(trimmed)) {
+        continue;
+      }
+      out.push(line);
+      continue;
+    }
+    if (skipNextUri) {
+      skipNextUri = false;
+      continue;
+    }
+    try {
+      const absolute = new URL(trimmed, base).toString();
+      if (isAdSegmentLine(absolute) || !isAllowed(absolute)) {
+        continue;
+      }
+      out.push(`/api/proxy/hls?url=${encodeURIComponent(absolute)}`);
+    } catch {
+      out.push(line);
+    }
+  }
+  return out.join("\n");
+}
+
+export async function GET(req: NextRequest) {
+  const raw = req.nextUrl.searchParams.get("url");
+  if (!raw || !isAllowed(raw)) {
+    return NextResponse.json({ error: "bad_url" }, { status: 400 });
+  }
+
+  try {
+    const target = new URL(raw);
+    const range = req.headers.get("range");
+    const upstreamHeaders: Record<string, string> = upstreamHeadersFor(target.hostname);
+    if (range) upstreamHeaders.Range = range;
+
+    const upstream = await fetch(raw, {
+      headers: upstreamHeaders,
+      cache: "no-store",
+    });
+
+    if (!upstream.ok && upstream.status !== 206) {
+      return NextResponse.json(
+        { error: "upstream", status: upstream.status },
+        { status: 502 },
+      );
+    }
+
+    const contentType = upstream.headers.get("content-type") || "";
+
+    if (looksLikePlaylist(raw, contentType)) {
+      const text = await upstream.text();
+      const rewritten = rewritePlaylist(text, raw);
+      return new NextResponse(rewritten, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/vnd.apple.mpegurl",
+          "Cache-Control": "public, max-age=8",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": contentType || "video/mp2t",
+      "Cache-Control": "public, max-age=3600, immutable",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+    };
+    const len = upstream.headers.get("content-length");
+    const cr = upstream.headers.get("content-range");
+    const ar = upstream.headers.get("accept-ranges");
+    if (len) headers["Content-Length"] = len;
+    if (cr) headers["Content-Range"] = cr;
+    if (ar) headers["Accept-Ranges"] = ar;
+
+    return new NextResponse(upstream.body, {
+      status: upstream.status,
+      headers,
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "proxy_failed" },
+      { status: 502 },
+    );
+  }
+}

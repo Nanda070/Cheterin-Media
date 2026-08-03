@@ -1,0 +1,259 @@
+import { eq, sql } from "drizzle-orm";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { UserAvatar } from "@/components/user-avatar";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import {
+  episodeProgress,
+  userCategories,
+  userCategoryItems,
+  userLists,
+  users,
+} from "@/lib/db/schema";
+
+const WATCH_HISTORY_LIMIT = 18;
+
+function formatWatchWhen(date: Date) {
+  return date.toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}) {
+  const { username } = await params;
+  return { title: `@${username}` };
+}
+
+export default async function ProfilePage({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}) {
+  const { username } = await params;
+  const db = getDb();
+  const user = db
+    .select()
+    .from(users)
+    .where(sql`lower(${users.username}) = ${username.toLowerCase()}`)
+    .get();
+
+  if (!user) notFound();
+
+  const me = await getCurrentUser();
+  const isOwner = me?.id === user.id;
+
+  const lists = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
+  const summary = {
+    watching: lists.filter((x) => x.status === "watching").length,
+    planned: lists.filter((x) => x.status === "planned").length,
+    completed: lists.filter((x) => x.status === "completed").length,
+    dropped: lists.filter((x) => x.status === "dropped").length,
+    total: lists.length,
+  };
+
+  const publicCatsQuery = db
+    .select()
+    .from(userCategories)
+    .where(eq(userCategories.userId, user.id))
+    .all()
+    .filter((c) => isOwner || c.isPublic)
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+
+  const categoriesWithItems = publicCatsQuery.map((cat) => {
+    const allItems = db
+      .select()
+      .from(userCategoryItems)
+      .where(eq(userCategoryItems.categoryId, cat.id))
+      .all()
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return { ...cat, items: allItems.slice(0, 12), itemCount: allItems.length };
+  });
+
+  const watchHistory = db
+    .select()
+    .from(episodeProgress)
+    .where(eq(episodeProgress.userId, user.id))
+    .all()
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+    .slice(0, WATCH_HISTORY_LIMIT);
+
+  return (
+    <div className="relative overflow-hidden">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[280px] bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--accent)_22%,transparent),transparent_65%)]"
+      />
+
+      <div className="page-wrap relative py-10 md:py-14">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="flex items-start gap-5">
+            <UserAvatar username={user.username} avatarUrl={user.avatarUrl} size="xl" />
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
+                Профиль
+              </p>
+              <h1 className="font-logo mt-1 text-4xl font-black tracking-tight md:text-5xl">
+                @{user.username}
+              </h1>
+              <p className="mt-2 text-[var(--muted-2)]">
+                {user.displayName || "Пользователь ChetMedia"}
+                {user.role === "admin" ? " · админ" : ""}
+              </p>
+              {user.bio ? (
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--muted)] whitespace-pre-wrap">
+                  {user.bio}
+                </p>
+              ) : (
+                <p className="mt-4 max-w-xl text-sm text-[var(--muted)]">
+                  Пока без описания.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {isOwner ? (
+            <Link href="/settings" className="btn btn-primary !rounded-xl self-start">
+              Редактировать
+            </Link>
+          ) : null}
+        </div>
+
+        <div className="mt-10 flex flex-wrap gap-6 border-y border-white/[.06] py-5 text-sm">
+          <Stat label="Всего в списках" value={summary.total} />
+          <Stat label="Смотрю" value={summary.watching} />
+          <Stat label="В планах" value={summary.planned} />
+          <Stat label="Просмотрено" value={summary.completed} />
+        </div>
+
+        <section className="mt-12 space-y-6">
+          <div>
+            <h2 className="section-title">
+              <span className="section-bar" />
+              История просмотра
+            </h2>
+            <p className="section-sub">
+              Недавние тайтлы из прогресса
+              {isOwner ? " (видно всем на профиле)" : ""}
+            </p>
+          </div>
+
+          {watchHistory.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {watchHistory.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/watch/${item.slug}/${item.episode}`}
+                  className="card-panel flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
+                >
+                  <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
+                    {item.poster ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.poster}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : null}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 font-semibold">{item.title}</p>
+                    <p className="mt-1 text-sm text-[var(--accent)]">
+                      Эпизод {item.episode}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      {formatWatchWhen(item.updatedAt)}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[var(--muted)]">
+              {isOwner
+                ? "Пока пусто — начни смотреть, и история появится здесь."
+                : "Истории просмотра пока нет."}
+            </p>
+          )}
+        </section>
+
+        <section className="mt-12 space-y-6">
+          <div>
+            <h2 className="section-title">
+              <span className="section-bar" />
+              Списки
+            </h2>
+            <p className="section-sub">
+              {isOwner ? "Твои списки (включая приватные)" : "Публичные списки"}
+            </p>
+          </div>
+
+          {categoriesWithItems.length ? (
+            <div className="space-y-10">
+              {categoriesWithItems.map((cat) => (
+                <div key={cat.id}>
+                  <div className="mb-3 flex items-baseline gap-2">
+                    <h3 className="font-logo text-xl font-bold">{cat.name}</h3>
+                    <span className="text-xs text-[var(--muted)]">
+                      {cat.isPublic ? "публичная" : "приватная"} · {cat.itemCount}
+                    </span>
+                  </div>
+                  {cat.items.length ? (
+                    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                      {cat.items.map((item) => (
+                        <Link
+                          key={item.id}
+                          href={`/anime/${item.slug}`}
+                          className="group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40"
+                        >
+                          <div className="aspect-[2/3] overflow-hidden">
+                            {item.poster ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.poster}
+                                alt=""
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                              />
+                            ) : (
+                              <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
+                                нет постера
+                              </div>
+                            )}
+                          </div>
+                          <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[var(--muted)]">Пока пусто.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[var(--muted)]">
+              {isOwner
+                ? "Создай категории в настройках и добавляй аниме со страниц тайтлов."
+                : "Публичных категорий пока нет."}
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-2xl font-bold tabular-nums text-white">{value}</p>
+      <p className="text-[var(--muted)]">{label}</p>
+    </div>
+  );
+}

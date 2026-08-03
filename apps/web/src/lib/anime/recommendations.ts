@@ -1,0 +1,179 @@
+import {
+  anicliToAnime,
+  fetchUnifiedCatalog,
+} from "@/lib/anicli/client";
+import type { ShikimoriAnime } from "@/lib/shikimori/types";
+
+function normalizeTitleKey(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function titleKeys(anime: Pick<ShikimoriAnime, "name" | "russian">) {
+  return [anime.name, anime.russian]
+    .filter(Boolean)
+    .map((v) => normalizeTitleKey(String(v)))
+    .filter(Boolean);
+}
+
+function sameAnime(
+  a: Pick<ShikimoriAnime, "id" | "name" | "russian">,
+  b: Pick<ShikimoriAnime, "id" | "name" | "russian">,
+) {
+  if (String(a.id) === String(b.id)) return true;
+  const aKeys = titleKeys(a);
+  const bKeys = new Set(titleKeys(b));
+  return aKeys.length > 0 && aKeys.some((k) => bKeys.has(k));
+}
+
+function genreLabels(anime: Pick<ShikimoriAnime, "genres">): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const g of anime.genres || []) {
+    const name = String(g.russian || g.name || "").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+function genreKeySet(anime: Pick<ShikimoriAnime, "genres">): Set<string> {
+  return new Set(genreLabels(anime).map((g) => g.toLowerCase()));
+}
+
+function overlapScore(have: Set<string>, candidate: ShikimoriAnime): number {
+  const theirs = genreKeySet(candidate);
+  let n = 0;
+  for (const g of have) {
+    if (theirs.has(g)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Similar titles by shared genres from the unified catalog.
+ * Soft: never throws; returns [] when genres/catalog unavailable.
+ */
+export async function loadSimilarByGenres(opts: {
+  anime: ShikimoriAnime;
+  /** Already shown (franchise / related) — excluded from results. */
+  exclude?: ShikimoriAnime[];
+  limit?: number;
+}): Promise<ShikimoriAnime[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 18, 1), 24);
+  const genres = genreLabels(opts.anime);
+  if (!genres.length) return [];
+
+  const have = genreKeySet(opts.anime);
+  // Top genres first — bridge ORs selected genres.
+  const queryGenres = genres.slice(0, 3);
+
+  try {
+    const { results } = await fetchUnifiedCatalog({
+      page: 1,
+      limit: 48,
+      genre: queryGenres.join(","),
+      sort: "popular",
+      order: "desc",
+    });
+    const candidates = results.map(anicliToAnime);
+    const exclude = [opts.anime, ...(opts.exclude || [])];
+
+    const scored = candidates
+      .filter((item) => !exclude.some((ex) => sameAnime(ex, item)))
+      .map((item) => {
+        const overlap = overlapScore(have, item);
+        const score =
+          item.score != null && Number.isFinite(Number(item.score))
+            ? Number(item.score)
+            : 0;
+        return { item, overlap, score };
+      })
+      .filter((row) => row.overlap > 0)
+      .sort((a, b) => b.overlap - a.overlap || b.score - a.score);
+
+    return scored.slice(0, limit).map((r) => r.item);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * «Похожие»: franchise/related first, then genre-overlap fillers.
+ */
+export async function loadSimilarAnime(opts: {
+  anime: ShikimoriAnime;
+  related?: ShikimoriAnime[];
+  limit?: number;
+}): Promise<ShikimoriAnime[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 18, 1), 24);
+  const related = opts.related || [];
+  const byGenre = await loadSimilarByGenres({
+    anime: opts.anime,
+    exclude: related,
+    limit,
+  });
+
+  const out: ShikimoriAnime[] = [];
+  for (const item of [...related, ...byGenre]) {
+    if (sameAnime(item, opts.anime)) continue;
+    if (out.some((prev) => sameAnime(prev, item))) continue;
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/**
+ * Home «Рекомендуем»: popular unified-catalog slice (soft fallback []).
+ */
+export async function loadHomeRecommendations(
+  limit = 18,
+): Promise<ShikimoriAnime[]> {
+  const cap = Math.min(Math.max(limit, 1), 24);
+  try {
+    const { results, meta } = await fetchUnifiedCatalog({
+      page: 1,
+      limit: Math.min(cap + 6, 48),
+      sort: "popular",
+      order: "desc",
+    });
+
+    let items = results.map(anicliToAnime);
+    if (items.length >= Math.min(8, cap)) {
+      return items.slice(0, cap);
+    }
+
+    // If popular sort is thin, try top genres from meta for a denser mix.
+    const genres = (
+      meta as { genres?: { name: string; count: number }[] } | undefined
+    )?.genres;
+    if (Array.isArray(genres) && genres.length) {
+      const top = genres.slice(0, 2).map((g) => g.name);
+      const { results: byGenre } = await fetchUnifiedCatalog({
+        page: 1,
+        limit: cap,
+        genre: top.join(","),
+        sort: "rating",
+        order: "desc",
+      });
+      const seen = new Set(items.map((i) => String(i.id)));
+      for (const card of byGenre) {
+        const anime = anicliToAnime(card);
+        if (seen.has(String(anime.id))) continue;
+        seen.add(String(anime.id));
+        items.push(anime);
+        if (items.length >= cap) break;
+      }
+    }
+    return items.slice(0, cap);
+  } catch {
+    return [];
+  }
+}

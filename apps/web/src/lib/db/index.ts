@@ -1,0 +1,257 @@
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+import * as schema from "./schema";
+
+const dataDir = path.join(process.cwd(), "data");
+const dbPath = process.env.DATABASE_URL?.replace("file:", "") || path.join(dataDir, "chetmedia.db");
+
+let _db: ReturnType<typeof drizzle<typeof schema>> | null = null;
+
+function columnExists(sqlite: Database.Database, table: string, column: string) {
+  const rows = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return rows.some((r) => r.name === column);
+}
+
+function addColumnIfMissing(
+  sqlite: Database.Database,
+  table: string,
+  column: string,
+  ddl: string,
+) {
+  if (!columnExists(sqlite, table, column)) {
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
+function ensureSchema(sqlite: Database.Database) {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      display_name TEXT,
+      bio TEXT,
+      avatar_url TEXT,
+      discord_id TEXT,
+      role TEXT NOT NULL DEFAULT 'user',
+      banned INTEGER NOT NULL DEFAULT 0,
+      banned_at INTEGER,
+      email_verified_at INTEGER,
+      email_pending TEXT,
+      totp_secret TEXT,
+      totp_enabled INTEGER NOT NULL DEFAULT 0,
+      totp_backup_codes TEXT,
+      hidden_default_lists TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_change_tokens (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS email_otp (
+      id TEXT PRIMARY KEY NOT NULL,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_email_otp_email ON email_otp(email);
+    CREATE INDEX IF NOT EXISTS idx_email_otp_created ON email_otp(created_at);
+
+    CREATE TABLE IF NOT EXISTS user_lists (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shikimori_id INTEGER NOT NULL,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      poster TEXT,
+      status TEXT NOT NULL,
+      score INTEGER,
+      episodes_watched INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS user_lists_user_anime ON user_lists(user_id, shikimori_id);
+
+    CREATE TABLE IF NOT EXISTS user_categories (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      is_public INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS user_categories_user_slug ON user_categories(user_id, slug);
+
+    CREATE TABLE IF NOT EXISTS user_category_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      category_id TEXT NOT NULL REFERENCES user_categories(id) ON DELETE CASCADE,
+      shikimori_id INTEGER NOT NULL,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      poster TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS user_category_items_unique ON user_category_items(category_id, shikimori_id);
+
+    CREATE TABLE IF NOT EXISTS episode_progress (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shikimori_id INTEGER NOT NULL,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      poster TEXT,
+      episode INTEGER NOT NULL,
+      seconds INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS progress_user_anime ON episode_progress(user_id, shikimori_id);
+
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shikimori_id INTEGER NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS comment_reports (
+      id TEXT PRIMARY KEY NOT NULL,
+      comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+      reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      resolved_at INTEGER,
+      resolved_by TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS comment_reports_unique ON comment_reports(comment_id, reporter_id);
+    CREATE INDEX IF NOT EXISTS idx_comment_reports_status ON comment_reports(status);
+
+    CREATE TABLE IF NOT EXISTS ratings (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shikimori_id INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS ratings_user_anime ON ratings(user_id, shikimori_id);
+
+    CREATE TABLE IF NOT EXISTS friendships (
+      id TEXT PRIMARY KEY NOT NULL,
+      requester_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      addressee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair ON friendships(requester_id, addressee_id);
+
+    CREATE TABLE IF NOT EXISTS rooms (
+      id TEXT PRIMARY KEY NOT NULL,
+      code TEXT NOT NULL UNIQUE,
+      host_id TEXT,
+      host_name TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      episode INTEGER NOT NULL DEFAULT 1,
+      playing INTEGER NOT NULL DEFAULT 0,
+      current_time REAL NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_messages (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_mutes (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      nickname TEXT NOT NULL,
+      muted_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS room_mutes_room_nick ON room_mutes(room_id, nickname);
+
+    CREATE TABLE IF NOT EXISTS ban_audit_log (
+      id TEXT PRIMARY KEY NOT NULL,
+      actor_id TEXT NOT NULL,
+      actor_username TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      target_username TEXT NOT NULL,
+      action TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ban_audit_created ON ban_audit_log(created_at);
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
+    CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
+    CREATE INDEX IF NOT EXISTS idx_user_categories_user ON user_categories(user_id);
+    CREATE INDEX IF NOT EXISTS idx_category_items_cat ON user_category_items(category_id);
+  `);
+
+  // Safe upgrades for existing local DBs created before cabinet fields.
+  addColumnIfMissing(sqlite, "users", "bio", "bio TEXT");
+  addColumnIfMissing(sqlite, "users", "avatar_url", "avatar_url TEXT");
+  addColumnIfMissing(sqlite, "users", "discord_id", "discord_id TEXT");
+  addColumnIfMissing(sqlite, "users", "role", "role TEXT NOT NULL DEFAULT 'user'");
+  addColumnIfMissing(sqlite, "users", "banned", "banned INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "banned_at", "banned_at INTEGER");
+  addColumnIfMissing(sqlite, "users", "email_verified_at", "email_verified_at INTEGER");
+  addColumnIfMissing(sqlite, "users", "email_pending", "email_pending TEXT");
+  addColumnIfMissing(sqlite, "users", "totp_secret", "totp_secret TEXT");
+  addColumnIfMissing(sqlite, "users", "totp_enabled", "totp_enabled INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "totp_backup_codes", "totp_backup_codes TEXT");
+  addColumnIfMissing(sqlite, "users", "hidden_default_lists", "hidden_default_lists TEXT");
+}
+
+export function getUploadsDir(...parts: string[]) {
+  const dir = path.join(dataDir, "uploads", ...parts);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function getDb() {
+  if (_db) return _db;
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const sqlite = new Database(dbPath);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  ensureSchema(sqlite);
+  _db = drizzle(sqlite, { schema });
+  return _db;
+}

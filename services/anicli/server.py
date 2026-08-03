@@ -1,0 +1,594 @@
+"""
+ChetMedia bridge over anicli-api (AniLibria / Aniliberty public API primary).
+
+Always collects secondary providers alongside AniLibria (parallel, timeout-bounded)
+so the watch UI can switch «Плеер» even when AniLibria HLS works. Direct MP4/HLS
+preferred — ad-skip; iframe last resort:
+  1. Alloha (API / optional secret direct HLS)
+  2. Collaps (API + embed HLS extract)
+  3. Kodik (reserve — API + stream extract; iframe last resort)
+
+Tokens: KODIK_TOKEN / ALLOHA_TOKEN / ALLOHA_SECRET_TOKEN / COLLAPS_TOKEN
+loaded from process env or apps/web/.env.local (never commit real values).
+"""
+
+from __future__ import annotations
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
+from anicli_api.source.anilibria import Extractor
+
+from env_loader import load_local_env
+
+# Load apps/web/.env.local before fallbacks reads KODIK_*/ALLOHA_*/COLLAPS_*.
+load_local_env()
+
+from fallbacks import health_flags, merge_provider_sources, try_fallbacks
+from unified_catalog import (
+    get_unified_catalog,
+    lookup_animevost,
+    lookup_cached,
+    unified_search,
+    warm_unified_catalog,
+)
+
+app = FastAPI(title="ChetMedia anicli bridge", version="1.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+extractor = Extractor()
+
+# AniLiberty / AniLibria serve posters as relative /storage/... paths.
+POSTER_CDN = "https://aniliberty.top"
+
+
+def _absolute_poster(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    if value.startswith("http://") or value.startswith("https://"):
+        return value
+    if value.startswith("//"):
+        return f"https:{value}"
+    if value.startswith("/"):
+        return f"{POSTER_CDN}{value}"
+    return f"{POSTER_CDN}/{value}"
+
+
+def _image_src(image: Any) -> Optional[str]:
+    """Prefer full-size CDN path (src), never thumbnail."""
+    if not image:
+        return None
+    if isinstance(image, str):
+        return image
+    if not isinstance(image, dict):
+        return None
+    # Aniliberty Image: src ≈ preview (full), thumbnail is tiny (~18–200px).
+    return (
+        image.get("src")
+        or image.get("preview")
+        or (image.get("optimized") or {}).get("src")
+        or (image.get("optimized") or {}).get("preview")
+        or image.get("thumbnail")
+    )
+
+
+def _episode_preview_src(episode: dict[str, Any]) -> Optional[str]:
+    return _absolute_poster(_image_src(episode.get("preview")))
+
+
+def _normalize_ordinal(value: Any) -> Optional[float]:
+    """AniLiberty ordinals may be int, float, or string (\"1\", \"1.0\")."""
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _absolute_hls(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    if value.startswith("http://") or value.startswith("https://"):
+        return value
+    if value.startswith("//"):
+        return f"https:{value}"
+    if value.startswith("/"):
+        return f"https://cache-rfn.libria.fun{value}"
+    return value
+
+
+def _episode_out(ep: dict[str, Any]) -> dict[str, Any]:
+    ord_f = _normalize_ordinal(ep.get("ordinal"))
+    return {
+        "ordinal": int(ord_f) if ord_f is not None else 0,
+        "ordinal_raw": ord_f,
+        "title": ep.get("name") or "Episode",
+        "opening": ep.get("opening"),
+        "ending": ep.get("ending"),
+        "duration": ep.get("duration"),
+        "preview": _episode_preview_src(ep),
+        "hls_480": _absolute_hls(ep.get("hls_480")),
+        "hls_720": _absolute_hls(ep.get("hls_720")),
+        "hls_1080": _absolute_hls(ep.get("hls_1080")),
+    }
+
+
+def _episodes_total(data: dict[str, Any], episodes: list[dict[str, Any]]) -> Optional[int]:
+    declared = data.get("episodes_total") or data.get("episodes_count")
+    try:
+        if declared is not None and int(declared) > 0:
+            return int(declared)
+    except (TypeError, ValueError):
+        pass
+    ordinals = [
+        int(ep["ordinal"])
+        for ep in episodes
+        if isinstance(ep, dict) and int(ep.get("ordinal") or 0) > 0
+    ]
+    if ordinals:
+        return max(len(ordinals), max(ordinals))
+    return None
+
+
+def _backdrop_from_release(data: dict[str, Any]) -> Optional[str]:
+    """Landscape hero art: first episode preview (~1920×1080) when present."""
+    for key in ("banner", "wallpaper", "backdrop"):
+        raw = _image_src(data.get(key))
+        if raw:
+            return _absolute_poster(raw)
+    episodes = data.get("episodes") or []
+    for ep in episodes:
+        if not isinstance(ep, dict):
+            continue
+        preview = _episode_preview_src(ep)
+        if preview:
+            return preview
+    return None
+
+
+def _release_card(
+    data: dict[str, Any],
+    *,
+    backdrop: Optional[str] = None,
+    episodes_override: Optional[list[dict[str, Any]]] = None,
+) -> dict[str, Any]:
+    name = data.get("name") or {}
+    if isinstance(name, str):
+        name = {"main": name, "english": data.get("name_english")}
+    raw_poster = _image_src(data.get("poster"))
+    resolved_backdrop = backdrop if backdrop is not None else _backdrop_from_release(data)
+    episodes_for_total = episodes_override
+    if episodes_for_total is None:
+        raw_eps = data.get("episodes") or []
+        episodes_for_total = [
+            _episode_out(ep) for ep in raw_eps if isinstance(ep, dict)
+        ]
+    return {
+        "id": data.get("id"),
+        "title": name.get("main"),
+        "title_en": name.get("english"),
+        "alias": data.get("alias"),
+        "year": data.get("year"),
+        "is_ongoing": data.get("is_ongoing"),
+        "episodes_total": _episodes_total(data, episodes_for_total),
+        "description": data.get("description"),
+        "poster": _absolute_poster(raw_poster),
+        "backdrop": resolved_backdrop,
+        "publish_day": data.get("publish_day"),
+        "fresh_at": data.get("fresh_at"),
+        "updated_at": data.get("updated_at"),
+        "average_duration_of_episode": data.get("average_duration_of_episode"),
+        "genres": [
+            g.get("name")
+            for g in (data.get("genres") or [])
+            if isinstance(g, dict) and g.get("name")
+        ],
+        "popularity": data.get("added_in_users_favorites"),
+        "score": data.get("score") or data.get("rating"),
+        "rating": data.get("score") or data.get("rating"),
+    }
+
+
+def _run_fallbacks(
+    title: str,
+    episode: int,
+    title_en: Optional[str],
+    shikimori_id: Optional[str] = None,
+    kinopoisk_id: Optional[int] = None,
+) -> dict[str, Any]:
+    return try_fallbacks(
+        title,
+        episode,
+        title_en=title_en,
+        shikimori_id=shikimori_id,
+        kinopoisk_id=kinopoisk_id,
+    )
+
+
+@app.on_event("startup")
+def _warm_catalog_cache() -> None:
+    """Seed disk cache + background full crawl so /catalog stays responsive."""
+    try:
+        warm_unified_catalog(extractor, _release_card, force=False)
+    except Exception:
+        pass
+
+
+@app.get("/health")
+def health():
+    flags = health_flags()
+    return {
+        "ok": True,
+        "engine": "anicli-api",
+        "source": "anilibria",
+        **flags,
+    }
+
+
+@app.get("/search")
+def search(q: str = Query(..., min_length=1)):
+    try:
+        results = extractor.search(q)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"results": [_release_card(item.data) for item in results]}
+
+
+@app.get("/ongoing")
+def ongoing():
+    try:
+        results = extractor.ongoing()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"results": [_release_card(item.data) for item in results]}
+
+
+@app.get("/catalog")
+def catalog(
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=50),
+    sorting: str = Query("RATING_DESC"),
+):
+    """Paginated AniLiberty catalog. Default sort is popularity (RATING_DESC)."""
+    params: dict[str, Any] = {"page": page, "limit": limit}
+    if sorting:
+        params["f[sorting]"] = sorting
+    try:
+        resp = extractor.http.get(
+            "https://aniliberty.top/api/v1/anime/catalog/releases",
+            headers={"Accept": "application/json"},
+            params=params,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    data = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(data, list):
+        raise HTTPException(status_code=502, detail="Unexpected catalog payload")
+    return {
+        "results": [_release_card(item) for item in data if isinstance(item, dict)],
+        "meta": body.get("meta") if isinstance(body, dict) else None,
+    }
+
+
+@app.get("/catalog/unified")
+def catalog_unified(
+    page: int = Query(1, ge=1),
+    limit: int = Query(36, ge=1, le=48),
+    refresh: bool = Query(False),
+    q: Optional[str] = Query(None),
+    genre: Optional[str] = Query(None, description="Comma-separated genres (OR match)"),
+    sort: Optional[str] = Query(
+        None,
+        description="rating|year|episodes|title|popular",
+    ),
+    order: Optional[str] = Query(None, description="asc|desc"),
+):
+    """Deduped union catalog across AniLibria + Alloha + Kodik when reachable.
+
+    Collaps is search-only and appears via /search/unified.
+    Optional q=/genre=/sort=/order= filter & sort the cached browse list server-side.
+    Full source crawl cached in-memory + disk (~45 min TTL, background refresh).
+    """
+    try:
+        return get_unified_catalog(
+            extractor,
+            _release_card,
+            page=page,
+            limit=limit,
+            force=refresh,
+            q=q,
+            genre=genre,
+            sort=sort,
+            order=order,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/catalog/genres")
+def catalog_genres(refresh: bool = Query(False)):
+    """Aggregate genre list with counts from the cached unified catalog."""
+    try:
+        payload = get_unified_catalog(
+            extractor,
+            _release_card,
+            page=1,
+            limit=1,
+            force=refresh,
+        )
+        meta = payload.get("meta") or {}
+        genres = meta.get("genres") or []
+        return {"genres": genres, "total": len(genres)}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/search/unified")
+def search_unified(
+    q: str = Query(..., min_length=1),
+    limit: int = Query(42, ge=1, le=48),
+    genre: Optional[str] = Query(None),
+    sort: Optional[str] = Query(None),
+    order: Optional[str] = Query(None),
+):
+    """Cross-source search with the same dedupe rules as /catalog/unified."""
+    try:
+        return unified_search(
+            extractor,
+            _release_card,
+            q,
+            limit=limit,
+            genre=genre,
+            sort=sort,
+            order=order,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/lookup/{provider}/{release_id}")
+def lookup_provider(
+    provider: str,
+    release_id: str,
+    title_hint: Optional[str] = None,
+):
+    """Resolve metadata for non-AniLibria catalog slugs (-av / -kd / -ah / -cl).
+
+    Legacy -av AnimeVost slugs soft-resolve by title hint (no AnimeVost API).
+    """
+    prov = provider.strip().lower()
+    cached = lookup_cached(prov, release_id)
+    if cached:
+        return dict(cached)
+
+    if prov == "animevost":
+        try:
+            rid = int(release_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid id") from exc
+        card = lookup_animevost(rid, title_hint=title_hint)
+        if not card:
+            raise HTTPException(
+                status_code=404,
+                detail="AnimeVost removed — open by title from catalog or use another provider",
+            )
+        return dict(card)
+
+    # Kodik/Alloha/Collaps: rely on cache from unified browse/search; soft stub from hint
+    if title_hint:
+        return {
+            "id": f"{prov[:2]}{release_id}" if prov != "kodik" else f"kd{release_id}",
+            "primary_provider": prov,
+            "providers": [prov],
+            "title": title_hint.replace("-", " ").strip(),
+            "title_en": title_hint.replace("-", " ").strip(),
+            "provider_id": release_id,
+            "source_ids": {prov: release_id},
+            "shikimori_id": release_id if prov == "kodik" else None,
+        }
+
+    raise HTTPException(status_code=404, detail="not found")
+
+
+@app.get("/release/{release_id}")
+def release(release_id: int):
+    from anicli_api.source.parsers.aniliberty_parser import AnilibertyApi
+
+    result = AnilibertyApi.get_release(extractor.http, id=release_id)
+    if not result.is_ok:
+        raise HTTPException(status_code=404, detail="Release not found")
+    value = result.value
+    raw_episodes = value.get("episodes") or []
+    episodes = [_episode_out(ep) for ep in raw_episodes if isinstance(ep, dict)]
+
+    # Sparse fieldset sometimes omits nested episodes on the full payload — retry include.
+    if not episodes:
+        sparse = AnilibertyApi.get_release_episodes(extractor.http, id=release_id)
+        if sparse.is_ok:
+            sparse_eps = (sparse.value or {}).get("episodes") or []
+            episodes = [_episode_out(ep) for ep in sparse_eps if isinstance(ep, dict)]
+
+    return {
+        "release": _release_card(value, episodes_override=episodes),
+        "episodes": episodes,
+    }
+
+
+@app.get("/resolve")
+def resolve(
+    title: str = Query(..., min_length=1),
+    episode: int = Query(1, ge=1),
+    title_en: Optional[str] = None,
+    shikimori_id: Optional[str] = None,
+    kinopoisk_id: Optional[int] = None,
+):
+    """Find best AniLibria match and return HLS + secondary providers for episode.
+
+    Always collects Alloha → Collaps → Kodik in parallel (timeout-bounded)
+    so the watch UI can offer «Плеер» even when AniLibria HLS works. AniLibria stays
+    the default playback provider when present.
+    """
+    queries = [title]
+    if title_en and title_en.lower() != title.lower():
+        queries.append(title_en)
+
+    picked = None
+    for query in queries:
+        try:
+            results = extractor.search(query)
+        except Exception:
+            continue
+        if not results:
+            continue
+        # prefer exact/contains match
+        title_l = title.lower()
+        title_en_l = (title_en or "").lower()
+        for item in results:
+            main = ((item.data.get("name") or {}).get("main") or "").lower()
+            eng = ((item.data.get("name") or {}).get("english") or "").lower()
+            if main == title_l or (title_en_l and eng == title_en_l):
+                picked = item
+                break
+            if title_l in main or (title_en_l and title_en_l in eng):
+                picked = item
+                break
+        if not picked:
+            picked = results[0]
+        if picked:
+            break
+
+    def _anilibria_episode_payload() -> dict[str, Any]:
+        if not picked:
+            return {"sources": [], "ep": None, "episodes": [], "error": "no_match"}
+        anime = picked.get_anime()
+        episodes = anime.get_episodes()
+        ep = next(
+            (
+                e
+                for e in episodes
+                if (_normalize_ordinal(e.ordinal) is not None)
+                and int(float(e.ordinal)) == int(episode)
+            ),
+            None,
+        )
+        if not ep:
+            return {
+                "sources": [],
+                "ep": None,
+                "episodes": episodes,
+                "error": "episode_not_found",
+            }
+        sources: list[dict[str, Any]] = []
+        for src in ep.get_sources():
+            for video in src.get_videos():
+                sources.append(
+                    {
+                        "provider": "anilibria",
+                        "label": f"AniLibria {video.quality}p",
+                        "quality": video.quality,
+                        "type": video.type,
+                        "hlsUrl": video.url,
+                        "voiceLabel": "AniLibria",
+                        "translation": "AniLibria",
+                        "opening": ep.data.get("opening"),
+                        "ending": ep.data.get("ending"),
+                    }
+                )
+        sources.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
+        return {
+            "sources": sources,
+            "ep": ep,
+            "episodes": episodes,
+            "error": None if sources else "no_hls",
+        }
+
+    # AniLibria episode HLS + secondary providers in parallel.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        al_fut = pool.submit(_anilibria_episode_payload)
+        fb_fut = pool.submit(
+            _run_fallbacks, title, episode, title_en, shikimori_id, kinopoisk_id
+        )
+        al = al_fut.result()
+        fb = fb_fut.result()
+
+    fb_sources = fb.get("sources") or []
+    fb_providers = list(fb.get("providers") or [])
+    sources = al.get("sources") or []
+    ep = al.get("ep")
+    episodes = al.get("episodes") or []
+
+    if not picked:
+        if fb_sources:
+            return fb
+        return {"found": False, "sources": [], "release": None, "provider": "anilibria"}
+
+    if not ep:
+        payload = {
+            "found": True,
+            "provider": "anilibria",
+            "release": _release_card(picked.data),
+            "episode": episode,
+            "sources": [],
+            "error": "episode_not_found",
+            "episodes_available": [
+                int(float(e.ordinal))
+                for e in episodes[:50]
+                if _normalize_ordinal(e.ordinal) is not None
+            ],
+        }
+        if fb_sources:
+            out = dict(fb)
+            out["fallback_of"] = "anilibria"
+            out["release"] = out.get("release") or payload["release"]
+            out["episodes_available"] = payload["episodes_available"]
+            return out
+        return payload
+
+    if sources:
+        merged = merge_provider_sources(sources, fb_sources)
+        providers = ["anilibria", *[p for p in fb_providers if p != "anilibria"]]
+        return {
+            "found": True,
+            "provider": "anilibria",
+            "providers": providers,
+            "release": _release_card(picked.data),
+            "episode": episode,
+            "episode_title": ep.title,
+            "sources": merged,
+        }
+
+    if fb_sources:
+        out = dict(fb)
+        out["fallback_of"] = "anilibria"
+        out["release"] = out.get("release") or _release_card(picked.data)
+        out["episode_title"] = ep.title
+        return out
+
+    return {
+        "found": True,
+        "provider": "anilibria",
+        "release": _release_card(picked.data),
+        "episode": episode,
+        "episode_title": ep.title,
+        "sources": [],
+        "error": "no_hls",
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("server:app", host="127.0.0.1", port=5055, reload=False)

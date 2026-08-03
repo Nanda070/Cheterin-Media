@@ -1,0 +1,15 @@
+node_modules
+.next
+dist
+.turbo
+.env
+.env.local
+*.db
+*.db-journal
+.DS_Store
+Thumbs.db
+data/
+apps/web/data/
+services/anicli/catalog_cache.json
+services/anicli/catalog_cache.json.tmp
+services/anicli/_probe_*.py

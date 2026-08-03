@@ -1,0 +1,1528 @@
+"""
+Secondary stream resolvers for ChetMedia (Alloha / Collaps / Kodik).
+
+Preference: native MP4/HLS URLs for WatchPlayer — never rely on ad-laden iframes
+unless no direct file link can be resolved.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout, as_completed
+from typing import Any, Callable, Optional
+
+# Per-provider wall clock for parallel collect (AniLibria stays default; extras enrich UI).
+# Kodik may need ~12–15s when extracting several озвучка + HLS; keep a bit of headroom.
+FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "5"))
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+)
+
+# Prefer kodik-api.com first: kodikapi.com often fails DNS in some regions.
+# Override with comma-separated KODIK_API_HOSTS if needed.
+def _kodik_api_hosts() -> tuple[str, ...]:
+    raw = (os.getenv("KODIK_API_HOSTS") or "").strip()
+    if raw:
+        hosts = tuple(h.strip().rstrip("/") for h in raw.split(",") if h.strip())
+        if hosts:
+            return hosts
+    return (
+        "https://kodik-api.com",
+        "https://kodikapi.com",
+    )
+
+
+KODIK_API_HOSTS = _kodik_api_hosts()
+KODIK_API_TIMEOUT = float(os.getenv("KODIK_API_TIMEOUT", "12"))
+KODIK_PLAYER_HOSTS = (
+    "https://kodikplayer.com",
+    "https://kodik.info",
+    "https://aniqit.com",
+)
+# Reachable default when local DNS fails for kodik.info / aniqit.com.
+KODIK_PLAYER_PREFERRED = "kodikplayer.com"
+JP_SUB_VOICE_LABEL = "JP · субтитры"
+
+# api.alloha.tv often has an expired TLS cert; apbugall.org is the working mirror.
+ALLOHA_API = os.getenv("ALLOHA_API_BASE", "https://api.apbugall.org").rstrip("/")
+COLLAPS_API = os.getenv("COLLAPS_API_BASE", "https://api.bhcesh.me").rstrip("/")
+ALLOHA_DIRECT = os.getenv("ALLOHA_DIRECT_BASE", "https://api.apbugall.org").rstrip("/")
+
+
+def _truthy(name: str, default: str = "") -> bool:
+    return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
+def alloha_token() -> str:
+    return (os.getenv("ALLOHA_TOKEN") or "").strip()
+
+
+def alloha_secret() -> str:
+    return (os.getenv("ALLOHA_SECRET_TOKEN") or "").strip()
+
+
+def collaps_token() -> str:
+    return (os.getenv("COLLAPS_TOKEN") or "").strip()
+
+
+def kodik_token() -> str:
+    return (os.getenv("KODIK_TOKEN") or "").strip()
+
+
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    data: Optional[bytes] = None,
+    headers: Optional[dict[str, str]] = None,
+    timeout: float = 18,
+) -> Any:
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json,*/*"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", "replace")
+    if not raw:
+        return None
+    return json.loads(raw)
+
+
+def _http_text(
+    url: str,
+    *,
+    method: str = "GET",
+    data: Optional[bytes] = None,
+    headers: Optional[dict[str, str]] = None,
+    timeout: float = 18,
+) -> str:
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def _abs_url(value: Optional[str]) -> Optional[str]:
+    if not value or not isinstance(value, str):
+        return None
+    v = value.strip()
+    if not v:
+        return None
+    if v.startswith("//"):
+        return f"https:{v}"
+    return v
+
+
+# Roman season markers commonly used in EN titles (Mushoku Tensei III, …).
+_ROMAN_SEASON = {
+    "ii": 2,
+    "iii": 3,
+    "iv": 4,
+    "v": 5,
+    "vi": 6,
+    "vii": 7,
+    "viii": 8,
+    "ix": 9,
+    "x": 10,
+}
+_RU_SEASON_WORD = {
+    "перв": 1,
+    "втор": 2,
+    "трет": 3,
+    "четвёрт": 4,
+    "четверт": 4,
+    "пят": 5,
+}
+
+
+def _season_hint(*titles: Optional[str]) -> Optional[int]:
+    """Best-effort season number from title(s), if present."""
+    for raw in titles:
+        if not raw:
+            continue
+        t = str(raw).lower()
+        for rx in (
+            r"(?:season|сезон)\s*(\d{1,2})",
+            r"(\d{1,2})\s*(?:st|nd|rd|th)?\s*season",
+            r"\bs(?:eason)?\s*(\d{1,2})\b",
+            r"\((\d{1,2})\s*сезон",
+            r"[\s\-](\d{1,2})\s*$",
+            r"[\s\-](\d{1,2})\s*[:：\[\(]",
+        ):
+            m = re.search(rx, t, re.I)
+            if m:
+                n = int(m.group(1))
+                if 1 <= n <= 40:
+                    return n
+        m = re.search(
+            r"(?:^|[\s\-–—:：])(viii|vii|iii|ii|iv|ix|vi|x|v)(?=$|[\s:：\[\(])",
+            t,
+            re.I,
+        )
+        if m:
+            return _ROMAN_SEASON.get(m.group(1).lower())
+        for stem, num in _RU_SEASON_WORD.items():
+            if stem in t and "сезон" in t:
+                return num
+    return None
+
+
+def _roman_season_to_arabic(text: str) -> Optional[str]:
+    m = re.match(
+        r"^(.*?)([\s\-–—]+)(VIII|VII|III|II|IV|IX|VI|X|V)\s*$",
+        text.strip(),
+        re.I,
+    )
+    if not m:
+        return None
+    num = _ROMAN_SEASON.get(m.group(3).lower())
+    if not num:
+        return None
+    return f"{m.group(1).strip()} {num}"
+
+
+def _title_queries(*titles: Optional[str]) -> list[str]:
+    """Search strings for fallbacks: exact → stripped subtitle → III→3 → base.
+
+    AnimeVost indexes season titles as e.g. \"Mushoku Tensei 3\", not
+    \"Mushoku Tensei III: Isekai…\". Base (no season) is tried last.
+    """
+    out: list[str] = []
+    bases: list[str] = []
+
+    def add(q: Optional[str]) -> None:
+        q = re.sub(r"\s+", " ", (q or "").strip())
+        if q and q not in out:
+            out.append(q)
+
+    for raw in titles:
+        if not raw or not str(raw).strip():
+            continue
+        raw_s = str(raw).strip()
+        add(raw_s)
+        head = re.split(r"\s*[:：]\s*", raw_s, maxsplit=1)[0].strip()
+        add(head)
+        # "Name: Subtitle 3" → keep season on the franchise head
+        hint_raw = _season_hint(raw_s)
+        hint_head = _season_hint(head)
+        if hint_raw and not hint_head and head:
+            add(f"{head} {hint_raw}")
+        arabic = _roman_season_to_arabic(head)
+        if arabic:
+            add(arabic)
+        # "Title 2nd Season" / "Title Season 3" / "Title S3"
+        m = re.match(
+            r"^(.*?)(?:,?\s+)?(?:(\d{1,2})(?:st|nd|rd|th)?\s+season|season\s+(\d{1,2})|s(\d{1,2}))\s*$",
+            head,
+            re.I,
+        )
+        if m:
+            num = next((g for g in m.groups()[1:] if g), None)
+            core = (m.group(1) or "").strip(" ,-–—")
+            if core and num:
+                add(f"{core} {num}")
+        # Russian "… (третий сезон)" / trailing " 3"
+        ru = re.sub(
+            r"\s*\((?:перв|втор|трет|четвёрт|четверт|пят)\w*\s+сезон\)\s*$",
+            "",
+            head,
+            flags=re.I,
+        ).strip()
+        if ru != head:
+            add(ru)
+            hint = _season_hint(head)
+            if hint:
+                add(f"{ru} {hint}")
+        base = re.sub(
+            r"([\s\-–—]+)(?:VIII|VII|III|II|IV|IX|VI|X|V|\d{1,2}(?:st|nd|rd|th)?\s+season|season\s+\d{1,2}|s\d{1,2}|\d{1,2})\s*$",
+            "",
+            head,
+            flags=re.I,
+        ).strip()
+        base = re.sub(
+            r"\s*\((?:перв|втор|трет|четвёрт|четверт|пят)\w*\s+сезон\)\s*$",
+            "",
+            base,
+            flags=re.I,
+        ).strip()
+        if base and base.lower() != head.lower():
+            bases.append(base)
+
+    for b in bases:
+        add(b)
+    return out
+
+
+def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> int:
+    c = (candidate or "").lower()
+    n = (needle or "").lower()
+    if not c:
+        return -1
+    score = 0
+    if c == n:
+        score += 12
+    elif n and n in c:
+        score += 6
+    elif n and any(p in c for p in n.split() if len(p) > 3):
+        score += 3
+    if season:
+        season_hit = False
+        if re.search(rf"(?<!\d){season}(?!\d)", c):
+            season_hit = True
+        if season == 2 and re.search(r"(?<![i])\bii\b(?!i)|втор", c):
+            season_hit = True
+        if season == 3 and re.search(r"\biii\b|трет", c):
+            season_hit = True
+        if season_hit:
+            score += 10
+        else:
+            # Likely a different season of the same franchise — deprioritize.
+            if re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
+                score -= 6
+    return score
+
+
+def _media_type(url: str) -> str:
+    path = url.split("?")[0].lower()
+    if path.endswith(".m3u8") or "manifest.m3u8" in path or ":hls:" in path:
+        return "hls"
+    if path.endswith(".mp4") or path.endswith(".m4v"):
+        return "mp4"
+    return "hls"
+
+
+def _quality_from_label(label: Any, default: int = 720) -> int:
+    if isinstance(label, (int, float)) and int(label) > 0:
+        return int(label)
+    m = re.search(r"(\d{3,4})", str(label or ""))
+    if m:
+        return int(m.group(1))
+    return default
+
+
+def _source(
+    provider: str,
+    label: str,
+    url: str,
+    *,
+    quality: int = 720,
+    media_type: Optional[str] = None,
+    voice: Optional[str] = None,
+) -> dict[str, Any]:
+    abs_url = _abs_url(url) or url
+    kind = media_type or _media_type(abs_url)
+    out: dict[str, Any] = {
+        "provider": provider,
+        "label": label,
+        "quality": quality,
+        "type": kind,
+        "hlsUrl": abs_url,
+    }
+    voice_label = (voice or "").strip() or None
+    if voice_label:
+        out["voiceLabel"] = voice_label
+        out["translation"] = voice_label
+    return out
+
+
+def _iframe_source(
+    provider: str,
+    label: str,
+    url: str,
+    *,
+    voice: Optional[str] = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "provider": provider,
+        "label": label,
+        "quality": 0,
+        "type": "iframe",
+        "hlsUrl": _abs_url(url) or url,
+    }
+    voice_label = (voice or "").strip() or None
+    if voice_label:
+        out["voiceLabel"] = voice_label
+        out["translation"] = voice_label
+    return out
+
+
+def _dedupe_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for s in sources:
+        key = f"{s.get('provider')}|{s.get('voiceLabel') or ''}|{s.get('quality')}|{s.get('type')}|{s.get('hlsUrl')}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(s)
+    return out
+
+
+def _empty(provider: str, **extra: Any) -> dict[str, Any]:
+    payload = {"found": False, "sources": [], "release": None, "provider": provider}
+    payload.update(extra)
+    return payload
+
+
+def _has_direct(sources: list[dict[str, Any]]) -> bool:
+    return any(s.get("type") != "iframe" for s in sources)
+
+
+def prefer_direct(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    direct = [s for s in sources if s.get("type") != "iframe"]
+    return direct or sources
+
+
+# ── Alloha ───────────────────────────────────────────────────────────────────
+
+
+def _walk_urls(node: Any, out: list[str]) -> None:
+    if isinstance(node, dict):
+        for k, v in node.items():
+            key = str(k).lower()
+            if isinstance(v, str) and v.startswith(("http://", "https://", "//")):
+                if any(
+                    x in key
+                    for x in ("iframe", "url", "link", "file", "hls", "src", "video", "stream")
+                ) or any(
+                    x in v.lower() for x in (".m3u8", ".mp4", "iframe", "player", "embed")
+                ):
+                    out.append(v)
+            else:
+                _walk_urls(v, out)
+    elif isinstance(node, list):
+        for item in node:
+            _walk_urls(item, out)
+
+
+def _alloha_pick_episode(data: dict[str, Any], episode: int) -> tuple[list[dict[str, Any]], Optional[str]]:
+    """Return (sources, iframe_fallback) from Alloha payload."""
+    sources: list[dict[str, Any]] = []
+    iframe: Optional[str] = None
+
+    seasons = data.get("seasons")
+    if isinstance(seasons, dict):
+        # seasons may be {"1": {...}} or list-like values
+        season_items = list(seasons.values()) if seasons else []
+        # Prefer season 1 for anime unless only one season
+        ordered = []
+        if "1" in seasons:
+            ordered.append(seasons["1"])
+        for k, v in seasons.items():
+            if k == "1":
+                continue
+            ordered.append(v)
+        season_items = ordered or season_items
+
+        for season in season_items:
+            if not isinstance(season, dict):
+                continue
+            episodes = season.get("episodes") or season.get("episode") or {}
+            if isinstance(episodes, dict):
+                ep_node = episodes.get(str(episode)) or episodes.get(episode)
+            elif isinstance(episodes, list):
+                ep_node = next(
+                    (
+                        e
+                        for e in episodes
+                        if isinstance(e, dict)
+                        and int(e.get("episode") or e.get("ep") or 0) == episode
+                    ),
+                    None,
+                )
+            else:
+                ep_node = None
+            if not ep_node:
+                continue
+            # translation map
+            translations = (
+                ep_node.get("translation")
+                if isinstance(ep_node, dict)
+                else None
+            ) or (ep_node if isinstance(ep_node, dict) else {})
+            if isinstance(translations, dict) and "iframe" not in translations:
+                for tr in translations.values():
+                    if not isinstance(tr, dict):
+                        continue
+                    name = (
+                        tr.get("translation")
+                        or tr.get("name")
+                        or tr.get("translator")
+                        or tr.get("voice")
+                        or "Alloha"
+                    )
+                    name = str(name).strip() or "Alloha"
+                    for key in ("hls", "file", "source", "video", "url", "link"):
+                        val = tr.get(key)
+                        if isinstance(val, str) and val.startswith(("http", "//")):
+                            if ".m3u8" in val or ".mp4" in val or "hls" in key:
+                                sources.append(
+                                    _source(
+                                        "alloha",
+                                        f"Alloha {name}",
+                                        val,
+                                        quality=_quality_from_label(tr.get("quality")),
+                                        voice=name,
+                                    )
+                                )
+                    iframe_url = tr.get("iframe")
+                    if isinstance(iframe_url, str) and iframe_url.startswith(("http", "//")):
+                        iframe = iframe or iframe_url
+                        sources.append(
+                            _iframe_source(
+                                "alloha",
+                                f"Alloha {name} (iframe)",
+                                iframe_url,
+                                voice=name,
+                            )
+                        )
+            elif isinstance(ep_node, dict):
+                iframe_url = ep_node.get("iframe")
+                if isinstance(iframe_url, str):
+                    iframe = iframe or iframe_url
+            if sources or iframe:
+                break
+
+    if not sources and not iframe:
+        found: list[str] = []
+        _walk_urls(data, found)
+        for u in found:
+            abs_u = _abs_url(u) or u
+            low = abs_u.lower()
+            if ".m3u8" in low or ".mp4" in low:
+                sources.append(_source("alloha", "Alloha", abs_u))
+            elif "iframe" in low or "embed" in low or "player" in low:
+                iframe = iframe or abs_u
+
+    top_iframe = data.get("iframe") if isinstance(data.get("iframe"), str) else None
+    if top_iframe and not sources:
+        iframe = iframe or top_iframe
+
+    return sources, iframe
+
+
+def _alloha_direct_streams(
+    token_movie: str,
+    translation: str,
+    season: int,
+    episode: int,
+    *,
+    voice: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    secret = alloha_secret()
+    if not secret or not token_movie:
+        return []
+    qs = {
+        "secret_token": secret,
+        "token_movie": token_movie,
+        "translation": translation,
+        "ip": "127.0.0.1",
+    }
+    if season > 0:
+        qs["season"] = str(season)
+    if episode > 0:
+        qs["episode"] = str(episode)
+    url = f"{ALLOHA_DIRECT}/direct?{urllib.parse.urlencode(qs)}"
+    try:
+        root = _http_json(url)
+    except Exception:
+        return []
+    data = (root or {}).get("data") if isinstance(root, dict) else None
+    if not isinstance(data, dict):
+        return []
+    file_obj = data.get("file") if isinstance(data.get("file"), dict) else data
+    sources: list[dict[str, Any]] = []
+    voice_label = (voice or "").strip() or None
+    hls_sources = file_obj.get("hlsSource") if isinstance(file_obj, dict) else None
+    if isinstance(hls_sources, list):
+        for block in hls_sources:
+            if not isinstance(block, dict):
+                continue
+            quality_map = block.get("quality") or {}
+            if not isinstance(quality_map, dict):
+                continue
+            for q, link in quality_map.items():
+                if isinstance(link, str) and link.startswith(("http", "//")):
+                    qn = _quality_from_label(q)
+                    label = (
+                        f"Alloha {voice_label} {qn}p"
+                        if voice_label
+                        else f"Alloha {qn}p"
+                    )
+                    sources.append(
+                        _source(
+                            "alloha",
+                            label,
+                            link,
+                            quality=qn,
+                            media_type="hls",
+                            voice=voice_label,
+                        )
+                    )
+            if sources and block.get("default"):
+                break
+    sources.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
+    return sources
+
+
+def _alloha_episode_translations(
+    data: dict[str, Any], episode: int
+) -> list[tuple[str, str]]:
+    """Return [(translation_id, voice_name), ...] for the episode."""
+    out: list[tuple[str, str]] = []
+    seasons = data.get("seasons")
+    if not isinstance(seasons, dict):
+        return out
+    ordered: list[Any] = []
+    if "1" in seasons:
+        ordered.append(seasons["1"])
+    for k, v in seasons.items():
+        if k == "1":
+            continue
+        ordered.append(v)
+    for season in ordered:
+        if not isinstance(season, dict):
+            continue
+        episodes = season.get("episodes") or season.get("episode") or {}
+        if isinstance(episodes, dict):
+            ep_node = episodes.get(str(episode)) or episodes.get(episode)
+        elif isinstance(episodes, list):
+            ep_node = next(
+                (
+                    e
+                    for e in episodes
+                    if isinstance(e, dict)
+                    and int(e.get("episode") or e.get("ep") or 0) == episode
+                ),
+                None,
+            )
+        else:
+            ep_node = None
+        if not isinstance(ep_node, dict):
+            continue
+        tr = ep_node.get("translation")
+        if not isinstance(tr, dict) or not tr:
+            continue
+        for key, val in tr.items():
+            if not isinstance(val, dict):
+                continue
+            name = (
+                val.get("translation")
+                or val.get("name")
+                or val.get("translator")
+                or val.get("voice")
+                or str(key)
+            )
+            tid = str(val.get("id") or key)
+            out.append((tid, str(name).strip() or tid))
+        if out:
+            break
+    return out
+
+
+def resolve_alloha(
+    title: str,
+    episode: int,
+    title_en: Optional[str] = None,
+    kinopoisk_id: Optional[int] = None,
+) -> dict[str, Any]:
+    token = alloha_token()
+    if not token:
+        return _empty("alloha", error="missing_token")
+
+    queries: list[dict[str, str]] = []
+    if kinopoisk_id:
+        queries.append({"token": token, "kp": str(kinopoisk_id)})
+    for name in _title_queries(title, title_en):
+        queries.append({"token": token, "name": name})
+
+    data = None
+    for params in queries:
+        try:
+            root = _http_json(f"{ALLOHA_API}/?{urllib.parse.urlencode(params)}")
+        except Exception:
+            continue
+        if not isinstance(root, dict):
+            continue
+        payload = root.get("data")
+        if isinstance(payload, dict) and payload:
+            data = payload
+            break
+        if isinstance(payload, list) and payload:
+            first = payload[0]
+            if isinstance(first, dict):
+                data = first
+                break
+
+    if not data:
+        return _empty("alloha")
+
+    release = {
+        "id": data.get("id_kp") or data.get("id") or 0,
+        "title": data.get("name") or title,
+        "title_en": data.get("original_name") or title_en,
+        "poster": data.get("poster"),
+        "episodes_total": None,
+    }
+
+    # Prefer paid direct HLS when secret is configured — fetch every озвучка.
+    token_movie = str(data.get("token_movie") or data.get("token") or "")
+    if token_movie and alloha_secret():
+        translations = _alloha_episode_translations(data, episode)
+        if not translations:
+            translations = [("1", "Alloha")]
+        direct_all: list[dict[str, Any]] = []
+        for tr_id, tr_name in translations:
+            direct_all.extend(
+                _alloha_direct_streams(
+                    token_movie, tr_id, 1, episode, voice=tr_name
+                )
+            )
+        direct_all = _dedupe_sources(direct_all)
+        if direct_all:
+            direct_all.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
+            return {
+                "found": True,
+                "provider": "alloha",
+                "release": release,
+                "episode": episode,
+                "sources": direct_all,
+            }
+
+    sources, iframe = _alloha_pick_episode(data, episode)
+    sources = prefer_direct(sources)
+    if not sources and iframe:
+        sources = [_iframe_source("alloha", "Alloha (iframe)", iframe)]
+    if not sources:
+        return {
+            "found": True,
+            "provider": "alloha",
+            "release": release,
+            "episode": episode,
+            "sources": [],
+            "error": "episode_not_found",
+        }
+    return {
+        "found": True,
+        "provider": "alloha",
+        "release": release,
+        "episode": episode,
+        "sources": _dedupe_sources(sources),
+    }
+
+
+# ── Collaps ──────────────────────────────────────────────────────────────────
+
+
+_HLS_RE = re.compile(r'hls:\s*"?(https?://[^"\s]+\.m3u8[^"\s]*)"?', re.I)
+_DASH_RE = re.compile(r'dash[a]?:\s*"?(https?://[^"\s]+\.mp[^"\s]*)"?', re.I)
+
+
+def _collaps_extract_embed(kinopoisk_id: int, episode: int) -> list[dict[str, Any]]:
+    url = f"{COLLAPS_API}/embed/kp/{kinopoisk_id}"
+    try:
+        html = _http_text(
+            url,
+            headers={"Referer": "https://kinokrad.my/", "Origin": "https://kinokrad.my"},
+        )
+    except Exception:
+        return []
+
+    sources: list[dict[str, Any]] = []
+    # Serial JSON blob: seasons:[{season, episodes:[{episode,hls,...}]}]
+    m = re.search(r"seasons:\s*(\[\{.*?\}\])\s*[,;]", html, re.S)
+    if m:
+        try:
+            seasons = json.loads(m.group(1))
+        except json.JSONDecodeError:
+            seasons = None
+        if isinstance(seasons, list):
+            for season in seasons:
+                if not isinstance(season, dict):
+                    continue
+                for ep in season.get("episodes") or []:
+                    if not isinstance(ep, dict):
+                        continue
+                    try:
+                        ep_n = int(float(ep.get("episode") or 0))
+                    except (TypeError, ValueError):
+                        continue
+                    if ep_n != int(episode):
+                        continue
+                    stream = ep.get("hls") or ep.get("dasha") or ep.get("dash")
+                    if isinstance(stream, str) and stream.startswith("http"):
+                        voice = (
+                            ep.get("translator")
+                            or ep.get("translation")
+                            or ep.get("voice")
+                            or ep.get("studio")
+                            or "Collaps"
+                        )
+                        sources.append(
+                            _source(
+                                "collaps",
+                                f"Collaps {ep_n}",
+                                stream.replace("\\u0026", "&"),
+                                quality=720,
+                                media_type="hls" if ".m3u" in stream else "mp4",
+                                voice=str(voice).strip() or "Collaps",
+                            )
+                        )
+            if sources:
+                return sources
+
+    hls = _HLS_RE.search(html)
+    if hls:
+        sources.append(
+            _source("collaps", "Collaps", hls.group(1).replace("\\u0026", "&"), media_type="hls")
+        )
+    dash = _DASH_RE.search(html)
+    if dash:
+        sources.append(
+            _source("collaps", "Collaps DASH", dash.group(1).replace("\\u0026", "&"), media_type="mp4")
+        )
+    return sources
+
+
+def resolve_collaps(
+    title: str,
+    episode: int,
+    title_en: Optional[str] = None,
+    kinopoisk_id: Optional[int] = None,
+) -> dict[str, Any]:
+    token = collaps_token()
+    if not token:
+        return _empty("collaps", error="missing_token")
+
+    kp = kinopoisk_id
+    release_title = title
+    poster = None
+
+    if not kp:
+        # name search via list endpoint (title variants for season naming)
+        for q in _title_queries(title_en, title):
+            params = urllib.parse.urlencode(
+                {"token": token, "name": q, "type": "serials", "limit": 10}
+            )
+            try:
+                root = _http_json(f"{COLLAPS_API}/list?{params}")
+            except Exception:
+                # some deployments use /search
+                try:
+                    root = _http_json(
+                        f"{COLLAPS_API}/search?{urllib.parse.urlencode({'token': token, 'name': q})}"
+                    )
+                except Exception:
+                    continue
+            results = None
+            if isinstance(root, dict):
+                results = root.get("results") or root.get("data") or root.get("items")
+            if isinstance(results, list) and results:
+                first = results[0]
+                if isinstance(first, dict):
+                    kp = first.get("kinopoisk_id") or first.get("kp_id") or first.get("id")
+                    release_title = first.get("name") or first.get("title") or title
+                    poster = first.get("poster") or first.get("icon")
+                    try:
+                        kp = int(kp) if kp else None
+                    except (TypeError, ValueError):
+                        kp = None
+                    if kp:
+                        break
+
+    if not kp:
+        return _empty("collaps")
+
+    # franchise details may include iframe/hls per episode
+    sources: list[dict[str, Any]] = []
+    try:
+        details = _http_json(
+            f"{COLLAPS_API}/franchise/details?{urllib.parse.urlencode({'token': token, 'kinopoisk_id': kp})}"
+        )
+    except Exception:
+        details = None
+
+    if isinstance(details, dict):
+        seasons = details.get("seasons") or []
+        if isinstance(seasons, list):
+            for season in seasons:
+                if not isinstance(season, dict):
+                    continue
+                for ep in season.get("episodes") or []:
+                    if not isinstance(ep, dict):
+                        continue
+                    try:
+                        ep_n = int(float(ep.get("episode") or 0))
+                    except (TypeError, ValueError):
+                        continue
+                    if ep_n != int(episode):
+                        continue
+                    for key in ("hls", "iframe", "link", "url", "file"):
+                        val = ep.get(key)
+                        if not isinstance(val, str):
+                            continue
+                        abs_u = _abs_url(val) or val
+                        voice = (
+                            ep.get("translator")
+                            or ep.get("translation")
+                            or ep.get("voice")
+                            or ep.get("studio")
+                            or "Collaps"
+                        )
+                        voice_s = str(voice).strip() or "Collaps"
+                        if ".m3u8" in abs_u or key == "hls":
+                            sources.append(
+                                _source(
+                                    "collaps",
+                                    f"Collaps {ep_n}",
+                                    abs_u,
+                                    media_type="hls",
+                                    voice=voice_s,
+                                )
+                            )
+                        elif key == "iframe":
+                            sources.append(
+                                _iframe_source(
+                                    "collaps",
+                                    f"Collaps {ep_n} (iframe)",
+                                    abs_u,
+                                    voice=voice_s,
+                                )
+                            )
+
+    if not _has_direct(sources):
+        embed_sources = _collaps_extract_embed(int(kp), episode)
+        if embed_sources:
+            sources = embed_sources + [s for s in sources if s.get("type") == "iframe"]
+
+    sources = prefer_direct(sources)
+    release = {
+        "id": int(kp),
+        "title": release_title,
+        "title_en": title_en,
+        "poster": poster,
+        "episodes_total": None,
+    }
+    if not sources:
+        return {
+            "found": True,
+            "provider": "collaps",
+            "release": release,
+            "episode": episode,
+            "sources": [],
+            "error": "episode_not_found",
+        }
+    return {
+        "found": True,
+        "provider": "collaps",
+        "release": release,
+        "episode": episode,
+        "sources": sources,
+    }
+
+
+# ── Kodik (reserve) ──────────────────────────────────────────────────────────
+
+
+_ROT18 = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "STUVWXYZABCDEFGHIJKLMNOPQRstuvwxyzabcdefghijklmnopqr",
+)
+
+# Last connectivity diagnostic (never includes token value).
+_KODIK_LAST_ERROR: Optional[str] = None
+
+
+def _kodik_decode_src(src: str) -> str:
+    if src.startswith("//") or src.startswith("http"):
+        return src
+    # ROT18 letter cipher used by Kodik player payloads
+    decoded = src.translate(_ROT18)
+    try:
+        pad = "=" * ((4 - len(decoded) % 4) % 4)
+        raw = base64.b64decode(decoded.replace("-", "+").replace("_", "/") + pad)
+        return raw.decode("utf-8", "replace")
+    except Exception:
+        return src
+
+
+def _kodik_api_get(path_qs: str) -> Optional[dict[str, Any]]:
+    """GET Kodik API path across mirror hosts. Sets _KODIK_LAST_ERROR on total miss."""
+    global _KODIK_LAST_ERROR
+    token = kodik_token()
+    if not token:
+        _KODIK_LAST_ERROR = "missing_token"
+        return None
+    sep = "&" if "?" in path_qs else "?"
+    errors: list[str] = []
+    for host in _kodik_api_hosts():
+        url = f"{host}{path_qs}{sep}token={urllib.parse.quote(token)}"
+        try:
+            data = _http_json(url, timeout=KODIK_API_TIMEOUT)
+            if not isinstance(data, dict):
+                errors.append(f"{host}:non_object")
+                continue
+            if data.get("error"):
+                err_s = str(data.get("error")).lower()
+                detail = (
+                    "invalid_token"
+                    if ("токен" in err_s or "token" in err_s)
+                    else "api_error"
+                )
+                errors.append(f"{host}:{detail}")
+                continue
+            _KODIK_LAST_ERROR = None
+            return data
+        except urllib.error.HTTPError as e:
+            # Invalid token commonly returns HTTP 500 + JSON {"error":"…токен"}
+            # Unsupported params (e.g. page=) also return 500 with a message.
+            detail = f"http_{e.code}"
+            try:
+                body = e.read(400).decode("utf-8", "replace")
+                parsed = json.loads(body) if body else {}
+                if isinstance(parsed, dict) and parsed.get("error"):
+                    err_s = str(parsed["error"]).lower()
+                    if "токен" in err_s or "token" in err_s:
+                        detail = "invalid_token"
+                    elif "page" in err_s:
+                        detail = "unsupported_page_param"
+                    elif "next" in err_s or "prev" in err_s:
+                        detail = "bad_cursor"
+                    else:
+                        detail = "api_error"
+            except Exception:
+                pass
+            errors.append(f"{host}:{detail}")
+        except urllib.error.URLError as e:
+            reason = getattr(e, "reason", e)
+            errors.append(f"{host}:dns_or_net({type(reason).__name__})")
+        except Exception as e:
+            errors.append(f"{host}:{type(e).__name__}")
+    _KODIK_LAST_ERROR = "; ".join(errors)[:400] if errors else "unreachable"
+    return None
+
+
+def _kodik_translation_meta(item: dict[str, Any]) -> tuple[str, str]:
+    """Return (title, type) from a Kodik search/list item."""
+    tr = item.get("translation")
+    if isinstance(tr, dict):
+        name = tr.get("title") or tr.get("name") or tr.get("translator") or ""
+        ttype = str(tr.get("type") or "").strip().lower()
+        return str(name).strip(), ttype
+    if isinstance(tr, str) and tr.strip():
+        return tr.strip(), ""
+    for key in ("translator", "voice", "translation_title"):
+        val = item.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip(), ""
+    return "", ""
+
+
+def _kodik_is_jp_subs(item: dict[str, Any]) -> bool:
+    """True for Japanese audio + subtitles tracks (Kodik type=subtitles / SUB titles)."""
+    name, ttype = _kodik_translation_meta(item)
+    if ttype in ("subtitles", "sub", "subs", "subtitle"):
+        return True
+    n = name.lower()
+    if re.search(r"субтитр|\.subtitles\b|\bsubs?\b|\bsub\b", n, re.I):
+        return True
+    if "япон" in n and "суб" in n:
+        return True
+    return False
+
+
+def _kodik_voice_label(item: dict[str, Any]) -> str:
+    name, _ttype = _kodik_translation_meta(item)
+    if _kodik_is_jp_subs(item):
+        return JP_SUB_VOICE_LABEL
+    return name
+
+
+def _kodik_title_match(item: dict[str, Any], title: str, title_en: Optional[str]) -> bool:
+    title_l = (title or "").lower().strip()
+    title_en_l = (title_en or "").lower().strip()
+    t = (item.get("title") or "").lower()
+    to = (item.get("title_orig") or "").lower()
+    if not title_l and not title_en_l:
+        return True
+    if title_l and (t == title_l or title_l in t):
+        return True
+    if title_en_l and (to == title_en_l or title_en_l in to or title_en_l in t):
+        return True
+    return False
+
+
+def _kodik_normalize_player_link(player_link: str) -> Optional[str]:
+    """Force https + preferred player host when regional DNS blocks kodik.info/aniqit."""
+    link = _abs_url(player_link)
+    if not link:
+        return None
+    parsed = urllib.parse.urlparse(link)
+    host = (parsed.netloc or "").lower()
+    if host in (
+        "kodik.info",
+        "www.kodik.info",
+        "aniqit.com",
+        "www.aniqit.com",
+        "kodik.biz",
+        "www.kodik.biz",
+    ):
+        parsed = parsed._replace(netloc=KODIK_PLAYER_PREFERRED, scheme="https")
+        return urllib.parse.urlunparse(parsed)
+    return link
+
+
+def _kodik_parse_player_path(link: str) -> Optional[tuple[str, str, str, str]]:
+    """Parse //host/{type}/{id}/{hash}/{quality} → (linkhost, type, id, hash)."""
+    parsed = urllib.parse.urlparse(link)
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 3:
+        return None
+    vtype, vid, vhash = parts[0], parts[1], parts[2]
+    if not vid.isdigit() or len(vhash) < 8:
+        return None
+    linkhost = f"{parsed.scheme or 'https'}://{parsed.netloc}"
+    return linkhost, vtype, vid, vhash
+
+
+def _kodik_links_from_payload(raw: str) -> dict[str, list[Any]]:
+    try:
+        data = json.loads(raw)
+    except Exception:
+        data = None
+    if isinstance(data, dict) and isinstance(data.get("links"), dict):
+        return data["links"]
+    out: dict[str, list[Any]] = {}
+    for qm, sm in re.findall(r'"(\d+)p?"\s*:\s*\[\s*\{\s*"src"\s*:\s*"([^"]+)"', raw):
+        out.setdefault(qm, []).append({"src": sm})
+    return out
+
+
+def _kodik_extract_streams(
+    player_link: str, *, voice: Optional[str] = None
+) -> list[dict[str, Any]]:
+    """Prefer direct HLS/MP4 via GET /ftor (current player); iframe only upstream."""
+    link = _kodik_normalize_player_link(player_link)
+    if not link:
+        return []
+    parsed_path = _kodik_parse_player_path(link)
+    if not parsed_path:
+        return []
+    linkhost, vtype, vid, vhash = parsed_path
+
+    # Fast path: current player serves links via GET /ftor?type&id&hash.
+    # Avoid per-dub HTML/JS round-trips unless the fast path fails.
+    endpoints = ["/ftor", "/kor"]
+    qs = urllib.parse.urlencode({"type": vtype, "id": vid, "hash": vhash})
+    raw: Optional[str] = None
+    for ep in endpoints:
+        try:
+            cand = _http_text(
+                f"{linkhost}{ep}?{qs}",
+                headers={
+                    "Referer": link,
+                    "Origin": linkhost,
+                    "Accept": "application/json,*/*",
+                },
+                timeout=min(8.0, KODIK_API_TIMEOUT),
+            )
+            if cand and ("links" in cand or re.search(r'"\d+p?"\s*:', cand)):
+                raw = cand
+                break
+        except Exception:
+            continue
+
+    if not raw:
+        # Slow path: discover atob endpoint from player_single chunk.
+        try:
+            html = _http_text(
+                link,
+                headers={"Referer": f"{linkhost}/"},
+                timeout=KODIK_API_TIMEOUT,
+            )
+            js_m = re.search(
+                r'src="(/(?:assets/js/)?app\.player(?:_single)?[^"]+\.js)"', html
+            )
+            if js_m:
+                js = _http_text(
+                    f"{linkhost}/{js_m.group(1).lstrip('/')}",
+                    timeout=KODIK_API_TIMEOUT,
+                )
+                m = re.search(r'type:"POST",url:atob\("([^"]+)"\)', js)
+                if m:
+                    ep = base64.b64decode(m.group(1)).decode("utf-8", "replace")
+                    if ep.startswith("/") and ep not in endpoints:
+                        endpoints.insert(0, ep)
+            for ep in endpoints:
+                try:
+                    cand = _http_text(
+                        f"{linkhost}{ep}?{qs}",
+                        headers={
+                            "Referer": link,
+                            "Origin": linkhost,
+                            "Accept": "application/json,*/*",
+                        },
+                        timeout=KODIK_API_TIMEOUT,
+                    )
+                    if cand and ("links" in cand or re.search(r'"\d+p?"\s*:', cand)):
+                        raw = cand
+                        break
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    if not raw:
+        return []
+
+    voice_label = (voice or "").strip() or None
+    sources: list[dict[str, Any]] = []
+    for qm, arr in _kodik_links_from_payload(raw).items():
+        if not isinstance(arr, list):
+            continue
+        try:
+            qn = int(re.sub(r"\D", "", str(qm)) or "0")
+        except Exception:
+            qn = 0
+        if qn <= 0:
+            continue
+        for entry in arr:
+            src = entry.get("src") if isinstance(entry, dict) else None
+            if not isinstance(src, str) or not src.strip():
+                continue
+            decoded = _kodik_decode_src(src.replace("\\/", "/"))
+            abs_u = _abs_url(decoded)
+            if not abs_u:
+                continue
+            label = (
+                f"Kodik {voice_label} {qn}p" if voice_label else f"Kodik {qn}p"
+            )
+            sources.append(
+                _source(
+                    "kodik",
+                    label,
+                    abs_u,
+                    quality=qn,
+                    media_type="hls" if "m3u8" in abs_u else "mp4",
+                    voice=voice_label,
+                )
+            )
+    sources.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
+    return sources
+
+
+def _kodik_episode_link(
+    item: dict[str, Any],
+    episode: int,
+    *,
+    season_hint: Optional[int] = None,
+) -> Optional[str]:
+    seasons = item.get("seasons")
+    if isinstance(seasons, dict):
+        # Prefer requested season, then season 1, then any.
+        order: list[str] = []
+        if season_hint is not None:
+            order.append(str(season_hint))
+        order.append("1")
+        for sk in seasons.keys():
+            s = str(sk)
+            if s not in order:
+                order.append(s)
+        for sk in order:
+            season = seasons.get(sk) or seasons.get(int(sk) if str(sk).isdigit() else sk)
+            if not isinstance(season, dict):
+                continue
+            eps = season.get("episodes") or {}
+            if isinstance(eps, dict):
+                link = eps.get(str(episode)) or eps.get(episode)
+                if isinstance(link, str):
+                    return _kodik_normalize_player_link(link) or link
+                if isinstance(link, dict) and isinstance(link.get("link"), str):
+                    return _kodik_normalize_player_link(link["link"]) or link["link"]
+    top = item.get("link") if isinstance(item.get("link"), str) else None
+    return _kodik_normalize_player_link(top) if top else None
+
+
+def resolve_kodik(
+    title: str,
+    episode: int,
+    title_en: Optional[str] = None,
+    shikimori_id: Optional[str] = None,
+) -> dict[str, Any]:
+    if not kodik_token():
+        return _empty("kodik", error="missing_token")
+
+    results: list[dict[str, Any]] = []
+    by_shiki = False
+    season = _season_hint(title, title_en)
+    if shikimori_id:
+        data = _kodik_api_get(
+            f"/search?shikimori_id={urllib.parse.quote(str(shikimori_id))}"
+            f"&with_episodes=true&with_material_data=true&limit=50"
+        )
+        if data:
+            batch = [r for r in (data.get("results") or []) if isinstance(r, dict)]
+            if batch:
+                results.extend(batch)
+                by_shiki = True
+
+    if not results:
+        for q in _title_queries(title_en, title):
+            data = _kodik_api_get(
+                "/search?"
+                + urllib.parse.urlencode(
+                    {
+                        "title": q,
+                        "types": "anime-serial,anime",
+                        "with_episodes": "true",
+                        "with_material_data": "true",
+                        "limit": "30",
+                    }
+                )
+            )
+            if data:
+                results.extend(
+                    [r for r in (data.get("results") or []) if isinstance(r, dict)]
+                )
+            if results:
+                break
+
+    if not results:
+        return _empty("kodik", error=_KODIK_LAST_ERROR or "not_found")
+
+    # Prefer anime-serial / anime with matching title + season
+    picked = results[0]
+    best_score = -1
+    for item in results:
+        t = item.get("title") or ""
+        to = item.get("title_orig") or ""
+        sc = max(
+            _title_match_score(t, title, season),
+            _title_match_score(to, title_en or title, season),
+        )
+        if sc > best_score:
+            best_score = sc
+            picked = item
+
+    # Collect every озвучка: shikimori_id search → all results; else title-matched only.
+    if by_shiki:
+        candidates = list(results)
+    else:
+        matched = [r for r in results if _kodik_title_match(r, title, title_en)]
+        if not matched and season is not None:
+            matched = [
+                r
+                for r in results
+                if _title_match_score(
+                    f"{r.get('title') or ''} {r.get('title_orig') or ''}",
+                    title_en or title,
+                    season,
+                )
+                >= 8
+            ]
+        candidates = matched or [picked]
+
+    # JP+subs first so «Озвучка» surfaces «JP · субтитры» within the dub cap.
+    candidates.sort(key=lambda r: (0 if _kodik_is_jp_subs(r) else 1))
+
+    release = {
+        "id": picked.get("shikimori_id") or 0,
+        "title": picked.get("title") or title,
+        "title_en": picked.get("title_orig") or title_en,
+        "poster": (picked.get("material_data") or {}).get("anime_poster_url")
+        if isinstance(picked.get("material_data"), dict)
+        else None,
+        "episodes_total": picked.get("episodes_count") or picked.get("last_episode"),
+    }
+
+    sources: list[dict[str, Any]] = []
+    seen_links: set[str] = set()
+    # Cap dubs extracted to keep resolve latency reasonable; JP subs kept first.
+    max_dubs = 10
+    dubs_done = 0
+    for item in candidates:
+        if dubs_done >= max_dubs:
+            break
+        voice = _kodik_voice_label(item) or "Kodik"
+        ep_link = _kodik_episode_link(item, episode, season_hint=season)
+        if not ep_link:
+            continue
+        link_key = ep_link.split("?")[0]
+        if link_key in seen_links:
+            continue
+        seen_links.add(link_key)
+        dubs_done += 1
+        streams = _kodik_extract_streams(ep_link, voice=voice)
+        if streams:
+            sources.extend(streams)
+        else:
+            sources.append(
+                _iframe_source(
+                    "kodik",
+                    f"Kodik {voice} (iframe)",
+                    ep_link,
+                    voice=voice,
+                )
+            )
+
+    sources = prefer_direct(_dedupe_sources(sources))
+    if not sources:
+        return {
+            "found": True,
+            "provider": "kodik",
+            "release": release,
+            "episode": episode,
+            "sources": [],
+            "error": "episode_not_found",
+        }
+    return {
+        "found": True,
+        "provider": "kodik",
+        "release": release,
+        "episode": episode,
+        "sources": sources,
+    }
+
+
+# ── Chain ────────────────────────────────────────────────────────────────────
+
+
+def try_fallbacks(
+    title: str,
+    episode: int,
+    title_en: Optional[str] = None,
+    shikimori_id: Optional[str] = None,
+    kinopoisk_id: Optional[int] = None,
+) -> dict[str, Any]:
+    """
+    Collect secondary providers (always, not only after AniLibria miss):
+    1 Alloha → 2 Collaps → 3 Kodik (reserve).
+
+    Runs enabled providers in parallel with a short per-batch timeout so
+    AniLibria-primary playback can still return quickly while extras enrich
+    «Плеер» / «Озвучка». Prefer direct MP4/HLS; keep iframe only as last resort.
+    """
+    collected: list[dict[str, Any]] = []
+    iframe_only: list[dict[str, Any]] = []
+    release: Optional[dict[str, Any]] = None
+    providers_hit: list[str] = []
+
+    chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
+    if alloha_token():
+        chain.append(
+            ("alloha", lambda: resolve_alloha(title, episode, title_en, kinopoisk_id))
+        )
+    if collaps_token():
+        chain.append(
+            ("collaps", lambda: resolve_collaps(title, episode, title_en, kinopoisk_id))
+        )
+    if kodik_token():
+        chain.append(
+            ("kodik", lambda: resolve_kodik(title, episode, title_en, shikimori_id))
+        )
+
+    # Preserve chain order in providers_hit / merged list.
+    results_by_name: dict[str, dict[str, Any]] = {}
+    if chain:
+        timeout = max(3.0, FALLBACK_PROVIDER_TIMEOUT)
+        pool = ThreadPoolExecutor(max_workers=len(chain))
+        try:
+            futures = {pool.submit(fn): name for name, fn in chain}
+            try:
+                for fut in as_completed(futures, timeout=timeout):
+                    name = futures[fut]
+                    try:
+                        result = fut.result()
+                    except Exception:
+                        continue
+                    if isinstance(result, dict):
+                        results_by_name[name] = result
+            except FuturesTimeout:
+                pass
+        finally:
+            # Don't block resolve on slow providers past the budget.
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    for name, _fn in chain:
+        result = results_by_name.get(name)
+        if not result:
+            continue
+        sources = result.get("sources") or []
+        if not sources:
+            continue
+        if release is None and result.get("release"):
+            release = result.get("release")
+        providers_hit.append(name)
+        if _has_direct(sources):
+            collected.extend(prefer_direct(sources))
+        else:
+            iframe_only.extend(sources)
+
+    if collected:
+        merged = _dedupe_sources(collected)
+        return {
+            "found": True,
+            "provider": merged[0].get("provider") or providers_hit[0],
+            "providers": providers_hit,
+            "release": release,
+            "episode": episode,
+            "sources": merged,
+            "fallback_of": "anilibria",
+        }
+
+    if iframe_only:
+        merged = _dedupe_sources(iframe_only)
+        return {
+            "found": True,
+            "provider": merged[0].get("provider") or providers_hit[0],
+            "providers": providers_hit,
+            "release": release,
+            "episode": episode,
+            "sources": merged,
+            "fallback_of": "anilibria",
+        }
+
+    return {
+        "found": False,
+        "sources": [],
+        "release": None,
+        "provider": "none",
+        "tried": [name for name, _ in chain],
+    }
+
+
+def merge_provider_sources(
+    primary: list[dict[str, Any]],
+    secondary: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """AniLibria (or other primary) first, then extras — deduped."""
+    return _dedupe_sources([*(primary or []), *(secondary or [])])
+
+
+def health_flags() -> dict[str, Any]:
+    return {
+        "fallback_alloha": bool(alloha_token()),
+        "fallback_collaps": bool(collaps_token()),
+        "fallback_kodik": bool(kodik_token()),
+        # Never expose token values — only presence
+        "tokens": {
+            "alloha": bool(alloha_token()),
+            "alloha_secret": bool(alloha_secret()),
+            "collaps": bool(collaps_token()),
+            "kodik": bool(kodik_token()),
+        },
+        "alloha_api": ALLOHA_API,
+        # Connectivity hint from last Kodik API attempt (no secrets).
+        "kodik_last_error": _KODIK_LAST_ERROR,
+        "kodik_api_hosts": list(_kodik_api_hosts()),
+    }
