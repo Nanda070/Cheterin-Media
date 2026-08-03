@@ -110,12 +110,45 @@ function pickBestInPool(
   if (preferred) {
     const hit = use.find(({ s }) => s.quality === preferred);
     if (hit) return hit.i;
+    // Near-match (e.g. saved 1080 vs source labeled 1079 / 1080p master).
+    const near = use.find(
+      ({ s }) =>
+        typeof s.quality === "number" &&
+        s.quality > 0 &&
+        Math.abs(s.quality - preferred) <= 24,
+    );
+    if (near) return near.i;
   }
-  for (const q of [720, 480, 1080]) {
-    const hit = use.find(({ s }) => s.quality === q);
-    if (hit) return hit.i;
+  // No saved pref — pick the highest available (1080 when present).
+  const ranked = [...use].sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
+  return ranked[0]?.i ?? pool[0].i;
+}
+
+/** Height from an hls.js level (playlist may omit height; fall back to width/bitrate). */
+function hlsLevelHeight(level: {
+  height?: number;
+  width?: number;
+  bitrate?: number;
+}): number {
+  if (level.height && level.height > 0) return level.height;
+  if (level.width && level.width > 0) {
+    // 16:9 approximation when only width is declared.
+    return Math.round((level.width * 9) / 16);
   }
-  return use[0]?.i ?? pool[0].i;
+  const br = level.bitrate || 0;
+  if (br >= 4_500_000) return 1080;
+  if (br >= 2_000_000) return 720;
+  if (br >= 800_000) return 480;
+  if (br > 0) return 360;
+  return 0;
+}
+
+function snapQualityHeight(height: number): number {
+  if (height >= 1000) return 1080;
+  if (height >= 700) return 720;
+  if (height >= 450) return 480;
+  if (height >= 300) return 360;
+  return height;
 }
 
 function pickDefaultSource(sources: WatchSource[]) {
@@ -348,6 +381,11 @@ export function WatchPlayer({
     null,
   );
   const preferProviderRef = useRef<StreamProvider | null>(null);
+  /** Full multi-provider resolve (empty retry / explicit AniLibria) — ignore SSR skip. */
+  const forceFullResolveRef = useRef(false);
+  /** HLS adaptive levels for the active master playlist (empty when single-bitrate). */
+  const [hlsLevels, setHlsLevels] = useState<{ id: number; height: number }[]>([]);
+  const [hlsLevelId, setHlsLevelId] = useState(-1);
   const [roomRemote, setRoomRemote] = useState<{
     playing: boolean;
     currentTime: number;
@@ -372,7 +410,10 @@ export function WatchPlayer({
     autoNextArmedRef.current = true;
     setSubtitleTracks([]);
     setSubtitleTrack(-1);
+    setHlsLevels([]);
+    setHlsLevelId(-1);
     preferProviderRef.current = null;
+    forceFullResolveRef.current = false;
     setEmptyPreferProvider(null);
     setProvidersLoading(Boolean(resolveQuery && bridgeOk));
   }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
@@ -386,6 +427,8 @@ export function WatchPlayer({
     }
     const ac = new AbortController();
     const preferred = preferProviderRef.current;
+    const forceFull = forceFullResolveRef.current;
+    forceFullResolveRef.current = false;
     const q = new URLSearchParams({
       title: resolveQuery.title,
       episode: String(resolveQuery.episode),
@@ -397,10 +440,14 @@ export function WatchPlayer({
     if (resolveQuery.anilibriaId != null && String(resolveQuery.anilibriaId)) {
       q.set("anilibria_id", String(resolveQuery.anilibriaId));
     }
-    // When user picks Kodik/Alloha from empty state, skip AniLibria search entirely.
-    const skipAl =
-      resolveQuery.skipAnilibria ||
-      (preferred != null && preferred !== "anilibria");
+    // When user picks Kodik/Alloha, skip AniLibria search (faster). When they
+    // pick AniLibria or force a full retry, never skip — empty-state must not
+    // dead-end on secondaries-only because SSR set skipAnilibria.
+    const skipAl = forceFull
+      ? false
+      : preferred != null
+        ? preferred !== "anilibria"
+        : Boolean(resolveQuery.skipAnilibria);
     if (skipAl) q.set("skip_anilibria", "true");
 
     setProvidersLoading(true);
@@ -495,9 +542,12 @@ export function WatchPlayer({
         preferProviderRef.current = provider;
         setEmptyPreferProvider(provider);
         setPlayerProvider(provider);
+        // Explicit AniLibria must not inherit SSR skip_anilibria.
+        forceFullResolveRef.current = provider === "anilibria";
       } else {
         preferProviderRef.current = null;
         setEmptyPreferProvider(null);
+        forceFullResolveRef.current = true;
       }
       setProvidersLoading(true);
       setResolveNonce((n) => n + 1);
@@ -506,8 +556,27 @@ export function WatchPlayer({
   );
 
   const source = sources[active] || null;
-  const providers = useMemo(() => uniqueProviders(sources), [sources]);
-  const activeProvider = source?.provider || providers[0] || "anilibria";
+  const loadedProviders = useMemo(() => uniqueProviders(sources), [sources]);
+  /** Always list switchable providers when resolve is possible — not only loaded ones. */
+  const providers = useMemo(() => {
+    if (!bridgeOk || !resolveQuery?.title) return loadedProviders;
+    const seen = new Set<StreamProvider>();
+    const out: StreamProvider[] = [];
+    for (const p of EMPTY_STATE_PROVIDERS) {
+      if (!seen.has(p)) {
+        seen.add(p);
+        out.push(p);
+      }
+    }
+    for (const p of loadedProviders) {
+      if (!seen.has(p)) {
+        seen.add(p);
+        out.push(p);
+      }
+    }
+    return out;
+  }, [bridgeOk, resolveQuery?.title, loadedProviders]);
+  const activeProvider = source?.provider || loadedProviders[0] || "anilibria";
   const dubs = useMemo(
     () => uniqueDubs(sources, activeProvider),
     [sources, activeProvider],
@@ -518,23 +587,43 @@ export function WatchPlayer({
       .map((s, i) => ({ s, i }))
       .filter(({ s }) => {
         if (s.provider !== activeProvider) return false;
+        if (isIframe(s)) return false;
         if (dubs.length <= 1) return true;
         return voiceOf(s) === activeDub;
       })
       .sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
   }, [sources, activeProvider, activeDub, dubs.length]);
 
+  /** Prefer discrete source URLs; fall back to HLS master levels (exposes 1080 on adaptive). */
+  const useHlsQualityMenu = hlsLevels.length > 1 && qualityOptions.length <= 1;
+
   const showPlayerMenu = providers.length > 1;
   const showDubMenu = dubs.length > 1;
   const showDubChip = dubs.length >= 1;
-  const showQualityMenu = qualityOptions.length > 1;
-  const showQualityChip = qualityOptions.length >= 1;
+  const showQualityMenu =
+    qualityOptions.length > 1 || (useHlsQualityMenu && hlsLevels.length > 1);
+  const showQualityChip =
+    qualityOptions.length >= 1 ||
+    hlsLevels.length >= 1 ||
+    Boolean(source && isIframe(source));
   const showSubsMenu = subtitleTracks.length > 0;
-  const qualityLabel = source?.quality
-    ? `${source.quality}p`
-    : source && isIframe(source)
-      ? "iframe"
-      : "—";
+  const activeHlsHeight =
+    hlsLevelId >= 0
+      ? hlsLevels.find((l) => l.id === hlsLevelId)?.height
+      : hlsLevels.length
+        ? Math.max(...hlsLevels.map((l) => l.height))
+        : 0;
+  const qualityLabel = useHlsQualityMenu
+    ? hlsLevelId < 0
+      ? "Авто"
+      : activeHlsHeight
+        ? `${snapQualityHeight(activeHlsHeight)}p`
+        : "—"
+    : source?.quality
+      ? `${source.quality}p`
+      : source && isIframe(source)
+        ? "iframe"
+        : "—";
   const subsLabel =
     subtitleTrack < 0
       ? "Выкл"
@@ -850,12 +939,48 @@ export function WatchPlayer({
   const changeProvider = useCallback(
     (provider: StreamProvider) => {
       setPlayerProvider(provider);
+      setEmptyPreferProvider(provider);
+      const hasProvider = sources.some((s) => s.provider === provider);
+      if (!hasProvider) {
+        // Re-resolve so the picker can load providers that weren't in SSR/enrich.
+        retryResolve(provider);
+        closeMenus();
+        revealUi();
+        return;
+      }
       const preferDub = preferredDubRef.current || activeDub;
       const preferQ = source?.quality ?? getPlayerQuality() ?? undefined;
       const idx = findSourceIndex(sources, provider, preferDub, preferQ);
       changeSource(idx);
     },
-    [sources, activeDub, source?.quality, changeSource],
+    [
+      sources,
+      activeDub,
+      source?.quality,
+      changeSource,
+      retryResolve,
+      closeMenus,
+      revealUi,
+    ],
+  );
+
+  const applyHlsLevel = useCallback(
+    (levelId: number) => {
+      const hls = hlsRef.current;
+      if (!hls) return;
+      if (levelId < 0) {
+        hls.currentLevel = -1;
+        setHlsLevelId(-1);
+      } else {
+        hls.currentLevel = levelId;
+        setHlsLevelId(levelId);
+        const height = hlsLevelHeight(hls.levels[levelId] || {});
+        if (height > 0) setPlayerQuality(snapQualityHeight(height));
+      }
+      closeMenus();
+      revealUi();
+    },
+    [closeMenus, revealUi],
   );
 
   const changeDub = useCallback(
@@ -1114,6 +1239,8 @@ export function WatchPlayer({
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+    setHlsLevels([]);
+    setHlsLevelId(-1);
 
     // Prefer Apple native HLS when available (iOS / Safari) — don't force hls.js.
     const useNativeHls =
@@ -1137,7 +1264,43 @@ export function WatchPlayer({
       hlsRef.current = hls;
       hls.loadSource(source.hlsUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        const levels = (hls.levels || [])
+          .map((level, id) => ({
+            id,
+            height: snapQualityHeight(hlsLevelHeight(level)),
+          }))
+          .filter((l) => l.height > 0);
+        // Dedupe identical snapped heights, keep first (usually highest bitrate).
+        const seen = new Set<number>();
+        const unique = levels.filter((l) => {
+          if (seen.has(l.height)) return false;
+          seen.add(l.height);
+          return true;
+        });
+        setHlsLevels(unique);
+
+        // Honor saved quality pref against adaptive levels; otherwise leave ABR auto.
+        const preferred = getPlayerQuality();
+        if (preferred && unique.length) {
+          const exact = unique.find((l) => l.height === preferred);
+          const near =
+            exact ||
+            unique.find((l) => Math.abs(l.height - preferred) <= 24) ||
+            [...unique]
+              .filter((l) => l.height <= preferred)
+              .sort((a, b) => b.height - a.height)[0];
+          if (near) {
+            hls.currentLevel = near.id;
+            setHlsLevelId(near.id);
+          } else {
+            setHlsLevelId(-1);
+          }
+        } else {
+          setHlsLevelId(-1);
+        }
+        tryPlay();
+      });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
         const tracks = (hls.subtitleTracks || []).map((track, i) => ({
           id: i,
@@ -1734,10 +1897,13 @@ export function WatchPlayer({
                       }}
                       aria-expanded={menuOpen === "player"}
                       title={"Плеер"}
+                      disabled={providersLoading && !source}
                     >
                       <span className="cm-q-caption">{"Плеер"}</span>
                       <span className="cm-q-value">
-                        {PROVIDER_LABEL[activeProvider] || activeProvider}
+                        {providersLoading && !loadedProviders.includes(activeProvider)
+                          ? "…"
+                          : PROVIDER_LABEL[activeProvider] || activeProvider}
                       </span>
                     </button>
                     {menuOpen === "player" ? (
@@ -1745,6 +1911,7 @@ export function WatchPlayer({
                         <p className="cm-q-heading">{"Плеер"}</p>
                         {providers.map((p) => {
                           const on = p === activeProvider;
+                          const loaded = loadedProviders.includes(p);
                           return (
                             <button
                               key={p}
@@ -1752,24 +1919,19 @@ export function WatchPlayer({
                               role="menuitemradio"
                               aria-checked={on}
                               className={`cm-q-item ${on ? "is-on" : ""}`}
+                              disabled={providersLoading && !loaded && emptyPreferProvider === p}
                               onClick={() => changeProvider(p)}
                             >
-                              <span>{PROVIDER_LABEL[p] || p}</span>
+                              <span>
+                                {PROVIDER_LABEL[p] || p}
+                                {!loaded ? " · поиск" : ""}
+                              </span>
                               {on ? <span className="cm-q-check">✓</span> : null}
                             </button>
                           );
                         })}
                       </div>
                     ) : null}
-                  </div>
-                ) : providers.length === 1 ? (
-                  <div className="cm-quality">
-                    <span className="cm-q-btn" title={"Плеер"} aria-disabled="true">
-                      <span className="cm-q-caption">{"Плеер"}</span>
-                      <span className="cm-q-value">
-                        {PROVIDER_LABEL[activeProvider] || activeProvider}
-                      </span>
-                    </span>
                   </div>
                 ) : null}
 
@@ -1844,28 +2006,57 @@ export function WatchPlayer({
                     {showQualityMenu && menuOpen === "quality" ? (
                       <div className="cm-q-menu" role="menu">
                         <p className="cm-q-heading">{"Качество"}</p>
-                        {qualityOptions.map(({ s, i }) => {
-                          const on = i === active;
-                          return (
+                        {useHlsQualityMenu ? (
+                          <>
                             <button
-                              key={`${s.provider}-${s.quality}-${s.type}-${i}`}
                               type="button"
                               role="menuitemradio"
-                              aria-checked={on}
-                              className={`cm-q-item ${on ? "is-on" : ""}`}
-                              onClick={() => changeSource(i)}
+                              aria-checked={hlsLevelId < 0}
+                              className={`cm-q-item ${hlsLevelId < 0 ? "is-on" : ""}`}
+                              onClick={() => applyHlsLevel(-1)}
                             >
-                              <span>
-                                {isIframe(s)
-                                  ? "iframe"
-                                  : s.quality
-                                    ? `${s.quality}p`
-                                    : s.label || "Источник"}
-                              </span>
-                              {on ? <span className="cm-q-check">✓</span> : null}
+                              <span>{"Авто"}</span>
+                              {hlsLevelId < 0 ? <span className="cm-q-check">✓</span> : null}
                             </button>
-                          );
-                        })}
+                            {[...hlsLevels]
+                              .sort((a, b) => b.height - a.height)
+                              .map((level) => {
+                                const on = level.id === hlsLevelId;
+                                return (
+                                  <button
+                                    key={`hls-${level.id}-${level.height}`}
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={on}
+                                    className={`cm-q-item ${on ? "is-on" : ""}`}
+                                    onClick={() => applyHlsLevel(level.id)}
+                                  >
+                                    <span>{`${level.height}p`}</span>
+                                    {on ? <span className="cm-q-check">✓</span> : null}
+                                  </button>
+                                );
+                              })}
+                          </>
+                        ) : (
+                          qualityOptions.map(({ s, i }) => {
+                            const on = i === active;
+                            return (
+                              <button
+                                key={`${s.provider}-${s.quality}-${s.type}-${i}`}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={on}
+                                className={`cm-q-item ${on ? "is-on" : ""}`}
+                                onClick={() => changeSource(i)}
+                              >
+                                <span>
+                                  {s.quality ? `${s.quality}p` : s.label || "Источник"}
+                                </span>
+                                {on ? <span className="cm-q-check">✓</span> : null}
+                              </button>
+                            );
+                          })
+                        )}
                       </div>
                     ) : null}
                   </div>
@@ -1927,7 +2118,7 @@ export function WatchPlayer({
             </div>
           </div>
         </div>
-        ) : sources.length > 1 ? (
+        ) : showPlayerMenu || showDubChip || qualityOptions.length > 1 ? (
           <div className="cm-iframe-sources" onPointerDown={(e) => e.stopPropagation()}>
             {showPlayerMenu
               ? providers.map((p) => {
@@ -1937,9 +2128,11 @@ export function WatchPlayer({
                       key={p}
                       type="button"
                       className={`cm-chip ${on ? "cm-chip-accent" : ""}`}
+                      disabled={providersLoading && emptyPreferProvider === p}
                       onClick={() => changeProvider(p)}
                     >
                       {PROVIDER_LABEL[p] || p}
+                      {!loadedProviders.includes(p) ? "…" : ""}
                     </button>
                   );
                 })

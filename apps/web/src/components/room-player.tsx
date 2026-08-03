@@ -107,13 +107,14 @@ function pickDefaultQuality(sources: RoomHlsSource[]) {
     if (withVoice.length) pool = withVoice;
   }
 
-  for (const q of [getPlayerQuality(), 720, 480, 1080].filter(
+  for (const q of [getPlayerQuality(), 1080, 720, 480].filter(
     (n): n is number => typeof n === "number" && n > 0,
   )) {
     const i = sources.findIndex((s) => pool.includes(s) && s.quality === q);
     if (i >= 0) return i;
   }
-  const first = pool[0];
+  const ranked = [...pool].sort((a, b) => (b.quality || 0) - (a.quality || 0));
+  const first = ranked[0];
   return first ? sources.indexOf(first) : 0;
 }
 
@@ -283,7 +284,7 @@ export const RoomPlayer = forwardRef<
         : pool;
       const use = withDub.length ? withDub : pool;
       const preferred = getPlayerQuality();
-      for (const q of [preferred, 720, 480, 1080].filter(
+      for (const q of [preferred, 1080, 720, 480].filter(
         (n): n is number => typeof n === "number" && n > 0,
       )) {
         const hit = use.find(({ s }) => s.quality === q);
@@ -292,7 +293,8 @@ export const RoomPlayer = forwardRef<
           return;
         }
       }
-      if (use[0]) switchTo(use[0].i);
+      const ranked = [...use].sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
+      if (ranked[0]) switchTo(ranked[0].i);
     },
     [sources, activeDub, switchTo],
   );
@@ -305,7 +307,7 @@ export const RoomPlayer = forwardRef<
         .map((s, i) => ({ s, i }))
         .filter(({ s }) => s.provider === activeProvider && voiceOf(s) === dub);
       const preferred = getPlayerQuality();
-      for (const q of [preferred, 720, 480, 1080].filter(
+      for (const q of [preferred, 1080, 720, 480].filter(
         (n): n is number => typeof n === "number" && n > 0,
       )) {
         const hit = pool.find(({ s }) => s.quality === q);
@@ -314,7 +316,8 @@ export const RoomPlayer = forwardRef<
           return;
         }
       }
-      if (pool[0]) switchTo(pool[0].i);
+      const ranked = [...pool].sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
+      if (ranked[0]) switchTo(ranked[0].i);
     },
     [sources, activeProvider, switchTo],
   );
