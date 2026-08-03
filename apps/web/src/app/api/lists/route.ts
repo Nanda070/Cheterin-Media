@@ -13,11 +13,15 @@ export async function GET(req: Request) {
 
   const status = new URL(req.url).searchParams.get("status");
   const db = getDb();
-  let items = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
-  if (status && STATUSES.has(status)) {
-    items = items.filter((x) => x.status === status);
-  }
-  items.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const items = (
+    status && STATUSES.has(status)
+      ? db
+          .select()
+          .from(userLists)
+          .where(and(eq(userLists.userId, user.id), eq(userLists.status, status)))
+          .all()
+      : db.select().from(userLists).where(eq(userLists.userId, user.id)).all()
+  ).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return NextResponse.json({ items });
 }
 

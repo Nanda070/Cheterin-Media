@@ -1,4 +1,5 @@
 import { AnimeCard } from "@/components/anime-card";
+import { CarouselRail } from "@/components/carousel-rail";
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
 
 export function AnimeCarousel({
@@ -19,13 +20,11 @@ export function AnimeCarousel({
         {title}
       </h2>
       {subtitle ? <p className="section-sub">{subtitle}</p> : <div className="mb-5" />}
-      <div className="carousel-container">
-        <div className="anime-carousel">
-          {items.map((anime) => (
-            <AnimeCard key={anime.id} anime={anime} />
-          ))}
-        </div>
-      </div>
+      <CarouselRail ariaLabel={title}>
+        {items.map((anime) => (
+          <AnimeCard key={anime.id} anime={anime} />
+        ))}
+      </CarouselRail>
     </section>
   );
 }

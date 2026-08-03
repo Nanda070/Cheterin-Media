@@ -32,6 +32,16 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // Immutable hashed assets — safe for browsers/CDN edge
+        source: "/_next/static/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
     ];
   },
 };

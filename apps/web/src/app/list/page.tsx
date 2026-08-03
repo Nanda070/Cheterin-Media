@@ -37,6 +37,7 @@ type CatItem = {
 };
 
 const CUSTOM_TAB = { id: "custom" as const, label: "Свои" };
+const PAGE_SIZE = 24;
 
 export default function ListPage() {
   const [hiddenDefaults, setHiddenDefaults] = useState<DefaultListStatus[]>([]);
@@ -47,6 +48,9 @@ export default function ListPage() {
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [catItems, setCatItems] = useState<CatItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const tabs = useMemo(() => {
     const hidden = new Set(hiddenDefaults);
@@ -97,6 +101,7 @@ export default function ListPage() {
 
   useEffect(() => {
     if (!prefsReady) return;
+    setPage(1);
     if (status === "custom") {
       void loadCategories();
       return;
@@ -126,10 +131,59 @@ export default function ListPage() {
       setCatItems([]);
       return;
     }
+    setPage(1);
     void fetch(`/api/categories?id=${activeCat}`)
       .then((r) => r.json())
       .then((data) => setCatItems(data.items || []));
   }, [activeCat]);
+
+  const pagedItems = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return items.slice(start, start + PAGE_SIZE);
+  }, [items, page]);
+
+  const pagedCatItems = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return catItems.slice(start, start + PAGE_SIZE);
+  }, [catItems, page]);
+
+  const totalPages = useMemo(() => {
+    const count = status === "custom" ? catItems.length : items.length;
+    return Math.max(1, Math.ceil(count / PAGE_SIZE));
+  }, [status, catItems.length, items.length]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  async function removeDefault(item: ListItem) {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/lists?shikimoriId=${item.shikimoriId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+      setItems((prev) => prev.filter((x) => x.id !== item.id));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeCustom(item: CatItem) {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/categories?itemId=${item.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+      setCatItems((prev) => prev.filter((x) => x.id !== item.id));
+      void loadCategories();
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <div className="page-wrap py-8 md:py-10">
@@ -143,6 +197,18 @@ export default function ListPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {error !== "auth" ? <ListExportButtons compact /> : null}
+          {error !== "auth" ? (
+            <button
+              type="button"
+              className={`btn text-sm !rounded-xl ${
+                managing ? "btn-primary" : "btn-ghost"
+              }`}
+              aria-pressed={managing}
+              onClick={() => setManaging((v) => !v)}
+            >
+              {managing ? "Готово" : "Управление тайтлами"}
+            </button>
+          ) : null}
           <Link href="/settings?tab=lists" className="btn btn-ghost !rounded-xl text-sm">
             Управление списками
           </Link>
@@ -168,6 +234,12 @@ export default function ListPage() {
           </button>
         ))}
       </div>
+
+      {managing && error !== "auth" ? (
+        <p className="mb-4 text-sm text-[var(--muted)]">
+          Нажми «Убрать», чтобы удалить тайтл из текущего списка.
+        </p>
+      ) : null}
 
       {error === "auth" ? (
         <div className="card-panel p-6 text-sm text-[var(--muted)]">
@@ -207,15 +279,24 @@ export default function ListPage() {
 
           {activeCat ? (
             catItems.length ? (
-              <AnimeGrid
-                items={catItems.map((i) => ({
-                  id: i.id,
-                  slug: i.slug,
-                  title: i.title,
-                  poster: i.poster,
-                  meta: null,
-                }))}
-              />
+              <>
+                <AnimeGrid
+                  items={pagedCatItems.map((i) => ({
+                    id: i.id,
+                    slug: i.slug,
+                    title: i.title,
+                    poster: i.poster,
+                    meta: null,
+                  }))}
+                  managing={managing}
+                  busyId={busyId}
+                  onRemove={(id) => {
+                    const item = catItems.find((x) => x.id === id);
+                    if (item) void removeCustom(item);
+                  }}
+                />
+                <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+              </>
             ) : (
               <p className="text-[var(--muted)]">Список пуст.</p>
             )
@@ -224,15 +305,24 @@ export default function ListPage() {
           ) : null}
         </div>
       ) : items.length ? (
-        <AnimeGrid
-          items={items.map((item) => ({
-            id: item.id,
-            slug: item.slug,
-            title: item.title,
-            poster: item.poster,
-            meta: `эп ${item.episodesWatched}${item.score ? ` · ★ ${item.score}` : ""}`,
-          }))}
-        />
+        <>
+          <AnimeGrid
+            items={pagedItems.map((item) => ({
+              id: item.id,
+              slug: item.slug,
+              title: item.title,
+              poster: item.poster,
+              meta: `эп ${item.episodesWatched}${item.score ? ` · ★ ${item.score}` : ""}`,
+            }))}
+            managing={managing}
+            busyId={busyId}
+            onRemove={(id) => {
+              const item = items.find((x) => x.id === id);
+              if (item) void removeDefault(item);
+            }}
+          />
+          <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+        </>
       ) : (
         <p className="text-[var(--muted)]">Список пуст.</p>
       )}
@@ -240,30 +330,106 @@ export default function ListPage() {
   );
 }
 
+function ListPagination({
+  page,
+  totalPages,
+  onPage,
+}: {
+  page: number;
+  totalPages: number;
+  onPage: (p: number) => void;
+}) {
+  if (totalPages <= 1) return null;
+  const go = (p: number) => {
+    onPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  return (
+    <div className="mt-8 flex items-center justify-center gap-3">
+      {page > 1 ? (
+        <button
+          type="button"
+          className="btn btn-ghost text-sm font-bold"
+          onClick={() => go(page - 1)}
+        >
+          ← Назад
+        </button>
+      ) : null}
+      <span className="text-sm font-semibold text-white/40">
+        стр. {page} / {totalPages}
+      </span>
+      {page < totalPages ? (
+        <button
+          type="button"
+          className="btn btn-ghost text-sm font-bold"
+          onClick={() => go(page + 1)}
+        >
+          Дальше →
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function AnimeGrid({
   items,
+  managing = false,
+  busyId = null,
+  onRemove,
 }: {
-  items: Array<{ id: string; slug: string; title: string; poster: string | null; meta: string | null }>;
+  items: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    poster: string | null;
+    meta: string | null;
+  }>;
+  managing?: boolean;
+  busyId?: string | null;
+  onRemove?: (id: string) => void;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => (
-        <Link
+        <div
           key={item.id}
-          href={`/anime/${item.slug}`}
-          className="card-panel flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
+          className="card-panel relative flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
         >
-          <div className="h-24 w-16 overflow-hidden rounded-lg bg-[var(--background-second)]">
-            {item.poster ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={item.poster} alt="" className="h-full w-full object-cover" />
-            ) : null}
-          </div>
-          <div>
-            <p className="font-semibold">{item.title}</p>
-            {item.meta ? <p className="mt-1 text-sm text-[var(--muted)]">{item.meta}</p> : null}
-          </div>
-        </Link>
+          <Link
+            href={`/anime/${item.slug}`}
+            className="flex min-w-0 flex-1 gap-3"
+            tabIndex={managing ? -1 : undefined}
+            onClick={managing ? (e) => e.preventDefault() : undefined}
+          >
+            <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
+              {item.poster ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.poster}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              ) : null}
+            </div>
+            <div className="min-w-0">
+              <p className="line-clamp-2 font-semibold">{item.title}</p>
+              {item.meta ? (
+                <p className="mt-1 text-sm text-[var(--muted)]">{item.meta}</p>
+              ) : null}
+            </div>
+          </Link>
+          {managing ? (
+            <button
+              type="button"
+              className="shrink-0 self-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:opacity-50"
+              disabled={busyId === item.id}
+              onClick={() => onRemove?.(item.id)}
+            >
+              Убрать
+            </button>
+          ) : null}
+        </div>
       ))}
     </div>
   );

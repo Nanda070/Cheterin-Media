@@ -1,4 +1,5 @@
 import { AnimeCarousel } from "@/components/anime-carousel";
+import { CarouselRail } from "@/components/carousel-rail";
 import { ContinueWatching } from "@/components/continue-watching";
 import { GuestMerge } from "@/components/guest-merge";
 import { HeroCarousel } from "@/components/hero-carousel";
@@ -62,11 +63,11 @@ export default async function HomePage() {
             Расписание
           </Link>
         </div>
-        <div className="anime-carousel">
+        <CarouselRail ariaLabel="Сегодня выйдет">
           {(todayOut.length ? todayOut : ongoing.slice(0, 16)).map((item) => {
             const slug = anilibriaSlug(item);
             return (
-              <Link key={item.id} href={`/anime/${slug}`} className="anime-card min-w-[160px]">
+              <Link key={item.id} href={`/anime/${slug}`} className="anime-card">
                 <div className="anime-card-poster-wrapper">
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -74,6 +75,7 @@ export default async function HomePage() {
                       src={preferFullSizePoster(item.poster) || item.poster}
                       alt=""
                       className="anime-card-poster"
+                      loading="lazy"
                     />
                   ) : null}
                   <div className="anime-card-score">онгоинг</div>
@@ -83,11 +85,11 @@ export default async function HomePage() {
             );
           })}
           {!ongoing.length ? (
-            <div className="card-panel p-5 text-sm text-[var(--muted)]">
+            <div className="card-panel min-w-[16rem] shrink-0 p-5 text-sm text-[var(--muted)]">
               Сервис видео временно недоступен
             </div>
           ) : null}
-        </div>
+        </CarouselRail>
       </section>
 
       <AnimeCarousel

@@ -16,12 +16,12 @@ export function AnimeCardSkeleton() {
 export function AnimeGridSkeleton({ count = 21 }: { count?: number }) {
   return (
     <div
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7"
+      className="anime-grid grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7"
       aria-busy="true"
       aria-label="Загрузка каталога"
     >
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="w-full [&_.anime-card]:w-full">
+        <div key={i} className="min-w-0 w-full">
           <AnimeCardSkeleton />
         </div>
       ))}

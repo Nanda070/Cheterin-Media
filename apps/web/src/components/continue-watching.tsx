@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CarouselRail } from "@/components/carousel-rail";
 import { getGuestProgress, type GuestProgress } from "@/lib/guest/storage";
 
 export function ContinueWatching() {
@@ -20,20 +21,29 @@ export function ContinueWatching() {
         Продолжить просмотр
       </h2>
       <p className="section-sub">Сохранено локально в режиме гостя</p>
-      <div className="anime-carousel">
+      <CarouselRail ariaLabel="Продолжить просмотр">
         {items.map((item) => (
-          <Link key={item.shikimoriId} href={`/watch/${item.slug}/${item.episode}`} className="anime-card">
+          <Link
+            key={item.shikimoriId}
+            href={`/watch/${item.slug}/${item.episode}`}
+            className="anime-card"
+          >
             <div className="anime-card-poster-wrapper">
               {item.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={item.poster} alt="" className="anime-card-poster" />
+                <img
+                  src={item.poster}
+                  alt=""
+                  className="anime-card-poster"
+                  loading="lazy"
+                />
               ) : null}
               <div className="anime-card-score">эп {item.episode}</div>
             </div>
             <p className="anime-card-title">{item.title}</p>
           </Link>
         ))}
-      </div>
+      </CarouselRail>
     </section>
   );
 }

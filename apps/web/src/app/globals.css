@@ -473,11 +473,74 @@ a {
   position: relative;
 }
 
+.carousel-container.has-left::before,
+.carousel-container.has-right::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 4px;
+  width: 2.5rem;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.carousel-container.has-left::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--background) 20%, transparent);
+}
+
+.carousel-container.has-right::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--background) 20%, transparent);
+}
+
+.carousel-nav {
+  position: absolute;
+  top: calc(50% - 1.25rem);
+  z-index: 2;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: #151515ee;
+  color: #fff;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.carousel-nav:hover {
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  background: #1a1a1a;
+}
+
+.carousel-nav--left {
+  left: 0.15rem;
+}
+
+.carousel-nav--right {
+  right: 0.15rem;
+}
+
+@media (max-width: 767px) {
+  .carousel-nav {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 .anime-carousel {
   display: flex;
   gap: 12px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding-bottom: 4px;
@@ -493,7 +556,9 @@ a {
   position: relative;
   display: flex;
   width: 140px;
-  flex-shrink: 0;
+  min-width: 140px;
+  max-width: 140px;
+  flex: 0 0 140px;
   flex-direction: column;
   scroll-snap-align: start;
   cursor: pointer;
@@ -503,12 +568,25 @@ a {
 @media (min-width: 768px) {
   .anime-card {
     width: 175px;
+    min-width: 175px;
+    max-width: 175px;
+    flex: 0 0 175px;
   }
+}
+
+/* Fluid cards inside catalog / top grids — keep aspect-ratio stable across pages */
+.anime-grid .anime-card {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  flex: none;
 }
 
 .anime-card-poster-wrapper {
   position: relative;
+  width: 100%;
   aspect-ratio: 2 / 3;
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: 16px;
   background: var(--card);

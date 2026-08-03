@@ -98,6 +98,8 @@ function ensureSchema(sqlite: Database.Database) {
       created_at INTEGER NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS user_lists_user_anime ON user_lists(user_id, shikimori_id);
+    CREATE INDEX IF NOT EXISTS idx_user_lists_user_status ON user_lists(user_id, status);
+    CREATE INDEX IF NOT EXISTS idx_user_lists_user_updated ON user_lists(user_id, updated_at);
 
     CREATE TABLE IF NOT EXISTS user_categories (
       id TEXT PRIMARY KEY NOT NULL,
@@ -133,6 +135,7 @@ function ensureSchema(sqlite: Database.Database) {
       updated_at INTEGER NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS progress_user_anime ON episode_progress(user_id, shikimori_id);
+    CREATE INDEX IF NOT EXISTS idx_progress_user_updated ON episode_progress(user_id, updated_at);
 
     CREATE TABLE IF NOT EXISTS comments (
       id TEXT PRIMARY KEY NOT NULL,
@@ -218,10 +221,12 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_ban_audit_created ON ban_audit_log(created_at);
 
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
     CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
     CREATE INDEX IF NOT EXISTS idx_user_categories_user ON user_categories(user_id);
     CREATE INDEX IF NOT EXISTS idx_category_items_cat ON user_category_items(category_id);
+    CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships(addressee_id, status);
   `);
 
   // Safe upgrades for existing local DBs created before cabinet fields.
