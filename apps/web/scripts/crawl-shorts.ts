@@ -41,21 +41,22 @@ function loadEnvFile(filePath: string) {
   }
 }
 
-// Load env + pin cwd before importing getDb (path resolved lazily, but cwd helps relative tools).
-loadEnvFile(path.join(webRoot, ".env.local"));
-loadEnvFile(path.join(webRoot, ".env"));
-process.chdir(webRoot);
+async function main() {
+  // Load env + pin cwd before importing getDb (path resolved lazily, but cwd helps relative tools).
+  loadEnvFile(path.join(webRoot, ".env.local"));
+  loadEnvFile(path.join(webRoot, ".env"));
+  process.chdir(webRoot);
 
-const { getDbPath } = await import("../src/lib/db");
-const { crawlShorts } = await import("../src/lib/shorts/crawl");
+  const { getDbPath } = await import("../src/lib/db");
+  const { crawlShorts } = await import("../src/lib/shorts/crawl");
 
-console.log(`DB: ${getDbPath()}`);
+  console.log(`DB: ${getDbPath()}`);
 
-crawlShorts({ log: (msg) => console.log(msg) })
-  .then((r) => {
-    console.log(`Done. Inserted ${r.inserted}, purged ${r.purged}.`);
-  })
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+  const r = await crawlShorts({ log: (msg) => console.log(msg) });
+  console.log(`Done. Inserted ${r.inserted}, purged ${r.purged}.`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
