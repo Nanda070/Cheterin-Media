@@ -8,7 +8,8 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "create-admin": "tsx scripts/create-admin.ts",
+    "shorts:crawl": "tsx scripts/crawl-shorts.ts"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4",

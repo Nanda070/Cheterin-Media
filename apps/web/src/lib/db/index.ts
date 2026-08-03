@@ -220,6 +220,47 @@ function ensureSchema(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_ban_audit_created ON ban_audit_log(created_at);
 
+    CREATE TABLE IF NOT EXISTS shorts (
+      id TEXT PRIMARY KEY NOT NULL,
+      public_id TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL DEFAULT 'youtube',
+      external_id TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT,
+      thumb_url TEXT,
+      duration_sec INTEGER,
+      tags_json TEXT,
+      channel_id TEXT,
+      channel_title TEXT,
+      shikimori_id INTEGER,
+      anime_slug TEXT,
+      anime_title TEXT,
+      match_score REAL,
+      status TEXT NOT NULL DEFAULT 'published',
+      published_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      disabled_by TEXT,
+      disabled_reason TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS shorts_external ON shorts(platform, external_id);
+    CREATE INDEX IF NOT EXISTS idx_shorts_status_published ON shorts(status, published_at);
+    CREATE INDEX IF NOT EXISTS idx_shorts_public_id ON shorts(public_id);
+
+    CREATE TABLE IF NOT EXISTS short_reports (
+      id TEXT PRIMARY KEY NOT NULL,
+      short_id TEXT NOT NULL REFERENCES shorts(id) ON DELETE CASCADE,
+      public_id TEXT NOT NULL,
+      reporter_user_id TEXT,
+      reason TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      resolved_at INTEGER,
+      resolved_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_short_reports_status ON short_reports(status);
+    CREATE INDEX IF NOT EXISTS idx_short_reports_short ON short_reports(short_id);
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);

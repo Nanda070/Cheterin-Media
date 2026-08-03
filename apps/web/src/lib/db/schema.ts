@@ -245,9 +245,54 @@ export const roomMutes = sqliteTable(
   (t) => [uniqueIndex("room_mutes_room_nick").on(t.roomId, t.nickname)],
 );
 
+/** External shorts (YouTube embed) — metadata only, no media files. */
+export const shorts = sqliteTable(
+  "shorts",
+  {
+    id: text("id").primaryKey(),
+    publicId: text("public_id").notNull().unique(),
+    platform: text("platform").notNull().default("youtube"),
+    externalId: text("external_id").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    thumbUrl: text("thumb_url"),
+    durationSec: integer("duration_sec"),
+    tagsJson: text("tags_json"),
+    channelId: text("channel_id"),
+    channelTitle: text("channel_title"),
+    shikimoriId: integer("shikimori_id"),
+    animeSlug: text("anime_slug"),
+    animeTitle: text("anime_title"),
+    matchScore: real("match_score"),
+    status: text("status").notNull().default("published"), // published | disabled | deleted
+    publishedAt: integer("published_at", { mode: "timestamp" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+    disabledBy: text("disabled_by"),
+    disabledReason: text("disabled_reason"),
+  },
+  (t) => [uniqueIndex("shorts_external").on(t.platform, t.externalId)],
+);
+
+export const shortReports = sqliteTable("short_reports", {
+  id: text("id").primaryKey(),
+  shortId: text("short_id")
+    .notNull()
+    .references(() => shorts.id, { onDelete: "cascade" }),
+  publicId: text("public_id").notNull(),
+  reporterUserId: text("reporter_user_id"),
+  reason: text("reason"),
+  status: text("status").notNull().default("open"), // open | resolved
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  resolvedAt: integer("resolved_at", { mode: "timestamp" }),
+  resolvedBy: text("resolved_by"),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserCategory = typeof userCategories.$inferSelect;
 export type UserCategoryItem = typeof userCategoryItems.$inferSelect;
 export type CommentReport = typeof commentReports.$inferSelect;
 export type RoomMute = typeof roomMutes.$inferSelect;
+export type Short = typeof shorts.$inferSelect;
+export type ShortReport = typeof shortReports.$inferSelect;

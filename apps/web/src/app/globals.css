@@ -1792,3 +1792,11 @@ a {
 .authors-fade {
   animation: authors-fade-up 0.55s ease both;
 }
+
+.shorts-scroller {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.shorts-scroller::-webkit-scrollbar {
+  display: none;
+}
