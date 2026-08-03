@@ -13,8 +13,6 @@ import {
 } from "@/lib/player/hls";
 import {
   applyPlayerVolume,
-  getPlayerMuted,
-  getPlayerVolume,
   setPlayerVolumePrefs,
 } from "@/lib/player/volume";
 import { shouldPreferNativeHls } from "@/lib/player/apple";
@@ -93,7 +91,7 @@ export function HentaiPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    applyPlayerVolume(video, getPlayerVolume(), getPlayerMuted());
+    applyPlayerVolume(video);
   }, []);
 
   return (
