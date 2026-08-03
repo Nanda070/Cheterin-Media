@@ -463,9 +463,11 @@ def resolve(
         try:
             from anicli_api.source.parsers.aniliberty_parser import AnilibertyApi
 
+            # Ok() exposes `.value`, not `.data` (sscgen runtime).
             result = AnilibertyApi.get_release(extractor.http, id=int(anilibria_id))
-            if result and getattr(result, "data", None):
-                picked_data = result.data if isinstance(result.data, dict) else None
+            if result is not None and getattr(result, "is_ok", False):
+                value = getattr(result, "value", None)
+                picked_data = value if isinstance(value, dict) else None
         except Exception:
             picked_data = None
 
@@ -511,7 +513,16 @@ def resolve(
 
                     rid = int(picked_data.get("id") or anilibria_id or 0)
                     sparse = AnilibertyApi.get_release_episodes(extractor.http, id=rid)
-                    raw_eps = (sparse.data if sparse else None) or []
+                    if sparse is not None and getattr(sparse, "is_ok", False):
+                        sparse_val = getattr(sparse, "value", None)
+                        if isinstance(sparse_val, dict):
+                            raw_eps = sparse_val.get("episodes") or []
+                        elif isinstance(sparse_val, list):
+                            raw_eps = sparse_val
+                        else:
+                            raw_eps = []
+                    else:
+                        raw_eps = []
                 except Exception:
                     raw_eps = []
             episodes_out = [

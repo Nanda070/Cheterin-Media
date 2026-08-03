@@ -17,8 +17,10 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout, as_completed
 from typing import Any, Callable, Optional
 
-# Per-provider wall clock for parallel collect (AniLibria stays default; extras enrich UI).
-FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "6"))
+# Per-batch wall clock for parallel Alloha/Collaps/Kodik collect.
+# Kodik long-runners (One Piece 1000+) need headroom after API + first stream extract;
+# keep this modest — resolve_kodik itself is optimized to return iframe/HLS quickly.
+FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "10"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -40,7 +42,10 @@ def _kodik_api_hosts() -> tuple[str, ...]:
 
 
 KODIK_API_HOSTS = _kodik_api_hosts()
-KODIK_API_TIMEOUT = float(os.getenv("KODIK_API_TIMEOUT", "12"))
+KODIK_API_TIMEOUT = float(os.getenv("KODIK_API_TIMEOUT", "6"))
+# Stream extract per dub — fail fast to iframe so try_fallbacks stays under budget.
+KODIK_STREAM_TIMEOUT = float(os.getenv("KODIK_STREAM_TIMEOUT", "3.5"))
+KODIK_MAX_DUBS = int(os.getenv("KODIK_MAX_DUBS", "4"))
 KODIK_PLAYER_HOSTS = (
     "https://kodikplayer.com",
     "https://kodik.info",
@@ -729,6 +734,7 @@ def resolve_alloha(
     episode: int,
     title_en: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
+    shikimori_id: Optional[str] = None,
 ) -> dict[str, Any]:
     token = alloha_token()
     if not token:
@@ -737,6 +743,10 @@ def resolve_alloha(
     queries: list[dict[str, str]] = []
     if kinopoisk_id:
         queries.append({"token": token, "kp": str(kinopoisk_id)})
+    if shikimori_id:
+        # Alloha accepts shiki / id_shiki on some mirrors — try both id-first.
+        queries.append({"token": token, "shiki": str(shikimori_id)})
+        queries.append({"token": token, "id_shiki": str(shikimori_id)})
     for name in _title_queries(title, title_en):
         queries.append({"token": token, "name": name})
 
@@ -754,10 +764,10 @@ def resolve_alloha(
             candidates = [payload]
         elif isinstance(payload, list):
             candidates = [p for p in payload if isinstance(p, dict)]
-        # KP id lookups are authoritative; name search must pass title score.
-        by_kp = "kp" in params
+        # KP / Shikimori id lookups are authoritative; name search must pass title score.
+        by_id = "kp" in params or "shiki" in params or "id_shiki" in params
         for cand in candidates:
-            if by_kp or title_match_ok(
+            if by_id or title_match_ok(
                 [cand.get("name"), cand.get("original_name"), cand.get("alternative_name")],
                 title,
                 title_en,
@@ -1236,6 +1246,7 @@ def _kodik_extract_streams(
     if not parsed_path:
         return []
     linkhost, vtype, vid, vhash = parsed_path
+    stream_timeout = max(2.0, min(KODIK_STREAM_TIMEOUT, KODIK_API_TIMEOUT))
 
     # Fast path: current player serves links via GET /ftor?type&id&hash.
     # Avoid per-dub HTML/JS round-trips unless the fast path fails.
@@ -1251,7 +1262,7 @@ def _kodik_extract_streams(
                     "Origin": linkhost,
                     "Accept": "application/json,*/*",
                 },
-                timeout=min(8.0, KODIK_API_TIMEOUT),
+                timeout=stream_timeout,
             )
             if cand and ("links" in cand or re.search(r'"\d+p?"\s*:', cand)):
                 raw = cand
@@ -1261,11 +1272,12 @@ def _kodik_extract_streams(
 
     if not raw:
         # Slow path: discover atob endpoint from player_single chunk.
+        # Cap hard — callers prefer iframe over multi-second JS archaeology.
         try:
             html = _http_text(
                 link,
                 headers={"Referer": f"{linkhost}/"},
-                timeout=KODIK_API_TIMEOUT,
+                timeout=stream_timeout,
             )
             js_m = re.search(
                 r'src="(/(?:assets/js/)?app\.player(?:_single)?[^"]+\.js)"', html
@@ -1273,7 +1285,7 @@ def _kodik_extract_streams(
             if js_m:
                 js = _http_text(
                     f"{linkhost}/{js_m.group(1).lstrip('/')}",
-                    timeout=KODIK_API_TIMEOUT,
+                    timeout=stream_timeout,
                 )
                 m = re.search(r'type:"POST",url:atob\("([^"]+)"\)', js)
                 if m:
@@ -1289,7 +1301,7 @@ def _kodik_extract_streams(
                             "Origin": linkhost,
                             "Accept": "application/json,*/*",
                         },
-                        timeout=KODIK_API_TIMEOUT,
+                        timeout=stream_timeout,
                     )
                     if cand and ("links" in cand or re.search(r'"\d+p?"\s*:', cand)):
                         raw = cand
@@ -1345,8 +1357,9 @@ def _kodik_episode_link(
     season_hint: Optional[int] = None,
 ) -> Optional[str]:
     seasons = item.get("seasons")
-    if isinstance(seasons, dict):
-        # Prefer requested season, then season 1, then any.
+    if isinstance(seasons, dict) and seasons:
+        # Prefer requested season, then season 1, then any — but ONLY return a
+        # link that actually maps to this episode (never a serial root URL).
         order: list[str] = []
         if season_hint is not None:
             order.append(str(season_hint))
@@ -1366,8 +1379,21 @@ def _kodik_episode_link(
                     return _kodik_normalize_player_link(link) or link
                 if isinstance(link, dict) and isinstance(link.get("link"), str):
                     return _kodik_normalize_player_link(link["link"]) or link["link"]
-    top = item.get("link") if isinstance(item.get("link"), str) else None
-    return _kodik_normalize_player_link(top) if top else None
+        return None
+    # Movies / single-file rows: only the top-level player link.
+    if int(episode) == 1:
+        top = item.get("link") if isinstance(item.get("link"), str) else None
+        return _kodik_normalize_player_link(top) if top else None
+    return None
+
+
+def _kodik_item_has_episode(
+    item: dict[str, Any],
+    episode: int,
+    *,
+    season_hint: Optional[int] = None,
+) -> bool:
+    return _kodik_episode_link(item, episode, season_hint=season_hint) is not None
 
 
 def _int_positive(value: Any) -> Optional[int]:
@@ -1502,7 +1528,7 @@ def resolve_kodik(
     # Prefer anime-serial / anime with matching title + season.
     # Never fall back to results[0] on a weak fuzzy hit (Helluva Boss vs Hell's Paradise).
     picked: Optional[dict[str, Any]] = None
-    best_key = (-1, 0)
+    best_key = (-1, 0, 0)
     for item in results:
         t = item.get("title") or ""
         to = item.get("title_orig") or ""
@@ -1512,14 +1538,17 @@ def resolve_kodik(
             _title_match_score(t, title_en or "", season) if title_en else -1,
             _title_match_score(to, title, season),
         )
-        # Prefer fuller episode catalogs among equal title scores (long-runners).
+        # Prefer rows that actually expose this episode, then fuller catalogs.
+        has_ep = 1 if _kodik_item_has_episode(item, episode, season_hint=season) else 0
         span = kodik_item_episodes_total(item) or 0
-        ranked = (sc, span)
+        ranked = (sc, has_ep, span)
         if ranked > best_key:
             best_key = ranked
             picked = item
 
     if by_shiki:
+        # shikimori_id is authoritative — keep all translations, but still prefer
+        # title-scoring when multiple franchise rows share an id.
         candidates = list(results)
         if picked is None:
             picked = results[0]
@@ -1529,8 +1558,14 @@ def resolve_kodik(
         matched = [r for r in results if _kodik_title_match(r, title, title_en)]
         candidates = matched or [picked]
 
-    # JP+subs first so «Озвучка» surfaces «JP · субтитры» within the dub cap.
-    candidates.sort(key=lambda r: (0 if _kodik_is_jp_subs(r) else 1))
+    # Episode-bearing dubs first, then JP+subs — long-runners often split ranges
+    # across translations (e.g. One Piece Shachiburi 1069+ vs earlier dubs).
+    candidates.sort(
+        key=lambda r: (
+            0 if _kodik_item_has_episode(r, episode, season_hint=season) else 1,
+            0 if _kodik_is_jp_subs(r) else 1,
+        )
+    )
 
     episodes_total = kodik_results_episodes_total(candidates) or kodik_item_episodes_total(
         picked
@@ -1546,13 +1581,13 @@ def resolve_kodik(
         "episodes_total": episodes_total,
     }
 
-    sources: list[dict[str, Any]] = []
+    # Collect unique episode player links first (cheap), then extract streams in
+    # parallel with a hard cap — iframe fallback keeps resolve under the batch budget.
+    pending: list[tuple[str, str]] = []  # (voice, ep_link)
     seen_links: set[str] = set()
-    # Cap dubs extracted to keep resolve latency reasonable; JP subs kept first.
-    max_dubs = 10
-    dubs_done = 0
+    max_dubs = max(1, KODIK_MAX_DUBS)
     for item in candidates:
-        if dubs_done >= max_dubs:
+        if len(pending) >= max_dubs:
             break
         voice = _kodik_voice_label(item) or "Kodik"
         ep_link = _kodik_episode_link(item, episode, season_hint=season)
@@ -1562,11 +1597,12 @@ def resolve_kodik(
         if link_key in seen_links:
             continue
         seen_links.add(link_key)
-        dubs_done += 1
-        streams = _kodik_extract_streams(ep_link, voice=voice)
-        if streams:
-            sources.extend(streams)
-        else:
+        pending.append((voice, ep_link))
+
+    sources: list[dict[str, Any]] = []
+    if pending:
+        # Always seed iframes so a slow /ftor never yields an empty player.
+        for voice, ep_link in pending:
             sources.append(
                 _iframe_source(
                     "kodik",
@@ -1575,6 +1611,19 @@ def resolve_kodik(
                     voice=voice,
                 )
             )
+
+        def _extract_one(pair: tuple[str, str]) -> list[dict[str, Any]]:
+            voice, ep_link = pair
+            try:
+                return _kodik_extract_streams(ep_link, voice=voice) or []
+            except Exception:
+                return []
+
+        workers = min(len(pending), max_dubs)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for streams in pool.map(_extract_one, pending):
+                if streams:
+                    sources.extend(streams)
 
     sources = prefer_direct(_dedupe_sources(sources))
     if not sources:
@@ -1622,7 +1671,12 @@ def try_fallbacks(
     chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
     if alloha_token():
         chain.append(
-            ("alloha", lambda: resolve_alloha(title, episode, title_en, kinopoisk_id))
+            (
+                "alloha",
+                lambda: resolve_alloha(
+                    title, episode, title_en, kinopoisk_id, shikimori_id
+                ),
+            )
         )
     if collaps_token():
         chain.append(
@@ -1636,7 +1690,10 @@ def try_fallbacks(
     # Preserve chain order in providers_hit / merged list.
     results_by_name: dict[str, dict[str, Any]] = {}
     if chain:
-        timeout = max(3.0, FALLBACK_PROVIDER_TIMEOUT)
+        # Give Kodik-only installs enough headroom; Alloha/Collaps usually finish sooner.
+        timeout = max(4.0, FALLBACK_PROVIDER_TIMEOUT)
+        if any(name == "kodik" for name, _ in chain) and len(chain) == 1:
+            timeout = max(timeout, 12.0)
         pool = ThreadPoolExecutor(max_workers=len(chain))
         try:
             futures = {pool.submit(fn): name for name, fn in chain}
@@ -1650,7 +1707,32 @@ def try_fallbacks(
                     if isinstance(result, dict):
                         results_by_name[name] = result
             except FuturesTimeout:
-                pass
+                # Drain anything that finished just after the deadline.
+                for fut, name in futures.items():
+                    if name in results_by_name or not fut.done():
+                        continue
+                    try:
+                        result = fut.result(timeout=0)
+                    except Exception:
+                        continue
+                    if isinstance(result, dict):
+                        results_by_name[name] = result
+                # Last chance: if nothing playable yet, wait briefly on Kodik alone.
+                kodik_fut = next(
+                    (f for f, n in futures.items() if n == "kodik"),
+                    None,
+                )
+                if kodik_fut is not None and "kodik" not in results_by_name:
+                    if not any(
+                        (results_by_name.get(n) or {}).get("sources")
+                        for n in results_by_name
+                    ):
+                        try:
+                            result = kodik_fut.result(timeout=4.0)
+                            if isinstance(result, dict):
+                                results_by_name["kodik"] = result
+                        except Exception:
+                            pass
         finally:
             # Don't block resolve on slow providers past the budget.
             pool.shutdown(wait=False, cancel_futures=True)

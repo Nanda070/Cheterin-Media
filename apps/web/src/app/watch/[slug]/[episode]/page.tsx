@@ -87,8 +87,10 @@ export default async function WatchPage({
           shikimoriId:
             shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : undefined,
           anilibriaId: parsed.id,
-          // SSR already fetched this release by id — don't re-search AniLibria by title.
-          skipAnilibria: sources.length > 0,
+          // SSR already loaded this release by id — only collect secondaries.
+          // Critical for high episode #s (One Piece 1064): AniLibria may only
+          // have a few eps while Kodik has the rest via shikimori_id.
+          skipAnilibria: true,
         }
       : undefined;
 

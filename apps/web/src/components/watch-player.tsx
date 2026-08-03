@@ -72,6 +72,14 @@ const PROVIDER_ORDER: StreamProvider[] = [
   "kodik",
 ];
 
+/** Providers shown on the not-found empty state (never AnimeVost). */
+const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
+  "anilibria",
+  "alloha",
+  "collaps",
+  "kodik",
+];
+
 function isIframe(source: WatchSource) {
   return source.type === "iframe";
 }
@@ -335,6 +343,11 @@ export function WatchPlayer({
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
   const [subtitleTrack, setSubtitleTrack] = useState(-1);
   const [providersLoading, setProvidersLoading] = useState(Boolean(resolveQuery && bridgeOk));
+  const [resolveNonce, setResolveNonce] = useState(0);
+  const [emptyPreferProvider, setEmptyPreferProvider] = useState<StreamProvider | null>(
+    null,
+  );
+  const preferProviderRef = useRef<StreamProvider | null>(null);
   const [roomRemote, setRoomRemote] = useState<{
     playing: boolean;
     currentTime: number;
@@ -359,16 +372,20 @@ export function WatchPlayer({
     autoNextArmedRef.current = true;
     setSubtitleTracks([]);
     setSubtitleTrack(-1);
+    preferProviderRef.current = null;
+    setEmptyPreferProvider(null);
     setProvidersLoading(Boolean(resolveQuery && bridgeOk));
   }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
+  // Also re-runs from the empty-state player switcher (resolveNonce / preferProvider).
   useEffect(() => {
     if (!resolveQuery?.title || !bridgeOk) {
       setProvidersLoading(false);
       return;
     }
     const ac = new AbortController();
+    const preferred = preferProviderRef.current;
     const q = new URLSearchParams({
       title: resolveQuery.title,
       episode: String(resolveQuery.episode),
@@ -380,7 +397,11 @@ export function WatchPlayer({
     if (resolveQuery.anilibriaId != null && String(resolveQuery.anilibriaId)) {
       q.set("anilibria_id", String(resolveQuery.anilibriaId));
     }
-    if (resolveQuery.skipAnilibria) q.set("skip_anilibria", "true");
+    // When user picks Kodik/Alloha from empty state, skip AniLibria search entirely.
+    const skipAl =
+      resolveQuery.skipAnilibria ||
+      (preferred != null && preferred !== "anilibria");
+    if (skipAl) q.set("skip_anilibria", "true");
 
     setProvidersLoading(true);
     void fetch(`/api/watch/resolve?${q.toString()}`, {
@@ -402,21 +423,33 @@ export function WatchPlayer({
           setSources((prev) => {
             const current = prev[activeRef.current] || prev[0] || null;
             const merged = mergeWatchSources(prev, incoming);
-            const savedProvider = getPlayerProvider();
-            const savedJustArrived =
+            const savedProvider = preferred || getPlayerProvider();
+            const preferHit =
               !!savedProvider &&
-              current?.provider !== savedProvider &&
-              !prev.some((s) => s.provider === savedProvider) &&
-              merged.some((s) => s.provider === savedProvider);
+              merged.some((s) => s.provider === savedProvider) &&
+              (!current || current.provider !== savedProvider);
             queueMicrotask(() => {
-              if (savedJustArrived) {
-                setActive(pickDefaultSource(merged));
+              if (preferHit && savedProvider) {
+                setPlayerProvider(savedProvider);
+                setActive(
+                  findSourceIndex(
+                    merged,
+                    savedProvider,
+                    preferredDubRef.current || "",
+                    getPlayerQuality() ?? undefined,
+                  ),
+                );
                 return;
               }
               if (current) {
                 const keep = merged.findIndex((s) => sameWatchSource(s, current));
-                if (keep >= 0) setActive(keep);
+                if (keep >= 0) {
+                  setActive(keep);
+                  return;
+                }
               }
+              // Empty → first playable (never leave active pointing at nothing).
+              setActive(pickDefaultSource(merged));
             });
             return merged;
           });
@@ -427,7 +460,7 @@ export function WatchPlayer({
           honestEpisodesTotal({
             declared: Math.max(prev, data.episodes_total || 0),
             availableOrdinals: data.episodes_available || [],
-            playable: incoming.length > 0 || prev > 0,
+            playable: incoming.length > 0,
             requestedEpisode: episode,
           }),
         );
@@ -440,7 +473,7 @@ export function WatchPlayer({
       });
 
     return () => ac.abort();
-    // Intentionally keyed on resolve fields, not `active` (would re-fetch on quality switch).
+    // Intentionally keyed on resolve fields + nonce (empty-state retry), not `active`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     bridgeOk,
@@ -452,7 +485,25 @@ export function WatchPlayer({
     resolveQuery?.skipAnilibria,
     episode,
     slug,
+    resolveNonce,
   ]);
+
+  const retryResolve = useCallback(
+    (provider?: StreamProvider) => {
+      if (!resolveQuery?.title || !bridgeOk) return;
+      if (provider) {
+        preferProviderRef.current = provider;
+        setEmptyPreferProvider(provider);
+        setPlayerProvider(provider);
+      } else {
+        preferProviderRef.current = null;
+        setEmptyPreferProvider(null);
+      }
+      setProvidersLoading(true);
+      setResolveNonce((n) => n + 1);
+    },
+    [resolveQuery?.title, bridgeOk],
+  );
 
   const source = sources[active] || null;
   const providers = useMemo(() => uniqueProviders(sources), [sources]);
@@ -1322,14 +1373,14 @@ export function WatchPlayer({
       return {
         eyebrow: "Источник не найден",
         heading: "Серии пока нет",
-        body: "AniLibria и запасные источники не отдали поток для этого тайтла. Открой страницу аниме или загляни в каталог.",
+        body: "Пока ни один плеер не отдал поток. Переключи плеер ниже или повтори поиск — Kodik часто закрывает длинные тайтлы.",
         code: null as string | null,
       };
     }
     return {
       eyebrow: "Источник не найден",
       heading: `Серия ${episode} не найдена`,
-      body: "AniLibria и запасные источники не отдали поток для этой серии. Открой тайтл или выбери другой в каталоге.",
+      body: "У AniLibria этой серии может не быть. Выбери другой плеер (Kodik / Alloha) или нажми «Искать снова».",
       code: null as string | null,
     };
   }, [sources.length, bridgeOk, episodesTotal, episode, providersLoading]);
@@ -1385,6 +1436,37 @@ export function WatchPlayer({
             {emptyState.code ? (
               <code className="cm-watch-empty-code">{emptyState.code}</code>
             ) : null}
+
+            {bridgeOk && resolveQuery?.title ? (
+              <div className="cm-watch-empty-switch">
+                <p className="cm-watch-empty-switch-label">{"Плеер"}</p>
+                <div className="cm-watch-empty-players" role="group" aria-label="Плеер">
+                  {EMPTY_STATE_PROVIDERS.map((p) => {
+                    const on = emptyPreferProvider === p;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`cm-watch-empty-player ${on ? "is-on" : ""}`}
+                        disabled={providersLoading}
+                        onClick={() => retryResolve(p)}
+                      >
+                        {PROVIDER_LABEL[p]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost cm-watch-empty-retry"
+                  disabled={providersLoading}
+                  onClick={() => retryResolve()}
+                >
+                  {providersLoading ? "Ищем…" : "Искать снова"}
+                </button>
+              </div>
+            ) : null}
+
             <div className="cm-watch-empty-actions">
               <Link href={`/anime/${slug}`} className="btn btn-primary">
                 {"К тайтлу"}

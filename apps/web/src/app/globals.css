@@ -1470,6 +1470,69 @@ a {
   margin-top: 1.5rem;
 }
 
+.cm-watch-empty-switch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1.35rem;
+  width: min(100%, 28rem);
+}
+
+.cm-watch-empty-switch-label {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffffff66;
+}
+
+.cm-watch-empty-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.cm-watch-empty-player {
+  appearance: none;
+  border: 1px solid #ffffff18;
+  background: #ffffff0c;
+  color: #ffffffd0;
+  border-radius: 12px;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.cm-watch-empty-player:hover:not(:disabled) {
+  background: #ffffff16;
+  border-color: #ffffff2a;
+  color: #fff;
+}
+
+.cm-watch-empty-player.is-on {
+  border-color: color-mix(in oklab, var(--accent) 55%, #ffffff22);
+  background: color-mix(in oklab, var(--accent) 18%, #ffffff08);
+  color: #fff;
+}
+
+.cm-watch-empty-player:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.cm-watch-empty-retry {
+  margin-top: 0.15rem;
+}
+
 .cm-watch-empty-link {
   padding: 0.75rem 0.85rem;
   font-size: 0.875rem;
