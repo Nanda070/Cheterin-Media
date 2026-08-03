@@ -1,8 +1,8 @@
 import dns from "node:dns";
 import type { NextConfig } from "next";
 
-# Prefer IPv4 for `localhost` (bridges bind 127.0.0.1). Separate issue: undici
-# forbids port 5060 (SIP) — hanime client uses node:http, not fetch, for that.
+// Prefer IPv4 for `localhost` (bridges bind 127.0.0.1). Separate issue: undici
+// forbids port 5060 (SIP) — hanime client uses node:http, not fetch, for that.
 dns.setDefaultResultOrder("ipv4first");
 
 const nextConfig: NextConfig = {
