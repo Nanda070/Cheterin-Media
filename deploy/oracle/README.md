@@ -146,6 +146,14 @@ https://chetmedia.com/api/auth/discord/callback
 
 Совпадает с `DISCORD_REDIRECT_URI` в `.env.local`. Убери/не используй localhost redirect в проде.
 
+Также обязательно:
+
+```
+SITE_URL=https://chetmedia.com
+```
+
+Post-login redirects (`/settings`, `/`) строятся из `SITE_URL`, не из `req.url` (иначе за nginx → `127.0.0.1:3000` уезжает на localhost).
+
 ---
 
 ## 8) Ops

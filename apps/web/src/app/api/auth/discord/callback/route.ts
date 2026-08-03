@@ -4,16 +4,20 @@ import { createSession, getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
+import { absoluteUrl, getDiscordRedirectUri } from "@/lib/site-url";
+
+function redirectTo(path: string) {
+  return NextResponse.redirect(absoluteUrl(path));
+}
 
 export async function GET(req: Request) {
   const code = new URL(req.url).searchParams.get("code");
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
-  const redirectUri =
-    process.env.DISCORD_REDIRECT_URI || "http://127.0.0.1:3000/api/auth/discord/callback";
+  const redirectUri = getDiscordRedirectUri();
 
   if (!code || !clientId || !clientSecret) {
-    return NextResponse.redirect(new URL("/login?error=discord", req.url));
+    return redirectTo("/login?error=discord");
   }
 
   const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
@@ -29,7 +33,7 @@ export async function GET(req: Request) {
   });
 
   if (!tokenRes.ok) {
-    return NextResponse.redirect(new URL("/login?error=discord_token", req.url));
+    return redirectTo("/login?error=discord_token");
   }
 
   const tokenData = (await tokenRes.json()) as { access_token: string };
@@ -37,7 +41,7 @@ export async function GET(req: Request) {
     headers: { Authorization: `Bearer ${tokenData.access_token}` },
   });
   if (!meRes.ok) {
-    return NextResponse.redirect(new URL("/login?error=discord_user", req.url));
+    return redirectTo("/login?error=discord_user");
   }
 
   const me = (await meRes.json()) as {
@@ -54,16 +58,16 @@ export async function GET(req: Request) {
       .set({ discordId: me.id, updatedAt: new Date() })
       .where(eq(users.id, current.id))
       .run();
-    return NextResponse.redirect(new URL("/settings", req.url));
+    return redirectTo("/settings");
   }
 
   const byDiscord = db.select().from(users).where(eq(users.discordId, me.id)).get();
   if (byDiscord) {
     if (byDiscord.banned) {
-      return NextResponse.redirect(new URL("/login?error=banned", req.url));
+      return redirectTo("/login?error=banned");
     }
     await createSession(byDiscord.id);
-    return NextResponse.redirect(new URL("/", req.url));
+    return redirectTo("/");
   }
 
   const email = me.email || `${me.id}@discord.chetmedia.local`;
@@ -95,5 +99,5 @@ export async function GET(req: Request) {
     .run();
 
   await createSession(id);
-  return NextResponse.redirect(new URL("/", req.url));
+  return redirectTo("/");
 }

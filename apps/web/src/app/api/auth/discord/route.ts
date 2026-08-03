@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
+import { getDiscordRedirectUri } from "@/lib/site-url";
 
 export async function GET() {
   const clientId = process.env.DISCORD_CLIENT_ID;
-  const redirectUri =
-    process.env.DISCORD_REDIRECT_URI || "http://127.0.0.1:3000/api/auth/discord/callback";
+  const redirectUri = getDiscordRedirectUri();
 
   if (!clientId) {
     return NextResponse.json(
