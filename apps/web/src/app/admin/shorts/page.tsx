@@ -1,10 +1,15 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { AdminNav } from "@/components/admin-nav";
 import { AdminShortsPanel } from "@/components/admin-shorts-panel";
-import type { AdminShortReport, AdminShortRow } from "@/lib/admin/types";
+import type {
+  AdminShortReport,
+  AdminShortRow,
+  AdminShortsSettings,
+} from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { shortReports, shorts } from "@/lib/db/schema";
+import { getShortsCrawlSettings } from "@/lib/shorts/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +70,8 @@ export default async function AdminShortsPage() {
       reporterUserId: r.reporterUserId,
     }));
 
+  const initialSettings: AdminShortsSettings = getShortsCrawlSettings();
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold text-[var(--fg)]">
@@ -74,7 +81,11 @@ export default async function AdminShortsPage() {
         Шортс · @{admin.username}
       </p>
       <AdminNav active="shorts" />
-      <AdminShortsPanel initialItems={items} initialReports={initialReports} />
+      <AdminShortsPanel
+        initialItems={items}
+        initialReports={initialReports}
+        initialSettings={initialSettings}
+      />
     </main>
   );
 }

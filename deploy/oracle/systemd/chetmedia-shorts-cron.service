@@ -1,0 +1,9 @@
+[Unit]
+Description=ChetMedia shorts cron tick (purge + scheduled crawl)
+After=network.target chetmedia-web.service
+Wants=chetmedia-web.service
+
+[Service]
+Type=oneshot
+# .env.local is KEY=VALUE (same as shell); source it then tick the app.
+ExecStart=/bin/bash -c 'set -a; . /opt/chetmedia/apps/web/.env.local; set +a; exec curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" http://127.0.0.1:3000/api/shorts/cron'

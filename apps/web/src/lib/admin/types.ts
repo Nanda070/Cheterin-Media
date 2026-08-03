@@ -116,3 +116,11 @@ export type AdminShortReport = {
   createdAt: string;
   reporterUserId: string | null;
 };
+
+export type AdminShortsSettings = {
+  crawlEnabled: boolean;
+  crawlHourMsk: number;
+  crawlMinuteMsk: number;
+  lastCrawlDateMsk: string | null;
+  updatedAt: string;
+};

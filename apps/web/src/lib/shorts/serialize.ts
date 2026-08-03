@@ -41,13 +41,28 @@ export function serializeShort(row: Short): ShortCard {
   };
 }
 
+export function stripHashtags(title: string) {
+  return title
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function youtubeEmbedSrc(externalId: string, autoplay: boolean) {
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "https://chetmedia.com";
   const params = new URLSearchParams({
     playsinline: "1",
     rel: "0",
     modestbranding: "1",
-    controls: "1",
+    controls: "0",
+    disablekb: "1",
+    fs: "0",
+    iv_load_policy: "3",
+    cc_load_policy: "0",
     autoplay: autoplay ? "1" : "0",
+    enablejsapi: "1",
+    origin,
   });
   return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(externalId)}?${params}`;
 }

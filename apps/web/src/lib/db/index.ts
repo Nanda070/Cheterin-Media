@@ -261,6 +261,15 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_short_reports_status ON short_reports(status);
     CREATE INDEX IF NOT EXISTS idx_short_reports_short ON short_reports(short_id);
 
+    CREATE TABLE IF NOT EXISTS shorts_settings (
+      id TEXT PRIMARY KEY NOT NULL,
+      crawl_enabled INTEGER NOT NULL DEFAULT 0,
+      crawl_hour_msk INTEGER NOT NULL DEFAULT 10,
+      crawl_minute_msk INTEGER NOT NULL DEFAULT 0,
+      last_crawl_date_msk TEXT,
+      updated_at INTEGER NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);

@@ -288,6 +288,16 @@ export const shortReports = sqliteTable("short_reports", {
   resolvedBy: text("resolved_by"),
 });
 
+/** Singleton-ish settings for shorts auto-crawl (MSK schedule). */
+export const shortsSettings = sqliteTable("shorts_settings", {
+  id: text("id").primaryKey(), // "default"
+  crawlEnabled: integer("crawl_enabled", { mode: "boolean" }).notNull().default(false),
+  crawlHourMsk: integer("crawl_hour_msk").notNull().default(10),
+  crawlMinuteMsk: integer("crawl_minute_msk").notNull().default(0),
+  lastCrawlDateMsk: text("last_crawl_date_msk"), // YYYY-MM-DD in Europe/Moscow
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserCategory = typeof userCategories.$inferSelect;
@@ -296,3 +306,4 @@ export type CommentReport = typeof commentReports.$inferSelect;
 export type RoomMute = typeof roomMutes.$inferSelect;
 export type Short = typeof shorts.$inferSelect;
 export type ShortReport = typeof shortReports.$inferSelect;
+export type ShortsSettings = typeof shortsSettings.$inferSelect;

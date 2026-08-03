@@ -3,12 +3,78 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ShortCard } from "@/lib/shorts/serialize";
-import { youtubeEmbedSrc } from "@/lib/shorts/serialize";
+import { stripHashtags, youtubeEmbedSrc } from "@/lib/shorts/serialize";
 
 type FeedResponse = {
   items: ShortCard[];
   nextCursor: string | null;
 };
+
+type YtPlayer = {
+  destroy: () => void;
+  setPlaybackQuality?: (q: string) => void;
+  setPlaybackQualityRange?: (min: string, max: string) => void;
+  playVideo?: () => void;
+};
+
+type YtNamespace = {
+  Player: new (
+    el: HTMLElement | string,
+    opts: {
+      events?: {
+        onReady?: (e: { target: YtPlayer }) => void;
+        onStateChange?: (e: { data: number; target: YtPlayer }) => void;
+      };
+    },
+  ) => YtPlayer;
+  PlayerState?: { PLAYING: number };
+};
+
+declare global {
+  interface Window {
+    YT?: YtNamespace;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+function loadYoutubeApi(): Promise<YtNamespace> {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("no window"));
+  }
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  return new Promise((resolve) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      if (window.YT) resolve(window.YT);
+    };
+    if (!document.getElementById("yt-iframe-api")) {
+      const s = document.createElement("script");
+      s.id = "yt-iframe-api";
+      s.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(s);
+    }
+    const t = window.setInterval(() => {
+      if (window.YT?.Player) {
+        window.clearInterval(t);
+        resolve(window.YT);
+      }
+    }, 50);
+  });
+}
+
+function prefer720(player: YtPlayer) {
+  try {
+    player.setPlaybackQualityRange?.("hd720", "hd720");
+  } catch {
+    /* ignore */
+  }
+  try {
+    player.setPlaybackQuality?.("hd720");
+  } catch {
+    /* ignore */
+  }
+}
 
 export function ShortsFeed({
   initialItems,
@@ -31,6 +97,8 @@ export function ShortsFeed({
   const [reportBusy, setReportBusy] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const playerRef = useRef<YtPlayer | null>(null);
 
   const active = items[activeIdx] || null;
 
@@ -88,6 +156,41 @@ export function ShortsFeed({
     setActiveIdx(idx);
   }, [focusPublicId, items]);
 
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    const videoId = active?.externalId;
+    if (!iframe || !videoId) return;
+
+    let cancelled = false;
+    playerRef.current?.destroy();
+    playerRef.current = null;
+
+    void loadYoutubeApi().then((YT) => {
+      if (cancelled || !iframeRef.current) return;
+      playerRef.current = new YT.Player(iframeRef.current, {
+        events: {
+          onReady: (e) => {
+            prefer720(e.target);
+            e.target.playVideo?.();
+          },
+          onStateChange: (e) => {
+            if (e.data === YT.PlayerState?.PLAYING) prefer720(e.target);
+          },
+        },
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      try {
+        playerRef.current?.destroy();
+      } catch {
+        /* ignore */
+      }
+      playerRef.current = null;
+    };
+  }, [active?.externalId, activeIdx]);
+
   async function shareActive() {
     if (!active) return;
     const url = `${siteOrigin.replace(/\/$/, "")}/shorts/${active.publicId}`;
@@ -126,11 +229,7 @@ export function ShortsFeed({
   if (!items.length) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center px-6 text-center">
-        <p className="text-lg font-semibold text-[var(--fg)]">Пока нет шортсов</p>
-        <p className="mt-2 max-w-sm text-sm text-[var(--muted)]">
-          Запусти сбор: <code className="text-[var(--accent)]">npm run shorts:crawl</code> с{" "}
-          <code className="text-[var(--accent)]">YOUTUBE_API_KEY</code>
-        </p>
+        <p className="text-lg font-semibold text-[var(--fg)]">Пока нет роликов</p>
         <Link href="/catalog" className="btn btn-primary mt-6">
           В каталог
         </Link>
@@ -142,10 +241,11 @@ export function ShortsFeed({
     <div className="relative mx-auto w-full max-w-lg">
       <div
         ref={scrollerRef}
-        className="shorts-scroller h-[calc(100dvh-4.5rem)] snap-y snap-mandatory overflow-y-auto"
+        className="shorts-scroller h-[100dvh] snap-y snap-mandatory overflow-y-auto"
       >
         {items.map((item, idx) => {
           const isActive = idx === activeIdx;
+          const cleanTitle = stripHashtags(item.title);
           return (
             <section
               key={item.publicId}
@@ -153,16 +253,17 @@ export function ShortsFeed({
               ref={(el) => {
                 cardRefs.current[idx] = el;
               }}
-              className="relative flex h-[calc(100dvh-4.5rem)] w-full snap-start snap-always flex-col overflow-hidden bg-black"
+              className="relative flex h-[100dvh] w-full snap-start snap-always flex-col overflow-hidden bg-black"
             >
               <div className="relative min-h-0 flex-1">
                 {isActive ? (
                   <iframe
-                    title={item.title}
+                    key={item.externalId}
+                    ref={iframeRef}
+                    title={cleanTitle}
                     src={youtubeEmbedSrc(item.externalId, true)}
                     className="absolute inset-0 h-full w-full border-0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowFullScreen
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     referrerPolicy="strict-origin-when-cross-origin"
                   />
                 ) : item.thumbUrl ? (
@@ -176,12 +277,25 @@ export function ShortsFeed({
                 ) : (
                   <div className="absolute inset-0 bg-[var(--surface)]" />
                 )}
+
+                {/* Mask YouTube top chrome (title / CC / settings) */}
+                <div
+                  className="shorts-yt-mask-top pointer-events-auto absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-black via-black/85 to-transparent"
+                  aria-hidden
+                />
+                {/* Mask YouTube bottom controls residual */}
+                <div
+                  className="shorts-yt-mask-bottom pointer-events-none absolute inset-x-0 bottom-0 z-10 h-14 bg-gradient-to-t from-black via-black/70 to-transparent"
+                  aria-hidden
+                />
               </div>
 
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-4 pb-6 pt-24">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-8 pt-20">
                 <div className="pointer-events-auto flex items-end justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-base font-semibold text-white">{item.title}</p>
+                    {cleanTitle ? (
+                      <p className="line-clamp-2 text-base font-semibold text-white">{cleanTitle}</p>
+                    ) : null}
                     {item.animeSlug && item.animeTitle ? (
                       <Link
                         href={`/anime/${item.animeSlug}`}
@@ -190,7 +304,7 @@ export function ShortsFeed({
                         {item.animeTitle}
                       </Link>
                     ) : null}
-                    <p className="mt-1 text-xs text-white/50">ID {item.publicId}</p>
+                    <p className="mt-1 text-xs text-white/45">ID {item.publicId}</p>
                   </div>
                   <div className="flex shrink-0 flex-col gap-2">
                     <button
@@ -219,7 +333,7 @@ export function ShortsFeed({
       </div>
 
       {shareMsg ? (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-lg bg-black/80 px-3 py-2 text-xs text-white">
+        <div className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2 rounded-lg bg-black/80 px-3 py-2 text-xs text-white">
           {shareMsg}
         </div>
       ) : null}

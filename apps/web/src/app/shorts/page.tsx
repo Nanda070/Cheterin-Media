@@ -1,7 +1,8 @@
-import { desc, eq } from "drizzle-orm";
-import { ShortsFeed } from "@/components/shorts-feed";
+import { and, desc, eq } from "drizzle-orm";
+import { ShortsGate } from "@/components/shorts-gate";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
+import { purgeExpiredShorts, shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +16,13 @@ function siteOrigin() {
 }
 
 export default function ShortsPage() {
+  purgeExpiredShorts();
+
   const db = getDb();
   const rows = db
     .select()
     .from(shorts)
-    .where(eq(shorts.status, "published"))
+    .where(and(eq(shorts.status, "published"), shortsNotExpiredSql()))
     .orderBy(desc(shorts.publishedAt))
     .limit(12)
     .all();
@@ -33,18 +36,10 @@ export default function ShortsPage() {
       : null;
 
   return (
-    <main className="min-h-[calc(100dvh-4rem)] bg-black">
-      <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-        <h1 className="font-[family-name:var(--font-display)] text-xl font-bold text-[var(--fg)]">
-          | Шортс
-        </h1>
-        <p className="text-xs text-[var(--muted)]">свайп вверх / вниз</p>
-      </div>
-      <ShortsFeed
-        initialItems={items}
-        initialCursor={nextCursor}
-        siteOrigin={siteOrigin()}
-      />
-    </main>
+    <ShortsGate
+      initialItems={items}
+      initialCursor={nextCursor}
+      siteOrigin={siteOrigin()}
+    />
   );
 }

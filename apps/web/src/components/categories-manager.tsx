@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ConfirmDialog, PromptDialog } from "@/components/site-dialog";
 import {
   DEFAULT_LIST_LABELS,
   DEFAULT_LIST_STATUSES,
@@ -57,6 +58,8 @@ export function CategoriesManager({
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<Category | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<Category | null>(null);
 
   const load = useCallback(async () => {
     const [catRes, prefRes] = await Promise.all([
@@ -118,21 +121,22 @@ export function CategoriesManager({
     await load();
   }
 
-  async function rename(cat: Category) {
-    const next = window.prompt("Новое имя категории", cat.name);
-    if (!next?.trim()) return;
+  async function rename(cat: Category, nextName: string) {
+    const next = nextName.trim();
+    if (!next) return;
     await fetch("/api/categories", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: cat.id, name: next.trim() }),
+      body: JSON.stringify({ id: cat.id, name: next }),
     });
+    setRenameTarget(null);
     await load();
   }
 
   async function remove(cat: Category) {
-    if (!window.confirm(`Удалить «${cat.name}»?`)) return;
     await fetch(`/api/categories?id=${cat.id}`, { method: "DELETE" });
     if (selected === cat.id) setSelected(null);
+    setRemoveTarget(null);
     await load();
   }
 
@@ -211,6 +215,27 @@ export function CategoriesManager({
 
   return (
     <section className="space-y-8">
+      <PromptDialog
+        open={Boolean(renameTarget)}
+        title="Переименовать категорию"
+        defaultValue={renameTarget?.name || ""}
+        confirmLabel="Сохранить"
+        onCancel={() => setRenameTarget(null)}
+        onConfirm={(value) => {
+          if (renameTarget) void rename(renameTarget, value);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        title="Удалить категорию?"
+        message={removeTarget ? `Удалить «${removeTarget.name}»?` : ""}
+        confirmLabel="Удалить"
+        danger
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget) void remove(removeTarget);
+        }}
+      />
       {showDefaults ? (
       <div className="space-y-5">
         <div
@@ -358,14 +383,14 @@ export function CategoriesManager({
                 <button
                   type="button"
                   className="btn btn-ghost !px-2 !py-1 text-xs"
-                  onClick={() => void rename(cat)}
+                  onClick={() => setRenameTarget(cat)}
                 >
                   Переименовать
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost !px-2 !py-1 text-xs text-[var(--danger)]"
-                  onClick={() => void remove(cat)}
+                  onClick={() => setRemoveTarget(cat)}
                 >
                   Удалить
                 </button>

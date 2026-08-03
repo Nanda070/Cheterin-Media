@@ -1,8 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { ShortsFeed } from "@/components/shorts-feed";
+import { ShortsGate } from "@/components/shorts-gate";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
+import { purgeExpiredShorts, shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ export default async function ShortByIdPage({
 }: {
   params: Promise<{ publicId: string }>;
 }) {
+  purgeExpiredShorts();
+
   const { publicId: raw } = await params;
   const publicId = decodeURIComponent(raw || "").trim();
   if (!publicId) notFound();
@@ -28,14 +31,20 @@ export default async function ShortByIdPage({
   const focus = db
     .select()
     .from(shorts)
-    .where(and(eq(shorts.publicId, publicId), eq(shorts.status, "published")))
+    .where(
+      and(
+        eq(shorts.publicId, publicId),
+        eq(shorts.status, "published"),
+        shortsNotExpiredSql(),
+      ),
+    )
     .get();
   if (!focus) notFound();
 
   const rest = db
     .select()
     .from(shorts)
-    .where(eq(shorts.status, "published"))
+    .where(and(eq(shorts.status, "published"), shortsNotExpiredSql()))
     .orderBy(desc(shorts.publishedAt))
     .limit(12)
     .all()
@@ -51,19 +60,11 @@ export default async function ShortByIdPage({
       : null;
 
   return (
-    <main className="min-h-[calc(100dvh-4rem)] bg-black">
-      <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-        <h1 className="font-[family-name:var(--font-display)] text-xl font-bold text-[var(--fg)]">
-          | Шортс
-        </h1>
-        <p className="text-xs text-[var(--muted)]">{publicId}</p>
-      </div>
-      <ShortsFeed
-        initialItems={items}
-        initialCursor={nextCursor}
-        focusPublicId={publicId}
-        siteOrigin={siteOrigin()}
-      />
-    </main>
+    <ShortsGate
+      initialItems={items}
+      initialCursor={nextCursor}
+      focusPublicId={publicId}
+      siteOrigin={siteOrigin()}
+    />
   );
 }

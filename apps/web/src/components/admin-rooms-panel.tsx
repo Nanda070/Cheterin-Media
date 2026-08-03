@@ -7,6 +7,7 @@ import type {
   AdminRoomRow,
   AdminRoomStatus,
 } from "@/lib/admin/types";
+import { ConfirmDialog } from "@/components/site-dialog";
 
 function formatDateTime(iso: string) {
   try {
@@ -65,6 +66,8 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
   const [detail, setDetail] = useState<AdminRoomDetail | null>(null);
   const [muteNick, setMuteNick] = useState("");
   const [detailBusy, setDetailBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<AdminRoomRow | null>(null);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -112,13 +115,6 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
   }, []);
 
   async function deleteRoom(room: AdminRoomRow) {
-    if (
-      !window.confirm(
-        `Закрыть и удалить комнату ${room.code}?\n«${room.title}» — действие необратимо.`,
-      )
-    ) {
-      return;
-    }
     setBusyId(room.id);
     setError(null);
     try {
@@ -137,12 +133,12 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
       setError(e instanceof Error ? e.message : "Ошибка");
     } finally {
       setBusyId(null);
+      setConfirmDelete(null);
     }
   }
 
   async function clearMessages() {
     if (!detail) return;
-    if (!window.confirm(`Очистить чат комнаты ${detail.code}?`)) return;
     setDetailBusy(true);
     setError(null);
     try {
@@ -176,6 +172,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
       setError(e instanceof Error ? e.message : "Ошибка");
     } finally {
       setDetailBusy(false);
+      setConfirmClearChat(false);
     }
   }
 
@@ -217,6 +214,30 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
 
   return (
     <div className="mt-6 space-y-6">
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Удалить комнату?"
+        message={
+          confirmDelete
+            ? `Закрыть и удалить комнату ${confirmDelete.code}?\n«${confirmDelete.title}» — действие необратимо.`
+            : ""
+        }
+        confirmLabel="Удалить"
+        danger
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          if (confirmDelete) void deleteRoom(confirmDelete);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmClearChat}
+        title="Очистить чат?"
+        message={detail ? `Очистить чат комнаты ${detail.code}?` : ""}
+        confirmLabel="Очистить"
+        danger
+        onCancel={() => setConfirmClearChat(false)}
+        onConfirm={() => void clearMessages()}
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <label className="block max-w-md space-y-1.5 text-sm">
@@ -324,7 +345,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                           type="button"
                           className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--danger)]"
                           disabled={busy}
-                          onClick={() => void deleteRoom(r)}
+                          onClick={() => setConfirmDelete(r)}
                         >
                           Удалить
                         </button>
@@ -371,7 +392,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                 type="button"
                 className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
                 disabled={detailBusy}
-                onClick={() => void clearMessages()}
+                onClick={() => setConfirmClearChat(true)}
               >
                 Очистить чат
               </button>
@@ -379,7 +400,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                 type="button"
                 className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--danger)]"
                 disabled={detailBusy || busyId === detail.id}
-                onClick={() => void deleteRoom(detail)}
+                onClick={() => setConfirmDelete(detail)}
               >
                 Удалить комнату
               </button>
