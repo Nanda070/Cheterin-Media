@@ -42,6 +42,8 @@ export type AnicliResolve = {
   sources: AnicliSource[];
   error?: string;
   episodes_available?: number[];
+  /** Max episodes across providers (may exceed AniLibria-only release). */
+  episodes_total?: number;
 };
 
 export type AnicliReleaseCard = {

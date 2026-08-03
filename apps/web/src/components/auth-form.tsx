@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { AuthState } from "@/lib/auth/actions";
+import { passwordRequirementStatus } from "@/lib/auth/password-rules";
 
 type Mode = "login" | "register";
 
@@ -15,6 +16,10 @@ export function AuthForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [confirmFocused, setConfirmFocused] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
   const [otpError, setOtpError] = useState<string | null>(null);
@@ -22,6 +27,15 @@ export function AuthForm({
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const needs2fa = Boolean(state.needs2fa && state.pendingUserId);
+  const showPasswordHints =
+    mode === "register" && !needs2fa && (passwordFocused || password.length > 0);
+  const passwordChecks = passwordRequirementStatus(password);
+  const showMismatch =
+    mode === "register" &&
+    !needs2fa &&
+    (confirmFocused || passwordConfirm.length > 0) &&
+    passwordConfirm.length > 0 &&
+    password !== passwordConfirm;
 
   useEffect(() => {
     return () => {
@@ -148,30 +162,81 @@ export function AuthForm({
       )}
 
       {!needs2fa ? (
-        <label className="block space-y-1.5 text-sm">
-          <span className="text-[var(--muted)]">Пароль</span>
-          <input
-            className="input"
-            type="password"
-            name="password"
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-            required
-          />
-        </label>
+        <div className="space-y-1.5">
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-[var(--muted)]">Пароль</span>
+            <input
+              className="input"
+              type="password"
+              name="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onFocus={mode === "register" ? () => setPasswordFocused(true) : undefined}
+              onBlur={mode === "register" ? () => setPasswordFocused(false) : undefined}
+            />
+          </label>
+          {showPasswordHints ? (
+            <ul className="space-y-1 px-0.5 pt-0.5" aria-live="polite">
+              {passwordChecks.map((check) => (
+                <li
+                  key={check.id}
+                  className={`flex items-center gap-2 text-xs transition-colors ${
+                    check.met ? "text-[var(--accent)]" : "text-[var(--muted)]"
+                  }`}
+                >
+                  <span
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] leading-none ${
+                      check.met
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--card-border)] text-transparent"
+                    }`}
+                    aria-hidden
+                  >
+                    ✓
+                  </span>
+                  {check.label}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
 
       {mode === "register" && !needs2fa && (
         <>
-          <label className="block space-y-1.5 text-sm">
-            <span className="text-[var(--muted)]">Повтор пароля</span>
-            <input
-              className="input"
-              type="password"
-              name="passwordConfirm"
-              autoComplete="new-password"
-              required
-            />
-          </label>
+          <div className="space-y-1.5">
+            <label className="block space-y-1.5 text-sm">
+              <span className="text-[var(--muted)]">Повтор пароля</span>
+              <input
+                className="input"
+                type="password"
+                name="passwordConfirm"
+                autoComplete="new-password"
+                required
+                value={passwordConfirm}
+                onChange={(e) => setPasswordConfirm(e.target.value)}
+                onFocus={() => setConfirmFocused(true)}
+                onBlur={() => setConfirmFocused(false)}
+              />
+            </label>
+            {showMismatch ? (
+              <p className="px-0.5 text-xs text-[var(--danger)]" aria-live="polite">
+                Пароли не совпадают
+              </p>
+            ) : passwordConfirm.length > 0 && password === passwordConfirm ? (
+              <p className="flex items-center gap-2 px-0.5 text-xs text-[var(--accent)]" aria-live="polite">
+                <span
+                  className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] text-[9px] leading-none text-[var(--accent)]"
+                  aria-hidden
+                >
+                  ✓
+                </span>
+                Пароли совпадают
+              </p>
+            ) : null}
+          </div>
 
           <div className="space-y-2 rounded-2xl border border-[var(--card-border)] bg-[var(--background)]/50 p-3.5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">

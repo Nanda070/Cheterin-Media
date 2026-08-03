@@ -19,7 +19,7 @@ from typing import Any, Callable, Optional
 
 # Per-provider wall clock for parallel collect (AniLibria stays default; extras enrich UI).
 # Kodik may need ~12–15s when extracting several озвучка + HLS; keep a bit of headroom.
-FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "5"))
+FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "12"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -672,7 +672,7 @@ def resolve_alloha(
         "title": data.get("name") or title,
         "title_en": data.get("original_name") or title_en,
         "poster": data.get("poster"),
-        "episodes_total": None,
+        "episodes_total": alloha_payload_episodes_total(data),
     }
 
     # Prefer paid direct HLS when secret is configured — fetch every озвучка.
@@ -1253,6 +1253,88 @@ def _kodik_episode_link(
     return _kodik_normalize_player_link(top) if top else None
 
 
+def _int_positive(value: Any) -> Optional[int]:
+    try:
+        n = int(float(value))
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
+    """Best episode span for a Kodik serial row.
+
+    Kodik often sets ``episodes_count`` to the size of the returned window
+    (e.g. 104 recent eps) while ``last_episode`` / season keys reach 1000+.
+    Prefer the max of count, last_episode, season keys, and material aired.
+    """
+    totals: list[int] = []
+    for key in ("last_episode", "episodes_count"):
+        n = _int_positive(item.get(key))
+        if n:
+            totals.append(n)
+    md = item.get("material_data")
+    if isinstance(md, dict):
+        for key in ("episodes_aired", "episodes", "episodes_total"):
+            n = _int_positive(md.get(key))
+            if n:
+                totals.append(n)
+    seasons = item.get("seasons")
+    if isinstance(seasons, dict):
+        for season in seasons.values():
+            if not isinstance(season, dict):
+                continue
+            eps = season.get("episodes") or {}
+            if not isinstance(eps, dict):
+                continue
+            for ek in eps.keys():
+                n = _int_positive(ek)
+                if n:
+                    totals.append(n)
+    return max(totals) if totals else None
+
+
+def kodik_results_episodes_total(items: list[dict[str, Any]]) -> Optional[int]:
+    """Max episode span across Kodik translation rows for the same title."""
+    totals = [kodik_item_episodes_total(item) for item in items]
+    positives = [t for t in totals if t]
+    return max(positives) if positives else None
+
+
+def alloha_payload_episodes_total(data: dict[str, Any]) -> Optional[int]:
+    """Max episode number present in Alloha season maps."""
+    totals: list[int] = []
+    for key in ("episode_count", "episodes", "episodes_count", "last_episode"):
+        n = _int_positive(data.get(key))
+        if n:
+            totals.append(n)
+    seasons = data.get("seasons")
+    if isinstance(seasons, dict):
+        for season in seasons.values():
+            if not isinstance(season, dict):
+                continue
+            episodes = season.get("episodes") or season.get("episode") or {}
+            if isinstance(episodes, dict):
+                for ek in episodes.keys():
+                    n = _int_positive(ek)
+                    if n:
+                        totals.append(n)
+            elif isinstance(episodes, list):
+                for ep in episodes:
+                    if not isinstance(ep, dict):
+                        continue
+                    n = _int_positive(ep.get("episode") or ep.get("ep"))
+                    if n:
+                        totals.append(n)
+    return max(totals) if totals else None
+
+
+def merge_episodes_total(*values: Any) -> Optional[int]:
+    positives = [_int_positive(v) for v in values]
+    nums = [n for n in positives if n]
+    return max(nums) if nums else None
+
+
 def resolve_kodik(
     title: str,
     episode: int,
@@ -1302,7 +1384,7 @@ def resolve_kodik(
 
     # Prefer anime-serial / anime with matching title + season
     picked = results[0]
-    best_score = -1
+    best_key = (-1, 0)
     for item in results:
         t = item.get("title") or ""
         to = item.get("title_orig") or ""
@@ -1310,8 +1392,11 @@ def resolve_kodik(
             _title_match_score(t, title, season),
             _title_match_score(to, title_en or title, season),
         )
-        if sc > best_score:
-            best_score = sc
+        # Prefer fuller episode catalogs among equal title scores (long-runners).
+        span = kodik_item_episodes_total(item) or 0
+        ranked = (sc, span)
+        if ranked > best_key:
+            best_key = ranked
             picked = item
 
     # Collect every озвучка: shikimori_id search → all results; else title-matched only.
@@ -1335,6 +1420,10 @@ def resolve_kodik(
     # JP+subs first so «Озвучка» surfaces «JP · субтитры» within the dub cap.
     candidates.sort(key=lambda r: (0 if _kodik_is_jp_subs(r) else 1))
 
+    episodes_total = kodik_results_episodes_total(candidates) or kodik_item_episodes_total(
+        picked
+    )
+
     release = {
         "id": picked.get("shikimori_id") or 0,
         "title": picked.get("title") or title,
@@ -1342,7 +1431,7 @@ def resolve_kodik(
         "poster": (picked.get("material_data") or {}).get("anime_poster_url")
         if isinstance(picked.get("material_data"), dict)
         else None,
-        "episodes_total": picked.get("episodes_count") or picked.get("last_episode"),
+        "episodes_total": episodes_total,
     }
 
     sources: list[dict[str, Any]] = []
@@ -1416,6 +1505,7 @@ def try_fallbacks(
     iframe_only: list[dict[str, Any]] = []
     release: Optional[dict[str, Any]] = None
     providers_hit: list[str] = []
+    episodes_total: Optional[int] = None
 
     chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
     if alloha_token():
@@ -1453,15 +1543,29 @@ def try_fallbacks(
             # Don't block resolve on slow providers past the budget.
             pool.shutdown(wait=False, cancel_futures=True)
 
+    def _absorb_release(result: dict[str, Any]) -> None:
+        nonlocal release, episodes_total
+        rel = result.get("release")
+        if isinstance(rel, dict):
+            if release is None:
+                release = dict(rel)
+            episodes_total = merge_episodes_total(
+                episodes_total,
+                rel.get("episodes_total"),
+                (release or {}).get("episodes_total"),
+            )
+            if release is not None and episodes_total:
+                release["episodes_total"] = episodes_total
+
     for name, _fn in chain:
         result = results_by_name.get(name)
         if not result:
             continue
+        # Always harvest episode totals — even when this episode has no sources yet.
+        _absorb_release(result)
         sources = result.get("sources") or []
         if not sources:
             continue
-        if release is None and result.get("release"):
-            release = result.get("release")
         providers_hit.append(name)
         if _has_direct(sources):
             collected.extend(prefer_direct(sources))
@@ -1477,6 +1581,7 @@ def try_fallbacks(
             "release": release,
             "episode": episode,
             "sources": merged,
+            "episodes_total": episodes_total,
             "fallback_of": "anilibria",
         }
 
@@ -1489,6 +1594,20 @@ def try_fallbacks(
             "release": release,
             "episode": episode,
             "sources": merged,
+            "episodes_total": episodes_total,
+            "fallback_of": "anilibria",
+        }
+
+    if release and episodes_total:
+        return {
+            "found": True,
+            "provider": "none",
+            "providers": [],
+            "release": release,
+            "episode": episode,
+            "sources": [],
+            "episodes_total": episodes_total,
+            "error": "episode_not_found",
             "fallback_of": "anilibria",
         }
 
@@ -1498,6 +1617,7 @@ def try_fallbacks(
         "release": None,
         "provider": "none",
         "tried": [name for name, _ in chain],
+        "episodes_total": episodes_total,
     }
 
 

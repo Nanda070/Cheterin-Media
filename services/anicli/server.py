@@ -28,7 +28,12 @@ from env_loader import load_local_env
 # Load apps/web/.env.local before fallbacks reads KODIK_*/ALLOHA_*/COLLAPS_*.
 load_local_env()
 
-from fallbacks import health_flags, merge_provider_sources, try_fallbacks
+from fallbacks import (
+    health_flags,
+    merge_episodes_total,
+    merge_provider_sources,
+    try_fallbacks,
+)
 from unified_catalog import (
     get_unified_catalog,
     lookup_animevost,
@@ -530,62 +535,115 @@ def resolve(
     ep = al.get("ep")
     episodes = al.get("episodes") or []
 
+    al_ordinals = [
+        int(float(e.ordinal))
+        for e in episodes
+        if _normalize_ordinal(e.ordinal) is not None
+    ]
+    al_total = merge_episodes_total(
+        (picked.data if picked else {}).get("episodes_total") if picked else None,
+        (picked.data if picked else {}).get("episodes_count") if picked else None,
+        max(al_ordinals) if al_ordinals else None,
+        len(al_ordinals) if al_ordinals else None,
+    )
+    fb_total = merge_episodes_total(
+        fb.get("episodes_total"),
+        (fb.get("release") or {}).get("episodes_total") if isinstance(fb.get("release"), dict) else None,
+    )
+    episodes_total = merge_episodes_total(al_total, fb_total)
+
+    def _with_episode_meta(payload: dict[str, Any]) -> dict[str, Any]:
+        out = dict(payload)
+        if episodes_total:
+            out["episodes_total"] = episodes_total
+            rel = out.get("release")
+            if isinstance(rel, dict):
+                rel = dict(rel)
+                rel["episodes_total"] = merge_episodes_total(
+                    rel.get("episodes_total"), episodes_total
+                )
+                out["release"] = rel
+        # Full AniLibria ordinal list when present (no artificial [:50] cap).
+        if al_ordinals and "episodes_available" not in out:
+            out["episodes_available"] = al_ordinals
+        return out
+
     if not picked:
-        if fb_sources:
-            return fb
+        if fb_sources or fb_total:
+            return _with_episode_meta(fb if fb_sources or fb.get("release") else {
+                "found": True,
+                "provider": "none",
+                "release": fb.get("release"),
+                "episode": episode,
+                "sources": [],
+                "episodes_total": fb_total,
+                "error": "episode_not_found",
+            })
         return {"found": False, "sources": [], "release": None, "provider": "anilibria"}
+
+    release_card = _release_card(picked.data)
+    if episodes_total:
+        release_card["episodes_total"] = merge_episodes_total(
+            release_card.get("episodes_total"), episodes_total
+        )
 
     if not ep:
         payload = {
             "found": True,
             "provider": "anilibria",
-            "release": _release_card(picked.data),
+            "release": release_card,
             "episode": episode,
             "sources": [],
             "error": "episode_not_found",
-            "episodes_available": [
-                int(float(e.ordinal))
-                for e in episodes[:50]
-                if _normalize_ordinal(e.ordinal) is not None
-            ],
+            "episodes_available": al_ordinals,
+            "episodes_total": episodes_total,
         }
-        if fb_sources:
+        if fb_sources or fb.get("release"):
             out = dict(fb)
             out["fallback_of"] = "anilibria"
             out["release"] = out.get("release") or payload["release"]
-            out["episodes_available"] = payload["episodes_available"]
-            return out
-        return payload
+            out["episodes_available"] = al_ordinals or out.get("episodes_available") or []
+            return _with_episode_meta(out)
+        return _with_episode_meta(payload)
 
     if sources:
         merged = merge_provider_sources(sources, fb_sources)
         providers = ["anilibria", *[p for p in fb_providers if p != "anilibria"]]
-        return {
-            "found": True,
-            "provider": "anilibria",
-            "providers": providers,
-            "release": _release_card(picked.data),
-            "episode": episode,
-            "episode_title": ep.title,
-            "sources": merged,
-        }
+        return _with_episode_meta(
+            {
+                "found": True,
+                "provider": "anilibria",
+                "providers": providers,
+                "release": release_card,
+                "episode": episode,
+                "episode_title": ep.title,
+                "sources": merged,
+                "episodes_available": al_ordinals,
+                "episodes_total": episodes_total,
+            }
+        )
 
-    if fb_sources:
+    if fb_sources or fb.get("release"):
         out = dict(fb)
         out["fallback_of"] = "anilibria"
-        out["release"] = out.get("release") or _release_card(picked.data)
+        out["release"] = out.get("release") or release_card
         out["episode_title"] = ep.title
-        return out
+        out["episodes_available"] = al_ordinals or out.get("episodes_available") or []
+        return _with_episode_meta(out)
 
-    return {
-        "found": True,
-        "provider": "anilibria",
-        "release": _release_card(picked.data),
-        "episode": episode,
-        "episode_title": ep.title,
-        "sources": [],
-        "error": "no_hls",
-    }
+    return _with_episode_meta(
+        {
+            "found": True,
+            "provider": "anilibria",
+            "release": release_card,
+            "episode": episode,
+            "episode_title": ep.title,
+            "sources": [],
+            "error": "no_hls",
+            "episodes_available": al_ordinals,
+            "episodes_total": episodes_total,
+        }
+    )
 
 
 if __name__ == "__main__":

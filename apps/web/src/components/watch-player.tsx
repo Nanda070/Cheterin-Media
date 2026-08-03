@@ -402,15 +402,17 @@ export function WatchPlayer({
             });
             return merged;
           });
-          setEpisodesTotal((prev) =>
-            honestEpisodesTotal({
-              declared: Math.max(prev, data.episodes_total || 0),
-              availableOrdinals: data.episodes_available || [],
-              playable: true,
-              requestedEpisode: episode,
-            }),
-          );
         }
+        // Always raise episode total from multi-provider resolve (AniLibria may
+        // only expose a partial list while Kodik/Shikimori know the full span).
+        setEpisodesTotal((prev) =>
+          honestEpisodesTotal({
+            declared: Math.max(prev, data.episodes_total || 0),
+            availableOrdinals: data.episodes_available || [],
+            playable: incoming.length > 0 || prev > 0,
+            requestedEpisode: episode,
+          }),
+        );
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;

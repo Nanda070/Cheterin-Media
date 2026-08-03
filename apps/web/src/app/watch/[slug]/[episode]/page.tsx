@@ -16,6 +16,7 @@ import {
   animeSlug,
   animeTitle,
   fetchAnimeById,
+  softFetchAnimeByTitles,
 } from "@/lib/shikimori/client";
 import {
   honestEpisodesTotal,
@@ -54,13 +55,25 @@ export default async function WatchPage({
     const title = animeTitle(anime);
     const poster = animePoster(anime);
     const canonicalSlug = animeSlug(anime);
+    // Soft-map Shikimori for full aired counts on long-runners (AniLibria may only have a few).
+    const shiki = await softFetchAnimeByTitles([
+      detail.release.title_en,
+      detail.release.title,
+      anime.name,
+      anime.russian,
+    ]);
     // Fast path: local AniLibria HLS only — other providers load client-side.
     const sources = toWatchSources(episodeSourcesFromRelease(detail, episode));
     const fromEps = detail.episodes
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
     const episodesTotal = honestEpisodesTotal({
-      declared: Math.max(detail.release.episodes_total || 0, episodesTotalFromDetail(detail)),
+      declared: Math.max(
+        detail.release.episodes_total || 0,
+        episodesTotalFromDetail(detail),
+        shiki?.episodesAired || 0,
+        shiki?.episodes || 0,
+      ),
       availableOrdinals: fromEps,
       playable: sources.length > 0,
       requestedEpisode: episode,
@@ -71,12 +84,14 @@ export default async function WatchPage({
           title,
           titleEn: anime.name,
           episode,
+          shikimoriId:
+            shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : undefined,
         }
       : undefined;
 
     return (
       <WatchPlayer
-        shikimoriId={Number(parsed.id)}
+        shikimoriId={Number(shiki?.id) || Number(parsed.id)}
         slug={canonicalSlug}
         title={title}
         poster={poster}
@@ -121,6 +136,7 @@ export default async function WatchPage({
       declared: Math.max(
         card.episodes_total || 0,
         resolved?.release?.episodes_total || 0,
+        resolved?.episodes_total || 0,
       ),
       availableOrdinals: resolved?.episodes_available || [],
       playable: sources.length > 0,
@@ -170,7 +186,11 @@ export default async function WatchPage({
 
   const sources = toWatchSources(resolved?.sources || []);
   const episodesTotal = honestEpisodesTotal({
-    declared: Math.max(shikiTotal, resolved?.release?.episodes_total || 0),
+    declared: Math.max(
+      shikiTotal,
+      resolved?.release?.episodes_total || 0,
+      resolved?.episodes_total || 0,
+    ),
     availableOrdinals: resolved?.episodes_available || [],
     playable: sources.length > 0,
     requestedEpisode: episode,

@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { PASSWORD_REQUIREMENTS } from "@/lib/auth/password-rules";
 
 const ROUNDS = 12;
 
@@ -11,8 +12,9 @@ export async function verifyPassword(password: string, hash: string) {
 }
 
 export function validatePassword(password: string): string | null {
-  if (password.length < 8) return "Пароль должен быть не короче 8 символов";
-  if (!/[A-Za-zА-Яа-я]/.test(password) || !/\d/.test(password)) {
+  const [length, letter, digit] = PASSWORD_REQUIREMENTS;
+  if (!length.test(password)) return "Пароль должен быть не короче 8 символов";
+  if (!letter.test(password) || !digit.test(password)) {
     return "Пароль должен содержать буквы и цифры";
   }
   return null;

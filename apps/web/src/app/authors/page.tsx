@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AuthorsDoorsMenu } from "@/components/authors-doors-menu";
 import { DISCORD_INVITE } from "@/lib/utils";
 
 export const metadata = {
@@ -30,6 +31,11 @@ const team = [
     role: "Идейный вдохновитель",
     name: "Mark",
     discord: "schizophrenogenic",
+  },
+  {
+    role: "Талисман на удачу",
+    name: "Rui",
+    discord: "batrew",
   },
 ] as const;
 
@@ -348,6 +354,7 @@ export default function AuthorsPage() {
               </li>
             ))}
           </ul>
+          <AuthorsDoorsMenu />
         </section>
 
         <section className="authors-fade mt-14" style={{ animationDelay: "220ms" }}>

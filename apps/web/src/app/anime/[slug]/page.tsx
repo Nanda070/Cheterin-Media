@@ -71,10 +71,14 @@ async function loadAnime(slug: string): Promise<{
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
     // Never invent a default season length — empty AniLiberty lists must stay empty.
+    // Long-runners (One Piece etc.) often have only a few eps on AniLibria while
+    // Shikimori / other sources know the full aired count — take the max.
     const episodeCount = Math.max(
       detail.release.episodes_total || 0,
       episodesTotalFromDetail(detail),
       fromEps.length ? Math.max(...fromEps) : 0,
+      shiki?.episodesAired || 0,
+      shiki?.episodes || 0,
     );
     return {
       anime,
@@ -103,7 +107,12 @@ async function loadAnime(slug: string): Promise<{
       anime.russian,
     ]);
     enrichFromShiki(anime, shiki);
-    const episodeCount = Math.max(card.episodes_total || 0, 1);
+    const episodeCount = Math.max(
+      card.episodes_total || 0,
+      shiki?.episodesAired || 0,
+      shiki?.episodes || 0,
+      1,
+    );
     const fromCard =
       card.shikimori_id != null && String(card.shikimori_id).trim()
         ? String(card.shikimori_id)
@@ -270,7 +279,7 @@ export default async function AnimePage({
           <h2 className="font-logo text-xl font-bold">Серии</h2>
           {episodeCount > 0 ? (
             <div className="mt-4 grid max-h-80 grid-cols-4 gap-2 overflow-auto overscroll-contain sm:grid-cols-5 [-webkit-overflow-scrolling:touch]">
-              {Array.from({ length: Math.min(episodeCount, 48) }, (_, i) => i + 1).map((ep) => (
+              {Array.from({ length: episodeCount }, (_, i) => i + 1).map((ep) => (
                 <Link
                   key={ep}
                   href={`/watch/${canonicalSlug}/${ep}`}

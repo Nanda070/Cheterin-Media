@@ -26,7 +26,10 @@ export async function GET(req: Request) {
     found: resolved.found,
     sources: toWatchSources(resolved.sources || []),
     episodes_available: resolved.episodes_available || [],
-    episodes_total: resolved.release?.episodes_total || 0,
+    episodes_total: Math.max(
+      resolved.release?.episodes_total || 0,
+      resolved.episodes_total || 0,
+    ),
     error: resolved.error || null,
   });
 }
