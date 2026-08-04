@@ -1,0 +1,141 @@
+import { desc, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import { threads } from "@/lib/db/schema";
+import { generateThreadPublicId } from "@/lib/threads/ids";
+import { sendThreadDiscordWebhook } from "@/lib/threads/webhook";
+
+export const dynamic = "force-dynamic";
+
+const TITLE_MAX = 256;
+const DESC_MAX = 4096;
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function GET() {
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(threads)
+    .where(eq(threads.status, "published"))
+    .orderBy(desc(threads.publishedAt))
+    .limit(50)
+    .all();
+
+  return NextResponse.json({
+    items: rows.map((row) => ({
+      publicId: row.publicId,
+      title: row.title,
+      description: row.description,
+      imageUrl: row.imageUrl,
+      thumbnailUrl: row.thumbnailUrl,
+      authorUsername: row.authorUsername,
+      authorDisplayName: row.authorDisplayName,
+      publishedAt:
+        row.publishedAt instanceof Date
+          ? row.publishedAt.toISOString()
+          : new Date(row.publishedAt as unknown as number).toISOString(),
+    })),
+  });
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  if (!user?.isAdmin) {
+    return NextResponse.json({ error: "Только для админов" }, { status: 403 });
+  }
+
+  let body: {
+    title?: unknown;
+    description?: unknown;
+    imageUrl?: unknown;
+    thumbnailUrl?: unknown;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Некорректный JSON" }, { status: 400 });
+  }
+
+  const title = String(body.title ?? "").trim();
+  const description = String(body.description ?? "").trim();
+  const imageUrl = String(body.imageUrl ?? "").trim();
+  const thumbnailUrl = String(body.thumbnailUrl ?? "").trim();
+
+  if (!title) {
+    return NextResponse.json({ error: "Укажите заголовок" }, { status: 400 });
+  }
+  if (title.length > TITLE_MAX) {
+    return NextResponse.json(
+      { error: `Заголовок максимум ${TITLE_MAX} символов` },
+      { status: 400 },
+    );
+  }
+  if (description.length > DESC_MAX) {
+    return NextResponse.json(
+      { error: `Описание максимум ${DESC_MAX} символов` },
+      { status: 400 },
+    );
+  }
+  if (imageUrl && !isHttpUrl(imageUrl)) {
+    return NextResponse.json({ error: "Некорректный URL изображения" }, { status: 400 });
+  }
+  if (thumbnailUrl && !isHttpUrl(thumbnailUrl)) {
+    return NextResponse.json({ error: "Некорректный URL миниатюры" }, { status: 400 });
+  }
+
+  const now = new Date();
+  const id = crypto.randomUUID();
+  const publicId = generateThreadPublicId();
+
+  const db = getDb();
+  db.insert(threads)
+    .values({
+      id,
+      publicId,
+      title,
+      description,
+      imageUrl: imageUrl || null,
+      thumbnailUrl: thumbnailUrl || null,
+      authorUserId: user.id,
+      authorUsername: user.username,
+      authorDisplayName: user.displayName ?? null,
+      status: "published",
+      publishedAt: now,
+      createdAt: now,
+    })
+    .run();
+
+  const webhook = await sendThreadDiscordWebhook({
+    publicId,
+    title,
+    description,
+    imageUrl: imageUrl || null,
+    thumbnailUrl: thumbnailUrl || null,
+    authorUsername: user.username,
+    publishedAt: now,
+  });
+
+  if (webhook.ok && webhook.messageId) {
+    db.update(threads)
+      .set({ discordMessageId: webhook.messageId })
+      .where(eq(threads.id, id))
+      .run();
+  }
+
+  return NextResponse.json({
+    ok: true,
+    publicId,
+    discord: webhook.ok
+      ? { ok: true, messageId: webhook.messageId }
+      : { ok: false, error: webhook.error },
+  });
+}

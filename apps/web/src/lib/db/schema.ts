@@ -300,6 +300,25 @@ export const shortsSettings = sqliteTable("shorts_settings", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
+/** Admin wall posts (“Чредс”) — mirrored to Discord via webhook. */
+export const threads = sqliteTable("threads", {
+  id: text("id").primaryKey(),
+  publicId: text("public_id").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  imageUrl: text("image_url"),
+  thumbnailUrl: text("thumbnail_url"),
+  authorUserId: text("author_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  authorUsername: text("author_username").notNull(),
+  authorDisplayName: text("author_display_name"),
+  status: text("status").notNull().default("published"), // published | deleted
+  discordMessageId: text("discord_message_id"),
+  publishedAt: integer("published_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserCategory = typeof userCategories.$inferSelect;
@@ -309,3 +328,4 @@ export type RoomMute = typeof roomMutes.$inferSelect;
 export type Short = typeof shorts.$inferSelect;
 export type ShortReport = typeof shortReports.$inferSelect;
 export type ShortsSettings = typeof shortsSettings.$inferSelect;
+export type Thread = typeof threads.$inferSelect;

@@ -300,6 +300,24 @@ function ensureSchema(sqlite: Database.Database) {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS threads (
+      id TEXT PRIMARY KEY NOT NULL,
+      public_id TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      image_url TEXT,
+      thumbnail_url TEXT,
+      author_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      author_username TEXT NOT NULL,
+      author_display_name TEXT,
+      status TEXT NOT NULL DEFAULT 'published',
+      discord_message_id TEXT,
+      published_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_threads_status_published ON threads(status, published_at);
+    CREATE INDEX IF NOT EXISTS idx_threads_public_id ON threads(public_id);
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
