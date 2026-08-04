@@ -66,6 +66,12 @@ function mapRestAnime(item: RestAnime): ShikimoriAnime {
   };
 }
 
+function fetchSignal(timeoutMs = 5000): AbortSignal | undefined {
+  return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined;
+}
+
 async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string, unknown>) {
   const res = await fetch(SHIKIMORI_GRAPHQL, {
     method: "POST",
@@ -74,6 +80,7 @@ async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string
       "User-Agent": DEFAULT_UA,
     },
     body: JSON.stringify({ query, variables }),
+    signal: fetchSignal(5000),
     next: { revalidate: 3600 },
   });
 
@@ -97,6 +104,7 @@ async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
       "User-Agent": DEFAULT_UA,
       Accept: "application/json",
     },
+    signal: fetchSignal(5000),
     next: { revalidate: 3600 },
   });
   if (!res.ok) {
@@ -278,6 +286,7 @@ function pickBestTitleMatch(
 export async function softFetchAnimeByTitles(
   titles: (string | null | undefined)[],
 ): Promise<ShikimoriAnime | null> {
+  const queries: string[] = [];
   const seen = new Set<string>();
   for (const raw of titles) {
     const query = raw?.trim();
@@ -285,16 +294,23 @@ export async function softFetchAnimeByTitles(
     const key = normalizeTitleKey(query);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-
-    try {
-      const results = await searchAnime(query, 8);
-      const match = pickBestTitleMatch(results, query);
-      if (match) return match;
-    } catch {
-      // 404 / network — skip and try next title.
-    }
+    queries.push(query);
+    if (queries.length >= 2) break;
   }
-  return null;
+  if (!queries.length) return null;
+
+  // Parallelize the first two distinct titles — sequential was a common TTFB sink.
+  const matches = await Promise.all(
+    queries.map(async (query) => {
+      try {
+        const results = await searchAnime(query, 8);
+        return pickBestTitleMatch(results, query);
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return matches.find(Boolean) ?? null;
 }
 
 /** Soft title search for score enrichment (AniLibria ↔ Shikimori). Never throws. */

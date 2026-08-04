@@ -1,5 +1,5 @@
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
-import { preferFullSizePoster } from "@/lib/media";
+import { ensureAbsolutePoster, preferFullSizePoster } from "@/lib/media";
 
 const ANICLI_API_URL = process.env.ANICLI_API_URL || "http://127.0.0.1:5055";
 
@@ -98,29 +98,49 @@ export type AnicliReleaseDetail = {
   episodes: AnicliEpisode[];
 };
 
-function absolutePoster(url?: string | null): string | undefined {
-  return preferFullSizePoster(url) || undefined;
+function absolutePoster(
+  url?: string | null,
+  opts?: { full?: boolean },
+): string | undefined {
+  // Cards keep API size (often thumbs); hero/backdrop may force full-res.
+  if (opts?.full) return preferFullSizePoster(url) || undefined;
+  return ensureAbsolutePoster(url) || undefined;
 }
 
 function normalizeCard(card: AnicliReleaseCard): AnicliReleaseCard {
   return {
     ...card,
     poster: absolutePoster(card.poster),
-    backdrop: absolutePoster(card.backdrop),
+    backdrop: absolutePoster(card.backdrop, { full: true }),
   };
 }
 
 function backdropFromDetail(detail: AnicliReleaseDetail): string | undefined {
-  if (detail.release.backdrop) return absolutePoster(detail.release.backdrop);
+  if (detail.release.backdrop) return absolutePoster(detail.release.backdrop, { full: true });
   const withPreview = detail.episodes.find((ep) => ep.preview);
-  return absolutePoster(withPreview?.preview);
+  return absolutePoster(withPreview?.preview, { full: true });
 }
 
-async function anicliFetch<T>(path: string, opts?: { fresh?: boolean }): Promise<T> {
+type AnicliFetchOpts = {
+  /** Bypass Next Data Cache (streams / resolve only). */
+  fresh?: boolean;
+  /** ISR seconds when not fresh. Default 120. */
+  revalidate?: number;
+  /** Soft timeout — hang-prone bridge on 1GB VMs. Default 8s. */
+  timeoutMs?: number;
+};
+
+async function anicliFetch<T>(path: string, opts?: AnicliFetchOpts): Promise<T> {
+  const timeoutMs = opts?.timeoutMs ?? 8000;
+  const signal =
+    typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
   const res = await fetch(`${ANICLI_API_URL}${path}`, {
+    signal,
     ...(opts?.fresh
       ? { cache: "no-store" as const }
-      : { next: { revalidate: 120 } }),
+      : { next: { revalidate: opts?.revalidate ?? 120 } }),
   });
   if (!res.ok) {
     throw new Error(`anicli bridge HTTP ${res.status}`);
@@ -331,10 +351,16 @@ export async function fetchUnifiedCatalog(opts?: {
   if (opts?.sort) q.set("sort", opts.sort);
   if (opts?.order) q.set("order", opts.order);
   try {
+    // Warm bridge disk cache — longer Next revalidate avoids hammering :5055 on 1GB VMs.
     const data = await anicliFetch<{
       results: AnicliReleaseCard[];
       meta?: Record<string, unknown>;
-    }>(`/catalog/unified?${q}`);
+    }>(
+      `/catalog/unified?${q}`,
+      opts?.refresh
+        ? { fresh: true, timeoutMs: 20000 }
+        : { revalidate: 300, timeoutMs: 10000 },
+    );
     return {
       results: (data.results || []).map(normalizeCard),
       meta: data.meta,
@@ -362,6 +388,7 @@ export async function fetchUnifiedSearch(
     if (opts?.order) q.set("order", opts.order);
     const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(
       `/search/unified?${q}`,
+      { revalidate: 120, timeoutMs: 8000 },
     );
     return (data.results || []).map(normalizeCard);
   } catch {
@@ -379,9 +406,10 @@ export async function fetchProviderLookup(
   if (titleHint) q.set("title_hint", titleHint);
   const qs = q.toString();
   try {
+    // Metadata lookups are safe to cache briefly — avoids cold bridge on every SSR.
     const card = await anicliFetch<AnicliReleaseCard>(
       `/lookup/${provider}/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`,
-      { fresh: true },
+      { revalidate: 120, timeoutMs: 6000 },
     );
     return normalizeCard(card);
   } catch {
@@ -442,7 +470,11 @@ export async function fetchAnicliSearch(query: string): Promise<AnicliReleaseCar
 
 export async function fetchAnicliRelease(id: number | string): Promise<AnicliReleaseDetail | null> {
   try {
-    const detail = await anicliFetch<AnicliReleaseDetail>(`/release/${id}`, { fresh: true });
+    // Episode lists change slowly — 2m cache cuts anime SSR bridge storms.
+    const detail = await anicliFetch<AnicliReleaseDetail>(`/release/${id}`, {
+      revalidate: 120,
+      timeoutMs: 6000,
+    });
     return {
       ...detail,
       release: normalizeCard(detail.release),

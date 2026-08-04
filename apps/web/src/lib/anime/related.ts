@@ -166,13 +166,15 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
     ? await softFetchRelatedAnime(shikiId).catch(() => [] as ShikimoriAnime[])
     : [];
 
-  // Remap Shikimori-only rows onto catalog -al… ids when the bridge knows them.
+  // Remap a small batch only — each remap can hit live multi-source search.
   const remappedShiki = (
-    await Promise.all(shikiRelated.slice(0, 24).map((item) => remapToCatalogSlug(item)))
+    await Promise.all(shikiRelated.slice(0, 6).map((item) => remapToCatalogSlug(item)))
   ).filter(Boolean);
+  // Keep remaining Shikimori rows without remap (still linkable via -{id} slugs).
+  const unmappedTail = shikiRelated.slice(6);
 
   const merged = mergeRelated(
-    [embedded, alRelated, remappedShiki],
+    [embedded, alRelated, remappedShiki, unmappedTail],
     anime,
   );
 

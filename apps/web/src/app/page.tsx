@@ -11,14 +11,17 @@ import {
 import { filterAdultAnime, filterAdultCards } from "@/lib/anime/adult";
 import { loadHomeRecommendations } from "@/lib/anime/recommendations";
 import { getCurrentUser } from "@/lib/auth/session";
-import { preferFullSizePoster } from "@/lib/media";
 import { fetchPopularAnime, fetchTopAnime } from "@/lib/shikimori/client";
 import Link from "next/link";
 
 export default async function HomePage() {
-  const user = await getCurrentUser();
+  // Session + ongoing in parallel — don't serialize before rails.
+  const [user, ongoingRaw] = await Promise.all([
+    getCurrentUser(),
+    fetchAnicliOngoing(),
+  ]);
   // Adult titles live only under /hentai — keep home rails clean for everyone.
-  const ongoing = filterAdultCards(await fetchAnicliOngoing(), false);
+  const ongoing = filterAdultCards(ongoingRaw, false);
   const catalog = ongoing.map(anicliToAnime);
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
@@ -76,7 +79,7 @@ export default async function HomePage() {
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={preferFullSizePoster(item.poster) || item.poster}
+                      src={item.poster}
                       alt=""
                       className="anime-card-poster"
                       loading="lazy"

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { AddToListMenu } from "@/components/add-to-list-menu";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { AnimeCarousel } from "@/components/anime-carousel";
@@ -48,7 +49,33 @@ function enrichFromShiki(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | u
   }
 }
 
-async function loadAnime(slug: string): Promise<{
+function cardShikimoriId(card: AnicliReleaseCard | null | undefined): string | null {
+  if (card?.shikimori_id == null) return null;
+  const sid = String(card.shikimori_id).trim();
+  return /^\d+$/.test(sid) ? sid : null;
+}
+
+/** Prefer known id / skip title search when card already has score+genres. */
+async function softEnrichShiki(
+  anime: ShikimoriAnime,
+  card: AnicliReleaseCard | null | undefined,
+  titles: (string | null | undefined)[],
+): Promise<ShikimoriAnime | null> {
+  const knownId = cardShikimoriId(card);
+  if (knownId) {
+    try {
+      return await fetchAnimeById(knownId);
+    } catch {
+      return null;
+    }
+  }
+  const needsMeta = anime.score == null || !anime.genres?.length;
+  if (!needsMeta) return null;
+  return softFetchAnimeByTitles(titles);
+}
+
+/** Dedupes generateMetadata + page double-load within one request. */
+const loadAnime = cache(async function loadAnime(slug: string): Promise<{
   anime: ShikimoriAnime;
   numericId: number;
   episodeCount: number;
@@ -64,8 +91,7 @@ async function loadAnime(slug: string): Promise<{
     const detail = await fetchAnicliRelease(parsed.id);
     if (!detail?.release) return null;
     const anime = anicliToAnime(detail.release);
-    // Soft-map to Shikimori by title for score / related — never block the page.
-    const shiki = await softFetchAnimeByTitles([
+    const shiki = await softEnrichShiki(anime, detail.release, [
       detail.release.title_en,
       detail.release.title,
       anime.name,
@@ -93,7 +119,9 @@ async function loadAnime(slug: string): Promise<{
       source: parsed.source,
       releaseId: parsed.id,
       release: detail.release,
-      shikimoriId: shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null,
+      shikimoriId:
+        cardShikimoriId(detail.release) ||
+        (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null),
     };
   }
 
@@ -106,7 +134,7 @@ async function loadAnime(slug: string): Promise<{
     const card = await fetchProviderLookup(parsed.source, parsed.id, parsed.titleHint);
     if (!card) return null;
     const anime = anicliToAnime(card);
-    const shiki = await softFetchAnimeByTitles([
+    const shiki = await softEnrichShiki(anime, card, [
       card.title_en,
       card.title,
       anime.name,
@@ -119,10 +147,6 @@ async function loadAnime(slug: string): Promise<{
       shiki?.episodes || 0,
       1,
     );
-    const fromCard =
-      card.shikimori_id != null && String(card.shikimori_id).trim()
-        ? String(card.shikimori_id)
-        : null;
     return {
       anime,
       numericId: Number(parsed.id) || 0,
@@ -131,11 +155,8 @@ async function loadAnime(slug: string): Promise<{
       releaseId: parsed.id,
       release: card,
       shikimoriId:
-        fromCard && /^\d+$/.test(fromCard)
-          ? fromCard
-          : shiki?.id && /^\d+$/.test(shiki.id)
-            ? shiki.id
-            : null,
+        cardShikimoriId(card) ||
+        (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null),
     };
   }
 
@@ -149,7 +170,7 @@ async function loadAnime(slug: string): Promise<{
     releaseId: parsed.id,
     shikimoriId: parsed.id,
   };
-}
+});
 
 export async function generateMetadata({
   params,
@@ -186,21 +207,27 @@ export default async function AnimePage({
   const canonicalSlug = animeSlug(anime);
   const scoreLabel = displayScore(anime.score);
 
-  const relatedRaw = await loadRelatedAnime({
-    source,
-    releaseId,
-    anime,
-    release,
-    shikimoriId,
-    titles: [anime.name, anime.russian, release?.title_en, release?.title],
-  });
+  // Related + similar are independent for TTFB — filter overlaps after.
+  const [relatedRaw, similarRaw] = await Promise.all([
+    loadRelatedAnime({
+      source,
+      releaseId,
+      anime,
+      release,
+      shikimoriId,
+      titles: [anime.name, anime.russian, release?.title_en, release?.title],
+    }),
+    loadSimilarByGenres({
+      anime,
+      exclude: [anime],
+      limit: 24,
+      allowAdult: relatedAllowAdult,
+    }),
+  ]);
   const related = filterAdultAnime(relatedRaw, relatedAllowAdult);
-  const similar = await loadSimilarByGenres({
-    anime,
-    exclude: related,
-    limit: 18,
-    allowAdult: relatedAllowAdult,
-  });
+  const similar = filterAdultAnime(similarRaw, relatedAllowAdult)
+    .filter((item) => !related.some((r) => String(r.id) === String(item.id)))
+    .slice(0, 18);
 
   return (
     <div>
@@ -208,7 +235,12 @@ export default async function AnimePage({
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           {poster ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
+            <img
+              src={poster}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover opacity-35"
+              fetchPriority="high"
+            />
           ) : null}
           <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-[#090909]/75 to-[#090909]/40" />
         </div>
@@ -216,7 +248,12 @@ export default async function AnimePage({
           <div className="w-40 shrink-0 overflow-hidden rounded-2xl border border-[var(--card-border)] sm:w-48">
             {poster ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={poster} alt={title} className="aspect-[2/3] w-full object-cover" />
+              <img
+                src={poster}
+                alt={title}
+                className="aspect-[2/3] w-full object-cover"
+                fetchPriority="high"
+              />
             ) : (
               <div className="aspect-[2/3] bg-[var(--card)]" />
             )}

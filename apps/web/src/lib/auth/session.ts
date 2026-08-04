@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { getDb } from "@/lib/db";
 import { sessions, users, type User } from "@/lib/db/schema";
 
@@ -55,7 +56,8 @@ export async function destroySession() {
   }
 }
 
-export async function getCurrentUser(): Promise<AuthUser | null> {
+/** Request-scoped memo — layout header + page both call this. */
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -90,7 +92,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     isAdmin,
     canViewAdult: isAdmin || Boolean(row.user.adultContent),
   };
-}
+});
 
 /** Redirects to login (or home if signed in but not admin). */
 export async function requireAdmin(): Promise<AuthUser> {

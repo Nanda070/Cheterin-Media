@@ -50,6 +50,7 @@ export function HeroCarousel({ items }: { items: ShikimoriAnime[] }) {
           key={current.id}
           src={image}
           alt=""
+          fetchPriority="high"
           className={
             usingPosterFallback
               ? "absolute inset-0 h-full w-full scale-110 object-cover object-[center_20%] opacity-50 blur-[2px] transition-opacity duration-500"

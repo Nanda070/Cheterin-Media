@@ -1355,12 +1355,17 @@ def build_unified_browse(extractor: Any, release_card_fn: Any) -> dict[str, Any]
 
 def _apply_built(built: dict[str, Any], *, built_at: Optional[float] = None) -> None:
     now = built_at if built_at is not None else time.time()
+    items = built["items"]
+    # Genre chips are expensive over full catalog — compute once per build.
+    genres = _genre_counts(items)
+    meta = {**(built.get("meta") or {}), "genres": genres}
     with _cache_lock:
-        _browse_cache["items"] = built["items"]
-        _browse_cache["meta"] = built["meta"]
+        _browse_cache["items"] = items
+        _browse_cache["meta"] = meta
+        _browse_cache["genres"] = genres
         _browse_cache["built_at"] = now
-        _rebuild_lookup(built["items"])
-    _save_disk_cache(built["items"], built["meta"], now)
+        _rebuild_lookup(items)
+    _save_disk_cache(items, meta, now)
 
 
 def _ensure_disk_seed() -> None:
@@ -1379,8 +1384,10 @@ def _ensure_disk_seed() -> None:
     with _cache_lock:
         if _browse_cache.get("items"):
             return
+        genres = meta.get("genres") if isinstance(meta.get("genres"), list) else _genre_counts(items)
         _browse_cache["items"] = items
-        _browse_cache["meta"] = {**meta, "from_disk": True}
+        _browse_cache["meta"] = {**meta, "from_disk": True, "genres": genres}
+        _browse_cache["genres"] = genres
         _browse_cache["built_at"] = built_at
         _rebuild_lookup(items)
 
@@ -1479,8 +1486,12 @@ def get_unified_catalog(
         items: list[dict[str, Any]] = list(_browse_cache["items"])
         meta = dict(_browse_cache.get("meta") or {})
         built_at = float(_browse_cache.get("built_at") or now)
+        genre_meta = list(_browse_cache.get("genres") or meta.get("genres") or [])
 
-    genre_meta = _genre_counts(items)
+    if not genre_meta:
+        genre_meta = _genre_counts(items)
+        with _cache_lock:
+            _browse_cache["genres"] = genre_meta
 
     query = (q or "").strip()
     if query:
@@ -1588,20 +1599,34 @@ def unified_search(
     batches.append(cached)
     sources_ok["cache"] = len(cached)
 
-    al = search_anilibria(extractor, release_card_fn, q)
-    batches.append(al)
+    # Providers in parallel — serial AL→Kodik→Alloha→Collaps was the search bottleneck.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fut_al = pool.submit(search_anilibria, extractor, release_card_fn, q)
+        fut_kd = pool.submit(search_kodik, q)
+        fut_ah = pool.submit(search_alloha, q)
+        fut_cl = pool.submit(search_collaps, q)
+
+        try:
+            al = fut_al.result()
+        except Exception:  # noqa: BLE001
+            al = []
+        try:
+            kd = fut_kd.result()
+        except Exception:  # noqa: BLE001
+            kd = []
+        try:
+            ah = fut_ah.result()
+        except Exception:  # noqa: BLE001
+            ah = []
+        try:
+            cl = fut_cl.result()
+        except Exception:  # noqa: BLE001
+            cl = []
+
+    batches.extend([al, kd, ah, cl])
     sources_ok["anilibria"] = len(al)
-
-    kd = search_kodik(q)
-    batches.append(kd)
     sources_ok["kodik"] = len(kd)
-
-    ah = search_alloha(q)
-    batches.append(ah)
     sources_ok["alloha"] = len(ah)
-
-    cl = search_collaps(q)
-    batches.append(cl)
     sources_ok["collaps"] = len(cl)
 
     flat: list[dict[str, Any]] = []

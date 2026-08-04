@@ -54,9 +54,8 @@ export default async function CatalogPage({
     order?: string;
   }>;
 }) {
-  const user = await getCurrentUser();
+  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
   const allowAdult = Boolean(user?.canViewAdult);
-  const params = await searchParams;
   const { q, page: pageRaw, sort: sortRaw, order: orderRaw } = params;
   const selectedGenresRaw = parseGenres(params.genre);
   // Adult genre is only via /hentai — never as a catalog filter chip/URL.
@@ -87,15 +86,18 @@ export default async function CatalogPage({
   const useLiveSearch = Boolean(query) && !genreParam && !sort;
 
   if (useLiveSearch) {
-    const unified = await fetchUnifiedSearch(query!, 42);
+    // Search + genre chips in parallel — chips come from warm browse cache.
+    const [unified, genrePack] = await Promise.all([
+      fetchUnifiedSearch(query!, 42),
+      fetchUnifiedCatalog({ page: 1, limit: 1 }),
+    ]);
     // Adult titles only on /hentai — never in public catalog listings.
     items = filterAdultAnime(unified.map(anicliToAnime), false);
     if (!items.length) {
       items = filterAdultAnime(await searchAnime(query!, 42), false);
     }
-    // Still load genre chips from browse meta (cheap page=1).
-    const { meta } = await fetchUnifiedCatalog({ page: 1, limit: 1 });
-    const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
+    const rawGenres = (genrePack.meta as { genres?: CatalogGenreMeta[] } | undefined)
+      ?.genres;
     if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
   } else {
     const { results, meta } = await fetchUnifiedCatalog({

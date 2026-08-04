@@ -69,13 +69,22 @@ export default async function WatchPage({
     const title = animeTitle(anime);
     const poster = animePoster(anime);
     const canonicalSlug = animeSlug(anime);
-    // Soft-map Shikimori for full aired counts on long-runners (AniLibria may only have a few).
-    const shiki = await softFetchAnimeByTitles([
-      detail.release.title_en,
-      detail.release.title,
-      anime.name,
-      anime.russian,
-    ]);
+    // Prefer known shikimori_id (1h cache) over title search; skip when card is complete.
+    const knownSid =
+      detail.release.shikimori_id != null &&
+      /^\d+$/.test(String(detail.release.shikimori_id))
+        ? String(detail.release.shikimori_id)
+        : null;
+    const shiki = knownSid
+      ? await fetchAnimeById(knownSid)
+      : detail.release.episodes_total && anime.genres?.length
+        ? null
+        : await softFetchAnimeByTitles([
+            detail.release.title_en,
+            detail.release.title,
+            anime.name,
+            anime.russian,
+          ]);
     enrichGenres(anime, shiki);
 
     if (isAdultAnime(anime) && !allowAdult) {
@@ -139,12 +148,18 @@ export default async function WatchPage({
     if (!card) notFound();
 
     const anime = anicliToAnime(card);
-    const shiki = await softFetchAnimeByTitles([
-      card.title_en,
-      card.title,
-      anime.name,
-      anime.russian,
-    ]);
+    const knownSid =
+      card.shikimori_id != null && /^\d+$/.test(String(card.shikimori_id))
+        ? String(card.shikimori_id)
+        : null;
+    const shiki = knownSid
+      ? await fetchAnimeById(knownSid)
+      : await softFetchAnimeByTitles([
+          card.title_en,
+          card.title,
+          anime.name,
+          anime.russian,
+        ]);
     enrichGenres(anime, shiki);
 
     if (isAdultAnime(anime) && !allowAdult) {

@@ -5,8 +5,6 @@ import {
   animeTitle,
   type ShikimoriAnime,
 } from "@/lib/shikimori/types";
-import { preferFullSizePoster } from "@/lib/media";
-
 function statusLabel(status?: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
@@ -34,7 +32,8 @@ export function AnimeCard({
   rank?: number;
 }) {
   const title = animeTitle(anime);
-  const poster = preferFullSizePoster(animePoster(anime));
+  // Keep API poster size — preferFullSizePoster forces heavy assets on grid paint.
+  const poster = animePoster(anime);
   const slug = animeSlug(anime);
   const st = statusLabel(anime.status);
   const extraProviders = (anime.providers || []).filter((p) => p !== "anilibria");
