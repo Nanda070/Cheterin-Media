@@ -25,13 +25,13 @@ export function DiscordEmbedPreview({ values }: { values: EmbedPreviewValues }) 
         <div className="min-w-0 flex-1 p-3 pr-3">
           <div className="flex gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold leading-snug text-[var(--accent)]">
-                Новости 404 : Server Not Found
+              <p className="text-[15px] font-semibold leading-snug text-[#00a8fc]">
+                Открыть на стене
               </p>
-              <p className="mt-1 text-[15px] font-semibold leading-snug text-white/95">
+              <p className="mt-2 text-[14px] font-semibold leading-snug text-white">
                 {title}
               </p>
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-[#dbdee1]">
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] leading-snug text-[#dbdee1]">
                 {description}
               </p>
             </div>
@@ -50,15 +50,15 @@ export function DiscordEmbedPreview({ values }: { values: EmbedPreviewValues }) 
             <img
               src={image}
               alt=""
-              className="mt-3 max-h-72 w-full rounded-md object-cover"
+              className="mt-2 max-h-72 w-full rounded-md object-cover"
             />
           ) : (
-            <div className="mt-3 flex h-28 items-center justify-center rounded-md bg-black/25 text-xs text-white/35">
+            <div className="mt-2 flex h-28 items-center justify-center rounded-md bg-black/25 text-xs text-white/35">
               Большое изображение
             </div>
           )}
 
-          <p className="mt-3 text-[11px] text-[#949ba4]">{footer}</p>
+          <p className="mt-2 text-[11px] text-[#949ba4]">{footer}</p>
         </div>
       </div>
     </div>

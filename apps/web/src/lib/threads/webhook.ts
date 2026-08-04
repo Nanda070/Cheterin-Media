@@ -30,22 +30,29 @@ export async function sendThreadDiscordWebhook(
   const wallUrl = absoluteUrl(`/threads/${post.publicId}`);
   const title = post.title.trim();
   const body = post.description.trim();
-  // Single newline — Discord treats `\n\n` as a large gap.
-  const description = [title ? `**${title}**` : null, body || null]
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 4096);
 
   const embed: Record<string, unknown> = {
-    title: "Новости 404 : Server Not Found",
+    title: "Открыть на стене",
     url: wallUrl,
-    description: description || undefined,
     color: EMBED_COLOR,
     footer: {
       text: formatThreadFooter(post.authorUsername, post.publishedAt).slice(0, 2048),
     },
-    // No `timestamp` — Discord would append a second clock next to the footer.
   };
+
+  // Field `name` renders as a bold heading (clearer than description text).
+  // No blank description lines → less gap above the large image.
+  if (title) {
+    const value =
+      body.length === 0
+        ? "\u200b"
+        : body.length <= 1024
+          ? body
+          : `${body.slice(0, 1020)}…`;
+    embed.fields = [{ name: title.slice(0, 256), value, inline: false }];
+  } else if (body) {
+    embed.description = body.slice(0, 4096);
+  }
 
   const image = post.imageUrl?.trim();
   if (image) embed.image = { url: image };

@@ -66,7 +66,7 @@ export function ThreadCard({
             href={DISCORD_INVITE}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-semibold uppercase tracking-wide text-[#ff3b5c] hover:text-[#ff6b81] hover:underline"
+            className="inline-flex rounded-md bg-[#ff3b5c]/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-[#ff3b5c] ring-1 ring-[#ff3b5c]/35 hover:bg-[#ff3b5c]/25 hover:text-[#ff6b81]"
           >
             Новости 404 : Server Not Found
           </a>
