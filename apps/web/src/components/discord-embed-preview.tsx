@@ -10,7 +10,7 @@ export type EmbedPreviewValues = {
   authorUsername: string;
 };
 
-/** Client-side Discord-like embed preview (layout like photo 4). */
+/** Client-side Discord-like embed preview. */
 export function DiscordEmbedPreview({ values }: { values: EmbedPreviewValues }) {
   const title = values.title.trim() || "Заголовок";
   const description = values.description.trim() || "Описание…";
@@ -25,13 +25,13 @@ export function DiscordEmbedPreview({ values }: { values: EmbedPreviewValues }) 
         <div className="min-w-0 flex-1 p-3 pr-3">
           <div className="flex gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold leading-snug text-[#00a8fc]">
-                Открыть на стене
+              <p className="text-[15px] font-semibold leading-snug text-[var(--accent)]">
+                Новости 404 : Server Not Found
               </p>
               <p className="mt-1 text-[15px] font-semibold leading-snug text-white/95">
                 {title}
               </p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-[#dbdee1]">
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-[#dbdee1]">
                 {description}
               </p>
             </div>

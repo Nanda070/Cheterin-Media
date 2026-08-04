@@ -38,7 +38,7 @@ export default async function ThreadsPage() {
               href={DISCORD_INVITE}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[var(--accent)] hover:underline"
+              className="font-semibold text-[#ff3b5c] hover:text-[#ff6b81] hover:underline"
             >
               Новости 404 : Server Not Found
             </a>

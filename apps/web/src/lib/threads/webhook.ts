@@ -30,20 +30,21 @@ export async function sendThreadDiscordWebhook(
   const wallUrl = absoluteUrl(`/threads/${post.publicId}`);
   const title = post.title.trim();
   const body = post.description.trim();
+  // Single newline — Discord treats `\n\n` as a large gap.
   const description = [title ? `**${title}**` : null, body || null]
     .filter(Boolean)
-    .join("\n\n")
+    .join("\n")
     .slice(0, 4096);
 
   const embed: Record<string, unknown> = {
-    title: "Открыть на стене",
+    title: "Новости 404 : Server Not Found",
     url: wallUrl,
     description: description || undefined,
     color: EMBED_COLOR,
     footer: {
       text: formatThreadFooter(post.authorUsername, post.publishedAt).slice(0, 2048),
     },
-    timestamp: post.publishedAt.toISOString(),
+    // No `timestamp` — Discord would append a second clock next to the footer.
   };
 
   const image = post.imageUrl?.trim();

@@ -66,7 +66,7 @@ export function ThreadCard({
             href={DISCORD_INVITE}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-medium uppercase tracking-wide text-[var(--accent)] hover:underline"
+            className="text-xs font-semibold uppercase tracking-wide text-[#ff3b5c] hover:text-[#ff6b81] hover:underline"
           >
             Новости 404 : Server Not Found
           </a>
@@ -123,23 +123,6 @@ export function ThreadCard({
         </div>
 
         {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-
-        <div className="mt-4 flex flex-wrap gap-3 text-sm">
-          <Link
-            href={`/threads/${post.publicId}`}
-            className="text-[var(--accent)] hover:underline"
-          >
-            Открыть на стене
-          </Link>
-          <a
-            href={DISCORD_INVITE}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-white/50 hover:text-white/80"
-          >
-            discord.gg/cheterin
-          </a>
-        </div>
       </div>
     </article>
   );
