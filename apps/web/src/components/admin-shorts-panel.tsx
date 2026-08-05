@@ -218,7 +218,7 @@ export function AdminShortsPanel({
           Операции
         </h2>
         <p className="mt-1 text-xs text-[var(--muted)]">
-          Сбор использует YOUTUBE_API_KEY. Устаревшие ролики (&gt;3 дней) удаляются при
+          Сбор использует YOUTUBE_API_KEY. Устаревшие ролики (&gt;24 ч) удаляются при
           сборе, по cron и при открытии ленты.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -236,7 +236,7 @@ export function AdminShortsPanel({
             disabled={opsBusy}
             onClick={() => setConfirm({ kind: "purge_old" })}
           >
-            Удалить старше 3 дней
+            Удалить старше 24 ч
           </button>
         </div>
 
@@ -525,7 +525,7 @@ export function AdminShortsPanel({
       <ConfirmDialog
         open={confirm?.kind === "purge_old"}
         title="Удалить старые шортсы?"
-        message="Будут безвозвратно удалены все ролики старше 3 дней (по дате публикации / создания)."
+        message="Будут безвозвратно удалены все ролики старше 24 часов (по дате публикации / создания)."
         confirmLabel="Удалить"
         cancelLabel="Отмена"
         danger

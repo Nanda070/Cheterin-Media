@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
 
 /** Shorts older than this many days (by published_at / created_at) are removed. */
-export const SHORTS_TTL_DAYS = 3;
+export const SHORTS_TTL_DAYS = 1;
 
 export function shortsExpiryCutoff(now = new Date()): Date {
   return new Date(now.getTime() - SHORTS_TTL_DAYS * 24 * 60 * 60 * 1000);

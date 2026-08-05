@@ -11,7 +11,7 @@ import {
 
 /**
  * Lightweight cron tick for shorts:
- * - Always purges shorts older than 3 days
+ * - Always purges shorts older than 24 hours (1 day)
  * - If MSK schedule is due and not yet run today → crawl
  *
  * Auth: Authorization: Bearer $CRON_SECRET  OR  admin session.

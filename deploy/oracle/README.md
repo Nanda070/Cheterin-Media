@@ -255,7 +255,7 @@ sudo systemctl enable --now chetmedia-shorts-cron.timer
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/shorts/cron
 ```
 
-Тик чистит ролики старше 3 дней и, если по расписанию МСК пора и сегодня ещё не собирали — запускает crawl.
+Тик чистит ролики старше 24 часов и, если по расписанию МСК пора и сегодня ещё не собирали — запускает crawl.
 
 ---
 
