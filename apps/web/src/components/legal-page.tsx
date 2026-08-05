@@ -115,10 +115,10 @@ export function LegalPage({
             <p className="mt-2">
               По вопросам сервиса и жалоб пишите на{" "}
               <a
-                href="mailto:legal@chetmedia.com"
+                href="mailto:chetteam@yandex.ru"
                 className="font-semibold text-[var(--accent)] hover:underline"
               >
-                legal@chetmedia.com
+                chetteam@yandex.ru
               </a>
               {" · "}
               Discord:{" "}

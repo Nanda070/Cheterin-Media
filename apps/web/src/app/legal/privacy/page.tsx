@@ -152,8 +152,8 @@ export default function PrivacyPage() {
               />
               <p>
                 Для запросов пишите на{" "}
-                <a href="mailto:legal@chetmedia.com" className="text-[var(--accent)] hover:underline">
-                  legal@chetmedia.com
+                <a href="mailto:chetteam@yandex.ru" className="text-[var(--accent)] hover:underline">
+                  chetteam@yandex.ru
                 </a>
                 . Мы ответим в разумный срок.
               </p>
@@ -188,7 +188,7 @@ export default function PrivacyPage() {
           content: (
             <LegalList
               items={[
-                "Email: legal@chetmedia.com",
+                "Email: chetteam@yandex.ru",
                 "Тема письма: Privacy / ChetMedia",
                 "Discord: https://discord.gg/cheterin",
               ]}

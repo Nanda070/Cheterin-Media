@@ -10,7 +10,7 @@ export const metadata = {
 const GITHUB_NANDA = "https://github.com/nanda070";
 const GITHUB_ORG = "https://github.com/orgs/ChetTeam";
 const TELEGRAM_NANDA = "https://t.me/nanda070";
-const EMAIL_NANDA = "adnan.huseynli1@gmail.com";
+const EMAIL_CONTACT = "chetteam@yandex.ru";
 const PHONE_NANDA = "+41-77-259-9608";
 const DISCORD_NANDA = "nandak070";
 const BANNER_404 = "https://cheterin.online/credits/404-banner.png";
@@ -23,14 +23,19 @@ const team = [
     telegram: TELEGRAM_NANDA,
   },
   {
+    role: "Разработчик",
+    name: "Mark",
+    discord: "schizophrenogenic",
+  },
+  {
+    role: "Талисман на удачу",
+    name: "Rui",
+    discord: "batrew",
+  },
+  {
     role: "Основатель",
     name: "Cheterin",
     discord: "cheterin",
-  },
-  {
-    role: "Идейный вдохновитель",
-    name: "Mark",
-    discord: "schizophrenogenic",
   },
 ] as const;
 
@@ -363,8 +368,8 @@ export default function AuthorsPage() {
             <ul className="mt-4 space-y-2.5 text-sm text-[var(--muted-2)]">
               <li className="flex flex-wrap gap-x-2">
                 <span className="text-[var(--muted)]">Email:</span>
-                <a href={`mailto:${EMAIL_NANDA}`} className="text-[var(--accent)] hover:underline">
-                  {EMAIL_NANDA}
+                <a href={`mailto:${EMAIL_CONTACT}`} className="text-[var(--accent)] hover:underline">
+                  {EMAIL_CONTACT}
                 </a>
               </li>
               <li className="flex flex-wrap gap-x-2">

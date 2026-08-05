@@ -1,18 +1,14 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 
-const CREDITS: ReactNode[] = [
-  <>
-    Талисман на удачу - Rui discord:{" "}
-    <span className="text-white/85">batrew</span>
-  </>,
+const CREDITS = [
   "кофе (промышленными объёмами)",
   "недосып",
   "git push --force (один раз. больше никогда.)",
   "тот самый зелёный тест",
   "…Toby?",
-];
+] as const;
 
 export function AuthorsCreditsMenu() {
   const [open, setOpen] = useState(false);

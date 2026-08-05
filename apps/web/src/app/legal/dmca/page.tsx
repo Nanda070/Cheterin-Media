@@ -83,7 +83,7 @@ export default function DmcaPage() {
             <>
               <LegalList
                 items={[
-                  "Email: legal@chetmedia.com",
+                  "Email: chetteam@yandex.ru",
                   "Альтернативно: модерация через Discord discord.gg/cheterin (менее предпочтительно для юр. жалоб)",
                 ]}
               />
@@ -133,8 +133,8 @@ export default function DmcaPage() {
               <p>
                 Если материал был скрыт по жалобе, а вы считаете это ошибкой (например, у вас
                 есть лицензия), направьте контруведомление на{" "}
-                <a href="mailto:legal@chetmedia.com" className="text-[var(--accent)] hover:underline">
-                  legal@chetmedia.com
+                <a href="mailto:chetteam@yandex.ru" className="text-[var(--accent)] hover:underline">
+                  chetteam@yandex.ru
                 </a>{" "}
                 с:
               </p>

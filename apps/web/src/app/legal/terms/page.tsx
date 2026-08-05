@@ -175,7 +175,7 @@ export default function TermsPage() {
           content: (
             <LegalList
               items={[
-                "Email: legal@chetmedia.com",
+                "Email: chetteam@yandex.ru",
                 "Discord: https://discord.gg/cheterin",
                 "Сайт: https://chetmedia.com",
               ]}
