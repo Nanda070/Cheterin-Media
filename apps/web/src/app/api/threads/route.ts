@@ -20,6 +20,15 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+function isAllowedMediaUrl(value: string): boolean {
+  if (!value) return true;
+  if (value.startsWith("/api/threads/file/")) {
+    const name = value.slice("/api/threads/file/".length);
+    return /^[a-zA-Z0-9._-]+$/.test(name);
+  }
+  return isHttpUrl(value);
+}
+
 export async function GET() {
   const db = getDb();
   const rows = db
@@ -85,10 +94,10 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  if (imageUrl && !isHttpUrl(imageUrl)) {
+  if (imageUrl && !isAllowedMediaUrl(imageUrl)) {
     return NextResponse.json({ error: "Некорректный URL изображения" }, { status: 400 });
   }
-  if (thumbnailUrl && !isHttpUrl(thumbnailUrl)) {
+  if (thumbnailUrl && !isAllowedMediaUrl(thumbnailUrl)) {
     return NextResponse.json({ error: "Некорректный URL миниатюры" }, { status: 400 });
   }
 

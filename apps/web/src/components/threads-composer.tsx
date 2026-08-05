@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   DiscordEmbedPreview,
   type EmbedPreviewValues,
@@ -12,7 +12,10 @@ const DESC_MAX = 4096;
 
 export function ThreadsComposer({ authorUsername }: { authorUsername: string }) {
   const router = useRouter();
+  const imageFileRef = useRef<HTMLInputElement>(null);
+  const thumbFileRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
+  const [uploading, setUploading] = useState<"image" | "thumb" | null>(null);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -28,6 +31,39 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
     thumbnailUrl,
     authorUsername,
   };
+
+  const busy = pending || uploading !== null;
+
+  async function uploadFile(file: File, kind: "image" | "thumb") {
+    setError(null);
+    setUploading(kind);
+    try {
+      const fd = new FormData();
+      fd.set("file", file);
+      const res = await fetch("/api/threads/upload", { method: "POST", body: fd });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        url?: string;
+        maxMb?: number;
+      };
+      if (!res.ok || !data.url) {
+        setError(
+          data.error === "too_large"
+            ? `Максимум ${data.maxMb ?? 8} МБ`
+            : data.error === "only_images"
+              ? "Только JPG, PNG, WEBP, GIF"
+              : "Не удалось загрузить файл",
+        );
+        return;
+      }
+      if (kind === "image") setImageUrl(data.url);
+      else setThumbnailUrl(data.url);
+    } catch {
+      setError("Сеть недоступна");
+    } finally {
+      setUploading(null);
+    }
+  }
 
   function publish() {
     setError(null);
@@ -90,7 +126,7 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
           type="button"
           className="btn btn-ghost px-3 py-1.5 text-sm"
           onClick={() => setOpen(false)}
-          disabled={pending}
+          disabled={busy}
         >
           Закрыть
         </button>
@@ -108,7 +144,7 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
               maxLength={TITLE_MAX}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Заголовок"
-              disabled={pending}
+              disabled={busy}
             />
           </label>
 
@@ -122,35 +158,81 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
               maxLength={DESC_MAX}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Текст поста"
-              disabled={pending}
+              disabled={busy}
             />
           </label>
 
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-sm text-white/60">
               URL изображения (большая фотка)
             </span>
-            <input
-              className="input w-full"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://…"
-              disabled={pending}
-            />
-          </label>
+            <div className="flex gap-2">
+              <input
+                className="input min-w-0 flex-1"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://… или загрузите файл"
+                disabled={busy}
+              />
+              <input
+                ref={imageFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void uploadFile(f, "image");
+                }}
+              />
+              <button
+                type="button"
+                className="icon-btn shrink-0"
+                title="Прикрепить файл"
+                aria-label="Прикрепить большое изображение"
+                disabled={busy}
+                onClick={() => imageFileRef.current?.click()}
+              >
+                {uploading === "image" ? "…" : <PaperclipIcon />}
+              </button>
+            </div>
+          </div>
 
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-sm text-white/60">
               URL миниатюры (фотка справа)
             </span>
-            <input
-              className="input w-full"
-              value={thumbnailUrl}
-              onChange={(e) => setThumbnailUrl(e.target.value)}
-              placeholder="https://…"
-              disabled={pending}
-            />
-          </label>
+            <div className="flex gap-2">
+              <input
+                className="input min-w-0 flex-1"
+                value={thumbnailUrl}
+                onChange={(e) => setThumbnailUrl(e.target.value)}
+                placeholder="https://… или загрузите файл"
+                disabled={busy}
+              />
+              <input
+                ref={thumbFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void uploadFile(f, "thumb");
+                }}
+              />
+              <button
+                type="button"
+                className="icon-btn shrink-0"
+                title="Прикрепить файл"
+                aria-label="Прикрепить миниатюру"
+                disabled={busy}
+                onClick={() => thumbFileRef.current?.click()}
+              >
+                {uploading === "thumb" ? "…" : <PaperclipIcon />}
+              </button>
+            </div>
+          </div>
 
           {error ? <p className="text-sm text-red-400">{error}</p> : null}
           {discordWarn ? (
@@ -161,7 +243,7 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
             type="button"
             className="btn btn-primary"
             onClick={publish}
-            disabled={pending || !title.trim()}
+            disabled={busy || !title.trim()}
           >
             {pending ? "Публикация…" : "Опубликовать"}
           </button>
@@ -173,5 +255,19 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
         </div>
       </div>
     </section>
+  );
+}
+
+function PaperclipIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M21.44 11.05l-8.49 8.49a5.25 5.25 0 01-7.42-7.42l9.19-9.19a3.5 3.5 0 014.95 4.95l-9.2 9.19a1.75 1.75 0 01-2.47-2.47l8.49-8.48"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

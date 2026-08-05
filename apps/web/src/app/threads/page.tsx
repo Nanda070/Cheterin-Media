@@ -33,7 +33,7 @@ export default async function ThreadsPage() {
             <span className="section-bar" />
             Чредс
           </h1>
-          <p className="section-sub">
+          <p className="section-sub !mt-4 md:!mt-5">
             <a
               href={DISCORD_INVITE}
               target="_blank"

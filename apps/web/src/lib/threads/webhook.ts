@@ -55,10 +55,10 @@ export async function sendThreadDiscordWebhook(
   }
 
   const image = post.imageUrl?.trim();
-  if (image) embed.image = { url: image };
+  if (image) embed.image = { url: absoluteUrl(image) };
 
   const thumb = post.thumbnailUrl?.trim();
-  if (thumb) embed.thumbnail = { url: thumb };
+  if (thumb) embed.thumbnail = { url: absoluteUrl(thumb) };
 
   try {
     const res = await fetch(`${webhookUrl}?wait=true`, {
