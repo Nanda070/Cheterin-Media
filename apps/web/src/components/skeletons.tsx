@@ -108,3 +108,106 @@ export function HomePageSkeleton() {
     </div>
   );
 }
+
+export function ProfilePageSkeleton() {
+  return (
+    <div className="page-wrap py-10 md:py-14" aria-busy="true" aria-label="Загрузка профиля">
+      <div className="flex items-start gap-5">
+        <Bone className="h-20 w-20 shrink-0 rounded-full !border-0 md:h-24 md:w-24" />
+        <div className="min-w-0 flex-1">
+          <Bone className="h-3 w-20 rounded" />
+          <Bone className="mt-3 h-9 w-48 max-w-[70%] rounded md:h-11" />
+          <Bone className="mt-3 h-3.5 w-40 rounded" />
+          <Bone className="mt-5 h-3.5 w-full max-w-md rounded" />
+        </div>
+      </div>
+      <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Bone key={i} className="h-20 rounded-2xl" />
+        ))}
+      </div>
+      <Bone className="mt-10 mb-4 h-6 w-36 rounded" />
+      <div className="anime-carousel">
+        {Array.from({ length: 6 }, (_, i) => (
+          <AnimeCardSkeleton key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function SettingsPageSkeleton() {
+  return (
+    <div className="page-wrap pb-20 pt-8 md:pb-24 md:pt-10" aria-busy="true" aria-label="Загрузка настроек">
+      <div className="mx-auto mb-10 max-w-3xl md:mb-12 lg:max-w-5xl">
+        <Bone className="h-9 w-40 rounded md:h-10" />
+        <Bone className="mt-3 h-3.5 w-28 rounded" />
+        <div className="mt-8 flex flex-wrap gap-2">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Bone key={i} className="h-9 w-24 rounded-full" />
+          ))}
+        </div>
+      </div>
+      <div className="mx-auto max-w-3xl space-y-4 lg:max-w-5xl">
+        <Bone className="h-8 w-44 rounded" />
+        <Bone className="h-28 w-full rounded-2xl" />
+        <Bone className="h-28 w-full rounded-2xl" />
+        <Bone className="h-40 w-full rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+export function ListPageSkeleton() {
+  return (
+    <div className="page-wrap py-8 md:py-10" aria-busy="true" aria-label="Загрузка списков">
+      <Bone className="h-9 w-48 rounded md:h-10" />
+      <Bone className="mt-3 h-3.5 w-56 rounded" />
+      <div className="mt-6 flex flex-wrap gap-2">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Bone key={i} className="h-9 w-24 rounded-full" />
+        ))}
+      </div>
+      <div className="mt-8">
+        <AnimeGridSkeleton count={12} />
+      </div>
+    </div>
+  );
+}
+
+export function HentaiPageSkeleton() {
+  return (
+    <div className="page-wrap py-8 md:py-12" aria-busy="true" aria-label="Загрузка каталога 18+">
+      <Bone className="h-3 w-12 rounded" />
+      <Bone className="mt-3 h-9 w-40 rounded md:h-10" />
+      <Bone className="mt-3 h-3.5 w-full max-w-md rounded" />
+      <div className="mt-8 flex flex-wrap gap-2">
+        <Bone className="h-11 w-full max-w-sm rounded-xl" />
+        <Bone className="h-11 w-24 rounded-xl" />
+      </div>
+      <div className="mt-8">
+        <AnimeGridSkeleton count={18} />
+      </div>
+    </div>
+  );
+}
+
+export function AdminPageSkeleton() {
+  return (
+    <div className="page-wrap py-8 md:py-10" aria-busy="true" aria-label="Загрузка админки">
+      <Bone className="h-9 w-36 rounded md:h-10" />
+      <Bone className="mt-3 h-3.5 w-52 rounded" />
+      <div className="mt-6 flex flex-wrap gap-2">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Bone key={i} className="h-9 w-24 rounded-full" />
+        ))}
+      </div>
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Bone key={i} className="h-[4.5rem] rounded-2xl" />
+        ))}
+      </div>
+      <Bone className="mt-8 h-64 w-full rounded-2xl" />
+    </div>
+  );
+}

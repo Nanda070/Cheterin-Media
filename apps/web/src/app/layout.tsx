@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope, Montserrat_Alternates } from "next/font/google";
 import { MobileTabbar } from "@/components/mobile-tabbar";
+import { NavProgress } from "@/components/nav-progress";
 import { PwaRegister } from "@/components/pwa-register";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -72,6 +73,7 @@ export default function RootLayout({
       className={`dark ${montserrat.variable} ${manrope.variable} h-full`}
     >
       <body className="flex min-h-screen flex-col antialiased">
+        <NavProgress />
         <SiteHeader />
         <main className="relative z-10 flex-1">{children}</main>
         <SiteFooter />

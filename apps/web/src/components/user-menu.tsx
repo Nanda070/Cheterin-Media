@@ -1,9 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLinkStatus } from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { logoutAction } from "@/lib/auth/logout";
 import { UserAvatar } from "@/components/user-avatar";
+import {
+  clearNavPending,
+  getNavPending,
+  startNavPending,
+  subscribeNavPending,
+} from "@/lib/nav-pending";
 
 export function UserMenu({
   username,
@@ -18,6 +25,11 @@ export function UserMenu({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const navPending = useSyncExternalStore(
+    subscribeNavPending,
+    getNavPending,
+    () => false,
+  );
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -34,15 +46,35 @@ export function UserMenu({
     };
   }, []);
 
+  function go(href: string) {
+    startNavPending();
+    setOpen(false);
+    // Same-route clicks won't change pathname; drop chrome after a short beat.
+    try {
+      const next = new URL(href, window.location.origin);
+      if (
+        next.pathname === window.location.pathname &&
+        next.search === window.location.search
+      ) {
+        window.setTimeout(clearNavPending, 280);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   return (
     <div className="relative" ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-[#080808] transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-[#080808] transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+          navPending ? "opacity-70 ring-2 ring-[var(--accent)]/50" : ""
+        }`}
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Меню аккаунта"
+        aria-busy={navPending || undefined}
       >
         <UserAvatar username={username} avatarUrl={avatarUrl} size="sm" />
       </button>
@@ -56,22 +88,22 @@ export function UserMenu({
             <p className="text-sm font-semibold">@{username}</p>
             <p className="text-xs text-[var(--muted)]">Личный кабинет</p>
           </div>
-          <MenuLink href={`/u/${username}`} onClick={() => setOpen(false)}>
+          <MenuLink href={`/u/${username}`} onNavigate={() => go(`/u/${username}`)}>
             Профиль
           </MenuLink>
-          <MenuLink href="/settings" onClick={() => setOpen(false)}>
+          <MenuLink href="/settings" onNavigate={() => go("/settings")}>
             Настройки
           </MenuLink>
-          <MenuLink href="/list" onClick={() => setOpen(false)}>
+          <MenuLink href="/list" onNavigate={() => go("/list")}>
             Списки
           </MenuLink>
           {canViewAdult ? (
-            <MenuLink href="/hentai" onClick={() => setOpen(false)}>
+            <MenuLink href="/hentai" onNavigate={() => go("/hentai")}>
               18+ каталог
             </MenuLink>
           ) : null}
           {isAdmin ? (
-            <MenuLink href="/admin" onClick={() => setOpen(false)}>
+            <MenuLink href="/admin" onNavigate={() => go("/admin")}>
               Админ
             </MenuLink>
           ) : null}
@@ -93,20 +125,34 @@ export function UserMenu({
 function MenuLink({
   href,
   children,
-  onClick,
+  onNavigate,
 }: {
   href: string;
   children: React.ReactNode;
-  onClick: () => void;
+  onNavigate: () => void;
 }) {
   return (
     <Link
       href={href}
       role="menuitem"
-      onClick={onClick}
-      className="block px-3.5 py-2.5 text-sm text-[var(--muted-2)] transition hover:bg-white/[.04] hover:text-white"
+      prefetch
+      onClick={onNavigate}
+      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm text-[var(--muted-2)] transition hover:bg-white/[.04] hover:text-white"
     >
-      {children}
+      <span>{children}</span>
+      <MenuLinkPendingHint />
     </Link>
+  );
+}
+
+function MenuLinkPendingHint() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)] ${
+        pending ? "animate-pulse opacity-90" : "opacity-0"
+      }`}
+    />
   );
 }
