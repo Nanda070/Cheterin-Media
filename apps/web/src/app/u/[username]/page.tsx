@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -76,13 +77,17 @@ export default async function ProfilePage({
     return { ...cat, items: allItems.slice(0, 12), itemCount: allItems.length };
   });
 
-  const watchHistory = db
+  const allProgress = db
     .select()
     .from(episodeProgress)
     .where(eq(episodeProgress.userId, user.id))
     .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-    .slice(0, WATCH_HISTORY_LIMIT);
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const watchHistory = allProgress.slice(0, WATCH_HISTORY_LIMIT);
+  /** Playback episode per anime — preferred over list episodesWatched for watch links. */
+  const progressEpisodeByAnime = new Map(
+    allProgress.map((row) => [row.shikimoriId, row.episode]),
+  );
 
   return (
     <div className="relative overflow-hidden">
@@ -131,6 +136,126 @@ export default async function ProfilePage({
           <Stat label="В планах" value={summary.planned} />
           <Stat label="Просмотрено" value={summary.completed} />
         </div>
+
+        {(user.role === "admin" ||
+          summary.completed >= 10 ||
+          summary.watching >= 1 ||
+          watchHistory.length >= 5) && (
+          <div className="mt-6 flex flex-wrap gap-2">
+            {user.role === "admin" ? (
+              <Badge tone="accent">Админ</Badge>
+            ) : null}
+            {summary.completed >= 50 ? (
+              <Badge>50+ просмотрено</Badge>
+            ) : summary.completed >= 10 ? (
+              <Badge>10+ просмотрено</Badge>
+            ) : null}
+            {summary.watching >= 1 ? <Badge>Сейчас смотрит</Badge> : null}
+            {watchHistory.length >= 5 ? <Badge>Активный зритель</Badge> : null}
+          </div>
+        )}
+
+        {(() => {
+          const watching = lists
+            .filter((x) => x.status === "watching")
+            .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+            .slice(0, 18);
+          if (!watching.length) return null;
+          return (
+            <section className="mt-12 space-y-4">
+              <div>
+                <h2 className="section-title">
+                  <span className="section-bar" />
+                  Сейчас смотрит
+                </h2>
+                <p className="section-sub">Из списка «Смотрю»</p>
+              </div>
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                {watching.map((item) => {
+                  const episode =
+                    progressEpisodeByAnime.get(item.shikimoriId) ??
+                    item.episodesWatched;
+                  return (
+                    <Link
+                      key={item.id}
+                      href={
+                        episode > 0
+                          ? `/watch/${item.slug}/${episode}`
+                          : `/anime/${item.slug}`
+                      }
+                      className="group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40"
+                    >
+                      <div className="aspect-[2/3] overflow-hidden">
+                        {item.poster ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.poster}
+                            alt=""
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
+                            нет постера
+                          </div>
+                        )}
+                      </div>
+                      <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
+                      {episode > 0 ? (
+                        <p className="px-2 pb-2 text-[10px] text-[var(--accent)]">
+                          эп {episode}
+                        </p>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
+        {(() => {
+          const completed = lists
+            .filter((x) => x.status === "completed")
+            .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+            .slice(0, 12);
+          if (!completed.length) return null;
+          return (
+            <section className="mt-12 space-y-4">
+              <div>
+                <h2 className="section-title">
+                  <span className="section-bar" />
+                  Просмотрено
+                </h2>
+                <p className="section-sub">Недавние из списка</p>
+              </div>
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                {completed.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/anime/${item.slug}`}
+                    className="group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40"
+                  >
+                    <div className="aspect-[2/3] overflow-hidden">
+                      {item.poster ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.poster}
+                          alt=""
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
+                          нет постера
+                        </div>
+                      )}
+                    </div>
+                    <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         <section className="mt-12 space-y-6">
           <div>
@@ -255,5 +380,25 @@ function Stat({ label, value }: { label: string; value: number }) {
       <p className="text-2xl font-bold tabular-nums text-white">{value}</p>
       <p className="text-[var(--muted)]">{label}</p>
     </div>
+  );
+}
+
+function Badge({
+  children,
+  tone = "muted",
+}: {
+  children: ReactNode;
+  tone?: "muted" | "accent";
+}) {
+  const cls =
+    tone === "accent"
+      ? "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]"
+      : "border-white/[.1] bg-white/[.04] text-white/70";
+  return (
+    <span
+      className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${cls}`}
+    >
+      {children}
+    </span>
   );
 }

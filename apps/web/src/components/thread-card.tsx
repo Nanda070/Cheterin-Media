@@ -20,9 +20,11 @@ export type ThreadCardData = {
 export function ThreadCard({
   post,
   canDelete = false,
+  pinned = false,
 }: {
   post: ThreadCardData;
   canDelete?: boolean;
+  pinned?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -72,6 +74,11 @@ export function ThreadCard({
           </a>
           <h2 className="mt-1 text-lg font-semibold text-white md:text-xl">
             <Link href={`/threads/${post.publicId}`} className="hover:underline">
+              {pinned ? (
+                <span className="mr-1.5 text-[var(--accent)]" title="Закреплено">
+                  📌
+                </span>
+              ) : null}
               {post.title}
             </Link>
           </h2>

@@ -350,6 +350,8 @@ export function WatchPlayer({
   const mediaGenerationRef = useRef(0);
   const hardReloadUrlRef = useRef<string | null>(null);
   const streamRefreshAttemptsRef = useRef(0);
+  /** Fires once per episode when playback passes ~75%. */
+  const nextEpPrefetchDoneRef = useRef(false);
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
@@ -421,6 +423,7 @@ export function WatchPlayer({
     forceFullResolveRef.current = false;
     setEmptyPreferProvider(null);
     setProvidersLoading(Boolean(resolveQuery && bridgeOk));
+    nextEpPrefetchDoneRef.current = false;
   }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
@@ -1285,6 +1288,51 @@ export function WatchPlayer({
       if (typeof edStart === "number" && edStart > 0 && t >= edStart - 1) {
         setShowEd(true);
       }
+
+      // Prefetch next episode resolve + document when ~75% watched.
+      const dur = video.duration || 0;
+      const ep = episodeRef.current;
+      const total = episodesTotalRef.current;
+      if (
+        !nextEpPrefetchDoneRef.current &&
+        dur > 45 &&
+        t / dur >= 0.75 &&
+        ep >= 1 &&
+        total > ep
+      ) {
+        nextEpPrefetchDoneRef.current = true;
+        const nextEp = ep + 1;
+        try {
+          const link = document.createElement("link");
+          link.rel = "prefetch";
+          link.href = `/watch/${slugRef.current}/${nextEp}`;
+          document.head.appendChild(link);
+        } catch {
+          /* ignore */
+        }
+        const rq = resolveQuery;
+        if (rq?.title && bridgeOk) {
+          const q = new URLSearchParams({
+            title: rq.title,
+            episode: String(nextEp),
+          });
+          if (rq.titleEn) q.set("title_en", rq.titleEn);
+          if (rq.shikimoriId != null && String(rq.shikimoriId)) {
+            q.set("shikimori_id", String(rq.shikimoriId));
+          }
+          if (rq.anilibriaId != null && String(rq.anilibriaId)) {
+            q.set("anilibria_id", String(rq.anilibriaId));
+          }
+          if (rq.kind) q.set("kind", String(rq.kind));
+          if (rq.year != null && Number.isFinite(Number(rq.year))) {
+            q.set("year", String(Math.trunc(Number(rq.year))));
+          }
+          void fetch(`/api/watch/resolve?${q.toString()}`, {
+            cache: "no-store",
+          }).catch(() => undefined);
+        }
+      }
+
       const sec = Math.floor(t);
       if (sec - lastSaved < 8) return;
       lastSaved = sec;

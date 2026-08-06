@@ -311,6 +311,7 @@ function ensureSchema(sqlite: Database.Database) {
       author_username TEXT NOT NULL,
       author_display_name TEXT,
       status TEXT NOT NULL DEFAULT 'published',
+      pinned INTEGER NOT NULL DEFAULT 0,
       discord_message_id TEXT,
       published_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL
@@ -346,6 +347,7 @@ function ensureSchema(sqlite: Database.Database) {
     "adult_content",
     "adult_content INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(sqlite, "threads", "pinned", "pinned INTEGER NOT NULL DEFAULT 0");
 }
 
 export function getDb() {
@@ -355,6 +357,7 @@ export function getDb() {
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
   ensureSchema(sqlite);
   _db = drizzle(sqlite, { schema });
   return _db;

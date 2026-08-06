@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CarouselRail } from "@/components/carousel-rail";
 import { getGuestProgress, type GuestProgress } from "@/lib/guest/storage";
+
+const MAX_ITEMS = 5;
 
 type ContinueItem = {
   shikimoriId: number;
@@ -24,16 +27,9 @@ function guestToItem(g: GuestProgress): ContinueItem {
   };
 }
 
-function pickLatest(items: ContinueItem[]): ContinueItem | null {
-  if (!items.length) return null;
-  return items.reduce((best, cur) =>
-    (cur.updatedAt || 0) >= (best.updatedAt || 0) ? cur : best,
-  );
-}
-
-/** Last watched title on the home page — opens the anime page. */
+/** Last 3–5 watched titles — open watch page at the saved episode. */
 export function ContinueWatching() {
-  const [item, setItem] = useState<ContinueItem | null>(null);
+  const [items, setItems] = useState<ContinueItem[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,14 +66,17 @@ export function ContinueWatching() {
         /* guest-only */
       }
 
-      // Prefer newer of account vs guest per anime, then take the newest overall.
       const byId = new Map<number, ContinueItem>();
       for (const row of [...guest, ...account]) {
         const prev = byId.get(row.shikimoriId);
         if (!prev || row.updatedAt >= prev.updatedAt) byId.set(row.shikimoriId, row);
       }
 
-      if (!cancelled) setItem(pickLatest([...byId.values()]));
+      const ranked = [...byId.values()]
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, MAX_ITEMS);
+
+      if (!cancelled) setItems(ranked);
     }
 
     void load();
@@ -86,7 +85,7 @@ export function ContinueWatching() {
     };
   }, []);
 
-  if (!item) return null;
+  if (!items.length) return null;
 
   return (
     <section className="page-wrap mt-10 md:mt-12">
@@ -94,23 +93,31 @@ export function ContinueWatching() {
         <span className="section-bar" />
         Продолжить просмотр
       </h2>
-      <p className="section-sub">Последнее, что вы смотрели</p>
+      <p className="section-sub">Последние тайтлы · сразу на серию</p>
 
-      <Link href={`/anime/${item.slug}`} className="anime-card mt-3 max-w-[11rem]">
-        <div className="anime-card-poster-wrapper">
-          {item.poster ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={item.poster}
-              alt=""
-              className="anime-card-poster"
-              loading="lazy"
-            />
-          ) : null}
-          <div className="anime-card-score">эп {item.episode}</div>
-        </div>
-        <p className="anime-card-title">{item.title}</p>
-      </Link>
+      <CarouselRail ariaLabel="Продолжить просмотр">
+        {items.map((item) => (
+          <Link
+            key={item.shikimoriId}
+            href={`/watch/${item.slug}/${item.episode}`}
+            className="anime-card"
+          >
+            <div className="anime-card-poster-wrapper">
+              {item.poster ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.poster}
+                  alt=""
+                  className="anime-card-poster"
+                  loading="lazy"
+                />
+              ) : null}
+              <div className="anime-card-score">эп {item.episode}</div>
+            </div>
+            <p className="anime-card-title">{item.title}</p>
+          </Link>
+        ))}
+      </CarouselRail>
     </section>
   );
 }

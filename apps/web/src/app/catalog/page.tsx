@@ -2,11 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CatalogFilters } from "@/components/catalog-filters";
 import { AnimeGrid } from "@/components/anime-grid";
-import {
-  anicliToAnime,
-  fetchUnifiedCatalog,
-  fetchUnifiedSearch,
-} from "@/lib/anicli/client";
+import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
+import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
 import {
   filterAdultAnime,
   filterAdultGenreMeta,

@@ -21,7 +21,7 @@ export default async function ThreadsPage() {
     .select()
     .from(threads)
     .where(eq(threads.status, "published"))
-    .orderBy(desc(threads.publishedAt))
+    .orderBy(desc(threads.pinned), desc(threads.publishedAt))
     .limit(50)
     .all();
 
@@ -58,6 +58,7 @@ export default async function ThreadsPage() {
             <ThreadCard
               key={row.id}
               canDelete={Boolean(user?.isAdmin)}
+              pinned={Boolean(row.pinned)}
               post={{
                 publicId: row.publicId,
                 title: row.title,

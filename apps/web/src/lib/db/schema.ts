@@ -313,7 +313,8 @@ export const threads = sqliteTable("threads", {
     .references(() => users.id, { onDelete: "cascade" }),
   authorUsername: text("author_username").notNull(),
   authorDisplayName: text("author_display_name"),
-  status: text("status").notNull().default("published"), // published | deleted
+  status: text("status").notNull().default("published"), // published | hidden | deleted
+  pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   discordMessageId: text("discord_message_id"),
   publishedAt: integer("published_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),

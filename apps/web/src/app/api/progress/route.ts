@@ -4,13 +4,24 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { episodeProgress } from "@/lib/db/schema";
 
-export async function GET() {
+export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ items: [] });
+
+  const sidRaw = new URL(req.url).searchParams.get("shikimoriId");
+  const sid = sidRaw != null && sidRaw !== "" ? Number(sidRaw) : null;
+  const filterByAnime =
+    sid != null && Number.isFinite(sid)
+      ? and(
+          eq(episodeProgress.userId, user.id),
+          eq(episodeProgress.shikimoriId, sid),
+        )
+      : eq(episodeProgress.userId, user.id);
+
   const items = getDb()
     .select()
     .from(episodeProgress)
-    .where(eq(episodeProgress.userId, user.id))
+    .where(filterByAnime)
     .all()
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return NextResponse.json({ items });

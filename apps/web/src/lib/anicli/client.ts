@@ -312,7 +312,11 @@ export async function resolveEpisodeSources(params: {
   if (params.skipAnilibria) q.set("skip_anilibria", "true");
 
   try {
-    return await anicliFetch<AnicliResolve>(`/resolve?${q.toString()}`, { fresh: true });
+    // Longer budget so parallel Alloha∥Collaps∥Kodik can finish; bridge cancels stragglers.
+    return await anicliFetch<AnicliResolve>(`/resolve?${q.toString()}`, {
+      fresh: true,
+      timeoutMs: 15000,
+    });
   } catch {
     return { found: false, sources: [], error: "bridge_unavailable" };
   }

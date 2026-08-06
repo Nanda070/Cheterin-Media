@@ -34,6 +34,13 @@ export type AdminHealth = {
   bridgeOk: boolean;
   catalogTotal: number | null;
   smtpConfigured: boolean;
+  processRssMb: number;
+  processUptime: string;
+  ramUsedMb: number | null;
+  ramTotalMb: number | null;
+  swapUsedMb: number | null;
+  swapTotalMb: number | null;
+  hanimeOk: boolean | null;
 };
 
 export type AdminCommentReport = {

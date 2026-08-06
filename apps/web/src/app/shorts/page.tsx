@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { ShortsGate } from "@/components/shorts-gate";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
-import { purgeExpiredShorts, shortsNotExpiredSql } from "@/lib/shorts/purge";
+import { shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +16,6 @@ function siteOrigin() {
 }
 
 export default function ShortsPage() {
-  purgeExpiredShorts();
-
   const db = getDb();
   const rows = db
     .select()

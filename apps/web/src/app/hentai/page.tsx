@@ -6,9 +6,9 @@ import {
 } from "@/components/hentai-card";
 import {
   anicliToAnime,
-  fetchUnifiedCatalog,
   fetchUnifiedSearch,
 } from "@/lib/anicli/client";
+import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
 import {
   ADULT_GENRE_LABEL,
   isAdultAnime,

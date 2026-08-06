@@ -2,12 +2,10 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
-import { purgeExpiredShorts, shortsNotExpiredSql } from "@/lib/shorts/purge";
+import { shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
 export async function GET(req: Request) {
-  purgeExpiredShorts();
-
   const url = new URL(req.url);
   const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") || 12)));
   const cursor = url.searchParams.get("cursor"); // ISO publishedAt of last item

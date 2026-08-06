@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -29,31 +29,48 @@ function isAllowedMediaUrl(value: string): boolean {
   return isHttpUrl(value);
 }
 
-export async function GET() {
-  const db = getDb();
-  const rows = db
-    .select()
-    .from(threads)
-    .where(eq(threads.status, "published"))
-    .orderBy(desc(threads.publishedAt))
-    .limit(50)
-    .all();
+function serializeThread(row: typeof threads.$inferSelect) {
+  return {
+    publicId: row.publicId,
+    title: row.title,
+    description: row.description,
+    imageUrl: row.imageUrl,
+    thumbnailUrl: row.thumbnailUrl,
+    authorUsername: row.authorUsername,
+    authorDisplayName: row.authorDisplayName,
+    status: row.status,
+    pinned: Boolean(row.pinned),
+    publishedAt:
+      row.publishedAt instanceof Date
+        ? row.publishedAt.toISOString()
+        : new Date(row.publishedAt as unknown as number).toISOString(),
+  };
+}
 
-  return NextResponse.json({
-    items: rows.map((row) => ({
-      publicId: row.publicId,
-      title: row.title,
-      description: row.description,
-      imageUrl: row.imageUrl,
-      thumbnailUrl: row.thumbnailUrl,
-      authorUsername: row.authorUsername,
-      authorDisplayName: row.authorDisplayName,
-      publishedAt:
-        row.publishedAt instanceof Date
-          ? row.publishedAt.toISOString()
-          : new Date(row.publishedAt as unknown as number).toISOString(),
-    })),
-  });
+export async function GET(req: Request) {
+  const user = await getCurrentUser();
+  const admin = Boolean(user?.isAdmin);
+  const url = new URL(req.url);
+  const includeHidden = admin && url.searchParams.get("all") === "1";
+
+  const db = getDb();
+  const rows = includeHidden
+    ? db
+        .select()
+        .from(threads)
+        .where(sql`${threads.status} != 'deleted'`)
+        .orderBy(desc(threads.pinned), desc(threads.publishedAt))
+        .limit(100)
+        .all()
+    : db
+        .select()
+        .from(threads)
+        .where(eq(threads.status, "published"))
+        .orderBy(desc(threads.pinned), desc(threads.publishedAt))
+        .limit(50)
+        .all();
+
+  return NextResponse.json({ items: rows.map(serializeThread) });
 }
 
 export async function POST(req: Request) {
@@ -118,6 +135,7 @@ export async function POST(req: Request) {
       authorUsername: user.username,
       authorDisplayName: user.displayName ?? null,
       status: "published",
+      pinned: false,
       publishedAt: now,
       createdAt: now,
     })

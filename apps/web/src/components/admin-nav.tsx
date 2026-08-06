@@ -3,7 +3,7 @@ import Link from "next/link";
 export function AdminNav({
   active,
 }: {
-  active: "users" | "rooms" | "moderation" | "health" | "shorts";
+  active: "users" | "rooms" | "moderation" | "health" | "shorts" | "threads";
 }) {
   const link = (href: string, key: typeof active, label: string) => {
     const on = active === key;
@@ -26,6 +26,7 @@ export function AdminNav({
       {link("/admin", "users", "Пользователи")}
       {link("/admin/rooms", "rooms", "Комнаты")}
       {link("/admin/shorts", "shorts", "Шортс")}
+      {link("/admin/threads", "threads", "Чредс")}
       {link("/admin/moderation", "moderation", "Жалобы")}
       {link("/admin/health", "health", "Health")}
     </nav>

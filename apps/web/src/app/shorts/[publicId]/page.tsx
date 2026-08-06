@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ShortsGate } from "@/components/shorts-gate";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
-import { purgeExpiredShorts, shortsNotExpiredSql } from "@/lib/shorts/purge";
+import { shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +21,6 @@ export default async function ShortByIdPage({
 }: {
   params: Promise<{ publicId: string }>;
 }) {
-  purgeExpiredShorts();
-
   const { publicId: raw } = await params;
   const publicId = decodeURIComponent(raw || "").trim();
   if (!publicId) notFound();

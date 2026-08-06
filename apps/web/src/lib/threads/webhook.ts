@@ -1,4 +1,4 @@
-import { absoluteUrl } from "@/lib/site-url";
+import { absolutePublicUrl, absoluteUrl, hasPublicSiteOrigin } from "@/lib/site-url";
 import { formatThreadFooter } from "@/lib/threads/format";
 
 const EMBED_COLOR = 0xff3b5c;
@@ -27,18 +27,21 @@ export async function sendThreadDiscordWebhook(
 ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
   const webhookUrl = getWebhookUrl();
 
-  const wallUrl = absoluteUrl(`/threads/${post.publicId}`);
   const title = post.title.trim();
   const body = post.description.trim();
 
   const embed: Record<string, unknown> = {
     title: "Открыть на стене",
-    url: wallUrl,
     color: EMBED_COLOR,
     footer: {
       text: formatThreadFooter(post.authorUsername, post.publishedAt).slice(0, 2048),
     },
   };
+
+  // Prefer a real public origin for the wall link; skip loopback-only SITE_URL.
+  if (hasPublicSiteOrigin()) {
+    embed.url = absoluteUrl(`/threads/${post.publicId}`);
+  }
 
   // Field `name` renders as a bold heading (clearer than description text).
   // No blank description lines → less gap above the large image.
@@ -54,11 +57,18 @@ export async function sendThreadDiscordWebhook(
     embed.description = body.slice(0, 4096);
   }
 
+  // Never attach image/thumbnail that resolve to 127.0.0.1 / localhost.
   const image = post.imageUrl?.trim();
-  if (image) embed.image = { url: absoluteUrl(image) };
+  if (image) {
+    const url = absolutePublicUrl(image);
+    if (url) embed.image = { url };
+  }
 
   const thumb = post.thumbnailUrl?.trim();
-  if (thumb) embed.thumbnail = { url: absoluteUrl(thumb) };
+  if (thumb) {
+    const url = absolutePublicUrl(thumb);
+    if (url) embed.thumbnail = { url };
+  }
 
   try {
     const res = await fetch(`${webhookUrl}?wait=true`, {

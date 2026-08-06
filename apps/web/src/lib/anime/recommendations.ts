@@ -1,7 +1,5 @@
-import {
-  anicliToAnime,
-  fetchUnifiedCatalog,
-} from "@/lib/anicli/client";
+import { anicliToAnime } from "@/lib/anicli/client";
+import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
 import {
   filterAdultAnime,
   filterAdultGenreMeta,
@@ -153,14 +151,22 @@ export async function loadHomeRecommendations(
   const cap = Math.min(Math.max(limit, 1), 24);
   const allowAdult = opts?.allowAdult ?? true;
   try {
+    // Unfiltered page-1 hits the disk snapshot SWR path when available.
+    // Rank locally by popularity/score so we keep snapshot SWR (no sort filter).
     const { results, meta } = await fetchUnifiedCatalog({
       page: 1,
       limit: Math.min(cap + 6, 48),
-      sort: "popular",
-      order: "desc",
     });
 
-    let items = filterAdultAnime(results.map(anicliToAnime), allowAdult);
+    const num = (v: unknown) =>
+      v != null && Number.isFinite(Number(v)) ? Number(v) : 0;
+    const ranked = [...results].sort((a, b) => {
+      const byPop = num(b.popularity) - num(a.popularity);
+      if (byPop !== 0) return byPop;
+      return num(b.score ?? b.rating) - num(a.score ?? a.rating);
+    });
+
+    let items = filterAdultAnime(ranked.map(anicliToAnime), allowAdult);
     if (items.length >= Math.min(8, cap)) {
       return items.slice(0, cap);
     }

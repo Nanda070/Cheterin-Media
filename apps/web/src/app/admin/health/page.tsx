@@ -1,3 +1,4 @@
+import { AdminCachePanel } from "@/components/admin-cache-panel";
 import { AdminNav } from "@/components/admin-nav";
 import { getAdminHealth } from "@/lib/admin/health";
 import { requireAdmin } from "@/lib/auth/session";
@@ -31,6 +32,15 @@ export default async function AdminHealthPage() {
   const me = await requireAdmin();
   const health = await getAdminHealth();
 
+  const ramLabel =
+    health.ramUsedMb != null && health.ramTotalMb != null
+      ? `${health.ramUsedMb} / ${health.ramTotalMb} МБ`
+      : "n/a";
+  const swapLabel =
+    health.swapUsedMb != null && health.swapTotalMb != null
+      ? `${health.swapUsedMb} / ${health.swapTotalMb} МБ`
+      : "n/a";
+
   return (
     <div className="page-wrap py-8 md:py-10">
       <h1 className="section-title !text-3xl">
@@ -42,11 +52,18 @@ export default async function AdminHealthPage() {
       </p>
       <AdminNav active="health" />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Status
           label="Bridge ping"
           value={health.bridgeOk ? "ok" : "unreachable"}
           ok={health.bridgeOk}
+        />
+        <Status
+          label="Hanime bridge"
+          value={
+            health.hanimeOk === null ? "—" : health.hanimeOk ? "ok" : "down"
+          }
+          ok={health.hanimeOk}
         />
         <Status
           label="Catalog total"
@@ -59,12 +76,34 @@ export default async function AdminHealthPage() {
           }
           ok={health.catalogTotal !== null ? true : null}
         />
+        <Status label="Next RSS" value={`${health.processRssMb} МБ`} />
+        <Status label="Next uptime" value={health.processUptime} />
+        <Status
+          label="RAM (host)"
+          value={ramLabel}
+          ok={
+            health.ramUsedMb != null && health.ramTotalMb != null
+              ? health.ramUsedMb / health.ramTotalMb < 0.9
+              : null
+          }
+        />
+        <Status
+          label="Swap (host)"
+          value={swapLabel}
+          ok={
+            health.swapUsedMb != null && health.swapTotalMb
+              ? health.swapUsedMb / Math.max(health.swapTotalMb, 1) < 0.5
+              : null
+          }
+        />
         <Status
           label="SMTP configured"
           value={health.smtpConfigured ? "yes" : "no"}
           ok={health.smtpConfigured}
         />
       </div>
+
+      <AdminCachePanel />
     </div>
   );
 }

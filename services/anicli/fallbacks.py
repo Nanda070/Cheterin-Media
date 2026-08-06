@@ -20,7 +20,7 @@ from typing import Any, Callable, Optional
 # Per-batch wall clock for parallel Alloha/Collaps/Kodik collect.
 # Kodik long-runners (One Piece 1000+) need headroom after API + first stream extract;
 # keep this modest — resolve_kodik itself is optimized to return iframe/HLS quickly.
-FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "10"))
+FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "6"))
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
