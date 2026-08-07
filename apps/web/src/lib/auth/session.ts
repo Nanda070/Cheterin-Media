@@ -58,40 +58,45 @@ export async function destroySession() {
 
 /** Request-scoped memo — layout header + page both call this. */
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE)?.value;
+    if (!token) return null;
 
-  const db = getDb();
-  const row = db
-    .select({
-      user: users,
-      expiresAt: sessions.expiresAt,
-      sessionId: sessions.id,
-    })
-    .from(sessions)
-    .innerJoin(users, eq(sessions.userId, users.id))
-    .where(eq(sessions.id, token))
-    .get();
+    const db = getDb();
+    const row = db
+      .select({
+        user: users,
+        expiresAt: sessions.expiresAt,
+        sessionId: sessions.id,
+      })
+      .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .where(eq(sessions.id, token))
+      .get();
 
-  if (!row) return null;
-  if (row.expiresAt.getTime() < Date.now()) {
-    db.delete(sessions).where(eq(sessions.id, row.sessionId)).run();
+    if (!row) return null;
+    if (row.expiresAt.getTime() < Date.now()) {
+      db.delete(sessions).where(eq(sessions.id, row.sessionId)).run();
+      return null;
+    }
+
+    if (row.user.banned) {
+      db.delete(sessions).where(eq(sessions.userId, row.user.id)).run();
+      cookieStore.delete(SESSION_COOKIE);
+      return null;
+    }
+
+    const isAdmin = isAdminUser(row.user);
+    return {
+      ...row.user,
+      isAdmin,
+      canViewAdult: isAdmin || Boolean(row.user.adultContent),
+    };
+  } catch {
+    // Static prerender (e.g. /_not-found) or unavailable/outdated DB — treat as logged out.
     return null;
   }
-
-  if (row.user.banned) {
-    db.delete(sessions).where(eq(sessions.userId, row.user.id)).run();
-    cookieStore.delete(SESSION_COOKIE);
-    return null;
-  }
-
-  const isAdmin = isAdminUser(row.user);
-  return {
-    ...row.user,
-    isAdmin,
-    canViewAdult: isAdmin || Boolean(row.user.adultContent),
-  };
 });
 
 /** Redirects to login (or home if signed in but not admin). */

@@ -54,6 +54,11 @@ function addColumnIfMissing(
   }
 }
 
+/** Run only after referenced columns exist (CREATE TABLE IF NOT EXISTS won't alter old tables). */
+function createIndexIfMissing(sqlite: Database.Database, sql: string) {
+  sqlite.exec(sql);
+}
+
 function ensureSchema(sqlite: Database.Database) {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -438,14 +443,13 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
-    CREATE INDEX IF NOT EXISTS idx_comments_episode ON comments(shikimori_id, episode);
     CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
     CREATE INDEX IF NOT EXISTS idx_user_categories_user ON user_categories(user_id);
     CREATE INDEX IF NOT EXISTS idx_category_items_cat ON user_category_items(category_id);
     CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships(addressee_id, status);
   `);
 
-  // Safe upgrades for existing local DBs created before cabinet fields.
+  // Safe upgrades for existing local/prod DBs (CREATE TABLE IF NOT EXISTS is a no-op).
   addColumnIfMissing(sqlite, "users", "bio", "bio TEXT");
   addColumnIfMissing(sqlite, "users", "avatar_url", "avatar_url TEXT");
   addColumnIfMissing(sqlite, "users", "discord_id", "discord_id TEXT");
@@ -475,12 +479,44 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "comments", "episode", "episode INTEGER");
   addColumnIfMissing(sqlite, "comments", "timestamp_seconds", "timestamp_seconds INTEGER");
   addColumnIfMissing(sqlite, "comments", "slug", "slug TEXT");
+  // Must run after comments.episode exists — old DBs lack the column; indexing earlier threw
+  // SqliteError: no such column: episode during getDb() (root layout /_not-found prerender).
+  createIndexIfMissing(
+    sqlite,
+    "CREATE INDEX IF NOT EXISTS idx_comments_episode ON comments(shikimori_id, episode)",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "episode_progress",
+    "episode",
+    "episode INTEGER NOT NULL DEFAULT 1",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "episode_progress",
+    "seconds",
+    "seconds INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "episode_progress", "poster", "poster TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "rooms",
+    "episode",
+    "episode INTEGER NOT NULL DEFAULT 1",
+  );
   addColumnIfMissing(
     sqlite,
     "rooms",
     "sync_revision",
     "sync_revision INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(
+    sqlite,
+    "room_queue",
+    "episode",
+    "episode INTEGER NOT NULL DEFAULT 1",
+  );
+  addColumnIfMissing(sqlite, "anime_skip_marks", "episode", "episode INTEGER");
 }
 
 export function getDb() {

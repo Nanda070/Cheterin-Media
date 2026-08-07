@@ -32,9 +32,14 @@ function ensureDefaults() {
 /** Effective flag: env force-disable wins over DB. */
 export function isFeatureEnabled(key: FeatureFlagKey): boolean {
   if (envForcedOff(key)) return false;
-  ensureDefaults();
-  const row = getDb().select().from(featureFlags).where(eq(featureFlags.key, key)).get();
-  return row?.enabled !== false;
+  try {
+    ensureDefaults();
+    const row = getDb().select().from(featureFlags).where(eq(featureFlags.key, key)).get();
+    return row?.enabled !== false;
+  } catch {
+    // Root layout calls this during /_not-found prerender; never fail the build if DB is mid-migrate or missing.
+    return true;
+  }
 }
 
 export function getAllFeatureFlags(): Array<{
