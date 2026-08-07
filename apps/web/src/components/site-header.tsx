@@ -1,18 +1,26 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isFeatureEnabled } from "@/lib/features/flags";
 import { HeaderSearch } from "@/components/header-search";
 import { RandomAnimeButton } from "@/components/random-anime-button";
 import { SiteHeaderActions } from "@/components/site-header-actions";
 import { UserMenu } from "@/components/user-menu";
 
-export async function SiteHeader() {
+export async function SiteHeader({
+  shortsEnabled = true,
+  threadsEnabled = true,
+}: {
+  shortsEnabled?: boolean;
+  threadsEnabled?: boolean;
+}) {
   const user = await getCurrentUser();
+  const hanimeEnabled = isFeatureEnabled("hanime");
   const userPayload = user
     ? {
         username: user.username,
         avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
-        canViewAdult: user.canViewAdult,
+        canViewAdult: user.canViewAdult && hanimeEnabled,
       }
     : null;
 
@@ -31,7 +39,11 @@ export async function SiteHeader() {
 
           <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-3">
             <RandomAnimeButton />
-            <SiteHeaderActions user={userPayload} />
+            <SiteHeaderActions
+              user={userPayload}
+              shortsEnabled={shortsEnabled}
+              threadsEnabled={threadsEnabled}
+            />
           </div>
         </div>
       </header>
@@ -47,22 +59,24 @@ export async function SiteHeader() {
           <HeaderSearch compact />
           <div className="flex shrink-0 items-center gap-1">
             <RandomAnimeButton />
-            <Link href="/threads" className="icon-btn" title="Чредс" aria-label="Чредс">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <path
-                  d="M5 6h14M5 12h14M5 18h10"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </Link>
+            {threadsEnabled ? (
+              <Link href="/threads" className="icon-btn" title="Чредs" aria-label="Чредs">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path
+                    d="M5 6h14M5 12h14M5 18h10"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </Link>
+            ) : null}
             {userPayload ? (
               <UserMenu
                 username={userPayload.username}
                 avatarUrl={userPayload.avatarUrl}
                 isAdmin={userPayload.isAdmin}
-                canViewAdult={userPayload.canViewAdult}
+                canViewAdult={userPayload.canViewAdult && hanimeEnabled}
               />
             ) : null}
           </div>

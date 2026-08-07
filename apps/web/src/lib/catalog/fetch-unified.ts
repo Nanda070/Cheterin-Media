@@ -10,6 +10,7 @@ import {
   getCachedCatalogPage,
   rememberCatalogSnapshot,
 } from "@/lib/catalog/snapshot";
+import { bumpSnapshotHit, bumpSnapshotMiss } from "@/lib/watch/resolve-guard";
 
 /** Min gap between background revalidations (avoids refresh:true storms). */
 const BG_THROTTLE_MS = 5 * 60 * 1000;
@@ -60,6 +61,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
     const cached = getCachedCatalogPage({ page, limit });
     // Fresh: serve disk snapshot only — no background refresh.
     if (cached && !cached.stale) {
+      bumpSnapshotHit();
       return {
         results: cached.results as AnicliReleaseCard[],
         meta: cached.meta,
@@ -67,6 +69,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
     }
     // Stale: serve snapshot + one throttled background refresh (not live in parallel).
     if (cached?.stale) {
+      bumpSnapshotHit();
       refreshInBackground();
       return {
         results: cached.results as AnicliReleaseCard[],
@@ -76,6 +79,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
   }
 
   try {
+    bumpSnapshotMiss();
     const live = await fetchUnifiedCatalogLive(opts);
     if (!hasFilters && page === 1 && live.results.length && limit >= 36) {
       rememberCatalogSnapshot(live.results, live.meta);

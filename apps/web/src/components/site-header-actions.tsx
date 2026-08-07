@@ -5,6 +5,8 @@ import { UserMenu } from "@/components/user-menu";
 
 export function SiteHeaderActions({
   user,
+  shortsEnabled = true,
+  threadsEnabled = true,
 }: {
   user: {
     username: string;
@@ -12,15 +14,21 @@ export function SiteHeaderActions({
     isAdmin?: boolean;
     canViewAdult?: boolean;
   } | null;
+  shortsEnabled?: boolean;
+  threadsEnabled?: boolean;
 }) {
   return (
     <>
-      <Link href="/shorts" className="icon-btn" title="Шортс" aria-label="Шортс">
-        <ShortsIcon />
-      </Link>
-      <Link href="/threads" className="icon-btn" title="Чредс" aria-label="Чредс">
-        <ThreadsIcon />
-      </Link>
+      {shortsEnabled ? (
+        <Link href="/shorts" className="icon-btn" title="Шортс" aria-label="Шортс">
+          <ShortsIcon />
+        </Link>
+      ) : null}
+      {threadsEnabled ? (
+        <Link href="/threads" className="icon-btn" title="Чредs" aria-label="Чредs">
+          <ThreadsIcon />
+        </Link>
+      ) : null}
       <Link href="/schedule" className="icon-btn" title="Расписание" aria-label="Расписание">
         <CalendarIcon />
       </Link>

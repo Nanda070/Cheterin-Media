@@ -16,9 +16,22 @@ type Room = {
   hostName: string;
   hostId?: string | null;
   shikimoriId: number;
+  syncRevision?: number;
+};
+
+type QueueItem = {
+  id: string;
+  slug: string;
+  title: string;
+  shikimoriId: number;
+  episode: number;
+  position: number;
 };
 
 type Message = { id: string; sender: string; body: string };
+type Reaction = { id: string; sender: string; emoji: string };
+
+const REACTION_EMOJIS = ["🔥", "😂", "👍", "❤️", "😮"] as const;
 
 export function RoomView({
   initialRoom,
@@ -33,7 +46,9 @@ export function RoomView({
 }) {
   const code = initialRoom.code;
   const [room, setRoom] = useState<Room>(initialRoom);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
   const [text, setText] = useState("");
   const [sender, setSender] = useState("Гость");
   const [apiIsHost, setApiIsHost] = useState(initialIsHost);
@@ -41,6 +56,7 @@ export function RoomView({
   const [copied, setCopied] = useState(false);
   const playerRef = useRef<RoomPlayerHandle>(null);
   const copyTimer = useRef<number | null>(null);
+  const lastSyncRevision = useRef(initialRoom.syncRevision ?? 0);
 
   const isHost = useMemo(() => {
     if (apiIsHost) return true;
@@ -66,13 +82,21 @@ export function RoomView({
     const data = await res.json();
     setRoom(data.room);
     setMessages(data.messages || []);
+    setQueue(data.queue || []);
+    setReactions(data.reactions || []);
     setApiIsHost(Boolean(data.isHost));
+
+    const rev = Number(data.room?.syncRevision) || 0;
+    if (rev !== lastSyncRevision.current) {
+      lastSyncRevision.current = rev;
+    }
   }
 
   useEffect(() => {
     void refresh();
     const id = window.setInterval(() => void refresh(), 1500);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   useEffect(() => {
@@ -110,6 +134,66 @@ export function RoomView({
       }),
     });
     await refresh();
+  }
+
+  async function sendReaction(emoji: string) {
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, react: emoji, sender }),
+    });
+    await refresh();
+  }
+
+  async function queueAddCurrent() {
+    if (!isHost) return;
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code,
+        queueAdd: {
+          slug: room.slug,
+          title: room.title,
+          shikimoriId: room.shikimoriId,
+          episode: room.episode,
+        },
+      }),
+    });
+    await refresh();
+  }
+
+  async function queueRemove(id: string) {
+    if (!isHost) return;
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, queueRemove: id }),
+    });
+    await refresh();
+  }
+
+  async function queuePlayNext() {
+    if (!isHost || !queue.length) return;
+    const next = [...queue].sort((a, b) => a.position - b.position)[0];
+    if (!next) return;
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code,
+        episode: next.episode,
+        slug: next.slug,
+        title: next.title,
+        shikimoriId: next.shikimoriId,
+        playing: true,
+        currentTime: 0,
+        queuePlayNext: next.id,
+      }),
+    });
+    window.location.assign(
+      `/watch/${next.slug}/${next.episode}?room=${encodeURIComponent(code)}`,
+    );
   }
 
   const copyInvite = useCallback(async () => {
@@ -191,6 +275,28 @@ export function RoomView({
         </div>
       </div>
 
+      <div className="mb-3 flex flex-wrap gap-2">
+        {REACTION_EMOJIS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            className="rounded-full border border-white/10 bg-white/[.04] px-3 py-1.5 text-lg hover:border-[var(--accent)]/40"
+            onClick={() => void sendReaction(emoji)}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+      {reactions.length ? (
+        <div className="mb-4 flex flex-wrap gap-2 text-sm">
+          {reactions.slice(-12).map((r) => (
+            <span key={r.id} className="rounded-full bg-white/[.06] px-2 py-0.5">
+              {r.emoji} <span className="text-[var(--muted)]">{r.sender}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,1fr)] lg:gap-5">
         <div className="min-w-0 space-y-3">
           <RoomPlayer
@@ -203,9 +309,62 @@ export function RoomView({
           />
           <p className="text-xs text-[var(--muted)]">
             Статус: {room.playing ? "▶ playing" : "⏸ paused"} · t=
-            {Math.floor(room.currentTime)}s
+            {Math.floor(room.currentTime)}s · rev={room.syncRevision ?? 0}
             {isHost ? " · вы хост" : " · гость (локальный seek без синка)"}
           </p>
+
+          <div className="card-panel p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="font-logo text-lg font-bold">Очередь</h2>
+              {isHost ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-ghost !px-2 !py-1 text-xs"
+                    onClick={() => void queueAddCurrent()}
+                  >
+                    + текущая
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary !px-2 !py-1 text-xs disabled:opacity-40"
+                    disabled={!queue.length}
+                    onClick={() => void queuePlayNext()}
+                  >
+                    Следующая
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            <div className="space-y-2">
+              {queue.length ? (
+                queue
+                  .slice()
+                  .sort((a, b) => a.position - b.position)
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white/[.04] px-3 py-2 text-sm"
+                    >
+                      <span className="min-w-0 truncate">
+                        {item.title} · эп {item.episode}
+                      </span>
+                      {isHost ? (
+                        <button
+                          type="button"
+                          className="text-xs text-[var(--danger)] hover:underline"
+                          onClick={() => void queueRemove(item.id)}
+                        >
+                          убрать
+                        </button>
+                      ) : null}
+                    </div>
+                  ))
+              ) : (
+                <p className="text-sm text-[var(--muted)]">Очередь пуста</p>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="card-panel flex min-h-[320px] flex-col p-4 lg:min-h-[420px]">
@@ -225,7 +384,6 @@ export function RoomView({
               onChange={(e) => {
                 const v = e.target.value;
                 setSender(v);
-                // Guest room: matching host nick restores host claim in this tab
                 if (!room.hostId && v.trim() === room.hostName) {
                   saveRoomHostClaim(code, v.trim());
                   setGuestClaim(v.trim());

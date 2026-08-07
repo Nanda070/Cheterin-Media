@@ -4,6 +4,7 @@ import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import type { AdminHealth } from "@/lib/admin/types";
 import { checkHanimeHealth } from "@/lib/hanime/client";
 import { getSmtpConfig } from "@/lib/mail/smtp";
+import { getResolveMetricsSummary } from "@/lib/watch/resolve-guard";
 
 function readMemInfo(): { ramUsedMb: number | null; ramTotalMb: number | null; swapUsedMb: number | null; swapTotalMb: number | null } {
   const empty = {
@@ -75,6 +76,8 @@ export async function getAdminHealth(): Promise<AdminHealth> {
     hanimeOk = false;
   }
 
+  const resolveMetrics = getResolveMetricsSummary();
+
   return {
     bridgeOk,
     catalogTotal,
@@ -86,5 +89,9 @@ export async function getAdminHealth(): Promise<AdminHealth> {
     swapUsedMb: mem.swapUsedMb,
     swapTotalMb: mem.swapTotalMb,
     hanimeOk,
+    resolveP95Ms: resolveMetrics.resolveP95Ms,
+    resolve502Count: resolveMetrics.resolve502Count,
+    gateway502Total: resolveMetrics.gateway502Total,
+    snapshotHitRate: resolveMetrics.snapshotHitRate,
   };
 }

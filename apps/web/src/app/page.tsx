@@ -1,6 +1,7 @@
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { CarouselRail } from "@/components/carousel-rail";
 import { ContinueWatching } from "@/components/continue-watching";
+import { FriendsWatchingRail } from "@/components/friends-watching-rail";
 import { GuestMerge } from "@/components/guest-merge";
 import { HeroCarousel } from "@/components/hero-carousel";
 import {
@@ -56,6 +57,7 @@ export default async function HomePage() {
       <GuestMerge enabled={Boolean(user)} />
       <HeroCarousel items={heroItems} />
       <ContinueWatching />
+      {user ? <FriendsWatchingRail /> : null}
 
       <section className="page-wrap mt-10 md:mt-12">
         <div className="mb-2 flex items-end justify-between gap-3">
@@ -75,6 +77,48 @@ export default async function HomePage() {
             const slug = anilibriaSlug(item);
             return (
               <Link key={item.id} href={`/anime/${slug}`} className="anime-card">
+                <div className="anime-card-poster-wrapper">
+                  {item.poster ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.poster}
+                      alt=""
+                      className="anime-card-poster"
+                      loading="lazy"
+                    />
+                  ) : null}
+                  <div className="anime-card-score">онгоинг</div>
+                </div>
+                <p className="anime-card-title">{item.title}</p>
+              </Link>
+            );
+          })}
+          {!ongoing.length ? (
+            <div className="card-panel min-w-[16rem] shrink-0 p-5 text-sm text-[var(--muted)]">
+              Сервис видео временно недоступен
+            </div>
+          ) : null}
+        </CarouselRail>
+      </section>
+
+      <section className="page-wrap mt-10 md:mt-12">
+        <div className="mb-2 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="section-title">
+              <span className="section-bar" />
+              На этой неделе
+            </h2>
+            <p className="section-sub">Все онгоинги сезона</p>
+          </div>
+          <Link href="/schedule" className="text-sm font-semibold text-[var(--accent)] hover:underline">
+            Расписание
+          </Link>
+        </div>
+        <CarouselRail ariaLabel="На этой неделе">
+          {ongoing.slice(0, 24).map((item) => {
+            const slug = anilibriaSlug(item);
+            return (
+              <Link key={`week-${item.id}`} href={`/anime/${slug}`} className="anime-card">
                 <div className="anime-card-poster-wrapper">
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element

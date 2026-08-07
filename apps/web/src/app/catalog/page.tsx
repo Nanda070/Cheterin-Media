@@ -49,11 +49,16 @@ export default async function CatalogPage({
     genre?: string | string[];
     sort?: string;
     order?: string;
+    season?: string;
+    status?: string;
+    studio?: string;
+    hasPlayer?: string;
   }>;
 }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
   const allowAdult = Boolean(user?.canViewAdult);
-  const { q, page: pageRaw, sort: sortRaw, order: orderRaw } = params;
+  const { q, page: pageRaw, sort: sortRaw, order: orderRaw, season, status, studio } = params;
+  const hasPlayer = params.hasPlayer === "1" || params.hasPlayer === "true";
   const selectedGenresRaw = parseGenres(params.genre);
   // Adult genre is only via /hentai — never as a catalog filter chip/URL.
   const requestedAdultGenre = selectedGenresRaw.some(isAdultGenreName);
@@ -80,7 +85,8 @@ export default async function CatalogPage({
 
   // Live multi-source search when only ?q= (no filters) — preserve previous behavior.
   // With genre/sort, prefer cached unified catalog (server-side filter/sort).
-  const useLiveSearch = Boolean(query) && !genreParam && !sort;
+  const useLiveSearch =
+    Boolean(query) && !genreParam && !sort && !status && !season && !studio && !hasPlayer;
 
   if (useLiveSearch) {
     // Search + genre chips in parallel — chips come from warm browse cache.
@@ -112,6 +118,24 @@ export default async function CatalogPage({
     if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
   }
 
+  if (status === "ongoing") {
+    items = items.filter((a) => a.status === "ongoing");
+  } else if (status === "released") {
+    items = items.filter((a) => a.status === "released" || a.status === "anons");
+  }
+  if (hasPlayer) {
+    items = items.filter((a) => Array.isArray(a.providers) && a.providers.length > 0);
+  }
+  if (season?.trim()) {
+    const needle = season.trim().toLowerCase();
+    const yearMatch = needle.match(/\d{4}/);
+    items = items.filter((a) => {
+      const sy = (a.season || "").toLowerCase();
+      if (yearMatch && sy.includes(yearMatch[0]!)) return true;
+      return sy.includes(needle);
+    });
+  }
+
   const hasNext =
     !useLiveSearch &&
     (typeof catalogTotal === "number"
@@ -124,6 +148,10 @@ export default async function CatalogPage({
       genre: selectedGenres,
       sort,
       order,
+      season,
+      status,
+      studio,
+      hasPlayer: hasPlayer || undefined,
       page: p,
     });
 
@@ -141,6 +169,9 @@ export default async function CatalogPage({
         sort={sort}
         order={order}
         genres={genreMeta}
+        status={status}
+        season={season}
+        hasPlayer={hasPlayer}
       />
 
       <div className="mt-8">

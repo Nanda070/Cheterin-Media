@@ -41,6 +41,10 @@ export type AdminHealth = {
   swapUsedMb: number | null;
   swapTotalMb: number | null;
   hanimeOk: boolean | null;
+  resolveP95Ms: number | null;
+  resolve502Count: number;
+  gateway502Total: number;
+  snapshotHitRate: number | null;
 };
 
 export type AdminCommentReport = {

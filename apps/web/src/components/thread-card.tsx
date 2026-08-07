@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { DISCORD_INVITE } from "@/lib/utils";
 import { formatThreadWallDate } from "@/lib/threads/format";
 
@@ -29,12 +29,52 @@ export function ThreadCard({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [likeCount, setLikeCount] = useState(0);
+  const [liked, setLiked] = useState(false);
+
+  useEffect(() => {
+    void fetch(
+      `/api/reactions?targetType=thread&targetId=${encodeURIComponent(post.publicId)}`,
+    )
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { count?: number; liked?: boolean } | null) => {
+        if (!data) return;
+        setLikeCount(data.count ?? 0);
+        setLiked(Boolean(data.liked));
+      })
+      .catch(() => undefined);
+  }, [post.publicId]);
 
   const at =
     post.publishedAt instanceof Date
       ? post.publishedAt
       : new Date(post.publishedAt);
   const author = post.authorDisplayName || post.authorUsername;
+
+  function toggleLike() {
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/reactions", {
+          method: liked ? "DELETE" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetType: "thread",
+            targetId: post.publicId,
+            emoji: "❤️",
+          }),
+        });
+        if (res.status === 401) {
+          setError("Нужен вход");
+          return;
+        }
+        if (!res.ok) return;
+        setLiked(!liked);
+        setLikeCount((c) => Math.max(0, c + (liked ? -1 : 1)));
+      } catch {
+        /* ignore */
+      }
+    });
+  }
 
   function deletePost() {
     if (!confirm("Удалить этот чредс с сайта?")) return;
@@ -130,6 +170,21 @@ export function ThreadCard({
         </div>
 
         {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 text-sm transition ${
+              liked
+                ? "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "border-white/10 text-white/60 hover:text-white"
+            }`}
+            disabled={pending}
+            onClick={() => toggleLike()}
+          >
+            ❤️ {likeCount > 0 ? likeCount : ""}
+          </button>
+        </div>
       </div>
     </article>
   );

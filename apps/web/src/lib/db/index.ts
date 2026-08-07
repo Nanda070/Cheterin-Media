@@ -75,6 +75,8 @@ function ensureSchema(sqlite: Database.Database) {
       totp_enabled INTEGER NOT NULL DEFAULT 0,
       totp_backup_codes TEXT,
       hidden_default_lists TEXT,
+      activity_visible TEXT NOT NULL DEFAULT 'friends',
+      shikimori_username TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -172,6 +174,9 @@ function ensureSchema(sqlite: Database.Database) {
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       shikimori_id INTEGER NOT NULL,
       body TEXT NOT NULL,
+      episode INTEGER,
+      timestamp_seconds INTEGER,
+      slug TEXT,
       created_at INTEGER NOT NULL
     );
 
@@ -207,6 +212,15 @@ function ensureSchema(sqlite: Database.Database) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair ON friendships(requester_id, addressee_id);
 
+    CREATE TABLE IF NOT EXISTS user_follows (
+      id TEXT PRIMARY KEY NOT NULL,
+      follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      following_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS user_follows_pair ON user_follows(follower_id, following_id);
+    CREATE INDEX IF NOT EXISTS idx_user_follows_following ON user_follows(following_id);
+
     CREATE TABLE IF NOT EXISTS rooms (
       id TEXT PRIMARY KEY NOT NULL,
       code TEXT NOT NULL UNIQUE,
@@ -218,9 +232,32 @@ function ensureSchema(sqlite: Database.Database) {
       episode INTEGER NOT NULL DEFAULT 1,
       playing INTEGER NOT NULL DEFAULT 0,
       current_time REAL NOT NULL DEFAULT 0,
+      sync_revision INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS room_queue (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      episode INTEGER NOT NULL DEFAULT 1,
+      position INTEGER NOT NULL DEFAULT 0,
+      added_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_room_queue_room ON room_queue(room_id, position);
+
+    CREATE TABLE IF NOT EXISTS room_reactions (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_room_reactions_room ON room_reactions(room_id, created_at);
 
     CREATE TABLE IF NOT EXISTS room_messages (
       id TEXT PRIMARY KEY NOT NULL,
@@ -319,9 +356,89 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_threads_status_published ON threads(status, published_at);
     CREATE INDEX IF NOT EXISTS idx_threads_public_id ON threads(public_id);
 
+    CREATE TABLE IF NOT EXISTS content_reactions (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      emoji TEXT NOT NULL DEFAULT '❤️',
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS content_reactions_unique
+      ON content_reactions(user_id, target_type, target_id, emoji);
+    CREATE INDEX IF NOT EXISTS idx_content_reactions_target
+      ON content_reactions(target_type, target_id);
+
+    CREATE TABLE IF NOT EXISTS background_jobs (
+      id TEXT PRIMARY KEY NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      scheduled_at INTEGER NOT NULL,
+      started_at INTEGER,
+      finished_at INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_background_jobs_status
+      ON background_jobs(status, scheduled_at);
+
+    CREATE TABLE IF NOT EXISTS feature_flags (
+      key TEXT PRIMARY KEY NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS resolve_cache (
+      cache_key TEXT PRIMARY KEY NOT NULL,
+      body TEXT NOT NULL,
+      status INTEGER NOT NULL DEFAULT 200,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_resolve_cache_expires ON resolve_cache(expires_at);
+
+    CREATE TABLE IF NOT EXISTS resolve_metrics (
+      id TEXT PRIMARY KEY NOT NULL,
+      latency_ms INTEGER NOT NULL,
+      status INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_resolve_metrics_created ON resolve_metrics(created_at);
+
+    CREATE TABLE IF NOT EXISTS catalog_metrics (
+      id TEXT PRIMARY KEY NOT NULL,
+      snapshot_hits INTEGER NOT NULL DEFAULT 0,
+      snapshot_misses INTEGER NOT NULL DEFAULT 0,
+      gateway_502 INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS anime_skip_marks (
+      id TEXT PRIMARY KEY NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      episode INTEGER,
+      opening_end INTEGER,
+      ending_start INTEGER,
+      created_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS anime_skip_marks_unique
+      ON anime_skip_marks(shikimori_id, episode);
+
+    CREATE TABLE IF NOT EXISTS search_history (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      query TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_search_history_user ON search_history(user_id, created_at);
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
+    CREATE INDEX IF NOT EXISTS idx_comments_episode ON comments(shikimori_id, episode);
     CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
     CREATE INDEX IF NOT EXISTS idx_user_categories_user ON user_categories(user_id);
     CREATE INDEX IF NOT EXISTS idx_category_items_cat ON user_category_items(category_id);
@@ -347,7 +464,23 @@ function ensureSchema(sqlite: Database.Database) {
     "adult_content",
     "adult_content INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "activity_visible",
+    "activity_visible TEXT NOT NULL DEFAULT 'friends'",
+  );
+  addColumnIfMissing(sqlite, "users", "shikimori_username", "shikimori_username TEXT");
   addColumnIfMissing(sqlite, "threads", "pinned", "pinned INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "comments", "episode", "episode INTEGER");
+  addColumnIfMissing(sqlite, "comments", "timestamp_seconds", "timestamp_seconds INTEGER");
+  addColumnIfMissing(sqlite, "comments", "slug", "slug TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "rooms",
+    "sync_revision",
+    "sync_revision INTEGER NOT NULL DEFAULT 0",
+  );
 }
 
 export function getDb() {

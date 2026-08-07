@@ -18,6 +18,7 @@ import {
 import { UserAvatar } from "@/components/user-avatar";
 import { CategoriesManager } from "@/components/categories-manager";
 import { ListExportButtons } from "@/components/list-export-buttons";
+import { PrivacySettings, ShikimoriImport } from "@/components/settings-privacy";
 import {
   SETTINGS_TABS,
   type SettingsTabId,
@@ -37,6 +38,8 @@ type Props = {
     emailPending: string | null;
     totpEnabled: boolean;
     backupCodesCount: number;
+    activityVisible: string;
+    shikimoriUsername: string | null;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;
@@ -625,6 +628,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
             <SectionHead title="Списки">
               Стандартные статусы и свои списки — одно и то же. На тайтле: «В список».
             </SectionHead>
+            <PrivacySettings initial={user.activityVisible} />
+            <ShikimoriImport initialUsername={user.shikimoriUsername} />
             <div className="mb-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
               <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
                 Экспорт

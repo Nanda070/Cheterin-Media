@@ -5,6 +5,8 @@ import { NavProgress } from "@/components/nav-progress";
 import { PwaRegister } from "@/components/pwa-register";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { WhatsNewBanner } from "@/components/whats-new-banner";
+import { isFeatureEnabled } from "@/lib/features/flags";
 import "./globals.css";
 
 const montserrat = Montserrat_Alternates({
@@ -62,11 +64,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const shortsEnabled = isFeatureEnabled("shorts");
+  const threadsEnabled = isFeatureEnabled("threads");
+
   return (
     <html
       lang="ru"
@@ -74,10 +79,11 @@ export default function RootLayout({
     >
       <body className="flex min-h-screen flex-col antialiased">
         <NavProgress />
-        <SiteHeader />
+        <SiteHeader shortsEnabled={shortsEnabled} threadsEnabled={threadsEnabled} />
         <main className="relative z-10 flex-1">{children}</main>
         <SiteFooter />
-        <MobileTabbar />
+        <MobileTabbar shortsEnabled={shortsEnabled} threadsEnabled={threadsEnabled} />
+        <WhatsNewBanner />
         <PwaRegister />
       </body>
     </html>

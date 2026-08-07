@@ -3,6 +3,7 @@ import type { StreamProvider } from "@/lib/anicli/client";
 const PROVIDER_KEY = "chetmedia.player.provider";
 const VOICE_KEY = "chetmedia.player.voice";
 const QUALITY_KEY = "chetmedia.player.quality";
+const AUTO_SKIP_OP_KEY = "chetmedia.player.autoSkipOp";
 
 const STREAM_PROVIDERS: readonly StreamProvider[] = [
   "anilibria",
@@ -86,6 +87,25 @@ export function setPlayerQuality(quality: number) {
   try {
     if (!Number.isFinite(quality) || quality <= 0) return;
     localStorage.setItem(QUALITY_KEY, String(Math.round(quality)));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+/** Auto-skip opening when metadata is present. */
+export function getAutoSkipOpening(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return localStorage.getItem(AUTO_SKIP_OP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAutoSkipOpening(enabled: boolean) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(AUTO_SKIP_OP_KEY, enabled ? "1" : "0");
   } catch {
     /* ignore quota / private mode */
   }

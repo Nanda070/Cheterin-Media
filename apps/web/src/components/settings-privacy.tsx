@@ -1,0 +1,134 @@
+"use client";
+
+import { useState } from "react";
+
+const OPTIONS = [
+  { value: "private", label: "Только я" },
+  { value: "friends", label: "Друзья" },
+  { value: "followers", label: "Друзья и подписчики" },
+  { value: "public", label: "Все" },
+] as const;
+
+export function PrivacySettings({ initial }: { initial: string }) {
+  const [value, setValue] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(next: string) {
+    setBusy(true);
+    setMsg(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/settings/privacy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activityVisible: next }),
+      });
+      if (!res.ok) {
+        setError("Не удалось сохранить");
+        return;
+      }
+      setValue(next);
+      setMsg("Сохранено");
+    } catch {
+      setError("Ошибка сети");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+        Приватность активности
+      </p>
+      <p className="mb-3 text-sm text-[var(--muted)]">
+        Кто видит «смотрит сейчас» и ленту друзей
+      </p>
+      <select
+        className="catalog-sort-select w-full max-w-sm"
+        value={value}
+        disabled={busy}
+        onChange={(e) => void save(e.target.value)}
+      >
+        {OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+      {msg ? <p className="mt-2 text-sm text-[var(--success)]">{msg}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+    </div>
+  );
+}
+
+export function ShikimoriImport({ initialUsername }: { initialUsername?: string | null }) {
+  const [username, setUsername] = useState(initialUsername || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function importLists() {
+    const name = username.trim();
+    if (!name) return;
+    setBusy(true);
+    setMsg(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/lists/shikimori", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import", username: name }),
+      });
+      const data = (await res.json()) as { error?: string; imported?: number };
+      if (res.status === 404) {
+        setError("Пользователь Shikimori не найден");
+        return;
+      }
+      if (!res.ok) {
+        setError(data.error || "Импорт не удался");
+        return;
+      }
+      setMsg(
+        typeof data.imported === "number"
+          ? `Импортировано записей: ${data.imported}`
+          : "Импорт завершён",
+      );
+    } catch {
+      setError("Ошибка сети");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+        Shikimori
+      </p>
+      <p className="mb-3 text-sm text-[var(--muted)]">
+        Импорт списков по публичному юзернейму
+      </p>
+      <div className="flex max-w-md flex-wrap gap-2">
+        <input
+          className="input min-w-[10rem] flex-1"
+          placeholder="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn btn-primary text-sm"
+          disabled={busy}
+          onClick={() => void importLists()}
+        >
+          {busy ? "…" : "Импорт"}
+        </button>
+      </div>
+      {msg ? <p className="mt-2 text-sm text-[var(--success)]">{msg}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+    </div>
+  );
+}

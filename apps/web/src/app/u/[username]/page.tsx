@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/user-avatar";
+import { FollowButton } from "@/components/follow-button";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
@@ -127,7 +128,17 @@ export default async function ProfilePage({
             <Link href="/settings" className="btn btn-primary !rounded-xl self-start">
               Редактировать
             </Link>
-          ) : null}
+          ) : (
+            <div className="flex flex-col items-start gap-2 self-start">
+              <FollowButton username={user.username} viewerLoggedIn={Boolean(me)} />
+              {user.activityVisible === "friends" || user.activityVisible === "private" ? (
+                <p className="max-w-xs text-xs text-[var(--muted)]">
+                  Активность видна только друзьям
+                  {user.activityVisible === "private" ? " (или скрыта)" : ""}.
+                </p>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="mt-10 flex flex-wrap gap-6 border-y border-white/[.06] py-5 text-sm">

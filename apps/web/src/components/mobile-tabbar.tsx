@@ -3,15 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const tabs: { href: string; label: string }[] = [
-  { href: "/", label: "Главная" },
-  { href: "/catalog", label: "Каталог" },
-  { href: "/schedule", label: "Расписание" },
-  { href: "/settings", label: "Кабинет" },
-];
-
-export function MobileTabbar() {
+export function MobileTabbar({
+  shortsEnabled = true,
+  threadsEnabled = true,
+}: {
+  shortsEnabled?: boolean;
+  threadsEnabled?: boolean;
+}) {
   const pathname = usePathname();
+
+  const tabs: { href: string; label: string }[] = [
+    { href: "/", label: "Главная" },
+    { href: "/catalog", label: "Каталог" },
+    { href: "/schedule", label: "Расписание" },
+  ];
+  if (shortsEnabled) tabs.push({ href: "/shorts", label: "Шортс" });
+  if (threadsEnabled) tabs.push({ href: "/threads", label: "Чредs" });
+  tabs.push({ href: "/settings", label: "Кабинет" });
 
   return (
     <nav className="mobile-tabbar">
@@ -20,7 +28,8 @@ export function MobileTabbar() {
           tab.href === "/"
             ? pathname === "/"
             : pathname.startsWith(tab.href) ||
-              (tab.href === "/settings" && (pathname.startsWith("/list") || pathname.startsWith("/u/")));
+              (tab.href === "/settings" &&
+                (pathname.startsWith("/list") || pathname.startsWith("/u/")));
         return (
           <Link
             key={tab.href}

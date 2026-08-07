@@ -121,6 +121,8 @@ export function ShortsFeed({
   const [reportBusy, setReportBusy] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [liked, setLiked] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -145,6 +147,40 @@ export function ShortsFeed({
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    if (!active?.publicId) return;
+    void fetch(
+      `/api/reactions?targetType=short&targetId=${encodeURIComponent(active.publicId)}`,
+    )
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { count?: number; liked?: boolean } | null) => {
+        if (!data) return;
+        setLikeCount(data.count ?? 0);
+        setLiked(Boolean(data.liked));
+      })
+      .catch(() => undefined);
+  }, [active?.publicId]);
+
+  async function toggleLike() {
+    if (!active) return;
+    try {
+      const res = await fetch("/api/reactions", {
+        method: liked ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetType: "short",
+          targetId: active.publicId,
+          emoji: "❤️",
+        }),
+      });
+      if (!res.ok) return;
+      setLiked(!liked);
+      setLikeCount((c) => Math.max(0, c + (liked ? -1 : 1)));
+    } catch {
+      /* ignore */
+    }
+  }
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore) return;
@@ -405,6 +441,17 @@ export function ShortsFeed({
                         style={{ writingMode: "vertical-lr", direction: "rtl" }}
                       />
                     </div>
+                    <button
+                      type="button"
+                      className={`rounded-full px-3 py-2 text-xs font-semibold backdrop-blur ${
+                        liked
+                          ? "bg-[var(--accent)]/25 text-[var(--accent)]"
+                          : "bg-white/10 text-white hover:bg-white/20"
+                      }`}
+                      onClick={() => void toggleLike()}
+                    >
+                      ❤️ {likeCount > 0 ? likeCount : "Нравится"}
+                    </button>
                     <button
                       type="button"
                       className="rounded-full bg-white/10 px-3 py-2 text-xs font-semibold text-white backdrop-blur hover:bg-white/20"

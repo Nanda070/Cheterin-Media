@@ -64,6 +64,8 @@ export default async function SettingsPage({
           emailPending: user.emailPending,
           totpEnabled: Boolean(user.totpEnabled),
           backupCodesCount: parseBackupCodes(user.totpBackupCodes).length,
+          activityVisible: user.activityVisible,
+          shikimoriUsername: user.shikimoriUsername,
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

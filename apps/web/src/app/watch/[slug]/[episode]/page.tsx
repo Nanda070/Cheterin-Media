@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
+import { EpisodeComments } from "@/components/episode-comments";
 import { WatchPlayer } from "@/components/watch-player";
 import {
   anicliToAnime,
@@ -23,6 +25,7 @@ import {
   softFetchAnimeByTitles,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
+import { absolutePublicUrl } from "@/lib/site-url";
 import {
   honestEpisodesTotal,
   resolveWithTimeout,
@@ -39,6 +42,103 @@ function enrichGenres(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | unde
   if (!anime.genres?.length && shiki?.genres?.length) {
     anime.genres = shiki.genres;
   }
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string; episode: string }>;
+}): Promise<Metadata> {
+  const { slug, episode: episodeRaw } = await params;
+  const parsed = parseCatalogSlug(slug);
+  const episode = Number(episodeRaw);
+  if (!parsed || !Number.isFinite(episode)) {
+    return { title: "Смотреть" };
+  }
+
+  let title = "Смотреть";
+  let poster: string | null = null;
+  let description = `Серия ${episode} на ChetMedia`;
+
+  if (parsed.source === "anilibria") {
+    const detail = await fetchAnicliRelease(parsed.id);
+    if (detail?.release) {
+      const anime = anicliToAnime(detail.release);
+      title = `${animeTitle(anime)} · серия ${episode}`;
+      poster = animePoster(anime);
+      description = anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) || description;
+    }
+  } else if (parsed.source === "shikimori" || /^\d+$/.test(parsed.id)) {
+    const anime = await fetchAnimeById(parsed.id);
+    if (anime) {
+      title = `${animeTitle(anime)} · серия ${episode}`;
+      poster = animePoster(anime);
+      description = anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) || description;
+    }
+  }
+
+  const image = poster ? absolutePublicUrl(poster) : null;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: image ? [{ url: image }] : undefined,
+    },
+  };
+}
+
+function WatchShell({
+  shikimoriId,
+  slug,
+  title,
+  poster,
+  episode,
+  episodesTotal,
+  sources,
+  bridgeOk,
+  roomCode,
+  resolveQuery,
+  loggedIn,
+}: {
+  shikimoriId: number;
+  slug: string;
+  title: string;
+  poster?: string | null;
+  episode: number;
+  episodesTotal: number;
+  sources: ReturnType<typeof toWatchSources>;
+  bridgeOk: boolean;
+  roomCode?: string;
+  resolveQuery?: WatchResolveQuery;
+  loggedIn: boolean;
+}) {
+  return (
+    <>
+      <WatchPlayer
+        key={`${slug}-${episode}`}
+        shikimoriId={shikimoriId}
+        slug={slug}
+        title={title}
+        poster={poster}
+        episode={episode}
+        episodesTotal={episodesTotal}
+        sources={sources}
+        bridgeOk={bridgeOk}
+        roomCode={roomCode}
+        resolveQuery={resolveQuery}
+      />
+      <div className="page-wrap pb-10">
+        <EpisodeComments
+          shikimoriId={shikimoriId}
+          episode={episode}
+          slug={slug}
+          loggedIn={loggedIn}
+        />
+      </div>
+    </>
+  );
 }
 
 export default async function WatchPage({
@@ -124,8 +224,7 @@ export default async function WatchPage({
       : undefined;
 
     return (
-      <WatchPlayer
-        key={`${canonicalSlug}-${episode}`}
+      <WatchShell
         shikimoriId={Number(shiki?.id) || Number(parsed.id)}
         slug={canonicalSlug}
         title={title}
@@ -136,6 +235,7 @@ export default async function WatchPage({
         bridgeOk={bridgeOk}
         roomCode={roomCode}
         resolveQuery={resolveQuery}
+        loggedIn={Boolean(user)}
       />
     );
   }
@@ -200,8 +300,7 @@ export default async function WatchPage({
     });
 
     return (
-      <WatchPlayer
-        key={`${canonicalSlug}-${episode}`}
+      <WatchShell
         shikimoriId={Number(card.shikimori_id) || 0}
         slug={canonicalSlug}
         title={title}
@@ -212,6 +311,7 @@ export default async function WatchPage({
         bridgeOk={bridgeOk}
         roomCode={roomCode}
         resolveQuery={bridgeOk ? resolveQuery : undefined}
+        loggedIn={Boolean(user)}
       />
     );
   }
@@ -260,8 +360,7 @@ export default async function WatchPage({
   });
 
   return (
-    <WatchPlayer
-      key={`${canonicalSlug}-${episode}`}
+    <WatchShell
       shikimoriId={Number(parsed.id)}
       slug={canonicalSlug}
       title={title}
@@ -272,6 +371,7 @@ export default async function WatchPage({
       bridgeOk={bridgeOk}
       roomCode={roomCode}
       resolveQuery={bridgeOk ? resolveQuery : undefined}
+      loggedIn={Boolean(user)}
     />
   );
 }

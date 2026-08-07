@@ -2,7 +2,9 @@ import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { ThreadCard } from "@/components/thread-card";
 import { ThreadsComposer } from "@/components/threads-composer";
+import { FeatureDisabled } from "@/components/feature-disabled";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isFeatureEnabled } from "@/lib/features/flags";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 import { DISCORD_INVITE } from "@/lib/utils";
@@ -15,6 +17,10 @@ export const metadata: Metadata = {
 };
 
 export default async function ThreadsPage() {
+  if (!isFeatureEnabled("threads")) {
+    return <FeatureDisabled label="Чредs" />;
+  }
+
   const user = await getCurrentUser();
   const db = getDb();
   const rows = db

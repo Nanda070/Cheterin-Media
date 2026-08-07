@@ -30,6 +30,7 @@ import {
   softFetchAnimeByTitles,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
+import { absolutePublicUrl } from "@/lib/site-url";
 
 function displayScore(score?: number | null) {
   if (score == null) return null;
@@ -179,7 +180,22 @@ export async function generateMetadata({
 }) {
   const { slug } = await params;
   const loaded = await loadAnime(slug);
-  return { title: loaded ? animeTitle(loaded.anime) : "Аниме" };
+  if (!loaded) return { title: "Аниме" };
+  const title = animeTitle(loaded.anime);
+  const poster = animePoster(loaded.anime);
+  const description =
+    loaded.anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) ||
+    `${title} на ChetMedia`;
+  const image = poster ? absolutePublicUrl(poster) : null;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: image ? [{ url: image }] : undefined,
+    },
+  };
 }
 
 export default async function AnimePage({

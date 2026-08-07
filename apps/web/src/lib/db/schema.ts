@@ -21,6 +21,13 @@ export const users = sqliteTable("users", {
   totpBackupCodes: text("totp_backup_codes"),
   /** JSON array of default list status ids the user hides from list nav (e.g. ["dropped"]). */
   hiddenDefaultLists: text("hidden_default_lists"),
+  /**
+   * Who may see episode_progress / «смотрит сейчас»:
+   * private | friends | followers | public. Default: friends (privacy-first).
+   */
+  activityVisible: text("activity_visible").notNull().default("friends"),
+  /** Linked Shikimori username for public list import (no OAuth write). */
+  shikimoriUsername: text("shikimori_username"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -142,6 +149,11 @@ export const comments = sqliteTable("comments", {
     .references(() => users.id, { onDelete: "cascade" }),
   shikimoriId: integer("shikimori_id").notNull(),
   body: text("body").notNull(),
+  /** Episode number when comment is on a watch page; null = anime-page comment. */
+  episode: integer("episode"),
+  /** Timecode in seconds; click seeks player. */
+  timestampSeconds: integer("timestamp_seconds"),
+  slug: text("slug"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -196,6 +208,22 @@ export const friendships = sqliteTable(
   (t) => [uniqueIndex("friendships_pair").on(t.requesterId, t.addresseeId)],
 );
 
+/** One-way follow (separate from mutual friendships). */
+export const userFollows = sqliteTable(
+  "user_follows",
+  {
+    id: text("id").primaryKey(),
+    followerId: text("follower_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    followingId: text("following_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("user_follows_pair").on(t.followerId, t.followingId)],
+);
+
 export const rooms = sqliteTable("rooms", {
   id: text("id").primaryKey(),
   code: text("code").notNull().unique(),
@@ -207,7 +235,34 @@ export const rooms = sqliteTable("rooms", {
   episode: integer("episode").notNull().default(1),
   playing: integer("playing", { mode: "boolean" }).notNull().default(false),
   currentTime: real("current_time").notNull().default(0),
+  /** Bumps on every host playback PATCH for reliable client sync. */
+  syncRevision: integer("sync_revision").notNull().default(0),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const roomQueue = sqliteTable("room_queue", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id")
+    .notNull()
+    .references(() => rooms.id, { onDelete: "cascade" }),
+  slug: text("slug").notNull(),
+  title: text("title").notNull(),
+  shikimoriId: integer("shikimori_id").notNull(),
+  episode: integer("episode").notNull().default(1),
+  position: integer("position").notNull().default(0),
+  addedBy: text("added_by"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Short-lived emoji reactions in a room (polled with room state). */
+export const roomReactions = sqliteTable("room_reactions", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id")
+    .notNull()
+    .references(() => rooms.id, { onDelete: "cascade" }),
+  sender: text("sender").notNull(),
+  emoji: text("emoji").notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -320,6 +375,101 @@ export const threads = sqliteTable("threads", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+/** Likes / reactions on threads posts and shorts. */
+export const contentReactions = sqliteTable(
+  "content_reactions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetType: text("target_type").notNull(), // thread | short
+    targetId: text("target_id").notNull(),
+    emoji: text("emoji").notNull().default("❤️"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("content_reactions_unique").on(
+      t.userId,
+      t.targetType,
+      t.targetId,
+      t.emoji,
+    ),
+  ],
+);
+
+/** SQLite-backed background jobs (catalog refresh / warmup / purge). */
+export const backgroundJobs = sqliteTable("background_jobs", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(), // catalog_refresh | catalog_warmup | shorts_purge
+  payload: text("payload"),
+  status: text("status").notNull().default("pending"), // pending | running | done | failed
+  attempts: integer("attempts").notNull().default(0),
+  error: text("error"),
+  scheduledAt: integer("scheduled_at", { mode: "timestamp" }).notNull(),
+  startedAt: integer("started_at", { mode: "timestamp" }),
+  finishedAt: integer("finished_at", { mode: "timestamp" }),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Runtime feature flags (admin toggles; env can force-disable). */
+export const featureFlags = sqliteTable("feature_flags", {
+  key: text("key").primaryKey(), // hanime | shorts | threads
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  updatedBy: text("updated_by"),
+});
+
+/** Successful /api/watch/resolve responses — short TTL. */
+export const resolveCache = sqliteTable("resolve_cache", {
+  cacheKey: text("cache_key").primaryKey(),
+  body: text("body").notNull(),
+  status: integer("status").notNull().default(200),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Rolling window of resolve latencies / status codes for admin metrics. */
+export const resolveMetrics = sqliteTable("resolve_metrics", {
+  id: text("id").primaryKey(),
+  latencyMs: integer("latency_ms").notNull(),
+  status: integer("status").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Catalog snapshot hit/miss counters (in-process also mirrored here periodically). */
+export const catalogMetrics = sqliteTable("catalog_metrics", {
+  id: text("id").primaryKey(), // "default"
+  snapshotHits: integer("snapshot_hits").notNull().default(0),
+  snapshotMisses: integer("snapshot_misses").notNull().default(0),
+  gateway502: integer("gateway_502").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Per-anime OP/ED skip marks (manual / community). */
+export const animeSkipMarks = sqliteTable(
+  "anime_skip_marks",
+  {
+    id: text("id").primaryKey(),
+    shikimoriId: integer("shikimori_id").notNull(),
+    episode: integer("episode"), // null = default for all episodes
+    openingEnd: integer("opening_end"),
+    endingStart: integer("ending_start"),
+    createdBy: text("created_by"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("anime_skip_marks_unique").on(t.shikimoriId, t.episode)],
+);
+
+/** Recent search queries for logged-in users. */
+export const searchHistory = sqliteTable("search_history", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  query: text("query").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserCategory = typeof userCategories.$inferSelect;
@@ -330,3 +480,7 @@ export type Short = typeof shorts.$inferSelect;
 export type ShortReport = typeof shortReports.$inferSelect;
 export type ShortsSettings = typeof shortsSettings.$inferSelect;
 export type Thread = typeof threads.$inferSelect;
+export type UserFollow = typeof userFollows.$inferSelect;
+export type ContentReaction = typeof contentReactions.$inferSelect;
+export type BackgroundJob = typeof backgroundJobs.$inferSelect;
+export type FeatureFlag = typeof featureFlags.$inferSelect;

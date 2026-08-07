@@ -9,7 +9,7 @@ type Props = {
 };
 
 export function ListExportButtons({ className = "", compact = false }: Props) {
-  const [busy, setBusy] = useState<"json" | "csv" | null>(null);
+  const [busy, setBusy] = useState<"json" | "csv" | "shiki" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function download(format: "json" | "csv") {
@@ -44,6 +44,38 @@ export function ListExportButtons({ className = "", compact = false }: Props) {
     }
   }
 
+  async function downloadShikimori() {
+    setBusy("shiki");
+    setError(null);
+    try {
+      const res = await fetch("/api/lists/shikimori?format=shikimori");
+      if (res.status === 401) {
+        setError("Нужен вход");
+        return;
+      }
+      if (!res.ok) {
+        setError("Не удалось экспортировать");
+        return;
+      }
+      const payload = await res.json();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "chetmedia-shikimori.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("Ошибка сети");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div className={className}>
       <div className={`flex flex-wrap items-center gap-2 ${compact ? "" : "mt-1"}`}>
@@ -67,6 +99,14 @@ export function ListExportButtons({ className = "", compact = false }: Props) {
           onClick={() => void download("csv")}
         >
           {busy === "csv" ? "…" : "CSV"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+          disabled={busy !== null}
+          onClick={() => void downloadShikimori()}
+        >
+          {busy === "shiki" ? "…" : "Shikimori JSON"}
         </button>
       </div>
       {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}

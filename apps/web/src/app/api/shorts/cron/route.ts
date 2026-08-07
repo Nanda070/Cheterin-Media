@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
+import { processJobQueue } from "@/lib/jobs/queue";
 import { crawlShorts } from "@/lib/shorts/crawl";
 import { purgeExpiredShorts } from "@/lib/shorts/purge";
 import {
@@ -41,6 +42,7 @@ async function handleTick(req: Request) {
   }
 
   const now = new Date();
+  const jobs = await processJobQueue(2);
   const { deleted: purged } = purgeExpiredShorts(now);
 
   let crawled = false;
@@ -64,6 +66,7 @@ async function handleTick(req: Request) {
     ok: !crawlError,
     mskDate: mskDateString(now),
     mskTime: `${String(clock.hour).padStart(2, "0")}:${String(clock.minute).padStart(2, "0")}`,
+    jobs,
     purged,
     crawled,
     inserted,

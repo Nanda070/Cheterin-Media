@@ -1,4 +1,5 @@
 import { AdminCachePanel } from "@/components/admin-cache-panel";
+import { AdminFlagsPanel } from "@/components/admin-flags-panel";
 import { AdminNav } from "@/components/admin-nav";
 import { getAdminHealth } from "@/lib/admin/health";
 import { requireAdmin } from "@/lib/auth/session";
@@ -101,9 +102,38 @@ export default async function AdminHealthPage() {
           value={health.smtpConfigured ? "yes" : "no"}
           ok={health.smtpConfigured}
         />
+        <Status
+          label="Resolve p95 (24h)"
+          value={
+            health.resolveP95Ms != null ? `${health.resolveP95Ms} ms` : "—"
+          }
+          ok={
+            health.resolveP95Ms != null ? health.resolveP95Ms < 4000 : null
+          }
+        />
+        <Status
+          label="Resolve 502 (24h)"
+          value={String(health.resolve502Count)}
+          ok={health.resolve502Count === 0}
+        />
+        <Status
+          label="Gateway 502 total"
+          value={String(health.gateway502Total)}
+          ok={health.gateway502Total === 0}
+        />
+        <Status
+          label="Snapshot hit rate"
+          value={
+            health.snapshotHitRate != null ? `${health.snapshotHitRate}%` : "—"
+          }
+          ok={
+            health.snapshotHitRate != null ? health.snapshotHitRate >= 50 : null
+          }
+        />
       </div>
 
       <AdminCachePanel />
+      <AdminFlagsPanel />
     </div>
   );
 }

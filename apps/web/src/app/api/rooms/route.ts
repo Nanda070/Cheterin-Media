@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { roomMessages, roomMutes, rooms } from "@/lib/db/schema";
+import { roomMessages, roomMutes, roomQueue, roomReactions, rooms } from "@/lib/db/schema";
 import { normalizeRoomNickname } from "@/lib/room/mute";
 
 function makeCode() {
@@ -56,6 +56,7 @@ export async function POST(req: Request) {
       episode: body.episode || 1,
       playing: false,
       currentTime: 0,
+      syncRevision: 0,
       createdAt: now,
       updatedAt: now,
     })
@@ -94,6 +95,21 @@ export async function GET(req: Request) {
     .all()
     .map((m) => m.nickname);
 
+  const queue = db
+    .select()
+    .from(roomQueue)
+    .where(eq(roomQueue.roomId, room.id))
+    .orderBy(asc(roomQueue.position))
+    .all();
+
+  const since = new Date(Date.now() - 30_000);
+  const reactions = db
+    .select()
+    .from(roomReactions)
+    .where(and(eq(roomReactions.roomId, room.id), gt(roomReactions.createdAt, since)))
+    .all()
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
   const isHost = isRoomHost(room, user, null);
   const canModerate = Boolean(user && (user.isAdmin || isHost));
 
@@ -101,6 +117,8 @@ export async function GET(req: Request) {
     room,
     messages,
     mutes,
+    queue,
+    reactions,
     canModerate,
     isHost,
     meUsername: user?.username ?? null,
@@ -110,12 +128,19 @@ export async function GET(req: Request) {
 export async function PATCH(req: Request) {
   const body = (await req.json()) as {
     code: string;
+    action?: string;
     playing?: boolean;
     currentTime?: number;
     episode?: number;
     message?: string;
     sender?: string;
     hostName?: string;
+    slug?: string;
+    title?: string;
+    shikimoriId?: number;
+    queueId?: string;
+    position?: number;
+    emoji?: string;
   };
 
   const code = (body.code || "").toUpperCase();
@@ -127,6 +152,91 @@ export async function PATCH(req: Request) {
 
   const user = await getCurrentUser();
   const now = new Date();
+  const action = (body.action || "").trim();
+
+  if (action === "react") {
+    const emoji = (body.emoji || "❤️").trim() || "❤️";
+    const sender = user?.username || body.sender?.trim() || "Гость";
+    db.insert(roomReactions)
+      .values({
+        id: crypto.randomUUID(),
+        roomId: room.id,
+        sender,
+        emoji,
+        createdAt: now,
+      })
+      .run();
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "queue_add") {
+    if (!body.slug || !body.title || !body.shikimoriId) {
+      return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    }
+    const last = db
+      .select()
+      .from(roomQueue)
+      .where(eq(roomQueue.roomId, room.id))
+      .orderBy(asc(roomQueue.position))
+      .all()
+      .at(-1);
+    const position = (last?.position ?? -1) + 1;
+    const queueId = crypto.randomUUID();
+    db.insert(roomQueue)
+      .values({
+        id: queueId,
+        roomId: room.id,
+        slug: body.slug,
+        title: body.title,
+        shikimoriId: body.shikimoriId,
+        episode: body.episode || 1,
+        position,
+        addedBy: user?.id || null,
+        createdAt: now,
+      })
+      .run();
+    return NextResponse.json({ ok: true, queueId });
+  }
+
+  if (action === "queue_remove") {
+    const queueId = (body.queueId || "").trim();
+    if (!queueId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    db.delete(roomQueue)
+      .where(and(eq(roomQueue.roomId, room.id), eq(roomQueue.id, queueId)))
+      .run();
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "queue_play") {
+    const host = isRoomHost(room, user, body.hostName || body.sender);
+    if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
+
+    const next = db
+      .select()
+      .from(roomQueue)
+      .where(eq(roomQueue.roomId, room.id))
+      .orderBy(asc(roomQueue.position))
+      .all()[0];
+
+    if (!next) return NextResponse.json({ error: "queue_empty" }, { status: 400 });
+
+    db.update(rooms)
+      .set({
+        slug: next.slug,
+        title: next.title,
+        shikimoriId: next.shikimoriId,
+        episode: next.episode,
+        playing: true,
+        currentTime: 0,
+        syncRevision: room.syncRevision + 1,
+        updatedAt: now,
+      })
+      .where(eq(rooms.id, room.id))
+      .run();
+    db.delete(roomQueue).where(eq(roomQueue.id, next.id)).run();
+
+    return NextResponse.json({ ok: true, syncRevision: room.syncRevision + 1 });
+  }
 
   const wantsPlayback =
     typeof body.playing === "boolean" || typeof body.currentTime === "number";
@@ -139,12 +249,14 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: "host_only" }, { status: 403 });
       }
     } else {
+      const syncRevision = room.syncRevision + 1;
       db.update(rooms)
         .set({
           playing: typeof body.playing === "boolean" ? body.playing : room.playing,
           currentTime:
             typeof body.currentTime === "number" ? body.currentTime : room.currentTime,
           episode: typeof body.episode === "number" ? body.episode : room.episode,
+          syncRevision,
           updatedAt: now,
         })
         .where(eq(rooms.id, room.id))

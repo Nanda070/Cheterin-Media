@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { resolveEpisodeSources } from "@/lib/anicli/client";
 import { toWatchSources } from "@/lib/watch/sources";
+import {
+  checkResolveRateLimit,
+  clientIpFromRequest,
+  getResolveCached,
+  recordResolveMetric,
+  resolveCacheKey,
+  setResolveCached,
+} from "@/lib/watch/resolve-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +20,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
+  const ip = clientIpFromRequest(req);
+  if (!checkResolveRateLimit(ip)) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+
   const titleEn = url.searchParams.get("title_en");
   const shikimoriId = url.searchParams.get("shikimori_id");
   const anilibriaId = url.searchParams.get("anilibria_id");
@@ -20,25 +33,83 @@ export async function GET(req: Request) {
   const year = yearRaw != null && yearRaw !== "" ? Number(yearRaw) : undefined;
   const skipAnilibria = url.searchParams.get("skip_anilibria") === "true";
 
-  const resolved = await resolveEpisodeSources({
+  const cacheKey = resolveCacheKey({
     title,
-    titleEn: titleEn || undefined,
+    title_en: titleEn || "",
     episode,
-    shikimoriId: shikimoriId || undefined,
-    anilibriaId: anilibriaId || undefined,
-    kind: kind || undefined,
-    year: year != null && Number.isFinite(year) ? year : undefined,
-    skipAnilibria,
+    shikimori_id: shikimoriId || "",
+    anilibria_id: anilibriaId || "",
+    kind: kind || "",
+    year: year != null && Number.isFinite(year) ? year : "",
+    skip_anilibria: skipAnilibria ? "true" : "",
   });
 
-  return NextResponse.json({
-    found: resolved.found,
-    sources: toWatchSources(resolved.sources || []),
-    episodes_available: resolved.episodes_available || [],
-    episodes_total: Math.max(
-      resolved.release?.episodes_total || 0,
-      resolved.episodes_total || 0,
-    ),
-    error: resolved.error || null,
+  const cached = getResolveCached(cacheKey);
+  if (cached) {
+    recordResolveMetric(1, cached.status);
+    return new NextResponse(cached.body, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Resolve-Cache": "hit",
+      },
+    });
+  }
+
+  const started = Date.now();
+  let metricStatus = 200;
+  let payload: Record<string, unknown>;
+
+  try {
+    const resolved = await resolveEpisodeSources({
+      title,
+      titleEn: titleEn || undefined,
+      episode,
+      shikimoriId: shikimoriId || undefined,
+      anilibriaId: anilibriaId || undefined,
+      kind: kind || undefined,
+      year: year != null && Number.isFinite(year) ? year : undefined,
+      skipAnilibria,
+    });
+
+    if (resolved.error === "bridge_unavailable") {
+      metricStatus = 502;
+    }
+
+    payload = {
+      found: resolved.found,
+      sources: toWatchSources(resolved.sources || []),
+      episodes_available: resolved.episodes_available || [],
+      episodes_total: Math.max(
+        resolved.release?.episodes_total || 0,
+        resolved.episodes_total || 0,
+      ),
+      error: resolved.error || null,
+    };
+  } catch {
+    metricStatus = 502;
+    payload = {
+      found: false,
+      sources: [],
+      episodes_available: [],
+      episodes_total: 0,
+      error: "bridge_unavailable",
+    };
+  }
+
+  recordResolveMetric(Date.now() - started, metricStatus);
+
+  const body = JSON.stringify(payload);
+  // Cache successes and soft misses (found:false without bridge down).
+  if (metricStatus === 200) {
+    setResolveCached(cacheKey, body, 200);
+  }
+
+  return new NextResponse(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Resolve-Cache": "miss",
+    },
   });
 }

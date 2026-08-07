@@ -24,9 +24,11 @@ import {
   type ResumeOffer,
 } from "@/lib/watch/resume";
 import {
+  getAutoSkipOpening,
   getPlayerProvider,
   getPlayerQuality,
   getPlayerVoice,
+  setAutoSkipOpening,
   setPlayerProvider,
   setPlayerQuality,
   setPlayerVoice,
@@ -267,6 +269,35 @@ function formatTime(sec: number) {
   return `${m}:${String(r).padStart(2, "0")}`;
 }
 
+/** Parse ?t=90, #t=90, #t=1m30s from location. */
+function parseDeepLinkTime(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw =
+    new URLSearchParams(window.location.search).get("t") ||
+    (() => {
+      const hash = window.location.hash.replace(/^#/, "");
+      const m = hash.match(/^t=(.+)$/i);
+      return m?.[1] || null;
+    })();
+  if (!raw) return null;
+  const compact = raw.trim();
+  const hm = compact.match(/^(\d+)h(?:(\d+)m)?(?:(\d+)s?)?$/i);
+  if (hm) {
+    const h = Number(hm[1]) || 0;
+    const m = Number(hm[2]) || 0;
+    const s = Number(hm[3]) || 0;
+    return h * 3600 + m * 60 + s;
+  }
+  const ms = compact.match(/^(\d+)m(?:(\d+)s?)?$/i);
+  if (ms) {
+    const m = Number(ms[1]) || 0;
+    const s = Number(ms[2]) || 0;
+    return m * 60 + s;
+  }
+  const n = Number(compact);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 /** AniLibria-style OP end; null when no real marker. */
 function openingStopOf(opening?: WatchSource["opening"]): number | null {
   const stop = opening?.stop;
@@ -352,6 +383,8 @@ export function WatchPlayer({
   const streamRefreshAttemptsRef = useRef(0);
   /** Fires once per episode when playback passes ~75%. */
   const nextEpPrefetchDoneRef = useRef(false);
+  const autoSkipDoneRef = useRef(false);
+  const deepLinkSeekRef = useRef<number | null>(null);
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
@@ -395,9 +428,12 @@ export function WatchPlayer({
     hostName: string;
   } | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [autoSkipOpening, setAutoSkipOpeningState] = useState(false);
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
   const [mediaReloadNonce, setMediaReloadNonce] = useState(0);
   const inviteCopyTimer = useRef<number | null>(null);
+  const linkCopyTimer = useRef<number | null>(null);
   const roomIsHostRef = useRef(false);
   const epPickerRef = useRef<HTMLDivElement | null>(null);
   activeRef.current = active;
@@ -424,6 +460,10 @@ export function WatchPlayer({
     setEmptyPreferProvider(null);
     setProvidersLoading(Boolean(resolveQuery && bridgeOk));
     nextEpPrefetchDoneRef.current = false;
+    autoSkipDoneRef.current = false;
+    const deep = parseDeepLinkTime();
+    deepLinkSeekRef.current = deep;
+    if (deep != null && deep > 0) seekResumeRef.current = deep;
   }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
@@ -1284,6 +1324,21 @@ export function WatchPlayer({
       const t = video.currentTime || 0;
       setCurrent(t);
       setShowOp(inOpeningRange(t, source.opening, video.duration || 0));
+
+      if (
+        autoSkipOpening &&
+        !autoSkipDoneRef.current &&
+        hasOpeningMeta &&
+        inOpeningRange(t, source.opening, video.duration || 0)
+      ) {
+        autoSkipDoneRef.current = true;
+        const metaStop = openingStopOf(source.opening);
+        if (metaStop != null && t < metaStop - 0.25) {
+          video.currentTime = metaStop;
+          setShowOp(false);
+        }
+      }
+
       const edStart = source.ending?.start;
       if (typeof edStart === "number" && edStart > 0 && t >= edStart - 1) {
         setShowEd(true);
@@ -1451,7 +1506,12 @@ export function WatchPlayer({
 
     const tryPlay = () => {
       const resume = seekResumeRef.current;
-      if (typeof resume === "number" && resume > 0) {
+      const deep = deepLinkSeekRef.current;
+      if (typeof deep === "number" && deep > 0) {
+        video.currentTime = deep;
+        deepLinkSeekRef.current = null;
+        seekResumeRef.current = null;
+      } else if (typeof resume === "number" && resume > 0) {
         video.currentTime = resume;
         seekResumeRef.current = null;
       }
@@ -1632,6 +1692,7 @@ export function WatchPlayer({
     source?.opening?.stop,
     source?.ending?.start,
     mediaReloadNonce,
+    autoSkipOpening,
   ]);
 
   useEffect(() => subscribeFullscreenChange(setIsFs), []);
@@ -1643,6 +1704,24 @@ export function WatchPlayer({
       shouldStayPaused: () => userPausedRef.current,
     });
   }, [roomCode]);
+
+  useEffect(() => {
+    setAutoSkipOpeningState(getAutoSkipOpening());
+  }, []);
+
+  useEffect(() => {
+    const onSeek = (ev: Event) => {
+      const seconds = (ev as CustomEvent<{ seconds?: number }>).detail?.seconds;
+      if (typeof seconds !== "number" || !Number.isFinite(seconds)) return;
+      const video = videoRef.current;
+      if (!video) return;
+      video.currentTime = Math.max(0, seconds);
+      setCurrent(video.currentTime);
+      reportRoomSyncRef.current(!video.paused, video.currentTime);
+    };
+    window.addEventListener("chetmedia:seek", onSeek);
+    return () => window.removeEventListener("chetmedia:seek", onSeek);
+  }, []);
 
   useEffect(() => {
     revealUi();
@@ -1726,7 +1805,33 @@ export function WatchPlayer({
   useEffect(() => {
     return () => {
       if (inviteCopyTimer.current) window.clearTimeout(inviteCopyTimer.current);
+      if (linkCopyTimer.current) window.clearTimeout(linkCopyTimer.current);
     };
+  }, []);
+
+  const copyWatchLink = useCallback(async () => {
+    const video = videoRef.current;
+    const t = video ? Math.floor(video.currentTime || 0) : 0;
+    const url = new URL(window.location.href);
+    url.searchParams.set("t", String(t));
+    url.hash = "";
+    const text = url.toString();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setLinkCopied(true);
+    if (linkCopyTimer.current) window.clearTimeout(linkCopyTimer.current);
+    linkCopyTimer.current = window.setTimeout(() => setLinkCopied(false), 1600);
   }, []);
 
   const copyRoomInvite = useCallback(async () => {
@@ -2011,12 +2116,21 @@ export function WatchPlayer({
               </button>
             </>
           ) : (
-            <Link
-              href={`/room/new?slug=${encodeURIComponent(slug)}&title=${encodeURIComponent(title)}&id=${shikimoriId}&episode=${episode}`}
-              className="cm-chip cm-chip-accent"
-            >
-              Watch Party
-            </Link>
+            <>
+              <button
+                type="button"
+                className="cm-chip"
+                onClick={() => void copyWatchLink()}
+              >
+                {linkCopied ? "Скопировано" : "Копировать ссылку"}
+              </button>
+              <Link
+                href={`/room/new?slug=${encodeURIComponent(slug)}&title=${encodeURIComponent(title)}&id=${shikimoriId}&episode=${episode}`}
+                className="cm-chip cm-chip-accent"
+              >
+                Watch Party
+              </Link>
+            </>
           )}
         </div>
       </div>
@@ -2200,6 +2314,24 @@ export function WatchPlayer({
                             </button>
                           );
                         })}
+                        <div className="my-1 border-t border-white/10" />
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={autoSkipOpening}
+                          className={`cm-q-item ${autoSkipOpening ? "is-on" : ""}`}
+                          onClick={() => {
+                            const next = !autoSkipOpening;
+                            setAutoSkipOpeningState(next);
+                            setAutoSkipOpening(next);
+                            autoSkipDoneRef.current = false;
+                            closeMenus();
+                            revealUi();
+                          }}
+                        >
+                          <span>Авто-пропуск опенинга</span>
+                          {autoSkipOpening ? <span className="cm-q-check">✓</span> : null}
+                        </button>
                       </div>
                     ) : null}
                   </div>

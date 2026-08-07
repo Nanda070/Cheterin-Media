@@ -1,7 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import { ShortsGate } from "@/components/shorts-gate";
+import { FeatureDisabled } from "@/components/feature-disabled";
 import { getDb } from "@/lib/db";
 import { shorts } from "@/lib/db/schema";
+import { isFeatureEnabled } from "@/lib/features/flags";
 import { shortsNotExpiredSql } from "@/lib/shorts/purge";
 import { serializeShort } from "@/lib/shorts/serialize";
 
@@ -16,6 +18,10 @@ function siteOrigin() {
 }
 
 export default function ShortsPage() {
+  if (!isFeatureEnabled("shorts")) {
+    return <FeatureDisabled label="Шортс" />;
+  }
+
   const db = getDb();
   const rows = db
     .select()

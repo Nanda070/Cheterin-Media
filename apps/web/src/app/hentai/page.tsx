@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
+import { FeatureDisabled } from "@/components/feature-disabled";
 import {
   HentaiGrid,
   type HentaiFeedItem,
@@ -14,6 +15,7 @@ import {
   isAdultAnime,
 } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isFeatureEnabled } from "@/lib/features/flags";
 import {
   formatHanimeViews,
   loadHanimeSection,
@@ -123,6 +125,10 @@ export default async function HentaiCatalogPage({
     page?: string;
   }>;
 }) {
+  if (!isFeatureEnabled("hanime")) {
+    return <FeatureDisabled label="18+ каталог" />;
+  }
+
   const user = await getCurrentUser();
   if (!user?.canViewAdult) {
     return <AdultContentBlocked />;

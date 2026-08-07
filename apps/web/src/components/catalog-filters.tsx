@@ -42,12 +42,18 @@ export function CatalogFilters({
   sort,
   order,
   genres,
+  status,
+  season,
+  hasPlayer,
 }: {
   q?: string;
   selectedGenres: string[];
   sort?: string;
   order?: string;
   genres: CatalogGenreMeta[];
+  status?: string;
+  season?: string;
+  hasPlayer?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -90,13 +96,21 @@ export function CatalogFilters({
     el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.55), behavior: "smooth" });
   };
 
+  const baseParams = {
+    q,
+    genre: selectedGenres,
+    sort,
+    order,
+    status,
+    season,
+    hasPlayer,
+  };
+
   const genreHref = (name: string) => {
     const next = toggleGenre(selectedGenres, name);
     return buildCatalogHref({
-      q,
+      ...baseParams,
       genre: next,
-      sort,
-      order,
       page: 1,
     });
   };
@@ -109,6 +123,9 @@ export function CatalogFilters({
         ) : null}
         {sort ? <input type="hidden" name="sort" value={sort} /> : null}
         {order && sort ? <input type="hidden" name="order" value={order} /> : null}
+        {status ? <input type="hidden" name="status" value={status} /> : null}
+        {season ? <input type="hidden" name="season" value={season} /> : null}
+        {hasPlayer ? <input type="hidden" name="hasPlayer" value="1" /> : null}
         <label className="search-pill">
           <input
             name="q"
@@ -117,6 +134,71 @@ export function CatalogFilters({
           />
         </label>
       </form>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block text-sm">
+          <span className="mb-1 block text-xs text-[var(--muted)]">Статус</span>
+          <select
+            className="catalog-sort-select"
+            value={status || ""}
+            onChange={(e) => {
+              startTransition(() => {
+                router.push(
+                  buildCatalogHref({
+                    ...baseParams,
+                    status: e.target.value || undefined,
+                    page: 1,
+                  }),
+                );
+              });
+            }}
+          >
+            <option value="">Любой</option>
+            <option value="ongoing">Онгоинг</option>
+            <option value="released">Вышло</option>
+          </select>
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block text-xs text-[var(--muted)]">Год / сезон</span>
+          <input
+            className="input !py-2 !text-sm"
+            defaultValue={season || ""}
+            placeholder="2024 spring"
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              const value = (e.target as HTMLInputElement).value.trim();
+              startTransition(() => {
+                router.push(
+                  buildCatalogHref({
+                    ...baseParams,
+                    season: value || undefined,
+                    page: 1,
+                  }),
+                );
+              });
+            }}
+          />
+        </label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-[var(--muted)]">
+          <input
+            type="checkbox"
+            checked={Boolean(hasPlayer)}
+            onChange={(e) => {
+              startTransition(() => {
+                router.push(
+                  buildCatalogHref({
+                    ...baseParams,
+                    hasPlayer: e.target.checked || undefined,
+                    page: 1,
+                  }),
+                );
+              });
+            }}
+          />
+          Есть плеер
+        </label>
+      </div>
 
       {pinned.length ? (
         <div className="catalog-pinned">
@@ -157,7 +239,7 @@ export function CatalogFilters({
           ) : null}
           <div ref={scrollerRef} className="catalog-genre-row">
             <Link
-              href={buildCatalogHref({ q, sort, order, page: 1 })}
+              href={buildCatalogHref({ ...baseParams, genre: [], page: 1 })}
               className={`catalog-chip ${selectedGenres.length === 0 ? "is-active" : ""}`}
             >
               Все
@@ -200,8 +282,7 @@ export function CatalogFilters({
               startTransition(() => {
                 router.push(
                   buildCatalogHref({
-                    q,
-                    genre: selectedGenres,
+                    ...baseParams,
                     sort: value || undefined,
                     order: value === "title" ? "asc" : value ? "desc" : undefined,
                     page: 1,
