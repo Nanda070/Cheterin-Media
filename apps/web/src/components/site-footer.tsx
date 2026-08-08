@@ -27,13 +27,13 @@ export function SiteFooter() {
           <a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" className="hover:text-white">
             Discord
           </a>
+          <Link href="/status" className="hover:text-white">
+            Статус
+          </Link>
         </div>
         <div className="flex flex-col gap-2 text-sm text-[var(--muted)]">
           <Link href="/authors" className="hover:text-white">
             Авторы
-          </Link>
-          <Link href="/status" className="hover:text-white">
-            Статус
           </Link>
           <Link href="/devblog" className="hover:text-white">
             Devblog
