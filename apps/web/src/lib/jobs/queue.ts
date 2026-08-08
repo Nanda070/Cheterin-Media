@@ -4,9 +4,14 @@ import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import { rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { backgroundJobs } from "@/lib/db/schema";
+import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
 import { purgeExpiredShorts } from "@/lib/shorts/purge";
 
-export type JobType = "catalog_refresh" | "catalog_warmup" | "shorts_purge";
+export type JobType =
+  | "catalog_refresh"
+  | "catalog_warmup"
+  | "shorts_purge"
+  | "notify_new_episodes";
 
 const MAX_ATTEMPTS = 3;
 
@@ -43,12 +48,19 @@ async function runJob(type: string): Promise<void> {
       refresh: true,
     });
     if (results.length) rememberCatalogSnapshot(results, meta);
+    // Idempotent episode notifications after catalog refresh (no Discord).
+    await detectAndNotifyNewEpisodes();
     return;
   }
   if (type === "catalog_warmup") {
     await fetchAnicliOngoing();
     const { results, meta } = await fetchUnifiedCatalogCached({ page: 1, limit: 48 });
     if (results.length) rememberCatalogSnapshot(results, meta);
+    await detectAndNotifyNewEpisodes();
+    return;
+  }
+  if (type === "notify_new_episodes") {
+    await detectAndNotifyNewEpisodes();
     return;
   }
   if (type === "shorts_purge") {

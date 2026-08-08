@@ -1,10 +1,17 @@
-import { desc, eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import type { AdminCommentReport } from "@/lib/admin/types";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { commentReports, comments, users } from "@/lib/db/schema";
+import {
+  commentReports,
+  comments,
+  reports,
+  shorts,
+  threads,
+  users,
+} from "@/lib/db/schema";
+import type { AdminUnifiedReport } from "@/lib/admin/types";
+import { reasonLabel } from "@/lib/reports/reasons";
 
 async function requireAdminApi() {
   const user = await getCurrentUser();
@@ -17,63 +24,116 @@ async function requireAdminApi() {
   return { user } as const;
 }
 
-function serialize(row: {
-  id: string;
-  commentId: string;
-  commentBody: string;
-  shikimoriId: number;
-  commentAuthor: string;
-  reporterUsername: string;
-  reason: string | null;
-  status: string;
-  createdAt: Date;
-  resolvedAt: Date | null;
-}): AdminCommentReport {
-  return {
-    id: row.id,
-    commentId: row.commentId,
-    commentBody: row.commentBody,
-    shikimoriId: row.shikimoriId,
-    commentAuthor: row.commentAuthor,
-    reporterUsername: row.reporterUsername,
-    reason: row.reason,
-    status: row.status === "dismissed" ? "dismissed" : "open",
-    createdAt: row.createdAt.toISOString(),
-    resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
-  };
+function listUnified(status: string | null): AdminUnifiedReport[] {
+  const db = getDb();
+  const base = db
+    .select({
+      id: reports.id,
+      targetType: reports.targetType,
+      targetId: reports.targetId,
+      reporterId: reports.reporterId,
+      reason: reports.reason,
+      details: reports.details,
+      status: reports.status,
+      createdAt: reports.createdAt,
+      resolvedAt: reports.resolvedAt,
+      reporterUsername: users.username,
+    })
+    .from(reports)
+    .leftJoin(users, eq(reports.reporterId, users.id));
+
+  const rows =
+    status === "open" || status === "dismissed" || status === "resolved"
+      ? base
+          .where(eq(reports.status, status))
+          .orderBy(desc(reports.createdAt))
+          .limit(200)
+          .all()
+      : base.orderBy(desc(reports.createdAt)).limit(200).all();
+
+  return rows.map((r) => {
+    let preview = r.targetId;
+    let href: string | null = null;
+    const targetType = r.targetType as AdminUnifiedReport["targetType"];
+
+    if (targetType === "comment") {
+      const c = db.select().from(comments).where(eq(comments.id, r.targetId)).get();
+      preview = c?.body?.slice(0, 200) || "(комментарий удалён)";
+      href = c ? `/anime/${c.slug || c.shikimoriId}` : null;
+    } else if (targetType === "short") {
+      const s = db.select().from(shorts).where(eq(shorts.publicId, r.targetId)).get();
+      preview = s?.title || r.targetId;
+      href = `/shorts?id=${encodeURIComponent(r.targetId)}`;
+    } else if (targetType === "thread") {
+      const t = db.select().from(threads).where(eq(threads.publicId, r.targetId)).get();
+      preview = t?.title || r.targetId;
+      href = `/threads/${encodeURIComponent(r.targetId)}`;
+    }
+
+    const st =
+      r.status === "dismissed"
+        ? "dismissed"
+        : r.status === "resolved"
+          ? "resolved"
+          : "open";
+
+    return {
+      id: r.id,
+      targetType,
+      targetId: r.targetId,
+      preview,
+      href,
+      reporterUsername: r.reporterUsername,
+      reason: r.reason,
+      reasonLabel: reasonLabel(r.reason),
+      details: r.details,
+      status: st,
+      createdAt: r.createdAt.toISOString(),
+      resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+    };
+  });
 }
 
-function listReports(status: string | null) {
+/** Also surface legacy open comment_reports not yet in unified table. */
+function listLegacyComments(status: string | null): AdminUnifiedReport[] {
+  if (status && status !== "open" && status !== "all") return [];
   const db = getDb();
-  const author = alias(users, "comment_author");
-  const reporter = alias(users, "reporter");
-
-  const base = db
+  const rows = db
     .select({
       id: commentReports.id,
       commentId: commentReports.commentId,
-      commentBody: comments.body,
-      shikimoriId: comments.shikimoriId,
-      commentAuthor: author.username,
-      reporterUsername: reporter.username,
       reason: commentReports.reason,
       status: commentReports.status,
       createdAt: commentReports.createdAt,
       resolvedAt: commentReports.resolvedAt,
+      body: comments.body,
+      slug: comments.slug,
+      shikimoriId: comments.shikimoriId,
+      reporterUsername: users.username,
     })
     .from(commentReports)
     .innerJoin(comments, eq(commentReports.commentId, comments.id))
-    .innerJoin(author, eq(comments.userId, author.id))
-    .innerJoin(reporter, eq(commentReports.reporterId, reporter.id));
+    .innerJoin(users, eq(commentReports.reporterId, users.id))
+    .where(eq(commentReports.status, "open"))
+    .orderBy(desc(commentReports.createdAt))
+    .limit(100)
+    .all();
 
-  if (status === "open" || status === "dismissed") {
-    return base
-      .where(eq(commentReports.status, status))
-      .orderBy(desc(commentReports.createdAt))
-      .all();
-  }
-
-  return base.orderBy(desc(commentReports.createdAt)).all();
+  return rows.map((r) => ({
+    id: `legacy:${r.id}`,
+    targetType: "comment" as const,
+    targetId: r.commentId,
+    preview: r.body.slice(0, 200),
+    href: `/anime/${r.slug || r.shikimoriId}`,
+    reporterUsername: r.reporterUsername,
+    reason: r.reason || "other",
+    reasonLabel: r.reason || "Жалоба",
+    details: null,
+    status: "open" as const,
+    createdAt: r.createdAt.toISOString(),
+    resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+    legacy: true,
+  }));
 }
 
 export async function GET(req: Request) {
@@ -81,13 +141,21 @@ export async function GET(req: Request) {
   if ("error" in gate) return gate.error;
 
   const status = new URL(req.url).searchParams.get("status") || "open";
-  const rows = listReports(status);
-  return NextResponse.json({ reports: rows.map(serialize) });
+  const unified = listUnified(status === "all" ? null : status);
+  const legacy =
+    status === "open" || status === "all" ? listLegacyComments(status) : [];
+  const seen = new Set(unified.map((u) => `${u.targetType}:${u.targetId}`));
+  const merged = [
+    ...unified,
+    ...legacy.filter((l) => !seen.has(`${l.targetType}:${l.targetId}`)),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  return NextResponse.json({ reports: merged });
 }
 
 type PatchBody = {
   reportId?: string;
-  action?: "dismiss" | "delete_comment";
+  action?: "dismiss" | "resolve" | "hide_content" | "delete_comment";
 };
 
 export async function PATCH(req: Request) {
@@ -104,35 +172,106 @@ export async function PATCH(req: Request) {
 
   const reportId = typeof body.reportId === "string" ? body.reportId.trim() : "";
   const action = body.action;
-  if (!reportId || (action !== "dismiss" && action !== "delete_comment")) {
+  if (
+    !reportId ||
+    (action !== "dismiss" &&
+      action !== "resolve" &&
+      action !== "hide_content" &&
+      action !== "delete_comment")
+  ) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
   const db = getDb();
-  const report = db
-    .select()
-    .from(commentReports)
-    .where(eq(commentReports.id, reportId))
-    .get();
-  if (!report) {
-    return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
-
   const now = new Date();
 
-  if (action === "delete_comment") {
-    db.delete(comments).where(eq(comments.id, report.commentId)).run();
-    return NextResponse.json({ ok: true, deleted: true });
+  // Legacy comment report path
+  if (reportId.startsWith("legacy:")) {
+    const legacyId = reportId.slice("legacy:".length);
+    const report = db
+      .select()
+      .from(commentReports)
+      .where(eq(commentReports.id, legacyId))
+      .get();
+    if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+    if (action === "delete_comment" || action === "hide_content") {
+      db.delete(comments).where(eq(comments.id, report.commentId)).run();
+      return NextResponse.json({ ok: true, deleted: true });
+    }
+
+    db.update(commentReports)
+      .set({
+        status: "dismissed",
+        resolvedAt: now,
+        resolvedBy: admin.id,
+      })
+      .where(eq(commentReports.id, legacyId))
+      .run();
+    return NextResponse.json({ ok: true, dismissed: true });
   }
 
-  db.update(commentReports)
+  const report = db.select().from(reports).where(eq(reports.id, reportId)).get();
+  if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+  if (action === "hide_content" || action === "delete_comment") {
+    if (report.targetType === "comment") {
+      db.delete(comments).where(eq(comments.id, report.targetId)).run();
+    } else if (report.targetType === "short") {
+      db.update(shorts)
+        .set({
+          status: "disabled",
+          disabledBy: admin.id,
+          disabledReason: "report",
+          updatedAt: now,
+        })
+        .where(eq(shorts.publicId, report.targetId))
+        .run();
+    } else if (report.targetType === "thread") {
+      db.update(threads)
+        .set({ status: "hidden" })
+        .where(eq(threads.publicId, report.targetId))
+        .run();
+    }
+
+    db.update(reports)
+      .set({
+        status: "resolved",
+        resolvedAt: now,
+        resolvedBy: admin.id,
+      })
+      .where(eq(reports.id, reportId))
+      .run();
+
+    // Keep legacy comment_reports in sync when present
+    if (report.targetType === "comment" && report.reporterId) {
+      db.update(commentReports)
+        .set({
+          status: "dismissed",
+          resolvedAt: now,
+          resolvedBy: admin.id,
+        })
+        .where(
+          and(
+            eq(commentReports.commentId, report.targetId),
+            eq(commentReports.reporterId, report.reporterId),
+          ),
+        )
+        .run();
+    }
+
+    return NextResponse.json({ ok: true, resolved: true, hidden: true });
+  }
+
+  const nextStatus = action === "resolve" ? "resolved" : "dismissed";
+  db.update(reports)
     .set({
-      status: "dismissed",
+      status: nextStatus,
       resolvedAt: now,
       resolvedBy: admin.id,
     })
-    .where(eq(commentReports.id, reportId))
+    .where(eq(reports.id, reportId))
     .run();
 
-  return NextResponse.json({ ok: true, dismissed: true });
+  return NextResponse.json({ ok: true, status: nextStatus });
 }

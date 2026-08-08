@@ -10,8 +10,10 @@ import {
   fetchAnicliOngoing,
 } from "@/lib/anicli/client";
 import { filterAdultAnime, filterAdultCards } from "@/lib/anime/adult";
-import { loadHomeRecommendations } from "@/lib/anime/recommendations";
+import { loadPersonalRecommendations } from "@/lib/anime/personal-recommendations";
 import { getCurrentUser } from "@/lib/auth/session";
+import { listUpcomingDrops } from "@/lib/drops/lifecycle";
+import { getUserStreak } from "@/lib/streaks/record";
 import { fetchPopularAnime, fetchTopAnime } from "@/lib/shikimori/client";
 import Link from "next/link";
 
@@ -27,20 +29,23 @@ export default async function HomePage() {
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
   // Avoid enrichAnicliBackdrops N+1 /release calls — hero already falls back to posters.
-  const [popularShiki, topShiki, recommended] = await Promise.all([
-    catalog.length
-      ? Promise.resolve([])
-      : fetchPopularAnime(24).then((items) => filterAdultAnime(items, false)),
-    fetchTopAnime(18).then((items) => filterAdultAnime(items, false)),
-    loadHomeRecommendations(18, { allowAdult: false }),
-  ]);
+  const [popularShiki, topShiki, personal, upcomingDrops, streak] =
+    await Promise.all([
+      catalog.length
+        ? Promise.resolve([])
+        : fetchPopularAnime(24).then((items) => filterAdultAnime(items, false)),
+      fetchTopAnime(18).then((items) => filterAdultAnime(items, false)),
+      loadPersonalRecommendations(user?.id, { allowAdult: false, limit: 18 }),
+      Promise.resolve(listUpcomingDrops(3)),
+      user ? Promise.resolve(getUserStreak(user.id)) : Promise.resolve(null),
+    ]);
 
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);
   const seasonItems = (catalog.length ? catalog : popularShiki).slice(0, 18);
   const topItems = topShiki.length ? topShiki.slice(0, 18) : catalog.slice(0, 18);
   const recommendItems =
-    recommended.length > 0
-      ? recommended
+    personal.items.length > 0
+      ? personal.items
       : (topItems.length ? topItems : seasonItems).slice(0, 18);
 
   const todayName = new Date().toLocaleDateString("ru-RU", { weekday: "long" });
@@ -57,6 +62,58 @@ export default async function HomePage() {
       <GuestMerge enabled={Boolean(user)} />
       <HeroCarousel items={heroItems} />
       <ContinueWatching />
+      {user && streak && streak.currentStreak > 0 ? (
+        <section className="page-wrap mt-6">
+          <p className="text-sm text-[var(--muted)]">
+            Серия просмотра:{" "}
+            <span className="font-semibold text-[var(--accent)]">
+              {streak.currentStreak}{" "}
+              {streak.currentStreak === 1
+                ? "день"
+                : streak.currentStreak < 5
+                  ? "дня"
+                  : "дней"}
+            </span>
+            {streak.longestStreak > streak.currentStreak
+              ? ` · рекорд ${streak.longestStreak}`
+              : null}
+          </p>
+        </section>
+      ) : null}
+      {upcomingDrops.length ? (
+        <section className="page-wrap mt-8">
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="section-title">
+                <span className="section-bar" />
+                Drop Night
+              </h2>
+              <p className="section-sub">Общий старт серии — заходи в T=0</p>
+            </div>
+            <Link
+              href="/drop"
+              className="text-sm font-semibold text-[var(--accent)] hover:underline"
+            >
+              Все дропы
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {upcomingDrops.map((d) => (
+              <Link
+                key={d.id}
+                href={`/drop/${d.publicId}`}
+                className="rounded-2xl border border-white/[.07] bg-[var(--card)] p-4 transition hover:border-[var(--accent)]/40"
+              >
+                <p className="text-xs uppercase tracking-wide text-[var(--accent)]">
+                  {d.status === "live" ? "Сейчас" : "Скоро"}
+                </p>
+                <p className="mt-1 truncate font-semibold">{d.title}</p>
+                <p className="text-sm text-[var(--muted)]">серия {d.episode}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {user ? <FriendsWatchingRail /> : null}
 
       <section className="page-wrap mt-10 md:mt-12">
@@ -150,8 +207,12 @@ export default async function HomePage() {
       />
 
       <AnimeCarousel
-        title="Рекомендуем"
-        subtitle="Популярное из каталога"
+        title={personal.personalized ? "По твоему вкусу" : "Рекомендуем"}
+        subtitle={
+          personal.personalized
+            ? "Из ваших списков и истории просмотра"
+            : "Популярное из каталога"
+        }
         items={recommendItems}
       />
 

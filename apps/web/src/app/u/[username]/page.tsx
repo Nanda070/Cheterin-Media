@@ -13,6 +13,7 @@ import {
   userLists,
   users,
 } from "@/lib/db/schema";
+import { getUserStreak } from "@/lib/streaks/record";
 
 const WATCH_HISTORY_LIMIT = 18;
 
@@ -89,6 +90,7 @@ export default async function ProfilePage({
   const progressEpisodeByAnime = new Map(
     allProgress.map((row) => [row.shikimoriId, row.episode]),
   );
+  const streak = getUserStreak(user.id);
 
   return (
     <div className="relative overflow-hidden">
@@ -146,7 +148,31 @@ export default async function ProfilePage({
           <Stat label="Смотрю" value={summary.watching} />
           <Stat label="В планах" value={summary.planned} />
           <Stat label="Просмотрено" value={summary.completed} />
+          {streak.currentStreak > 0 || streak.longestStreak > 0 ? (
+            <Stat
+              label="Серия дней"
+              value={streak.currentStreak || streak.longestStreak}
+            />
+          ) : null}
         </div>
+        {streak.currentStreak > 0 || streak.longestStreak > 0 ? (
+          <p className="mt-3 text-sm text-[var(--muted)]">
+            Просмотр{" "}
+            <span className="font-semibold text-[var(--accent)]">
+              {streak.currentStreak}{" "}
+              {streak.currentStreak === 1
+                ? "день"
+                : streak.currentStreak < 5
+                  ? "дня"
+                  : "дней"}
+            </span>{" "}
+            подряд
+            {streak.longestStreak > 0
+              ? ` · рекорд ${streak.longestStreak}`
+              : null}
+            . День засчитывается за прогресс ≥2 мин или новую серию.
+          </p>
+        ) : null}
 
         {(user.role === "admin" ||
           summary.completed >= 10 ||

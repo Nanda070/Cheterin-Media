@@ -60,6 +60,22 @@ export type AdminCommentReport = {
   resolvedAt: string | null;
 };
 
+export type AdminUnifiedReport = {
+  id: string;
+  targetType: "thread" | "comment" | "short";
+  targetId: string;
+  preview: string;
+  href: string | null;
+  reporterUsername: string | null;
+  reason: string;
+  reasonLabel: string;
+  details: string | null;
+  status: "open" | "dismissed" | "resolved";
+  createdAt: string;
+  resolvedAt: string | null;
+  legacy?: boolean;
+};
+
 /** Derived room liveness for admin list (no presence table in schema). */
 export type AdminRoomStatus = "playing" | "paused" | "idle";
 

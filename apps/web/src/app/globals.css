@@ -1850,3 +1850,97 @@ a {
 .shorts-scroller::-webkit-scrollbar {
   display: none;
 }
+
+/* ——— Cinema Mode ——— */
+.cm-cinema-body {
+  background: #050505 !important;
+}
+.cm-cinema-body header,
+.cm-cinema-body footer,
+.cm-cinema-body .mobile-tabbar,
+.cm-cinema-body nav {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+.cm-cinema-wrap {
+  position: relative;
+  z-index: 20;
+}
+.cm-cinema-ambient {
+  pointer-events: none;
+  position: fixed;
+  inset: -8%;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(48px) saturate(1.15);
+  opacity: 0.22;
+  transform: scale(1.08);
+  transition: opacity 0.6s ease;
+}
+.cm-cinema-chrome {
+  opacity: 0.35;
+  transition: opacity 0.4s ease;
+}
+.cm-cinema-wrap:hover .cm-cinema-chrome,
+.cm-cinema-wrap:focus-within .cm-cinema-chrome {
+  opacity: 1;
+}
+.cm-player.is-cinema {
+  border-color: transparent;
+  box-shadow: 0 0 0 1px #ffffff08, 0 24px 80px #000000aa;
+  transition: box-shadow 0.5s ease, border-color 0.4s ease;
+}
+.cm-cinema-vignette {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at center, transparent 48%, #00000088 100%);
+  opacity: 0.85;
+  transition: opacity 0.5s ease;
+}
+.cm-theater-lights {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    linear-gradient(180deg, #ffb07022 0%, transparent 28%),
+    linear-gradient(0deg, #ff8a5028 0%, transparent 32%);
+  animation: cm-theater-breathe 2.8s ease-in-out infinite;
+}
+@keyframes cm-theater-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+.cm-icon.is-active {
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+/* Status traffic lights */
+.status-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+}
+.status-dot-green {
+  background: #3ecf8e;
+  box-shadow: 0 0 10px #3ecf8e66;
+}
+.status-dot-yellow {
+  background: #e6b84d;
+  box-shadow: 0 0 10px #e6b84d55;
+}
+.status-dot-red {
+  background: #e85d4c;
+  box-shadow: 0 0 10px #e85d4c55;
+}

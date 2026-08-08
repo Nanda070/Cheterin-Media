@@ -66,6 +66,12 @@ function NewRoomForm() {
         >
           {pending ? "Создаём…" : "Создать комнату"}
         </button>
+        <p className="text-center text-xs text-[var(--muted)]">
+          Есть гостевой код?{" "}
+          <a href="/room/join" className="text-[var(--accent)] hover:underline">
+            Войти по коду
+          </a>
+        </p>
       </div>
     </div>
   );

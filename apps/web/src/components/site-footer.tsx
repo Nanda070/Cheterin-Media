@@ -32,6 +32,12 @@ export function SiteFooter() {
           <Link href="/authors" className="hover:text-white">
             Авторы
           </Link>
+          <Link href="/status" className="hover:text-white">
+            Статус
+          </Link>
+          <Link href="/devblog" className="hover:text-white">
+            Devblog
+          </Link>
           <Link href="/legal/terms" className="hover:text-white">
             Условия
           </Link>

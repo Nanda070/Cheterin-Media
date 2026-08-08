@@ -1,5 +1,5 @@
-/* ChetMedia PWA — offline shell + static cache. Never cache HLS / video streams. */
-const CACHE_VERSION = "chetmedia-shell-v1";
+/* ChetMedia PWA — offline shell + static cache. Never cache HLS / video / APIs / HTML navigations. */
+const CACHE_VERSION = "chetmedia-shell-v3";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -73,32 +73,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // API: network-only (auth, progress, search, etc.)
+  // API: network-only (auth, progress, search, etc.) — never cache.
   if (isApiRequest(url)) {
     event.respondWith(fetch(request));
     return;
   }
 
-  // App shell navigations: network-first, fall back to cached "/"
-  if (request.mode === "navigate") {
+  // Navigations / RSC / HTML: network-first, offline fallback to precached "/".
+  // Do NOT put personalized HTML into Cache Storage (auth/session + unbounded growth).
+  if (
+    request.mode === "navigate" ||
+    request.destination === "document" ||
+    url.pathname.startsWith("/_next/data/") ||
+    (request.headers.get("accept") || "").includes("text/html")
+  ) {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          const shell = await caches.match("/");
-          return shell || Response.error();
-        }),
+      fetch(request).catch(async () => {
+        const shell = await caches.match("/");
+        return shell || Response.error();
+      }),
     );
     return;
   }
 
-  // Static assets: cache-first
+  // Static assets: cache-first (versioned hashes under /_next/static/)
   if (isStaticAsset(url)) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -115,16 +113,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Default: network-first with cache fallback
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request).then((r) => r || Response.error())),
-  );
+  // Default: network-only — avoid caching arbitrary GETs (RSC payloads, etc.)
+  event.respondWith(fetch(request));
 });

@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { AdminCommentReport } from "@/lib/admin/types";
+import type { AdminUnifiedReport } from "@/lib/admin/types";
 
 function formatDate(iso: string) {
   try {
@@ -16,13 +17,21 @@ function formatDate(iso: string) {
   }
 }
 
+const TYPE_LABEL: Record<string, string> = {
+  comment: "Комментарий",
+  short: "Шортс",
+  thread: "Чредс",
+};
+
 export function AdminModerationPanel({
   initialReports,
 }: {
-  initialReports: AdminCommentReport[];
+  initialReports: AdminUnifiedReport[];
 }) {
   const [reports, setReports] = useState(initialReports);
-  const [filter, setFilter] = useState<"open" | "dismissed" | "all">("open");
+  const [filter, setFilter] = useState<"open" | "dismissed" | "resolved" | "all">(
+    "open",
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +43,7 @@ export function AdminModerationPanel({
       setError("Не удалось загрузить жалобы");
       return;
     }
-    const data = (await res.json()) as { reports: AdminCommentReport[] };
+    const data = (await res.json()) as { reports: AdminUnifiedReport[] };
     setReports(data.reports || []);
   }, []);
 
@@ -42,7 +51,10 @@ export function AdminModerationPanel({
     void load(filter);
   }, [filter, load]);
 
-  async function act(reportId: string, action: "dismiss" | "delete_comment") {
+  async function act(
+    reportId: string,
+    action: "dismiss" | "resolve" | "hide_content" | "delete_comment",
+  ) {
     setBusyId(reportId);
     setError(null);
     try {
@@ -51,7 +63,11 @@ export function AdminModerationPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reportId, action }),
       });
-      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
       if (!res.ok) {
         throw new Error(data.message || data.error || "Ошибка");
       }
@@ -71,6 +87,7 @@ export function AdminModerationPanel({
             [
               ["open", "Открытые"],
               ["dismissed", "Отклонённые"],
+              ["resolved", "Решено"],
               ["all", "Все"],
             ] as const
           ).map(([key, label]) => (
@@ -111,26 +128,36 @@ export function AdminModerationPanel({
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                       <span>{formatDate(r.createdAt)}</span>
                       <span>·</span>
-                      <span>
-                        от @{r.reporterUsername} → @{r.commentAuthor}
+                      <span>{TYPE_LABEL[r.targetType] || r.targetType}</span>
+                      {r.reporterUsername ? (
+                        <>
+                          <span>·</span>
+                          <span>от @{r.reporterUsername}</span>
+                        </>
+                      ) : null}
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 ${
+                          r.status === "open"
+                            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "bg-white/[.06] text-[var(--muted)]"
+                        }`}
+                      >
+                        {r.status}
                       </span>
-                      {r.status === "dismissed" ? (
-                        <span className="rounded-md bg-white/[.06] px-1.5 py-0.5 text-[var(--muted)]">
-                          отклонено
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[var(--accent)]">
-                          открыто
-                        </span>
-                      )}
                     </div>
-                    <p className="text-sm text-[var(--muted-2)]">{r.commentBody}</p>
-                    {r.reason ? (
-                      <p className="text-xs text-[var(--muted)]">Причина: {r.reason}</p>
-                    ) : null}
+                    <p className="text-sm text-[var(--muted-2)]">{r.preview}</p>
                     <p className="text-xs text-[var(--muted)]">
-                      anime id {r.shikimoriId}
+                      Причина: {r.reasonLabel}
+                      {r.details ? ` — ${r.details}` : ""}
                     </p>
+                    {r.href ? (
+                      <Link
+                        href={r.href}
+                        className="text-xs text-[var(--accent)] hover:underline"
+                      >
+                        Открыть контент
+                      </Link>
+                    ) : null}
                   </div>
                   {r.status === "open" ? (
                     <div className="flex shrink-0 flex-wrap gap-1.5">
@@ -146,9 +173,9 @@ export function AdminModerationPanel({
                         type="button"
                         className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--danger)]"
                         disabled={busy}
-                        onClick={() => void act(r.id, "delete_comment")}
+                        onClick={() => void act(r.id, "hide_content")}
                       >
-                        Удалить
+                        Скрыть
                       </button>
                     </div>
                   ) : null}

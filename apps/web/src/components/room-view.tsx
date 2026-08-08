@@ -54,6 +54,8 @@ export function RoomView({
   const [apiIsHost, setApiIsHost] = useState(initialIsHost);
   const [guestClaim, setGuestClaim] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [guestInvite, setGuestInvite] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const playerRef = useRef<RoomPlayerHandle>(null);
   const copyTimer = useRef<number | null>(null);
   const lastSyncRevision = useRef(initialRoom.syncRevision ?? 0);
@@ -140,7 +142,12 @@ export function RoomView({
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, react: emoji, sender }),
+      body: JSON.stringify({
+        code,
+        action: "react",
+        emoji,
+        sender,
+      }),
     });
     await refresh();
   }
@@ -152,12 +159,11 @@ export function RoomView({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         code,
-        queueAdd: {
-          slug: room.slug,
-          title: room.title,
-          shikimoriId: room.shikimoriId,
-          episode: room.episode,
-        },
+        action: "queue_add",
+        slug: room.slug,
+        title: room.title,
+        shikimoriId: room.shikimoriId,
+        episode: room.episode,
       }),
     });
     await refresh();
@@ -168,7 +174,11 @@ export function RoomView({
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, queueRemove: id }),
+      body: JSON.stringify({
+        code,
+        action: "queue_remove",
+        queueId: id,
+      }),
     });
     await refresh();
   }
@@ -177,20 +187,17 @@ export function RoomView({
     if (!isHost || !queue.length) return;
     const next = [...queue].sort((a, b) => a.position - b.position)[0];
     if (!next) return;
-    await fetch("/api/rooms", {
+    const res = await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         code,
-        episode: next.episode,
-        slug: next.slug,
-        title: next.title,
-        shikimoriId: next.shikimoriId,
-        playing: true,
-        currentTime: 0,
-        queuePlayNext: next.id,
+        action: "queue_play",
+        hostName: guestHostClaim || undefined,
+        sender: guestHostClaim || sender || undefined,
       }),
     });
+    if (!res.ok) return;
     window.location.assign(
       `/watch/${next.slug}/${next.episode}?room=${encodeURIComponent(code)}`,
     );
@@ -217,6 +224,35 @@ export function RoomView({
     copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
   }, []);
 
+  async function createGuestInvite() {
+    if (!isHost) return;
+    setInviteBusy(true);
+    try {
+      const res = await fetch("/api/rooms/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          roomCode: code,
+          hostName: guestHostClaim || room.hostName,
+        }),
+      });
+      const data = (await res.json()) as { code?: string; error?: string };
+      if (res.ok && data.code) {
+        setGuestInvite(data.code);
+        const joinUrl = `${window.location.origin}/room/join`;
+        try {
+          await navigator.clipboard.writeText(
+            `Код: ${data.code}\nВойти: ${joinUrl}`,
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
   return (
     <div className="page-wrap py-6 md:py-8">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -236,6 +272,15 @@ export function RoomView({
             onClick={() => void copyInvite()}
           >
             {copied ? "Скопировано" : "Ссылка"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost w-full min-h-[2.75rem] !px-3 !py-2 text-center text-sm disabled:opacity-40"
+            disabled={!isHost || inviteBusy}
+            title={isHost ? "Гостевой код" : "Только хост"}
+            onClick={() => void createGuestInvite()}
+          >
+            {guestInvite ? `Код ${guestInvite}` : "Гость-код"}
           </button>
           <button
             type="button"

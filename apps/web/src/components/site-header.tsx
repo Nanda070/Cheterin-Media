@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import { HeaderSearch } from "@/components/header-search";
+import { NotificationsBell } from "@/components/notifications-bell";
 import { RandomAnimeButton } from "@/components/random-anime-button";
 import { SiteHeaderActions } from "@/components/site-header-actions";
 import { UserMenu } from "@/components/user-menu";
@@ -59,6 +60,7 @@ export async function SiteHeader({
           <HeaderSearch compact />
           <div className="flex shrink-0 items-center gap-1">
             <RandomAnimeButton />
+            {userPayload ? <NotificationsBell /> : null}
             {threadsEnabled ? (
               <Link href="/threads" className="icon-btn" title="Чредs" aria-label="Чредs">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>

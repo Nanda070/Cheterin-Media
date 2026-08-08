@@ -237,6 +237,8 @@ export const rooms = sqliteTable("rooms", {
   currentTime: real("current_time").notNull().default(0),
   /** Bumps on every host playback PATCH for reliable client sync. */
   syncRevision: integer("sync_revision").notNull().default(0),
+  /** Host-driven cinema / theater mode for room guests. */
+  cinemaMode: integer("cinema_mode", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
@@ -470,6 +472,120 @@ export const searchHistory = sqliteTable("search_history", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+/** In-app notifications (no Discord). */
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // new_episode | system
+    title: text("title").notNull(),
+    body: text("body"),
+    href: text("href"),
+    dedupeKey: text("dedupe_key").notNull(),
+    readAt: integer("read_at", { mode: "timestamp" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("notifications_user_dedupe").on(t.userId, t.dedupeKey)],
+);
+
+/**
+ * Unified content reports (thread | comment | short).
+ * Legacy comment_reports / short_reports remain for older rows.
+ */
+export const reports = sqliteTable(
+  "reports",
+  {
+    id: text("id").primaryKey(),
+    targetType: text("target_type").notNull(), // thread | comment | short
+    targetId: text("target_id").notNull(),
+    reporterId: text("reporter_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    details: text("details"),
+    status: text("status").notNull().default("open"), // open | dismissed | resolved
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+    resolvedAt: integer("resolved_at", { mode: "timestamp" }),
+    resolvedBy: text("resolved_by"),
+  },
+  (t) => [
+    uniqueIndex("reports_reporter_target").on(
+      t.targetType,
+      t.targetId,
+      t.reporterId,
+    ),
+  ],
+);
+
+/** Watch streaks — consecutive Moscow calendar days with meaningful progress. */
+export const userStreaks = sqliteTable("user_streaks", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  currentStreak: integer("current_streak").notNull().default(0),
+  longestStreak: integer("longest_streak").notNull().default(0),
+  /** YYYY-MM-DD in Europe/Moscow */
+  lastActiveDate: text("last_active_date"),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/**
+ * Short-lived guest join codes for rooms (separate from permanent room.code).
+ * Guests redeem without Discord/login.
+ */
+export const roomInvites = sqliteTable(
+  "room_invites",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    code: text("code").notNull().unique(),
+    createdBy: text("created_by"),
+    maxUses: integer("max_uses").notNull().default(1),
+    useCount: integer("use_count").notNull().default(0),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("room_invites_code").on(t.code)],
+);
+
+/** Last known episode counts for ongoing titles — notification generation cursor. */
+export const animeEpisodeCursors = sqliteTable("anime_episode_cursors", {
+  /** Stable key: shikimori:{id} or anicli:{id} */
+  key: text("key").primaryKey(),
+  shikimoriId: integer("shikimori_id"),
+  slug: text("slug"),
+  title: text("title").notNull(),
+  poster: text("poster"),
+  episodesKnown: integer("episodes_known").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/**
+ * Scheduled “Drop Night” premieres — countdown then shared watch at T=0.
+ * Uses existing room sync; no per-viewer bridge fanout.
+ */
+export const dropNights = sqliteTable("drop_nights", {
+  id: text("id").primaryKey(),
+  publicId: text("public_id").notNull().unique(),
+  title: text("title").notNull(),
+  slug: text("slug").notNull(),
+  shikimoriId: integer("shikimori_id").notNull(),
+  episode: integer("episode").notNull().default(1),
+  poster: text("poster"),
+  startsAt: integer("starts_at", { mode: "timestamp" }).notNull(),
+  /** Linked watch-party room created ahead or at join. */
+  roomCode: text("room_code"),
+  status: text("status").notNull().default("scheduled"), // scheduled | live | ended | cancelled
+  createdBy: text("created_by"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type UserCategory = typeof userCategories.$inferSelect;
@@ -484,3 +600,8 @@ export type UserFollow = typeof userFollows.$inferSelect;
 export type ContentReaction = typeof contentReactions.$inferSelect;
 export type BackgroundJob = typeof backgroundJobs.$inferSelect;
 export type FeatureFlag = typeof featureFlags.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type Report = typeof reports.$inferSelect;
+export type UserStreak = typeof userStreaks.$inferSelect;
+export type RoomInvite = typeof roomInvites.$inferSelect;
+export type DropNight = typeof dropNights.$inferSelect;

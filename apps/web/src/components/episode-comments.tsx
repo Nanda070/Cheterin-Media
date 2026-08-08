@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ReportButton } from "@/components/report-button";
 
 type CommentRow = {
   id: string;
@@ -143,16 +144,21 @@ export function EpisodeComments({
       <div className="space-y-2">
         {items.map((c) => (
           <div key={c.id} className="card-panel p-4">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="font-semibold">@{c.username}</span>
-              {typeof c.timestampSeconds === "number" && c.timestampSeconds >= 0 ? (
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-[var(--accent)] hover:underline"
-                  onClick={() => seek(c.timestampSeconds!)}
-                >
-                  {formatTime(c.timestampSeconds)}
-                </button>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-semibold">@{c.username}</span>
+                {typeof c.timestampSeconds === "number" && c.timestampSeconds >= 0 ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
+                    onClick={() => seek(c.timestampSeconds!)}
+                  >
+                    {formatTime(c.timestampSeconds)}
+                  </button>
+                ) : null}
+              </div>
+              {loggedIn ? (
+                <ReportButton targetType="comment" targetId={c.id} compact />
               ) : null}
             </div>
             <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{c.body}</p>

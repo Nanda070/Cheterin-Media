@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { episodeProgress } from "@/lib/db/schema";
+import {
+  isMeaningfulWatchProgress,
+  recordWatchStreak,
+} from "@/lib/streaks/record";
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -57,6 +61,9 @@ export async function POST(req: Request) {
     )
     .get();
 
+  const seconds = body.seconds ?? existing?.seconds ?? 0;
+  const episodeAdvanced = !existing || body.episode > existing.episode;
+
   if (existing) {
     db.update(episodeProgress)
       .set({
@@ -83,6 +90,10 @@ export async function POST(req: Request) {
         updatedAt: now,
       })
       .run();
+  }
+
+  if (isMeaningfulWatchProgress({ seconds, episodeAdvanced })) {
+    recordWatchStreak(user.id);
   }
 
   return NextResponse.json({ ok: true });

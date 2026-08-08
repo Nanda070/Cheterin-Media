@@ -238,6 +238,7 @@ function ensureSchema(sqlite: Database.Database) {
       playing INTEGER NOT NULL DEFAULT 0,
       current_time REAL NOT NULL DEFAULT 0,
       sync_revision INTEGER NOT NULL DEFAULT 0,
+      cinema_mode INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL
     );
@@ -440,6 +441,89 @@ function ensureSchema(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_search_history_user ON search_history(user_id, created_at);
 
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT,
+      href TEXT,
+      dedupe_key TEXT NOT NULL,
+      read_at INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS notifications_user_dedupe
+      ON notifications(user_id, dedupe_key);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+      ON notifications(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+      ON notifications(user_id, read_at);
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id TEXT PRIMARY KEY NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      reason TEXT NOT NULL,
+      details TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      resolved_at INTEGER,
+      resolved_by TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS reports_reporter_target
+      ON reports(target_type, target_id, reporter_id);
+    CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS user_streaks (
+      user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      current_streak INTEGER NOT NULL DEFAULT 0,
+      longest_streak INTEGER NOT NULL DEFAULT 0,
+      last_active_date TEXT,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_invites (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      code TEXT NOT NULL UNIQUE,
+      created_by TEXT,
+      max_uses INTEGER NOT NULL DEFAULT 1,
+      use_count INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS room_invites_code ON room_invites(code);
+    CREATE INDEX IF NOT EXISTS idx_room_invites_room ON room_invites(room_id);
+
+    CREATE TABLE IF NOT EXISTS anime_episode_cursors (
+      key TEXT PRIMARY KEY NOT NULL,
+      shikimori_id INTEGER,
+      slug TEXT,
+      title TEXT NOT NULL,
+      poster TEXT,
+      episodes_known INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS drop_nights (
+      id TEXT PRIMARY KEY NOT NULL,
+      public_id TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      episode INTEGER NOT NULL DEFAULT 1,
+      poster TEXT,
+      starts_at INTEGER NOT NULL,
+      room_code TEXT,
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_drop_nights_starts ON drop_nights(starts_at);
+    CREATE INDEX IF NOT EXISTS idx_drop_nights_status ON drop_nights(status);
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
@@ -509,6 +593,12 @@ function ensureSchema(sqlite: Database.Database) {
     "rooms",
     "sync_revision",
     "sync_revision INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "rooms",
+    "cinema_mode",
+    "cinema_mode INTEGER NOT NULL DEFAULT 0",
   );
   addColumnIfMissing(
     sqlite,

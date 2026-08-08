@@ -110,3 +110,24 @@ export function setAutoSkipOpening(enabled: boolean) {
     /* ignore quota / private mode */
   }
 }
+
+const CINEMA_KEY = "chetmedia.player.cinema";
+
+/** Persist cinema / theater preference (solo watch). Rooms override via host sync. */
+export function getCinemaModePref(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return localStorage.getItem(CINEMA_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setCinemaModePref(enabled: boolean) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(CINEMA_KEY, enabled ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}

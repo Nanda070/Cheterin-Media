@@ -25,14 +25,20 @@ import {
 } from "@/lib/watch/resume";
 import {
   getAutoSkipOpening,
+  getCinemaModePref,
   getPlayerProvider,
   getPlayerQuality,
   getPlayerVoice,
   setAutoSkipOpening,
+  setCinemaModePref,
   setPlayerProvider,
   setPlayerQuality,
   setPlayerVoice,
 } from "@/lib/player/prefs";
+import {
+  WatchStampModal,
+  type WatchStampPayload,
+} from "@/components/watch-stamp";
 import {
   applyNativeSubtitleTrack,
   armMediaGestureUnlock,
@@ -432,6 +438,11 @@ export function WatchPlayer({
   const [autoSkipOpening, setAutoSkipOpeningState] = useState(false);
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
   const [mediaReloadNonce, setMediaReloadNonce] = useState(0);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [stampOpen, setStampOpen] = useState(false);
+  const [stampPayload, setStampPayload] = useState<WatchStampPayload | null>(null);
+  const cinemaModeRef = useRef(false);
+  const openWatchStampRef = useRef<(seconds?: number) => void>(() => undefined);
   const inviteCopyTimer = useRef<number | null>(null);
   const linkCopyTimer = useRef<number | null>(null);
   const roomIsHostRef = useRef(false);
@@ -441,6 +452,58 @@ export function WatchPlayer({
   episodesTotalRef.current = episodesTotal;
   slugRef.current = slug;
   roomCodeRef.current = roomCode;
+  cinemaModeRef.current = cinemaMode;
+
+  // Solo cinema preference (rooms override via host sync).
+  useEffect(() => {
+    if (roomCode) return;
+    setCinemaMode(getCinemaModePref());
+  }, [roomCode]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("cm-cinema-root", cinemaMode);
+    document.body.classList.toggle("cm-cinema-body", cinemaMode);
+    return () => {
+      document.documentElement.classList.remove("cm-cinema-root");
+      document.body.classList.remove("cm-cinema-body");
+    };
+  }, [cinemaMode]);
+
+  const toggleCinema = useCallback(async () => {
+    const next = !cinemaModeRef.current;
+    setCinemaMode(next);
+    if (!roomCode) {
+      setCinemaModePref(next);
+      return;
+    }
+    if (!roomIsHostRef.current) return;
+    const claim = readRoomHostClaim(roomCode) || roomHostMeta?.hostName;
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: roomCode,
+        action: "cinema",
+        cinemaMode: next,
+        hostName: claim || undefined,
+      }),
+    });
+  }, [roomCode, roomHostMeta]);
+
+  const openWatchStamp = useCallback(
+    (seconds?: number) => {
+      setStampPayload({
+        title,
+        episode,
+        seconds: seconds ?? Math.floor(videoRef.current?.currentTime || 0),
+        poster: poster || null,
+        slug,
+      });
+      setStampOpen(true);
+    },
+    [title, episode, poster, slug],
+  );
+  openWatchStampRef.current = openWatchStamp;
 
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
@@ -1406,8 +1469,11 @@ export function WatchPlayer({
     };
 
     const onEnded = () => {
-      saveProgressRef.current(Math.floor(video.duration || video.currentTime || 0));
-      goNextEpisode();
+      const endedAt = Math.floor(video.duration || video.currentTime || 0);
+      saveProgressRef.current(endedAt);
+      openWatchStampRef.current(endedAt);
+      // Delay auto-next so stamp can be shared; still arm next after a beat.
+      window.setTimeout(() => goNextEpisode(), 4500);
     };
 
     const syncNativeTextTracks = () => {
@@ -1775,6 +1841,9 @@ export function WatchPlayer({
         roomIsHostRef.current = isHost;
         setRoomIsHost(isHost);
         setRoomHostMeta({ hostId, hostName });
+        if (typeof data.room.cinemaMode === "boolean") {
+          setCinemaMode(Boolean(data.room.cinemaMode));
+        }
         setRoomRemote((prev) => {
           const next = {
             playing: Boolean(data.room.playing),
@@ -2020,8 +2089,21 @@ export function WatchPlayer({
   }
 
   return (
-    <div className="page-wrap py-5 md:py-7">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div
+      className={`page-wrap py-5 md:py-7 ${cinemaMode ? "cm-cinema-wrap" : ""}`}
+    >
+      {cinemaMode && poster ? (
+        <div
+          className="cm-cinema-ambient"
+          aria-hidden
+          style={{ backgroundImage: `url(${poster})` }}
+        />
+      ) : null}
+      <div
+        className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${
+          cinemaMode ? "cm-cinema-chrome" : ""
+        }`}
+      >
         <div className="min-w-0">
           <p className="truncate text-sm text-[var(--muted)]">
             <Link href={`/anime/${slug}`} className="text-[var(--accent)] hover:underline">
@@ -2137,7 +2219,7 @@ export function WatchPlayer({
 
       <div
         ref={shellRef}
-        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""}`}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""}`}
         onMouseMove={revealUi}
         onTouchStart={revealUi}
         onMouseLeave={() => {
@@ -2147,6 +2229,10 @@ export function WatchPlayer({
           closeMenus();
         }}
       >
+        {cinemaMode ? <div className="cm-cinema-vignette" aria-hidden /> : null}
+        {cinemaMode && paused ? (
+          <div className="cm-theater-lights" aria-hidden />
+        ) : null}
         {iframeMode ? (
           <iframe
             className="cm-player-video cm-player-iframe"
@@ -2514,6 +2600,31 @@ export function WatchPlayer({
                 ) : null}
               </div>
 
+              <button
+                type="button"
+                className={`cm-icon ${cinemaMode ? "is-active" : ""}`}
+                onClick={() => void toggleCinema()}
+                aria-label="Cinema Mode"
+                title={
+                  roomCode && !roomIsHost
+                    ? "Cinema Mode управляет хост"
+                    : cinemaMode
+                      ? "Выйти из Cinema Mode"
+                      : "Cinema Mode"
+                }
+                disabled={Boolean(roomCode && !roomIsHost)}
+              >
+                <CinemaIcon />
+              </button>
+              <button
+                type="button"
+                className="cm-icon"
+                onClick={() => openWatchStamp()}
+                aria-label="Watch stamp"
+                title="Карточка «я досмотрел»"
+              >
+                <StampIcon />
+              </button>
               <button type="button" className="cm-icon" onClick={toggleFs} aria-label={"Полный экран"}>
                 {isFs ? <ExitFsIcon /> : <FsIcon />}
               </button>
@@ -2600,7 +2711,16 @@ export function WatchPlayer({
         {roomCode ? (
           <span className="cm-hotkeys-note">{`комната ${roomCode}`}</span>
         ) : null}
+        {cinemaMode ? (
+          <span className="cm-hotkeys-note">cinema</span>
+        ) : null}
       </div>
+
+      <WatchStampModal
+        open={stampOpen}
+        payload={stampPayload}
+        onClose={() => setStampOpen(false)}
+      />
     </div>
   );
 }
@@ -2637,6 +2757,22 @@ function FsIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
       <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
+    </svg>
+  );
+}
+function CinemaIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <path d="M7 6V4M17 6V4M8 18v2M16 18v2" strokeLinecap="round" />
+    </svg>
+  );
+}
+function StampIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h5" strokeLinecap="round" />
     </svg>
   );
 }

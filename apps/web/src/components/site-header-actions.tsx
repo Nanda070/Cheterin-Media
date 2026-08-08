@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { NotificationsBell } from "@/components/notifications-bell";
 import { UserMenu } from "@/components/user-menu";
 
 export function SiteHeaderActions({
@@ -19,6 +20,7 @@ export function SiteHeaderActions({
 }) {
   return (
     <>
+      {user ? <NotificationsBell /> : null}
       {shortsEnabled ? (
         <Link href="/shorts" className="icon-btn" title="Шортс" aria-label="Шортс">
           <ShortsIcon />

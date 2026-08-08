@@ -57,6 +57,7 @@ export async function POST(req: Request) {
       playing: false,
       currentTime: 0,
       syncRevision: 0,
+      cinemaMode: false,
       createdAt: now,
       updatedAt: now,
     })
@@ -141,6 +142,7 @@ export async function PATCH(req: Request) {
     queueId?: string;
     position?: number;
     emoji?: string;
+    cinemaMode?: boolean;
   };
 
   const code = (body.code || "").toUpperCase();
@@ -153,6 +155,25 @@ export async function PATCH(req: Request) {
   const user = await getCurrentUser();
   const now = new Date();
   const action = (body.action || "").trim();
+
+  if (action === "cinema") {
+    const host = isRoomHost(room, user, body.hostName || body.sender);
+    if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
+    const cinemaMode = Boolean(body.cinemaMode);
+    db.update(rooms)
+      .set({
+        cinemaMode,
+        syncRevision: room.syncRevision + 1,
+        updatedAt: now,
+      })
+      .where(eq(rooms.id, room.id))
+      .run();
+    return NextResponse.json({
+      ok: true,
+      cinemaMode,
+      syncRevision: room.syncRevision + 1,
+    });
+  }
 
   if (action === "react") {
     const emoji = (body.emoji || "❤️").trim() || "❤️";

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { ReportButton } from "@/components/report-button";
 import { DISCORD_INVITE } from "@/lib/utils";
 import { formatThreadWallDate } from "@/lib/threads/format";
 
@@ -184,6 +185,7 @@ export function ThreadCard({
           >
             ❤️ {likeCount > 0 ? likeCount : ""}
           </button>
+          <ReportButton targetType="thread" targetId={post.publicId} compact />
         </div>
       </div>
     </article>

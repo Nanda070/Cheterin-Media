@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { processJobQueue } from "@/lib/jobs/queue";
+import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
 import { crawlShorts } from "@/lib/shorts/crawl";
 import { purgeExpiredShorts } from "@/lib/shorts/purge";
 import {
@@ -9,6 +10,10 @@ import {
   mskClock,
   mskDateString,
 } from "@/lib/shorts/settings";
+
+/** Throttle in-process episode scans (snapshot-backed; still avoids busy loops). */
+let lastEpisodeScanAt = 0;
+const EPISODE_SCAN_EVERY_MS = 15 * 60 * 1000;
 
 /**
  * Lightweight cron tick for shorts:
@@ -48,6 +53,8 @@ async function handleTick(req: Request) {
   let crawled = false;
   let inserted = 0;
   let crawlError: string | null = null;
+  let episodeNotify: { scanned: number; advanced: number; notified: number } | null =
+    null;
 
   if (isShortsCrawlDue(now)) {
     try {
@@ -61,6 +68,16 @@ async function handleTick(req: Request) {
     }
   }
 
+  // Snapshot-first episode notifications — at most every 15 minutes.
+  if (Date.now() - lastEpisodeScanAt >= EPISODE_SCAN_EVERY_MS) {
+    lastEpisodeScanAt = Date.now();
+    try {
+      episodeNotify = await detectAndNotifyNewEpisodes();
+    } catch {
+      episodeNotify = null;
+    }
+  }
+
   const clock = mskClock(now);
   return NextResponse.json({
     ok: !crawlError,
@@ -70,6 +87,7 @@ async function handleTick(req: Request) {
     purged,
     crawled,
     inserted,
+    episodeNotify,
     error: crawlError,
   });
 }
