@@ -22,6 +22,7 @@ OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 Hanime bridge (`chetmedia-hanime`): каталог `/hentai` через guest API. Потоки могут быть пустыми, если Cloudflare блокирует handshake с IP VM — метаданные всё равно отдаются.
 
 Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
+На ~1GB RAM см. **Low-RAM build** в §8 (`deploy/oracle/build-web.sh`).
 
 ---
 
@@ -234,6 +235,28 @@ cd /opt/chetmedia/apps/web && sudo -u chetmedia npm ci && sudo -u chetmedia npm 
 sudo systemctl restart chetmedia-bridge chetmedia-hanime chetmedia-web
 ```
 
+### Low-RAM build (~1GB VM)
+
+`next build` can OOM / hang on TypeScript + webpack parallelism. Prefer verifying types on a PC, then on the VM:
+
+```bash
+# optional: 2–4G swap if the shape has little RAM
+sudo bash deploy/oracle/build-web.sh
+# or: APP_ROOT=/home/ubuntu/Cheterin-Media CLEAN_FETCH_CACHE=1 STOP_BRIDGES=1 \
+#       sudo -E bash deploy/oracle/build-web.sh
+```
+
+Manual equivalent:
+
+```bash
+cd "$APP_ROOT/apps/web"
+sudo systemctl stop chetmedia-web
+sudo -u chetmedia env CHETMEDIA_LOW_RAM_BUILD=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build:low-ram
+test -f .next/BUILD_ID && sudo systemctl start chetmedia-web
+```
+
+`CHETMEDIA_LOW_RAM_BUILD=1` skips in-build `tsc`, sets webpack `parallelism: 1`, and enables `experimental.webpackMemoryOptimizations`. Fonts are self-hosted (`src/fonts`) so build does not hit Google Fonts (`Retrying 1/3…`).
+
 Админ локально: `npm run create-admin` из `apps/web` (под user `chetmedia`, с тем же env).
 
 ### Shorts auto-crawl (МСК)
@@ -273,6 +296,7 @@ Internet → OCI SL/NSG → ufw → nginx :80/:443
 |------|------|
 | `deploy/oracle/README.md` | этот гайд |
 | `deploy/oracle/setup.sh` | bootstrap |
+| `deploy/oracle/build-web.sh` | low-RAM `next build` + restart web |
 | `deploy/oracle/.env.production.example` | шаблон секретов |
 | `deploy/oracle/systemd/chetmedia-web.service` | `next start` :3000 |
 | `deploy/oracle/systemd/chetmedia-bridge.service` | `server.py` :5055 |

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Montserrat_Alternates } from "next/font/google";
+import localFont from "next/font/local";
 import { MobileTabbar } from "@/components/mobile-tabbar";
 import { NavProgress } from "@/components/nav-progress";
 import { PwaRegister } from "@/components/pwa-register";
@@ -9,16 +9,41 @@ import { WhatsNewBanner } from "@/components/whats-new-banner";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import "./globals.css";
 
-const montserrat = Montserrat_Alternates({
+// Self-hosted (src/fonts) — avoids next/font Google fetch retries during build on slow/offline VMs.
+const montserrat = localFont({
   variable: "--font-montserrat",
-  subsets: ["latin", "cyrillic"],
-  weight: ["600", "700", "800", "900"],
+  display: "swap",
+  fallback: ["Montserrat Alternates", "Manrope", "system-ui", "sans-serif"],
+  src: [
+    {
+      path: "../fonts/MontserratAlternates-SemiBold.ttf",
+      weight: "600",
+      style: "normal",
+    },
+    {
+      path: "../fonts/MontserratAlternates-Bold.ttf",
+      weight: "700",
+      style: "normal",
+    },
+    {
+      path: "../fonts/MontserratAlternates-ExtraBold.ttf",
+      weight: "800",
+      style: "normal",
+    },
+    {
+      path: "../fonts/MontserratAlternates-Black.ttf",
+      weight: "900",
+      style: "normal",
+    },
+  ],
 });
 
-const manrope = Manrope({
+const manrope = localFont({
+  src: "../fonts/Manrope-Variable.ttf",
   variable: "--font-manrope",
-  subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  weight: "200 800",
+  fallback: ["Manrope", "Segoe UI", "system-ui", "sans-serif"],
 });
 
 export const viewport: Viewport = {

@@ -90,7 +90,13 @@ echo "==> npm ci && build (needs build tools for better-sqlite3)"
 sudo -u "$APP_USER" bash -c "
   cd '$APP_ROOT/apps/web'
   npm ci
-  npm run build
+  if [[ '${CHETMEDIA_LOW_RAM_BUILD:-0}' == '1' ]]; then
+    export CHETMEDIA_LOW_RAM_BUILD=1
+    export NODE_OPTIONS='${NODE_OPTIONS:---max-old-space-size=2048}'
+    npm run build:low-ram
+  else
+    npm run build
+  fi
 "
 
 echo "==> systemd units"

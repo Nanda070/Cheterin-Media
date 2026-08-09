@@ -5,8 +5,29 @@ import type { NextConfig } from "next";
 // forbids port 5060 (SIP) — hanime client uses node:http, not fetch, for that.
 dns.setDefaultResultOrder("ipv4first");
 
+/** Oracle / small-VPS builds: skip tsc in-process, serialize webpack workers.
+ *  Pair with: NODE_OPTIONS=--max-old-space-size=2048 (see deploy/oracle/build-web.sh). */
+const lowRamBuild = process.env.CHETMEDIA_LOW_RAM_BUILD === "1";
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3", "otplib"],
+  // Types are verified on a normal local/CI build; skipping here avoids OOM on ~1GB VMs.
+  ...(lowRamBuild
+    ? {
+        typescript: { ignoreBuildErrors: true },
+        // Next 16 removed `eslint.ignoreDuringBuilds` (lint is no longer part of `next build`).
+        experimental: {
+          cpus: 1,
+          memoryBasedWorkersCount: false,
+          workerThreads: false,
+          webpackMemoryOptimizations: true,
+        },
+        webpack: (config) => {
+          config.parallelism = 1;
+          return config;
+        },
+      }
+    : {}),
   images: {
     // Next 16 SSRF guard blocks optimizing images from private IPs by default.
     // Regular server fetch to 127.0.0.1 is unrelated; hanime uses node:http for loopback.

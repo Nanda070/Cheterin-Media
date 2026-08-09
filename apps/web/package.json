@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build --webpack",
+    "build:low-ram": "CHETMEDIA_LOW_RAM_BUILD=1 next build --webpack",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
