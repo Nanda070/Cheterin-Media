@@ -3,7 +3,14 @@ node_modules/
 .next/
 out/
 dist/
+build/
 .turbo/
+.vercel/
+.swc/
+*.tsbuildinfo
+
+# Local toolchain (downloaded Node, etc.)
+.tools/
 
 # Python
 __pycache__/
@@ -11,17 +18,34 @@ __pycache__/
 *$py.class
 .venv/
 venv/
+services/anicli/.venv/
 
-# Env (keep *.example tracked)
+# Env secrets (keep *.example tracked)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
 
-# SQLite runtime (DB not tracked in this repo)
+# SQLite / runtime data (DB & uploads not tracked)
 *.db
+*.db-*
 *.db-journal
 data/
 apps/web/data/
+apps/web/public/uploads/
+
+# Logs & debug
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Test / coverage artifacts
+coverage/
+playwright-report/
+test-results/
+playwright/.cache/
 
 # OS junk
 .DS_Store

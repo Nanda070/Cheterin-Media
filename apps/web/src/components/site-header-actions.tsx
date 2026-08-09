@@ -27,7 +27,7 @@ export function SiteHeaderActions({
         </Link>
       ) : null}
       {threadsEnabled ? (
-        <Link href="/threads" className="icon-btn" title="Чредs" aria-label="Чредs">
+        <Link href="/threads" className="icon-btn" title="Чредс" aria-label="Чредс">
           <ThreadsIcon />
         </Link>
       ) : null}

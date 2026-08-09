@@ -3,7 +3,7 @@ import { DISCORD_INVITE } from "@/lib/utils";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-16 border-t border-white/[.06] bg-[#080808] pb-[calc(2.5rem+4.5rem+env(safe-area-inset-bottom))] pt-10 md:py-10">
+    <footer className="mt-16 border-t border-white/[.06] bg-[#080808] pb-[calc(2.5rem+3.75rem+env(safe-area-inset-bottom))] pt-10 md:py-10">
       <div className="page-wrap grid gap-8 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <p className="font-logo text-2xl font-extrabold">

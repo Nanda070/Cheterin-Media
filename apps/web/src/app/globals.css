@@ -748,13 +748,15 @@ a {
   inset-inline: 0;
   bottom: 0;
   z-index: 80;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.25rem;
-  border-top: 1px solid #ffffff0f;
-  background: #080808f2;
-  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
-  backdrop-filter: blur(16px);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 0;
+  border-top: 1px solid #ffffff12;
+  background: color-mix(in oklab, #080808 88%, transparent);
+  padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 
 @media (min-width: 768px) {
@@ -764,21 +766,103 @@ a {
 }
 
 .mobile-tab {
+  position: relative;
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.2rem;
-  min-height: 44px;
-  padding: 0.25rem 0.15rem;
-  font-size: 10px;
-  font-weight: 600;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.35rem 0.2rem;
+  border-radius: 12px;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   color: var(--muted);
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
-.mobile-tab.active,
-.mobile-tab:hover {
+.mobile-tab-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.mobile-tab-icon svg {
+  display: block;
+}
+
+.mobile-tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.mobile-tab-pending {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.mobile-tab-pending.is-pending {
+  opacity: 0.95;
+  transform: scale(1);
+  animation: mobile-tab-pending-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes mobile-tab-pending-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.mobile-tab.active {
   color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mobile-tab.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1.25rem;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+.mobile-tab:hover {
+  color: var(--muted-2);
+}
+
+.mobile-tab.active:hover {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-tab,
+  .mobile-tab-pending {
+    transition: none;
+  }
+  .mobile-tab-pending.is-pending {
+    animation: none;
+  }
 }
 
 /* —— Watch player —— */

@@ -61,18 +61,18 @@ export async function SiteHeader({
           <div className="flex shrink-0 items-center gap-1">
             <RandomAnimeButton />
             {userPayload ? <NotificationsBell /> : null}
-            {threadsEnabled ? (
-              <Link href="/threads" className="icon-btn" title="Чредs" aria-label="Чредs">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                  <path
-                    d="M5 6h14M5 12h14M5 18h10"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </Link>
-            ) : null}
+            {/* Schedule lives here on mobile when both feature tabs fill the bottom bar */}
+            <Link href="/schedule" className="icon-btn" title="Расписание" aria-label="Расписание">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
+                <path
+                  d="M3 10h18M8 3v4M16 3v4"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </Link>
             {userPayload ? (
               <UserMenu
                 username={userPayload.username}
