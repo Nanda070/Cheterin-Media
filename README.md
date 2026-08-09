@@ -1,64 +1,69 @@
 # ChetMedia
 
-Аниме-сайт и плеер. Локальная разработка на Windows.
+### Смотри аниме онлайн — бесплатно, удобно и вместе с друзьями
 
-Стек: Next.js · SQLite · **anicli-api → AniLibria HLS** (Kodik нет).
+[![Сайт](https://img.shields.io/badge/сайт-chetmedia.com-e11d48?style=for-the-badge)](https://chetmedia.com)
+[![Discord](https://img.shields.io/badge/Discord-Cheterin%20Group-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cheterin)
 
-## Запуск (два процесса)
+---
 
-### 1) anicli bridge
+## Что это
 
-```powershell
-cd C:\Users\adnan\Documents\Coding\ChetMedia\services\anicli
-pip install -r requirements.txt
-python server.py
-```
+**ChetMedia** — аниме-сайт от [Cheterin Group](https://discord.gg/cheterin): каталог, плеер и соцслой вокруг просмотра. Большую часть можно смотреть **без регистрации** — аккаунт нужен, когда хочешь списки в облаке, друзей, уведомления и полный соцфункционал.
 
-`http://127.0.0.1:5055`
+Живой проект → **[chetmedia.com](https://chetmedia.com)** · также **[www.chetmedia.com](https://www.chetmedia.com)**
 
-### 2) сайт
+---
 
-```powershell
-cd C:\Users\adnan\Documents\Coding\ChetMedia\apps\web
-copy .env.example .env.local
-npm install
-npm run dev
-```
+## Что можно делать
 
-`http://127.0.0.1:3000`
+- **Смотреть** — каталог, топ, поиск, онгоинги и продолжение с того места, где остановился. Плеер с качеством, скипом опенинга/эндинга и Cinema Mode.
+- **Расписание** — календарь онгоингов: что выходит сегодня и на неделе.
+- **Списки** — смотрю / в планах / просмотрено / дропнуто, свои категории; импорт с Shikimori.
+- **Комнаты** — Watch Party: синхронный просмотр, чат, очередь и реакции. Можно зайти по коду приглашения даже без аккаунта.
+- **Шортсы** — короткая лента клипов по аниме.
+- **Чредс** — стена новостей и постов сообщества.
+- **Профили и друзья** — публичный профиль, подписки, лента «друзья смотрят», серии просмотра (streaks).
+- **Уведомления** — колокольчик о новых сериях по тайтлам из твоих списков.
+- **Drop Night** — общий старт серии: обратный отсчёт → в момент X все заходят в комнату.
 
-Проверка: `python scripts/smoke.py`
+---
 
-## Что работает
+## Быстрый старт
 
-- Каталог / топ / поиск / расписание / главная — AniLibria
-- Плеер hls.js: качество, Skip OP/ED, hotkeys, прогресс
-- Аккаунт: email + username + password, forgot/reset password
-- Списки, merge гостевого прогресса
-- Комменты, оценки, друзья
-- Watch Party (комнаты + чат)
-- Discord OAuth (нужны `DISCORD_CLIENT_*` в `.env.local`)
-- Legal pages
+1. Открой [chetmedia.com](https://chetmedia.com) и выбери тайтл в каталоге или на главной.
+2. Хочешь сохранить прогресс и списки — зарегистрируйся или войди через **Discord**.
+3. Смотреть вместе: попроси хоста код → [войти в комнату](https://chetmedia.com/room/join) (имя гостя достаточно, Discord не обязателен).
+4. Загляни в [Чредс](https://chetmedia.com/threads), [шортсы](https://chetmedia.com/shorts) и [расписание](https://chetmedia.com/schedule).
 
-## Video fallback (when AniLibria has no episodes/HLS)
+---
 
-Primary stays AniLibria. On miss, the bridge tries direct file streams (ad-skip in our player):
+## Сообщество
 
-1. **Alloha** — needs `ALLOHA_TOKEN` (+ optional `ALLOHA_SECRET_TOKEN` for direct HLS). Uses `api.apbugall.org` by default.
-2. **Collaps** — needs `COLLAPS_TOKEN`
-3. **Kodik** — reserve; needs `KODIK_TOKEN` (stream extract when possible; sandboxed iframe last)
+ChetMedia — часть **Cheterin Group**. Общение, анонсы и помощь — в Discord:
 
-Put tokens only in `apps/web/.env.local` (gitignored). The bridge loads that file on start — never commit real tokens.
+**→ [discord.gg/cheterin](https://discord.gg/cheterin)**
 
-Unified catalog browse merges AniLibria + Alloha (`list=anime` dump when token set) + Kodik. Without `ALLOHA_TOKEN`, Alloha browse is skipped and `/health` / catalog meta report `missing ALLOHA_TOKEN`.
+Кто делает проект — на странице **[Авторы](https://chetmedia.com/authors)**.
 
-```powershell
-cd C:\Users\adnan\Documents\Coding\ChetMedia\services\anicli
-python server.py
-```
+---
 
-`/health` reports which fallbacks have tokens present (booleans only). Catalog stays AniLibria-first.
+## Возраст и 18+
 
-## Деплой
+Сервис рассчитан на пользователей **от 16 лет** (или возраста цифровой дееспособности в вашей стране). В каталоге есть отдельный раздел **18+** — он отделён от основной главной и доступен с учётом правил сайта. Подробности — в [Условиях](https://chetmedia.com/legal/terms).
 
-Позже на Oracle — сначала убедись, что локально всё ок.
+---
+
+## Полезные ссылки
+
+| Раздел | Ссылка |
+| --- | --- |
+| Каталог · Топ · Расписание | [catalog](https://chetmedia.com/catalog) · [top](https://chetmedia.com/top) · [schedule](https://chetmedia.com/schedule) |
+| Списки · Комната | [list](https://chetmedia.com/list) · [room/join](https://chetmedia.com/room/join) |
+| Чредс · Шортсы · Сообщество | [threads](https://chetmedia.com/threads) · [shorts](https://chetmedia.com/shorts) · [community](https://chetmedia.com/community) |
+| Авторы · Статус · Devblog | [authors](https://chetmedia.com/authors) · [status](https://chetmedia.com/status) · [devblog](https://chetmedia.com/devblog) |
+| Правовое | [Условия](https://chetmedia.com/legal/terms) · [Конфиденциальность](https://chetmedia.com/legal/privacy) · [DMCA](https://chetmedia.com/legal/dmca) |
+
+---
+
+<p align="center"><strong>ChetMedia</strong> · смотри спокойно, делись моментами, заходи в комнату с друзьями.</p>

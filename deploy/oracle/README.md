@@ -22,7 +22,7 @@ OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 Hanime bridge (`chetmedia-hanime`): каталог `/hentai` через guest API. Потоки могут быть пустыми, если Cloudflare блокирует handshake с IP VM — метаданные всё равно отдаются.
 
 Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
-На ~1GB RAM см. **Low-RAM build** в §8 (`deploy/oracle/build-web.sh`).
+Пересборка web — только это: `sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh` (см. §8).
 
 ---
 
@@ -230,32 +230,25 @@ Post-login redirects (`/settings`, `/`) строятся из `SITE_URL`, не �
 ```bash
 sudo systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime nginx
 sudo journalctl -u chetmedia-web -u chetmedia-bridge -u chetmedia-hanime -f
-# после git pull:
-cd /opt/chetmedia/apps/web && sudo -u chetmedia npm ci && sudo -u chetmedia npm run build
-sudo systemctl restart chetmedia-bridge chetmedia-hanime chetmedia-web
 ```
 
-### Low-RAM build (~1GB VM)
+### Rebuild web (`build-web.sh`)
 
-`next build` can OOM / hang on TypeScript + webpack parallelism. Prefer verifying types on a PC, then on the VM:
+**Только это** (из любой директории, без `cd` / `APP_ROOT=` / флагов):
 
 ```bash
-# optional: 2–4G swap if the shape has little RAM
-sudo bash deploy/oracle/build-web.sh
-# or: APP_ROOT=/home/ubuntu/Cheterin-Media CLEAN_FETCH_CACHE=1 STOP_BRIDGES=1 \
-#       sudo -E bash deploy/oracle/build-web.sh
+sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh
 ```
 
-Manual equivalent:
+(или `~/Cheterin-Media/deploy/oracle/build-web.sh` — скрипт сам сделает `sudo`.)
 
-```bash
-cd "$APP_ROOT/apps/web"
-sudo systemctl stop chetmedia-web
-sudo -u chetmedia env CHETMEDIA_LOW_RAM_BUILD=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build:low-ram
-test -f .next/BUILD_ID && sudo systemctl start chetmedia-web
-```
+Pipeline внутри: `git pull` (как deploy user) → stop web/bridge/hanime → `rm -rf apps/web/.next/cache` → `npm run build` → verify `.next/BUILD_ID` → restart all three → `systemctl status … --no-pager` → copy nginx conf → `nginx -t` + reload.
 
-`CHETMEDIA_LOW_RAM_BUILD=1` skips in-build `tsc`, sets webpack `parallelism: 1`, and enables `experimental.webpackMemoryOptimizations`. Fonts are self-hosted (`src/fonts`) so build does not hit Google Fonts (`Retrying 1/3…`).
+`APP_ROOT` = git root of this script (no env vars). On build failure: services stay stopped, prints `journalctl -u chetmedia-web -n 30 --no-pager`, exit 1.
+
+Nginx copy can wipe certbot SSL — script warns; re-run `certbot --nginx` if HTTPS breaks.
+
+On ~1GB RAM, add swap and/or `NODE_OPTIONS=--max-old-space-size=2048` / `npm run build:low-ram` if plain build OOMs. Fonts are self-hosted (`src/fonts`) so build does not hit Google Fonts.
 
 Админ локально: `npm run create-admin` из `apps/web` (под user `chetmedia`, с тем же env).
 
@@ -296,7 +289,7 @@ Internet → OCI SL/NSG → ufw → nginx :80/:443
 |------|------|
 | `deploy/oracle/README.md` | этот гайд |
 | `deploy/oracle/setup.sh` | bootstrap |
-| `deploy/oracle/build-web.sh` | low-RAM `next build` + restart web |
+| `deploy/oracle/build-web.sh` | git pull → stop → clear Next cache → build → restart → nginx reload |
 | `deploy/oracle/.env.production.example` | шаблон секретов |
 | `deploy/oracle/systemd/chetmedia-web.service` | `next start` :3000 |
 | `deploy/oracle/systemd/chetmedia-bridge.service` | `server.py` :5055 |

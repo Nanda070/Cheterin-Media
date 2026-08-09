@@ -1,66 +1,108 @@
 #!/usr/bin/env bash
-# Low-RAM production rebuild for Oracle / small VMs (~1GB + swap).
-# Usage (from repo root, as root or with sudo):
-#   sudo bash deploy/oracle/build-web.sh
-# Optional:
-#   APP_ROOT=/home/ubuntu/Cheterin-Media CLEAN_FETCH_CACHE=1 STOP_BRIDGES=1 \
-#     bash deploy/oracle/build-web.sh
+# Production rebuild (self-contained — no env vars needed):
+#   git pull → stop → clear Next cache → npm run build → restart → nginx
 #
-# Prefer: NODE_OPTIONS=--max-old-space-size=2048 (needs swap if RAM < ~2.5GB).
+# Only command you need (from anywhere):
+#   sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh
+# Or (chmod +x once): ~/Cheterin-Media/deploy/oracle/build-web.sh
 set -euo pipefail
 
-APP_ROOT="${APP_ROOT:-/opt/chetmedia}"
-APP_USER="${CHETMEDIA_USER:-chetmedia}"
-WEB_DIR="$APP_ROOT/apps/web"
-# Cap V8 old-space; pair with 2–4G swap on free-tier shapes.
-NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=2048}"
-CLEAN_FETCH_CACHE="${CLEAN_FETCH_CACHE:-0}"
-STOP_BRIDGES="${STOP_BRIDGES:-0}"
+# Absolute path to this script (works when invoked via bash / path / symlink).
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+SCRIPT_PATH="$(cd "$(dirname "$SOURCE")" && pwd)/$(basename "$SOURCE")"
 
+# Re-exec as root so the user can type the script alone (no sudo prefix required).
 if [[ "$(id -u)" -ne 0 ]]; then
-  echo "Run as root (sudo)." >&2
-  exit 1
+  exec sudo bash "$SCRIPT_PATH" "$@"
 fi
 
+# Repo root = two levels up from deploy/oracle/build-web.sh
+APP_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+
+# Deploy/build user: SUDO_USER when invoked via sudo, else owner of APP_ROOT, else ubuntu/chetmedia.
+APP_USER="${CHETMEDIA_USER:-}"
+if [[ -z "$APP_USER" ]]; then
+  if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]] && id "$SUDO_USER" &>/dev/null; then
+    APP_USER="$SUDO_USER"
+  elif [[ -d "$APP_ROOT" ]]; then
+    APP_USER="$(stat -c '%U' "$APP_ROOT" 2>/dev/null || true)"
+  fi
+fi
+if [[ -z "${APP_USER:-}" || "$APP_USER" == "root" ]]; then
+  if id ubuntu &>/dev/null; then
+    APP_USER="ubuntu"
+  elif id chetmedia &>/dev/null; then
+    APP_USER="chetmedia"
+  else
+    echo "No deploy user found (expected ubuntu/chetmedia or SUDO_USER)." >&2
+    exit 1
+  fi
+fi
+
+WEB_DIR="$APP_ROOT/apps/web"
+NGINX_SRC="$APP_ROOT/deploy/oracle/nginx/chetmedia.conf"
+NGINX_DST="/etc/nginx/sites-available/chetmedia.conf"
+SERVICES=(chetmedia-web chetmedia-bridge chetmedia-hanime)
+
+run_as_app() {
+  sudo -u "$APP_USER" bash -c "$1"
+}
+
+if [[ ! -d "$APP_ROOT/.git" ]]; then
+  echo "Missing git repo at $APP_ROOT (derived from script path)." >&2
+  exit 1
+fi
 if [[ ! -d "$WEB_DIR" ]]; then
-  echo "Missing $WEB_DIR — set APP_ROOT to your checkout." >&2
+  echo "Missing $WEB_DIR (derived from script path)." >&2
   exit 1
 fi
 
-echo "==> stop chetmedia-web"
-systemctl stop chetmedia-web || true
+echo "==> APP_ROOT=$APP_ROOT APP_USER=$APP_USER"
 
-if [[ "$STOP_BRIDGES" == "1" ]]; then
-  echo "==> stop bridges (STOP_BRIDGES=1)"
-  systemctl stop chetmedia-bridge chetmedia-hanime || true
-fi
+echo "==> git pull"
+run_as_app "set -euo pipefail; cd '$APP_ROOT' && git pull"
 
-if [[ "$CLEAN_FETCH_CACHE" == "1" ]]; then
-  echo "==> clean .next/cache/fetch-cache"
-  rm -rf "$WEB_DIR/.next/cache/fetch-cache"
-fi
+echo "==> stop ${SERVICES[*]}"
+systemctl stop "${SERVICES[@]}" || true
 
-echo "==> low-RAM build (CHETMEDIA_LOW_RAM_BUILD=1 NODE_OPTIONS=$NODE_OPTIONS)"
-sudo -u "$APP_USER" bash -c "
-  set -euo pipefail
-  cd '$WEB_DIR'
-  export CHETMEDIA_LOW_RAM_BUILD=1
-  export NODE_OPTIONS='$NODE_OPTIONS'
-  npm run build:low-ram
-"
+echo "==> clean Next cache ($WEB_DIR/.next/cache)"
+rm -rf "$WEB_DIR/.next/cache"
+
+echo "==> build (npm run build)"
+set +e
+run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run build"
+BUILD_RC=$?
+set -e
 
 BUILD_ID="$WEB_DIR/.next/BUILD_ID"
-if [[ ! -f "$BUILD_ID" ]]; then
-  echo "Build failed: missing $BUILD_ID" >&2
+if [[ $BUILD_RC -ne 0 || ! -f "$BUILD_ID" ]]; then
+  echo "Build failed (exit=$BUILD_RC) or missing $BUILD_ID — services left stopped." >&2
+  echo "==> journalctl -u chetmedia-web -n 30 --no-pager"
+  journalctl -u chetmedia-web -n 30 --no-pager || true
   exit 1
 fi
 echo "==> ok BUILD_ID=$(cat "$BUILD_ID")"
 
-echo "==> start services"
-if [[ "$STOP_BRIDGES" == "1" ]]; then
-  systemctl start chetmedia-bridge chetmedia-hanime
+echo "==> restart ${SERVICES[*]}"
+systemctl restart "${SERVICES[@]}"
+
+echo "==> status"
+systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime --no-pager || true
+
+echo "==> nginx site copy"
+if [[ ! -f "$NGINX_SRC" ]]; then
+  echo "Missing $NGINX_SRC — skip nginx update." >&2
+else
+  echo "WARNING: copying HTTP-only nginx template can wipe SSL listen/ssl_certificate" \
+    "blocks managed by certbot. Re-run: certbot --nginx -d chetmedia.com -d www.chetmedia.com" \
+    "if HTTPS breaks after reload."
+  cp "$NGINX_SRC" "$NGINX_DST"
+  nginx -t && systemctl reload nginx
 fi
-systemctl start chetmedia-web
-systemctl --no-pager --full status chetmedia-web || true
 
 echo "==> done"
