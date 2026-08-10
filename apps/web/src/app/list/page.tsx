@@ -20,6 +20,17 @@ type ListItem = {
   score: number | null;
 };
 
+type HistoryItem = {
+  id: string;
+  shikimoriId: number;
+  slug: string;
+  title: string;
+  poster: string | null;
+  episode: number;
+  seconds: number;
+  updatedAt: string | Date;
+};
+
 type Category = {
   id: string;
   name: string;
@@ -37,13 +48,29 @@ type CatItem = {
 };
 
 const CUSTOM_TAB = { id: "custom" as const, label: "Свои" };
+const HISTORY_TAB = { id: "history" as const, label: "История" };
 const PAGE_SIZE = 24;
+
+function formatHistoryWhen(value: string | Date) {
+  try {
+    const d = typeof value === "string" ? new Date(value) : value;
+    if (!Number.isFinite(d.getTime())) return "";
+    return d.toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return "";
+  }
+}
 
 export default function ListPage() {
   const [hiddenDefaults, setHiddenDefaults] = useState<DefaultListStatus[]>([]);
   const [prefsReady, setPrefsReady] = useState(false);
   const [status, setStatus] = useState<string>("watching");
   const [items, setItems] = useState<ListItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [catItems, setCatItems] = useState<CatItem[]>([]);
@@ -58,8 +85,21 @@ export default function ListPage() {
       id,
       label: DEFAULT_LIST_LABELS[id],
     }));
-    return [...defaults, CUSTOM_TAB];
+    return [...defaults, HISTORY_TAB, CUSTOM_TAB];
   }, [hiddenDefaults]);
+
+  // Read ?status= after mount to avoid SSR/client hydration mismatch.
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("status");
+      if (q === "history" || q === "custom") setStatus(q);
+      else if (q && (DEFAULT_LIST_STATUSES as readonly string[]).includes(q)) {
+        setStatus(q);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const loadCategories = useCallback(async () => {
     const res = await fetch("/api/categories");
@@ -92,9 +132,13 @@ export default function ListPage() {
   useEffect(() => {
     if (!prefsReady) return;
     const hidden = new Set(hiddenDefaults);
-    if (status !== "custom" && hidden.has(status as DefaultListStatus)) {
+    if (
+      status !== "custom" &&
+      status !== "history" &&
+      hidden.has(status as DefaultListStatus)
+    ) {
       const first =
-        DEFAULT_LIST_STATUSES.find((id) => !hidden.has(id)) || CUSTOM_TAB.id;
+        DEFAULT_LIST_STATUSES.find((id) => !hidden.has(id)) || HISTORY_TAB.id;
       setStatus(first);
     }
   }, [prefsReady, hiddenDefaults, status]);
@@ -104,6 +148,23 @@ export default function ListPage() {
     setPage(1);
     if (status === "custom") {
       void loadCategories();
+      return;
+    }
+    if (status === "history") {
+      void fetch("/api/progress", { cache: "no-store" })
+        .then(async (res) => {
+          if (res.status === 401) {
+            setError("auth");
+            setHistoryItems([]);
+            return;
+          }
+          const data = await res.json();
+          setHistoryItems((data.items || []) as HistoryItem[]);
+          // /api/progress returns [] for guests (200) — don't clear an auth gate
+          // already set by list-preferences / lists.
+          setError((prev) => (prev === "auth" ? "auth" : null));
+        })
+        .catch(() => setError((prev) => (prev === "auth" ? "auth" : "load")));
       return;
     }
     if (
@@ -142,15 +203,25 @@ export default function ListPage() {
     return items.slice(start, start + PAGE_SIZE);
   }, [items, page]);
 
+  const pagedHistory = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return historyItems.slice(start, start + PAGE_SIZE);
+  }, [historyItems, page]);
+
   const pagedCatItems = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
     return catItems.slice(start, start + PAGE_SIZE);
   }, [catItems, page]);
 
   const totalPages = useMemo(() => {
-    const count = status === "custom" ? catItems.length : items.length;
+    const count =
+      status === "custom"
+        ? catItems.length
+        : status === "history"
+          ? historyItems.length
+          : items.length;
     return Math.max(1, Math.ceil(count / PAGE_SIZE));
-  }, [status, catItems.length, items.length]);
+  }, [status, catItems.length, historyItems.length, items.length]);
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
@@ -193,11 +264,11 @@ export default function ListPage() {
             <span className="section-bar" />
             Мой список
           </h1>
-          <p className="section-sub">Статусы и свои списки в одном месте</p>
+          <p className="section-sub">Статусы, история просмотров и свои списки</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {error !== "auth" ? <ListExportButtons compact /> : null}
-          {error !== "auth" ? (
+          {error !== "auth" && status !== "history" ? <ListExportButtons compact /> : null}
+          {error !== "auth" && status !== "history" ? (
             <button
               type="button"
               className={`btn text-sm !rounded-xl ${
@@ -223,6 +294,15 @@ export default function ListPage() {
             onClick={() => {
               setStatus(tab.id);
               setActiveCat(null);
+              setManaging(false);
+              try {
+                const url = new URL(window.location.href);
+                if (tab.id === "watching") url.searchParams.delete("status");
+                else url.searchParams.set("status", tab.id);
+                window.history.replaceState({}, "", url.pathname + url.search);
+              } catch {
+                /* ignore */
+              }
             }}
             className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${
               status === tab.id
@@ -247,6 +327,50 @@ export default function ListPage() {
           <Link href="/login" className="text-[var(--accent)] hover:underline">
             Войти
           </Link>
+        </div>
+      ) : status === "history" ? (
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--muted)]">
+            Недавние тайтлы из прогресса просмотра (episode progress).
+          </p>
+          {historyItems.length ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {pagedHistory.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/watch/${item.slug}/${item.episode}`}
+                    className="card-panel flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
+                  >
+                    <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
+                      {item.poster ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.poster}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      ) : null}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 font-semibold">{item.title}</p>
+                      <p className="mt-1 text-sm text-[var(--accent)]">
+                        Эпизод {item.episode}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        {formatHistoryWhen(item.updatedAt)}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+              <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+            </>
+          ) : (
+            <p className="text-[var(--muted)]">
+              Пока пусто — начни смотреть, и история появится здесь.
+            </p>
+          )}
         </div>
       ) : status === "custom" ? (
         <div className="space-y-6">

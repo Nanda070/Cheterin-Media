@@ -26,15 +26,41 @@ import {
 import {
   getAutoSkipOpening,
   getCinemaModePref,
+  getPlaybackRate,
   getPlayerProvider,
   getPlayerQuality,
   getPlayerVoice,
+  getSubtitleFontSize,
+  getSubtitlesEnabled,
+  PLAYBACK_RATES,
   setAutoSkipOpening,
   setCinemaModePref,
+  setPlaybackRatePref,
   setPlayerProvider,
   setPlayerQuality,
   setPlayerVoice,
+  setSubtitleFontSize,
+  setSubtitlesEnabled,
+  SUBTITLE_FONT_SCALE,
+  SUBTITLE_FONT_SIZES,
+  type PlaybackRate,
+  type SubtitleFontSize,
 } from "@/lib/player/prefs";
+import {
+  canUseAirPlay,
+  castMediaUrl,
+  isChromecastLikelyAvailable,
+  loadCastSdk,
+  showAirPlayPicker,
+  subscribeAirPlayAvailability,
+} from "@/lib/player/cast";
+import {
+  downloadEpisodeOffline,
+  isInstalledPwa,
+  isMobileViewport,
+  readOfflineMeta,
+  removeEpisodeOffline,
+} from "@/lib/player/pwa-offline";
 import {
   WatchStampModal,
   type WatchStampPayload,
@@ -97,6 +123,36 @@ const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
 
 function isIframe(source: WatchSource) {
   return source.type === "iframe";
+}
+
+function formatPlaybackRate(rate: number) {
+  return `${rate}×`;
+}
+
+function canUsePictureInPicture(video?: HTMLVideoElement | null) {
+  if (typeof document === "undefined") return false;
+  if (!("pictureInPictureEnabled" in document) || !document.pictureInPictureEnabled) {
+    return false;
+  }
+  if (video) {
+    if (typeof video.requestPictureInPicture !== "function") return false;
+    if (video.disablePictureInPicture) return false;
+  }
+  return true;
+}
+
+async function exitPictureInPictureIfOwned(video: HTMLVideoElement | null) {
+  try {
+    if (
+      video &&
+      typeof document !== "undefined" &&
+      document.pictureInPictureElement === video
+    ) {
+      await document.exitPictureInPicture();
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function isProgressiveMp4(source: WatchSource) {
@@ -404,15 +460,26 @@ export function WatchPlayer({
   const [volume, setVolume] = useState(getPlayerVolume);
   const [muted, setMuted] = useState(getPlayerMuted);
   const [uiVisible, setUiVisible] = useState(true);
-  const [menuOpen, setMenuOpen] = useState<"player" | "dub" | "quality" | "subs" | null>(
-    null,
-  );
+  const [menuOpen, setMenuOpen] = useState<
+    "player" | "dub" | "quality" | "subs" | "speed" | null
+  >(null);
   const [epPickerOpen, setEpPickerOpen] = useState(false);
   const [showOp, setShowOp] = useState(false);
   const [showEd, setShowEd] = useState(false);
   const [isFs, setIsFs] = useState(false);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
   const [subtitleTrack, setSubtitleTrack] = useState(-1);
+  const [subsEnabled, setSubsEnabled] = useState(true);
+  const [subsFont, setSubsFont] = useState<SubtitleFontSize>("md");
+  const [hotkeysHelpOpen, setHotkeysHelpOpen] = useState(false);
+  const [castSupported, setCastSupported] = useState(false);
+  const [airplayAvailable, setAirplayAvailable] = useState(false);
+  const [castBusy, setCastBusy] = useState(false);
+  const [castHint, setCastHint] = useState<string | null>(null);
+  const [showDownloadCta, setShowDownloadCta] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [downloadHint, setDownloadHint] = useState<string | null>(null);
+  const [offlineSaved, setOfflineSaved] = useState(false);
   const [providersLoading, setProvidersLoading] = useState(Boolean(resolveQuery && bridgeOk));
   const [resolveNonce, setResolveNonce] = useState(0);
   const [emptyPreferProvider, setEmptyPreferProvider] = useState<StreamProvider | null>(
@@ -441,7 +508,11 @@ export function WatchPlayer({
   const [cinemaMode, setCinemaMode] = useState(false);
   const [stampOpen, setStampOpen] = useState(false);
   const [stampPayload, setStampPayload] = useState<WatchStampPayload | null>(null);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const [pipActive, setPipActive] = useState(false);
+  const [pipSupported, setPipSupported] = useState(false);
   const cinemaModeRef = useRef(false);
+  const playbackRateRef = useRef<PlaybackRate>(1);
   const openWatchStampRef = useRef<(seconds?: number) => void>(() => undefined);
   const inviteCopyTimer = useRef<number | null>(null);
   const linkCopyTimer = useRef<number | null>(null);
@@ -453,12 +524,59 @@ export function WatchPlayer({
   slugRef.current = slug;
   roomCodeRef.current = roomCode;
   cinemaModeRef.current = cinemaMode;
+  playbackRateRef.current = playbackRate;
 
   // Solo cinema preference (rooms override via host sync).
   useEffect(() => {
     if (roomCode) return;
     setCinemaMode(getCinemaModePref());
   }, [roomCode]);
+
+  // Local playback speed (never synced to rooms).
+  useEffect(() => {
+    const rate = getPlaybackRate();
+    setPlaybackRate(rate);
+    playbackRateRef.current = rate;
+    const video = videoRef.current;
+    if (video) video.playbackRate = rate;
+  }, []);
+
+  // Subtitle prefs (local only).
+  useEffect(() => {
+    setSubsEnabled(getSubtitlesEnabled());
+    setSubsFont(getSubtitleFontSize());
+  }, []);
+
+  useEffect(() => {
+    const scale = SUBTITLE_FONT_SCALE[subsFont] || 1;
+    const shell = shellRef.current;
+    if (shell) shell.style.setProperty("--cm-cue-size", `${scale}`);
+    const video = videoRef.current;
+    if (video) video.style.setProperty("--cm-cue-size", `${scale}`);
+  }, [subsFont, mediaReloadNonce]);
+
+  useEffect(() => {
+    setPipSupported(canUsePictureInPicture());
+    setCastSupported(isChromecastLikelyAvailable());
+    setShowDownloadCta(isMobileViewport());
+    if (isChromecastLikelyAvailable()) {
+      void loadCastSdk().then((ok) => {
+        if (ok) setCastSupported(true);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    setOfflineSaved(Boolean(readOfflineMeta(slug, episode)));
+    setDownloadHint(null);
+  }, [slug, episode]);
+
+  // Leave PiP when the watch player unmounts (navigate away).
+  useEffect(() => {
+    return () => {
+      void exitPictureInPictureIfOwned(videoRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("cm-cinema-root", cinemaMode);
@@ -673,6 +791,7 @@ export function WatchPlayer({
   );
 
   const source = sources[active] || null;
+  const iframeMode = Boolean(source && isIframe(source));
   const loadedProviders = useMemo(() => uniqueProviders(sources), [sources]);
   /** Always list switchable providers when resolve is possible — not only loaded ones. */
   const providers = useMemo(() => {
@@ -723,7 +842,7 @@ export function WatchPlayer({
     qualityOptions.length >= 1 ||
     hlsLevels.length >= 1 ||
     Boolean(source && isIframe(source));
-  const showSubsMenu = subtitleTracks.length > 0;
+  const showSubsMenu = true;
   const activeHlsHeight =
     hlsLevelId >= 0
       ? hlsLevels.find((l) => l.id === hlsLevelId)?.height
@@ -741,10 +860,9 @@ export function WatchPlayer({
       : source && isIframe(source)
         ? "iframe"
         : "—";
-  const subsLabel =
-    subtitleTrack < 0
-      ? "Выкл"
-      : subtitleTracks.find((track) => track.id === subtitleTrack)?.label || "Вкл";
+  const subsLabel = !subsEnabled || subtitleTrack < 0
+    ? "Выкл"
+    : subtitleTracks.find((track) => track.id === subtitleTrack)?.label || "Вкл";
 
   const revealUi = useCallback(() => {
     setUiVisible(true);
@@ -1138,6 +1256,21 @@ export function WatchPlayer({
     });
   }, []);
 
+  const togglePip = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || !canUsePictureInPicture(video)) return;
+    try {
+      if (document.pictureInPictureElement === video) {
+        await document.exitPictureInPicture();
+      } else {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      setPipSupported(false);
+    }
+    revealUi();
+  }, [revealUi]);
+
   const skipOpeningRef = useRef(skipOpening);
   const togglePauseRef = useRef(togglePause);
   const toggleMuteRef = useRef(toggleMute);
@@ -1160,7 +1293,7 @@ export function WatchPlayer({
   }, []);
 
   const toggleMenu = useCallback(
-    (id: "player" | "dub" | "quality" | "subs") => {
+    (id: "player" | "dub" | "quality" | "subs" | "speed") => {
       setMenuOpen((cur) => {
         const next = cur === id ? null : id;
         menuOpenRef.current = next != null;
@@ -1169,6 +1302,19 @@ export function WatchPlayer({
       revealUi();
     },
     [revealUi],
+  );
+
+  const applyPlaybackRate = useCallback(
+    (rate: PlaybackRate) => {
+      const video = videoRef.current;
+      if (video) video.playbackRate = rate;
+      playbackRateRef.current = rate;
+      setPlaybackRate(rate);
+      setPlaybackRatePref(rate);
+      closeMenus();
+      revealUi();
+    },
+    [closeMenus, revealUi],
   );
 
   const changeSource = useCallback(
@@ -1255,9 +1401,12 @@ export function WatchPlayer({
   const applySubtitleTrack = useCallback(
     (id: number) => {
       setSubtitleTrack(id);
+      const enabled = id >= 0;
+      setSubsEnabled(enabled);
+      setSubtitlesEnabled(enabled);
       const hls = hlsRef.current;
       if (hls) {
-        hls.subtitleDisplay = id >= 0;
+        hls.subtitleDisplay = enabled;
         hls.subtitleTrack = id;
       }
       const video = videoRef.current;
@@ -1267,6 +1416,115 @@ export function WatchPlayer({
     },
     [closeMenus, revealUi],
   );
+
+  const applySubtitleFont = useCallback(
+    (size: SubtitleFontSize) => {
+      setSubsFont(size);
+      setSubtitleFontSize(size);
+      revealUi();
+    },
+    [revealUi],
+  );
+
+  const tryOtherSource = useCallback(() => {
+    setError(null);
+    const current = sources[active];
+    const currentProvider = current?.provider;
+
+    // 1) Another provider already loaded
+    for (const p of PROVIDER_ORDER) {
+      if (p === currentProvider) continue;
+      if (sources.some((s) => s.provider === p)) {
+        changeProvider(p);
+        return;
+      }
+    }
+
+    // 2) Another quality / voice of the same provider
+    if (currentProvider) {
+      const alt = sources.findIndex(
+        (s, i) => i !== active && s.provider === currentProvider,
+      );
+      if (alt >= 0) {
+        changeSource(alt);
+        return;
+      }
+    }
+
+    // 3) Force resolve next provider in order
+    const idx = currentProvider ? PROVIDER_ORDER.indexOf(currentProvider) : -1;
+    const next =
+      PROVIDER_ORDER[(idx + 1) % PROVIDER_ORDER.length] || PROVIDER_ORDER[0];
+    if (next) changeProvider(next);
+  }, [sources, active, changeProvider, changeSource]);
+
+  const onCastClick = useCallback(async () => {
+    if (castBusy || iframeMode || !source?.hlsUrl) return;
+    setCastBusy(true);
+    setCastHint(null);
+    try {
+      if (airplayAvailable && canUseAirPlay(videoRef.current)) {
+        const result = showAirPlayPicker(videoRef.current);
+        if (!result.ok) setCastHint(result.reason);
+        return;
+      }
+      const result = await castMediaUrl({
+        url: source.hlsUrl,
+        title: `${title} · серия ${episode}`,
+        poster,
+      });
+      if (!result.ok) setCastHint(result.reason);
+    } finally {
+      setCastBusy(false);
+    }
+  }, [castBusy, iframeMode, source?.hlsUrl, airplayAvailable, title, episode, poster]);
+
+  const onDownloadClick = useCallback(async () => {
+    if (downloadBusy || iframeMode || !source?.hlsUrl) return;
+    if (!isInstalledPwa()) {
+      setDownloadHint(
+        "Скачивание только в установленном PWA. На телефоне: «Поделиться» → «На экран „Домой“» (iOS) или меню Chrome → «Установить приложение».",
+      );
+      return;
+    }
+    if (offlineSaved) {
+      setDownloadBusy(true);
+      try {
+        await removeEpisodeOffline(slug, episode);
+        setOfflineSaved(false);
+        setDownloadHint("Офлайн-копия удалена.");
+      } finally {
+        setDownloadBusy(false);
+      }
+      return;
+    }
+    setDownloadBusy(true);
+    setDownloadHint(null);
+    try {
+      const result = await downloadEpisodeOffline({
+        slug,
+        episode,
+        title,
+        streamUrl: source.hlsUrl,
+      });
+      if (result.ok) {
+        setOfflineSaved(true);
+        setDownloadHint("Серия сохранена для офлайн-просмотра.");
+      } else {
+        setDownloadHint(result.reason);
+      }
+    } finally {
+      setDownloadBusy(false);
+    }
+  }, [
+    downloadBusy,
+    iframeMode,
+    source?.hlsUrl,
+    offlineSaved,
+    slug,
+    episode,
+    title,
+  ]);
 
   // Re-apply localStorage provider/voice/quality after mount (SSR has no storage).
   useEffect(() => {
@@ -1332,6 +1590,7 @@ export function WatchPlayer({
     const resumeAt = seekResumeRef.current;
     if (resumeAt == null && !holdForResumeRef.current) userPausedRef.current = false;
     applyPlayerVolume(video);
+    video.playbackRate = playbackRateRef.current;
     setVolume(video.volume);
     setMuted(video.muted);
     if (video.volume > 0) volumeBeforeMute.current = video.volume;
@@ -1480,7 +1739,17 @@ export function WatchPlayer({
       const tracks = listNativeSubtitleTracks(video, (n) =>
         `Дорожка ${n}`,
       );
-      if (tracks.length) setSubtitleTracks(tracks);
+      setSubtitleTracks(tracks);
+      const preferOn = getSubtitlesEnabled();
+      if (preferOn && tracks.length) {
+        const id = tracks[0]!.id;
+        applyNativeSubtitleTrack(video, id);
+        setSubtitleTrack(id);
+        setSubsEnabled(true);
+      } else {
+        applyNativeSubtitleTrack(video, -1);
+        setSubtitleTrack(-1);
+      }
     };
 
     const hideNativeSubs = () => {
@@ -1507,8 +1776,20 @@ export function WatchPlayer({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (el?.isContentEditable) return;
+      if (el?.closest?.("[contenteditable=true], [contenteditable='']")) return;
+
+      if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+        e.preventDefault();
+        setHotkeysHelpOpen((v) => !v);
+        return;
+      }
+      if (e.key === "Escape") {
+        setHotkeysHelpOpen(false);
+      }
 
       if (e.code === "Space" || e.key === "k" || e.key === "K") {
         e.preventDefault();
@@ -1554,6 +1835,32 @@ export function WatchPlayer({
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         video.volume = Math.max(0, video.volume - 0.05);
+      } else if (e.key === "<" || e.key === ",") {
+        const rates = PLAYBACK_RATES;
+        const cur = playbackRateRef.current;
+        const idx = rates.indexOf(cur);
+        const next = rates[Math.max(0, (idx < 0 ? rates.indexOf(1) : idx) - 1)];
+        if (next != null && next !== cur) {
+          e.preventDefault();
+          video.playbackRate = next;
+          playbackRateRef.current = next;
+          setPlaybackRate(next);
+          setPlaybackRatePref(next);
+          revealUiRef.current();
+        }
+      } else if (e.key === ">" || e.key === ".") {
+        const rates = PLAYBACK_RATES;
+        const cur = playbackRateRef.current;
+        const idx = rates.indexOf(cur);
+        const next = rates[Math.min(rates.length - 1, (idx < 0 ? rates.indexOf(1) : idx) + 1)];
+        if (next != null && next !== cur) {
+          e.preventDefault();
+          video.playbackRate = next;
+          playbackRateRef.current = next;
+          setPlaybackRate(next);
+          setPlaybackRatePref(next);
+          revealUiRef.current();
+        }
       }
     };
 
@@ -1564,7 +1871,7 @@ export function WatchPlayer({
         void refreshStreamSourceRef.current().then((ok) => {
           if (!ok && generation === mediaGenerationRef.current) {
             setBuffering(false);
-            setError("Поток не отвечает. Смени качество или обнови страницу.");
+            setError("Поток не отвечает. Попробуй другой источник.");
           }
         });
       }
@@ -1598,7 +1905,7 @@ export function WatchPlayer({
       void refreshStreamSourceRef.current().then((ok) => {
         if (!ok && generation === mediaGenerationRef.current) {
           setBuffering(false);
-          setError("Не удалось загрузить поток. Попробуй другое качество.");
+          setError("Не удалось загрузить поток. Попробуй другой источник.");
         }
       });
     };
@@ -1684,9 +1991,17 @@ export function WatchPlayer({
           label: track.name || track.lang || `Дорожка ${i + 1}`,
         }));
         setSubtitleTracks(tracks);
-        hls.subtitleDisplay = false;
-        hls.subtitleTrack = -1;
-        setSubtitleTrack(-1);
+        const preferOn = getSubtitlesEnabled();
+        if (preferOn && tracks.length) {
+          hls.subtitleDisplay = true;
+          hls.subtitleTrack = 0;
+          setSubtitleTrack(0);
+          setSubsEnabled(true);
+        } else {
+          hls.subtitleDisplay = false;
+          hls.subtitleTrack = -1;
+          setSubtitleTrack(-1);
+        }
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         if (!video.paused) setBuffering(false);
@@ -1721,6 +2036,13 @@ export function WatchPlayer({
     video.addEventListener("volumechange", onVol);
     video.addEventListener("progress", onProgress);
     video.addEventListener("ended", onEnded);
+    const onPipEnter = () => {
+      setPipActive(true);
+      setPipSupported(true);
+    };
+    const onPipLeave = () => setPipActive(false);
+    video.addEventListener("enterpictureinpicture", onPipEnter);
+    video.addEventListener("leavepictureinpicture", onPipLeave);
     window.addEventListener("keydown", onKey, true);
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -1737,10 +2059,13 @@ export function WatchPlayer({
       video.removeEventListener("volumechange", onVol);
       video.removeEventListener("progress", onProgress);
       video.removeEventListener("ended", onEnded);
+      video.removeEventListener("enterpictureinpicture", onPipEnter);
+      video.removeEventListener("leavepictureinpicture", onPipLeave);
       video.removeEventListener("error", onFatalExhausted);
       video.textTracks?.removeEventListener("addtrack", onNativeTextTrackAdded);
       window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("visibilitychange", onVisibility);
+      void exitPictureInPictureIfOwned(video);
       video.pause();
       hlsRecoveryRef.current?.dispose();
       hlsRecoveryRef.current = null;
@@ -1762,6 +2087,23 @@ export function WatchPlayer({
   ]);
 
   useEffect(() => subscribeFullscreenChange(setIsFs), []);
+
+  // AirPlay target availability (Safari) + allow attribute on the media element.
+  useEffect(() => {
+    if (iframeMode) {
+      setAirplayAvailable(false);
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) return;
+    try {
+      video.setAttribute("x-webkit-airplay", "allow");
+      video.disableRemotePlayback = false;
+    } catch {
+      /* ignore */
+    }
+    return subscribeAirPlayAvailability(video, setAirplayAvailable);
+  }, [iframeMode, mediaReloadNonce, source?.hlsUrl]);
 
   // Room / Safari: unlock audio on first gesture so sync play() can succeed.
   useEffect(() => {
@@ -2010,7 +2352,6 @@ export function WatchPlayer({
   const progressPct = duration > 0 ? (current / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (buffered / duration) * 100 : 0;
   const hasSource = Boolean(source?.hlsUrl);
-  const iframeMode = Boolean(source && isIframe(source));
   const providerName = source ? PROVIDER_LABEL[source.provider] || source.provider : "";
   const roomQuery = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
 
@@ -2249,6 +2590,7 @@ export function WatchPlayer({
             playsInline
             preload="auto"
             poster={poster || undefined}
+            disableRemotePlayback={false}
             onClick={togglePause}
             onDoubleClick={toggleFs}
           />
@@ -2568,28 +2910,60 @@ export function WatchPlayer({
                     {menuOpen === "subs" ? (
                       <div className="cm-q-menu" role="menu">
                         <p className="cm-q-heading">{"Субтитры"}</p>
-                        <button
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={subtitleTrack < 0}
-                          className={`cm-q-item ${subtitleTrack < 0 ? "is-on" : ""}`}
-                          onClick={() => applySubtitleTrack(-1)}
-                        >
-                          <span>{"Выкл"}</span>
-                          {subtitleTrack < 0 ? <span className="cm-q-check">✓</span> : null}
-                        </button>
-                        {subtitleTracks.map((track) => {
-                          const on = track.id === subtitleTrack;
+                        {subtitleTracks.length ? (
+                          <>
+                            <button
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={subtitleTrack < 0 || !subsEnabled}
+                              className={`cm-q-item ${subtitleTrack < 0 || !subsEnabled ? "is-on" : ""}`}
+                              onClick={() => applySubtitleTrack(-1)}
+                            >
+                              <span>{"Выкл"}</span>
+                              {subtitleTrack < 0 || !subsEnabled ? (
+                                <span className="cm-q-check">✓</span>
+                              ) : null}
+                            </button>
+                            {subtitleTracks.map((track) => {
+                              const on = subsEnabled && track.id === subtitleTrack;
+                              return (
+                                <button
+                                  key={track.id}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={on}
+                                  className={`cm-q-item ${on ? "is-on" : ""}`}
+                                  onClick={() => applySubtitleTrack(track.id)}
+                                >
+                                  <span>{track.label}</span>
+                                  {on ? <span className="cm-q-check">✓</span> : null}
+                                </button>
+                              );
+                            })}
+                          </>
+                        ) : (
+                          <p className="cm-q-empty px-3 py-2 text-xs text-[var(--muted)]">
+                            В этом потоке нет дорожек субтитров
+                          </p>
+                        )}
+                        <p className="cm-q-heading">{"Размер"}</p>
+                        {SUBTITLE_FONT_SIZES.map((size) => {
+                          const labels: Record<SubtitleFontSize, string> = {
+                            sm: "Маленький",
+                            md: "Обычный",
+                            lg: "Крупный",
+                          };
+                          const on = size === subsFont;
                           return (
                             <button
-                              key={track.id}
+                              key={size}
                               type="button"
                               role="menuitemradio"
                               aria-checked={on}
                               className={`cm-q-item ${on ? "is-on" : ""}`}
-                              onClick={() => applySubtitleTrack(track.id)}
+                              onClick={() => applySubtitleFont(size)}
                             >
-                              <span>{track.label}</span>
+                              <span>{labels[size]}</span>
                               {on ? <span className="cm-q-check">✓</span> : null}
                             </button>
                           );
@@ -2598,7 +2972,113 @@ export function WatchPlayer({
                     ) : null}
                   </div>
                 ) : null}
+
+                <div className="cm-quality">
+                  <button
+                    type="button"
+                    className="cm-q-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu("speed");
+                    }}
+                    aria-expanded={menuOpen === "speed"}
+                    aria-haspopup="menu"
+                    title={"Скорость воспроизведения"}
+                  >
+                    <span className="cm-q-caption">{"Скорость"}</span>
+                    <span className="cm-q-value">{formatPlaybackRate(playbackRate)}</span>
+                  </button>
+                  {menuOpen === "speed" ? (
+                    <div className="cm-q-menu" role="menu">
+                      <p className="cm-q-heading">{"Скорость"}</p>
+                      {PLAYBACK_RATES.map((rate) => {
+                        const on = rate === playbackRate;
+                        return (
+                          <button
+                            key={rate}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={on}
+                            className={`cm-q-item ${on ? "is-on" : ""}`}
+                            onClick={() => applyPlaybackRate(rate)}
+                          >
+                            <span>{formatPlaybackRate(rate)}</span>
+                            {on ? <span className="cm-q-check">✓</span> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
               </div>
+
+              {pipSupported ? (
+                <button
+                  type="button"
+                  className={`cm-icon ${pipActive ? "is-active" : ""}`}
+                  onClick={() => void togglePip()}
+                  aria-label={
+                    pipActive
+                      ? "Закрыть картинку в картинке"
+                      : "Картинка в картинке"
+                  }
+                  aria-pressed={pipActive}
+                  title={
+                    pipActive
+                      ? "Закрыть окно («В окне»)"
+                      : "В окне — картинка в картинке"
+                  }
+                >
+                  <PipIcon />
+                </button>
+              ) : null}
+
+              {!iframeMode && (castSupported || airplayAvailable) ? (
+                <button
+                  type="button"
+                  className="cm-icon"
+                  disabled={castBusy || !source?.hlsUrl}
+                  onClick={() => void onCastClick()}
+                  aria-label={airplayAvailable ? "AirPlay" : "Chromecast"}
+                  title={
+                    airplayAvailable
+                      ? "AirPlay"
+                      : castHint || "Транслировать на ТВ (Chromecast)"
+                  }
+                >
+                  <CastIcon />
+                </button>
+              ) : null}
+
+              {showDownloadCta && !iframeMode ? (
+                <button
+                  type="button"
+                  className={`cm-icon ${offlineSaved ? "is-active" : ""}`}
+                  disabled={downloadBusy || !source?.hlsUrl}
+                  onClick={() => void onDownloadClick()}
+                  aria-label="Скачать серию"
+                  title={
+                    offlineSaved
+                      ? "Удалить офлайн-копию"
+                      : "Скачать серию (только PWA)"
+                  }
+                >
+                  <DownloadIcon />
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                className={`cm-icon ${hotkeysHelpOpen ? "is-active" : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHotkeysHelpOpen((v) => !v);
+                }}
+                aria-label="Горячие клавиши"
+                title="Горячие клавиши (?)"
+              >
+                <HelpIcon />
+              </button>
 
               <button
                 type="button"
@@ -2686,35 +3166,77 @@ export function WatchPlayer({
       </div>
 
       {error ? (
-        <p className="mt-3 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)]">
-          {error}
-        </p>
+        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-[var(--danger)]">{error}</p>
+          <button
+            type="button"
+            className="btn btn-primary shrink-0 !rounded-xl text-sm"
+            onClick={() => tryOtherSource()}
+          >
+            Другой источник
+          </button>
+        </div>
       ) : null}
 
-      <div className="cm-hotkeys" aria-label={"Горячие клавиши"}>
-        {(
-          [
-            { keys: "Space", label: "пауза" },
-            { keys: "←→", label: "seek" },
-            { keys: "J/L", label: "±10с" },
-            { keys: "M", label: "звук" },
-            { keys: "F", label: "полный экран" },
-            { keys: "S", label: "опенинг" },
-            { keys: "N/P", label: "серия" },
-          ] as const
-        ).map(({ keys, label }) => (
-          <span key={keys} className="cm-hotkey">
-            <kbd className="cm-kbd">{keys}</kbd>
-            <span className="cm-hotkey-label">{label}</span>
-          </span>
-        ))}
-        {roomCode ? (
-          <span className="cm-hotkeys-note">{`комната ${roomCode}`}</span>
-        ) : null}
-        {cinemaMode ? (
-          <span className="cm-hotkeys-note">cinema</span>
-        ) : null}
-      </div>
+      {castHint ? (
+        <p className="mt-2 text-sm text-[var(--muted)]">{castHint}</p>
+      ) : null}
+      {downloadHint ? (
+        <p className="mt-2 text-sm text-[var(--muted)]">{downloadHint}</p>
+      ) : null}
+
+      {hotkeysHelpOpen ? (
+        <div
+          className="cm-hotkeys-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Горячие клавиши"
+          onClick={() => setHotkeysHelpOpen(false)}
+        >
+          <div
+            className="cm-hotkeys-panel"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h3 className="font-logo text-lg font-bold">Горячие клавиши</h3>
+              <button
+                type="button"
+                className="btn btn-ghost !rounded-lg px-2 py-1 text-sm"
+                onClick={() => setHotkeysHelpOpen(false)}
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="cm-hotkeys cm-hotkeys-in-overlay" aria-label="Список клавиш">
+              {(
+                [
+                  { keys: "Space / K", label: "пауза / play" },
+                  { keys: "J / ←", label: "назад 10с / 5с" },
+                  { keys: "L / →", label: "вперёд 10с / 5с" },
+                  { keys: ", / .", label: "медленнее / быстрее" },
+                  { keys: "M", label: "без звука" },
+                  { keys: "F", label: "полный экран" },
+                  { keys: "↑ / ↓", label: "громкость" },
+                  { keys: "S", label: "пропуск опенинга" },
+                  { keys: "N / P", label: "след. / пред. серия" },
+                  { keys: "?", label: "эта справка" },
+                ] as const
+              ).map(({ keys, label }) => (
+                <span key={keys} className="cm-hotkey">
+                  <kbd className="cm-kbd">{keys}</kbd>
+                  <span className="cm-hotkey-label">{label}</span>
+                </span>
+              ))}
+              {roomCode ? (
+                <span className="cm-hotkeys-note">{`комната ${roomCode}`}</span>
+              ) : null}
+              {cinemaMode ? (
+                <span className="cm-hotkeys-note">cinema</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <WatchStampModal
         open={stampOpen}
@@ -2765,6 +3287,42 @@ function CinemaIcon() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
       <rect x="3" y="6" width="18" height="12" rx="2" />
       <path d="M7 6V4M17 6V4M8 18v2M16 18v2" strokeLinecap="round" />
+    </svg>
+  );
+}
+function PipIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <rect x="11" y="11" width="9" height="7" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+function CastIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M3 17.5A2.5 2.5 0 0 0 5.5 20H6" strokeLinecap="round" />
+      <path d="M3 13a7 7 0 0 1 7 7" strokeLinecap="round" />
+      <path d="M3 9a11 11 0 0 1 11 11" strokeLinecap="round" />
+      <path d="M7 4h13a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-5" strokeLinecap="round" />
+    </svg>
+  );
+}
+function DownloadIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M12 4v11" strokeLinecap="round" />
+      <path d="M7 11l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 20h14" strokeLinecap="round" />
+    </svg>
+  );
+}
+function HelpIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.25c-.7.4-1.1.9-1.1 1.75" strokeLinecap="round" />
+      <circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none" />
     </svg>
   );
 }

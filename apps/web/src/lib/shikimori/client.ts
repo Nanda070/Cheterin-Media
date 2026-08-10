@@ -428,3 +428,76 @@ export async function softFetchRelatedAnime(
 
   return Array.from(byId.values());
 }
+
+type RestVideo = {
+  id?: number;
+  url?: string | null;
+  player_url?: string | null;
+  name?: string | null;
+  kind?: string | null;
+  hosting?: string | null;
+  image_url?: string | null;
+};
+
+type RestAnimeWithVideos = RestAnime & { videos?: RestVideo[] | null };
+
+/** Extract a YouTube video id from Shikimori video URLs / player embeds. */
+function youtubeIdFromVideo(video: RestVideo): string | null {
+  const candidates = [video.player_url, video.url].filter(Boolean) as string[];
+  for (const raw of candidates) {
+    try {
+      const u = new URL(raw);
+      if (u.hostname.includes("youtu.be")) {
+        const id = u.pathname.replace(/^\//, "").split("/")[0];
+        if (id && /^[\w-]{6,}$/.test(id)) return id;
+      }
+      if (u.hostname.includes("youtube.com")) {
+        const v = u.searchParams.get("v");
+        if (v && /^[\w-]{6,}$/.test(v)) return v;
+        const embed = u.pathname.match(/\/embed\/([\w-]{6,})/);
+        if (embed?.[1]) return embed[1];
+      }
+    } catch {
+      const m = String(raw).match(
+        /(?:youtu\.be\/|youtube\.com\/(?:embed\/|watch\?v=))([\w-]{6,})/,
+      );
+      if (m?.[1]) return m[1];
+    }
+  }
+  return null;
+}
+
+/**
+ * Soft-fetch a YouTube trailer / PV id for an anime from Shikimori REST videos.
+ * Never throws; null when missing.
+ */
+export async function softFetchAnimeTrailerYoutubeId(
+  shikimoriId: string | number,
+): Promise<string | null> {
+  const id = String(shikimoriId || "").trim();
+  if (!id || !/^\d+$/.test(id)) return null;
+  try {
+    const data = await shikimoriRestFetchJson<RestAnimeWithVideos>(`/animes/${id}`);
+    const videos = data.videos || [];
+    if (!videos.length) return null;
+
+    const rank = (v: RestVideo) => {
+      const kind = (v.kind || "").toLowerCase();
+      const hosting = (v.hosting || "").toLowerCase();
+      let score = 0;
+      if (hosting.includes("youtube") || youtubeIdFromVideo(v)) score += 10;
+      if (kind === "op" || kind.includes("trailer") || kind === "pv") score += 5;
+      if (kind.includes("pv")) score += 2;
+      return score;
+    };
+
+    const sorted = [...videos].sort((a, b) => rank(b) - rank(a));
+    for (const video of sorted) {
+      const yt = youtubeIdFromVideo(video);
+      if (yt) return yt;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

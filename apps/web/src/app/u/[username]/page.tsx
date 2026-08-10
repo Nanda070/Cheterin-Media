@@ -303,6 +303,17 @@ export default async function ProfilePage({
             <p className="section-sub">
               Недавние тайтлы из прогресса
               {isOwner ? " (видно всем на профиле)" : ""}
+              {isOwner ? (
+                <>
+                  {" · "}
+                  <Link
+                    href="/list?status=history"
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    Открыть в списках
+                  </Link>
+                </>
+              ) : null}
             </p>
           </div>
 

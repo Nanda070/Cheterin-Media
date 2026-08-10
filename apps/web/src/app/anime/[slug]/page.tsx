@@ -22,12 +22,14 @@ import {
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
 import { getCurrentUser } from "@/lib/auth/session";
+import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
 import {
   animePoster,
   animeSlug,
   animeTitle,
   fetchAnimeById,
   softFetchAnimeByTitles,
+  softFetchAnimeTrailerYoutubeId,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 import { absolutePublicUrl } from "@/lib/site-url";
@@ -223,8 +225,15 @@ export default async function AnimePage({
   const canonicalSlug = animeSlug(anime);
   const scoreLabel = displayScore(anime.score);
 
-  // Related + similar are independent for TTFB — filter overlaps after.
-  const [relatedRaw, similarRaw] = await Promise.all([
+  const trailerShikiId =
+    shikimoriId && /^\d+$/.test(shikimoriId)
+      ? shikimoriId
+      : source === "shikimori" && /^\d+$/.test(releaseId)
+        ? releaseId
+        : null;
+
+  // Related + similar + trailer are independent for TTFB — filter overlaps after.
+  const [relatedRaw, similarRaw, trailerYoutubeId] = await Promise.all([
     loadRelatedAnime({
       source,
       releaseId,
@@ -239,6 +248,9 @@ export default async function AnimePage({
       limit: 24,
       allowAdult: relatedAllowAdult,
     }),
+    trailerShikiId
+      ? softFetchAnimeTrailerYoutubeId(trailerShikiId)
+      : Promise.resolve(null),
   ]);
   const related = filterAdultAnime(relatedRaw, relatedAllowAdult);
   const similar = filterAdultAnime(similarRaw, relatedAllowAdult)
@@ -318,6 +330,10 @@ export default async function AnimePage({
         </div>
       </section>
 
+      {trailerYoutubeId ? (
+        <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
+      ) : null}
+
       <section className="page-wrap grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
         <div>
           <h2 className="section-title">
@@ -372,8 +388,8 @@ export default async function AnimePage({
       </section>
 
       <AnimeCarousel
-        title="Связанные"
-        subtitle="Сезоны, фильмы, приквелы и OVA"
+        title="Франшиза / сезоны"
+        subtitle="Сиквелы, приквелы, фильмы и связанное"
         items={related}
       />
 

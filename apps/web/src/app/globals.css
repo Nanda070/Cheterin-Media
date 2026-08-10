@@ -975,6 +975,34 @@ a {
   gap: 0.4rem 0.5rem;
   margin-top: 0.75rem;
 }
+.cm-hotkeys-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: #000000a8;
+  backdrop-filter: blur(6px);
+}
+.cm-hotkeys-panel {
+  width: min(32rem, 100%);
+  max-height: min(80vh, 36rem);
+  overflow: auto;
+  border-radius: 1rem;
+  border: 1px solid #ffffff18;
+  background: #121212f2;
+  padding: 1rem 1.1rem 1.15rem;
+  box-shadow: 0 18px 50px #00000088;
+}
+.cm-hotkeys-in-overlay {
+  margin-top: 0;
+}
+.cm-player-video::cue {
+  font-size: calc(1em * var(--cm-cue-size, 1));
+  line-height: 1.35;
+}
 .cm-hotkey {
   display: inline-flex;
   align-items: center;

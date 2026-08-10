@@ -1,5 +1,7 @@
-/* ChetMedia PWA — offline shell + static cache. Never cache HLS / video / APIs / HTML navigations. */
-const CACHE_VERSION = "chetmedia-shell-v3";
+/* ChetMedia PWA — offline shell + static cache. Never cache HLS / video / APIs / HTML navigations automatically.
+ * Explicit offline episode downloads live in OFFLINE_CACHE and are served only when present. */
+const CACHE_VERSION = "chetmedia-shell-v4";
+const OFFLINE_CACHE = "chetmedia-offline-episodes-v1";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -29,6 +31,10 @@ function isStaticAsset(url) {
   );
 }
 
+function isManagedCache(key) {
+  return key === CACHE_VERSION || key === OFFLINE_CACHE || key.startsWith("chetmedia-offline");
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -44,9 +50,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys
-            .filter((key) => key !== CACHE_VERSION)
-            .map((key) => caches.delete(key)),
+          keys.filter((key) => !isManagedCache(key)).map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -67,9 +71,17 @@ self.addEventListener("fetch", (event) => {
   // Same-origin only; never intercept cross-origin CDNs / stream hosts.
   if (url.origin !== self.location.origin) return;
 
-  // Critical: HLS playlists, segments, and media proxies must hit the network.
+  // Streams / media proxies: network-first, fall back to explicit offline episode cache only.
+  // Never put() here — downloads are written by the page via Cache API.
   if (isStreamingRequest(url)) {
-    event.respondWith(fetch(request));
+    event.respondWith(
+      fetch(request)
+        .then((response) => response)
+        .catch(async () => {
+          const cached = await caches.open(OFFLINE_CACHE).then((c) => c.match(request));
+          return cached || Response.error();
+        }),
+    );
     return;
   }
 

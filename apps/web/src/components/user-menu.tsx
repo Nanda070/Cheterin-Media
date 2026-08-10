@@ -97,6 +97,9 @@ export function UserMenu({
           <MenuLink href="/list" onNavigate={() => go("/list")}>
             Списки
           </MenuLink>
+          <MenuLink href="/list?status=history" onNavigate={() => go("/list?status=history")}>
+            История просмотров
+          </MenuLink>
           {canViewAdult ? (
             <MenuLink href="/hentai" onNavigate={() => go("/hentai")}>
               18+ каталог
