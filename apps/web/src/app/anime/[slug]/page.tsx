@@ -23,12 +23,15 @@ import {
 } from "@/lib/anicli/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
+import { preferFullSizePoster } from "@/lib/media";
 import {
+  animeHeroImage,
   animePoster,
   animeSlug,
   animeTitle,
   fetchAnimeById,
   softFetchAnimeByTitles,
+  softFetchAnimeBackdrop,
   softFetchAnimeTrailerYoutubeId,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
@@ -232,8 +235,8 @@ export default async function AnimePage({
         ? releaseId
         : null;
 
-  // Related + similar + trailer are independent for TTFB — filter overlaps after.
-  const [relatedRaw, similarRaw, trailerYoutubeId] = await Promise.all([
+  // Related, similar and optional media are independent for TTFB.
+  const [relatedRaw, similarRaw, trailerYoutubeId, shikimoriBackdrop] = await Promise.all([
     loadRelatedAnime({
       source,
       releaseId,
@@ -251,20 +254,24 @@ export default async function AnimePage({
     trailerShikiId
       ? softFetchAnimeTrailerYoutubeId(trailerShikiId)
       : Promise.resolve(null),
+    !anime.backdrop && trailerShikiId
+      ? softFetchAnimeBackdrop(trailerShikiId)
+      : Promise.resolve(null),
   ]);
   const related = filterAdultAnime(relatedRaw, relatedAllowAdult);
   const similar = filterAdultAnime(similarRaw, relatedAllowAdult)
     .filter((item) => !related.some((r) => String(r.id) === String(item.id)))
     .slice(0, 18);
+  const heroImage = preferFullSizePoster(shikimoriBackdrop || animeHeroImage(anime));
 
   return (
     <div>
       <section className="relative min-h-[48vh]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-          {poster ? (
+          {heroImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={poster}
+              src={heroImage}
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-35"
               fetchPriority="high"
@@ -330,10 +337,6 @@ export default async function AnimePage({
         </div>
       </section>
 
-      {trailerYoutubeId ? (
-        <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
-      ) : null}
-
       <section className="page-wrap grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
         <div>
           <h2 className="section-title">
@@ -363,6 +366,9 @@ export default async function AnimePage({
                 );
               })}
             </div>
+          ) : null}
+          {trailerYoutubeId ? (
+            <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
           ) : null}
         </div>
         <div className="card-panel p-5">

@@ -29,6 +29,7 @@ export default async function HentaiTitlePage({
 
   const title = video.name;
   const poster = video.poster_url || video.cover_url;
+  const heroImage = video.cover_url || video.poster_url;
   const description = stripHanimeHtml(video.description);
   const views = formatHanimeViews(video.views);
   const franchise = (video.episodes || []).filter((e) => e.slug !== video.slug);
@@ -37,10 +38,10 @@ export default async function HentaiTitlePage({
     <div>
       <section className="relative min-h-[48vh]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-          {poster ? (
+          {heroImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={poster}
+              src={heroImage}
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-35"
             />

@@ -14,13 +14,12 @@ export function AnimeTrailerEmbed({
   const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1`;
 
   return (
-    <section className="page-wrap py-6 md:py-8">
+    <section className="mt-7 w-full max-w-72" aria-labelledby="anime-trailer-title">
       <h2 className="section-title">
         <span className="section-bar" />
-        Трейлер
+        <span id="anime-trailer-title">Трейлер</span>
       </h2>
-      <p className="section-sub">Официальный ролик с Shikimori</p>
-      <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--card-border)] bg-black">
+      <div className="mt-3 flex aspect-square items-center overflow-hidden rounded-2xl border border-[var(--card-border)] bg-black shadow-lg shadow-black/20">
         <div className="relative aspect-video w-full">
           <iframe
             className="absolute inset-0 h-full w-full"

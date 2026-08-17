@@ -1,12 +1,13 @@
-import {
+import type { ShikimoriAnime } from "@/lib/shikimori/types";
+
+export type { ShikimoriAnime };
+export {
+  animeHeroImage,
   animePoster,
   animeSlug,
   animeTitle,
-  type ShikimoriAnime,
+  animeYear,
 } from "@/lib/shikimori/types";
-
-export type { ShikimoriAnime };
-export { animePoster, animeSlug, animeTitle, animeYear } from "@/lib/shikimori/types";
 
 const SHIKIMORI_GRAPHQL = "https://shikimori.one/api/graphql";
 const SHIKIMORI_REST = "https://shikimori.one/api";
@@ -34,6 +35,11 @@ type RestAnime = {
   description?: string | null;
   image?: { original?: string; preview?: string } | null;
   genres?: { id: number; name: string; russian?: string | null }[] | null;
+};
+
+type RestScreenshot = {
+  original?: string | null;
+  preview?: string | null;
 };
 
 function restPosterUrl(path?: string | null) {
@@ -245,6 +251,60 @@ export async function fetchAnimeById(id: string): Promise<ShikimoriAnime | null>
   } catch {
     return null;
   }
+}
+
+const backdropMemoryCache = new Map<
+  string,
+  { value: string | null; expiresAt: number }
+>();
+const BACKDROP_CACHE_MAX = 256;
+const BACKDROP_CACHE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Highest-resolution Shikimori screenshot for a title-page hero fallback.
+ * The small bounded memory cache avoids both repeated API calls and unbounded
+ * Next fetch-cache growth on hosts with limited disk.
+ */
+export async function softFetchAnimeBackdrop(id: string): Promise<string | null> {
+  const normalizedId = id.trim();
+  if (!/^\d+$/.test(normalizedId)) return null;
+
+  const now = Date.now();
+  const cached = backdropMemoryCache.get(normalizedId);
+  if (cached && cached.expiresAt > now) return cached.value;
+  if (cached) backdropMemoryCache.delete(normalizedId);
+
+  let value: string | null = null;
+  try {
+    const res = await fetch(
+      `${SHIKIMORI_REST}/animes/${encodeURIComponent(normalizedId)}/screenshots`,
+      {
+        headers: {
+          "User-Agent": DEFAULT_UA,
+          Accept: "application/json",
+        },
+        signal: fetchSignal(5000),
+        cache: "no-store",
+      },
+    );
+    if (res.ok) {
+      const screenshots = (await res.json()) as RestScreenshot[];
+      const screenshot = screenshots.find((item) => item.original || item.preview);
+      value = restPosterUrl(screenshot?.original || screenshot?.preview);
+    }
+  } catch {
+    // Optional artwork must never make the title page fail.
+  }
+
+  if (backdropMemoryCache.size >= BACKDROP_CACHE_MAX) {
+    const oldestKey = backdropMemoryCache.keys().next().value;
+    if (oldestKey) backdropMemoryCache.delete(oldestKey);
+  }
+  backdropMemoryCache.set(normalizedId, {
+    value,
+    expiresAt: now + BACKDROP_CACHE_TTL_MS,
+  });
+  return value;
 }
 
 function normalizeTitleKey(value: string) {
