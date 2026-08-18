@@ -1,26 +1,29 @@
 import Hls, { type ErrorData, type HlsConfig } from "hls.js";
 
-/** Shared VOD defaults for watch + room players. */
+/** Shared VOD defaults for watch + room players. Prefer a quick first frame, then climb. */
 export const HLS_FAST: Partial<HlsConfig> = {
   enableWorker: true,
   lowLatencyMode: false,
   backBufferLength: 30,
-  maxBufferLength: 18,
-  maxMaxBufferLength: 40,
-  maxBufferSize: 40 * 1000 * 1000,
+  maxBufferLength: 12,
+  maxMaxBufferLength: 36,
+  maxBufferSize: 36 * 1000 * 1000,
   maxBufferHole: 0.5,
   startFragPrefetch: true,
   testBandwidth: true,
   progressive: true,
-  fragLoadingTimeOut: 15000,
-  manifestLoadingTimeOut: 12000,
-  levelLoadingTimeOut: 12000,
-  fragLoadingMaxRetry: 6,
-  manifestLoadingMaxRetry: 4,
-  levelLoadingMaxRetry: 4,
-  abrEwmaDefaultEstimate: 1_500_000,
-  abrBandWidthFactor: 0.85,
+  fragLoadingTimeOut: 8000,
+  manifestLoadingTimeOut: 8000,
+  levelLoadingTimeOut: 8000,
+  fragLoadingMaxRetry: 5,
+  manifestLoadingMaxRetry: 3,
+  levelLoadingMaxRetry: 3,
+  abrEwmaDefaultEstimate: 2_200_000,
+  abrEwmaFastVoD: 3,
+  abrEwmaSlowVoD: 9,
+  abrBandWidthFactor: 0.9,
   abrBandWidthUpFactor: 0.7,
+  maxStarvationDelay: 2,
 };
 
 export type HlsRecoveryHandlers = {

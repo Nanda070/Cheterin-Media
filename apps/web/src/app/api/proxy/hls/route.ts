@@ -177,9 +177,12 @@ export async function GET(req: NextRequest) {
     const upstreamHeaders: Record<string, string> = upstreamHeadersFor(target.hostname);
     if (range) upstreamHeaders.Range = range;
 
+    const looksPlaylist = looksLikePlaylist(raw, "");
+    const timeoutMs = looksPlaylist ? 8000 : 12000;
     const upstream = await fetch(raw, {
       headers: upstreamHeaders,
       cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!upstream.ok && upstream.status !== 206) {

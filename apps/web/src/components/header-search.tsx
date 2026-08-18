@@ -23,7 +23,7 @@ type HeaderSearchProps = {
   compact?: boolean;
 };
 
-const DEBOUNCE_MS = 300;
+const DEBOUNCE_MS = 180;
 const MIN_QUERY = 2;
 
 export function HeaderSearch({ compact = false }: HeaderSearchProps) {

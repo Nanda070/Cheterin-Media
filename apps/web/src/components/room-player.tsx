@@ -546,8 +546,9 @@ export const RoomPlayer = forwardRef<
           preload="auto"
         />
         {buffering ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
+          <div className="pointer-events-none absolute inset-0 z-[4] flex flex-col items-center justify-center gap-2.5 bg-black/40">
             <span className="cm-spinner" />
+            <span className="text-sm font-semibold tracking-wide text-white">Загрузка…</span>
           </div>
         ) : null}
         {showOp && hasOpeningMeta ? (

@@ -1,10 +1,10 @@
 import { AnimeGrid } from "@/components/anime-grid";
 import { SearchRecent } from "@/components/search-recent";
-import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
+import { anicliToAnime } from "@/lib/anicli/client";
 import { filterAdultAnime } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
-import { sortByFuzzyTitleMatch } from "@/lib/search/fuzzy";
-import { searchAnime } from "@/lib/shikimori/client";
+import { searchCatalogFast } from "@/lib/catalog/search";
+import type { ShikimoriAnime } from "@/lib/shikimori/types";
 
 export const metadata = { title: "Поиск" };
 
@@ -17,10 +17,10 @@ export default async function SearchPage({
   const query = params.q?.trim();
   const studio = params.studio?.trim();
 
-  let items: Awaited<ReturnType<typeof searchAnime>> = [];
+  let items: ShikimoriAnime[] = [];
 
   if (query) {
-    const unified = await fetchUnifiedSearch(query, 48);
+    const unified = await searchCatalogFast(query, 48);
     let mapped = filterAdultAnime(unified.map(anicliToAnime), false);
     if (studio) {
       const s = studio.toLowerCase();
@@ -29,11 +29,7 @@ export default async function SearchPage({
         return blob.includes(s);
       });
     }
-    items = sortByFuzzyTitleMatch(mapped, query, (a) => [a.russian, a.name]);
-    if (!items.length) {
-      items = filterAdultAnime(await searchAnime(query, 42), false);
-      items = sortByFuzzyTitleMatch(items, query, (a) => [a.russian, a.name]);
-    }
+    items = mapped;
   }
 
   return (

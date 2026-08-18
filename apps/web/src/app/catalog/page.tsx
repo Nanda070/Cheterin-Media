@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CatalogFilters } from "@/components/catalog-filters";
 import { VirtualAnimeGrid } from "@/components/virtual-anime-grid";
-import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
+import { anicliToAnime } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
+import { searchCatalogFast } from "@/lib/catalog/search";
 import {
   filterAdultAnime,
   filterAdultGenreMeta,
@@ -14,7 +15,7 @@ import {
   buildCatalogHref,
   type CatalogGenreMeta,
 } from "@/lib/catalog-url";
-import { searchAnime, type ShikimoriAnime } from "@/lib/shikimori/client";
+import { type ShikimoriAnime } from "@/lib/shikimori/client";
 
 export const metadata = {
   title: "Каталог",
@@ -83,22 +84,16 @@ export default async function CatalogPage({
   const query = q?.trim();
   const genreParam = selectedGenres.length ? selectedGenres.join(",") : undefined;
 
-  // Live multi-source search when only ?q= (no filters) — preserve previous behavior.
-  // With genre/sort, prefer cached unified catalog (server-side filter/sort).
+  // Snapshot / in-memory catalog search when only ?q= (no filters).
   const useLiveSearch =
     Boolean(query) && !genreParam && !sort && !status && !season && !studio && !hasPlayer;
 
   if (useLiveSearch) {
-    // Search + genre chips in parallel — chips come from warm browse cache.
     const [unified, genrePack] = await Promise.all([
-      fetchUnifiedSearch(query!, 42),
+      searchCatalogFast(query!, 42),
       fetchUnifiedCatalog({ page: 1, limit: 1 }),
     ]);
-    // Adult titles only on /hentai — never in public catalog listings.
     items = filterAdultAnime(unified.map(anicliToAnime), false);
-    if (!items.length) {
-      items = filterAdultAnime(await searchAnime(query!, 42), false);
-    }
     const rawGenres = (genrePack.meta as { genres?: CatalogGenreMeta[] } | undefined)
       ?.genres;
     if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
@@ -157,8 +152,10 @@ export default async function CatalogPage({
 
   return (
     <div className="page-wrap py-8 md:py-10">
-      <h1 className="font-logo text-3xl font-black md:text-4xl">Каталог</h1>
-      <p className="mt-2 text-sm font-semibold text-white/45">
+      <h1 className="catalog-copy-indent font-logo text-3xl font-black md:text-4xl">
+        Каталог
+      </h1>
+      <p className="catalog-copy-indent mt-2 text-sm font-semibold text-white/45">
         Смотри без аккаунта
         {typeof catalogTotal === "number" ? `. Всего ${catalogTotal}` : ""}.
       </p>

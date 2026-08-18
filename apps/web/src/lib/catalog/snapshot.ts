@@ -91,3 +91,27 @@ export function readCatalogSnapshot(): SnapshotFile | null {
     return null;
   }
 }
+
+type CatalogIndexMem = {
+  mtimeMs: number;
+  results: CatalogSnapshotCard[];
+};
+
+let catalogIndexMem: CatalogIndexMem | null = null;
+
+/** In-memory catalog snapshot — avoid re-parsing JSON on every search. */
+export function getCatalogIndex(): CatalogSnapshotCard[] {
+  try {
+    const p = snapshotPath();
+    const mtimeMs = fs.statSync(p).mtimeMs;
+    if (catalogIndexMem && catalogIndexMem.mtimeMs === mtimeMs) {
+      return catalogIndexMem.results;
+    }
+    const snap = readCatalogSnapshot();
+    const results = snap?.results ?? [];
+    catalogIndexMem = { mtimeMs, results };
+    return results;
+  } catch {
+    return catalogIndexMem?.results ?? [];
+  }
+}

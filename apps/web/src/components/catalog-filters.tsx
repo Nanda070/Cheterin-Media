@@ -17,7 +17,8 @@ import {
 
 const CHIP_LIMIT = 18;
 /** Top genres by catalog count — shown as «Избранные жанры» above the full chip row. */
-const PINNED_LIMIT = 6;
+const PINNED_LIMIT = 5;
+const PINNED_EXCLUDE = new Set(["мультфильм"]);
 
 /** Display label: «мультфильм» → «Мультфильм». URL values stay raw. */
 function formatGenreLabel(name: string): string {
@@ -59,7 +60,9 @@ export function CatalogFilters({
   const [pending, startTransition] = useTransition();
   const list = genres ?? [];
   // meta.genres is already sorted by count desc from the bridge.
-  const pinned = list.slice(0, PINNED_LIMIT);
+  const pinned = list
+    .filter((g) => !PINNED_EXCLUDE.has(g.name.toLowerCase()))
+    .slice(0, PINNED_LIMIT);
   const pinnedKeys = new Set(pinned.map((g) => g.name.toLowerCase()));
   const visible = list
     .filter((g) => !pinnedKeys.has(g.name.toLowerCase()))
@@ -137,7 +140,9 @@ export function CatalogFilters({
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="block text-sm">
-          <span className="mb-1 block text-xs text-[var(--muted)]">Статус</span>
+          <span className="catalog-copy-indent mb-1 block text-xs text-[var(--muted)]">
+            Статус
+          </span>
           <select
             className="catalog-sort-select"
             value={status || ""}
@@ -159,7 +164,9 @@ export function CatalogFilters({
           </select>
         </label>
         <label className="block text-sm">
-          <span className="mb-1 block text-xs text-[var(--muted)]">Год / сезон</span>
+          <span className="catalog-copy-indent mb-1 block text-xs text-[var(--muted)]">
+            Год / сезон
+          </span>
           <input
             className="input !py-2 !text-sm"
             defaultValue={season || ""}
@@ -200,28 +207,29 @@ export function CatalogFilters({
         </label>
       </div>
 
-      {pinned.length ? (
-        <div className="catalog-pinned">
-          <p className="catalog-pinned-label">Избранные жанры</p>
-          <div className="catalog-pinned-row">
-            {pinned.map((g) => {
-              const active = selectedGenres.some(
-                (s) => s.toLowerCase() === g.name.toLowerCase(),
-              );
-              return (
-                <Link
-                  key={`pinned-${g.name}`}
-                  href={genreHref(g.name)}
-                  className={`catalog-chip catalog-chip--pinned ${active ? "is-active" : ""}`}
-                  title={`${g.count}`}
-                >
-                  {formatGenreLabel(g.name)}
-                </Link>
-              );
-            })}
-          </div>
+      <div className="catalog-pinned">
+        <p className="catalog-pinned-label">Избранные жанры</p>
+        <div className="catalog-pinned-row">
+          {pinned.map((g) => {
+            const active = selectedGenres.some(
+              (s) => s.toLowerCase() === g.name.toLowerCase(),
+            );
+            return (
+              <Link
+                key={`pinned-${g.name}`}
+                href={genreHref(g.name)}
+                className={`catalog-chip catalog-chip--pinned ${active ? "is-active" : ""}`}
+                title={`${g.count}`}
+              >
+                {formatGenreLabel(g.name)}
+              </Link>
+            );
+          })}
+          <Link href="/top" className="catalog-chip catalog-chip--top">
+            Топ 100
+          </Link>
         </div>
-      ) : null}
+      </div>
 
       <div className="catalog-filters-bar">
         <div

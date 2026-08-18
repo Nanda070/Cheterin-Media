@@ -380,9 +380,11 @@ export async function fetchUnifiedSearch(
   opts?: { genre?: string | string[]; sort?: string; order?: string },
 ): Promise<AnicliReleaseCard[]> {
   try {
+    // Search the bridge's in-memory catalog (~8k titles), not live provider fan-out.
     const q = new URLSearchParams({
       q: query,
-      limit: String(limit),
+      page: "1",
+      limit: String(Math.min(Math.max(limit, 1), 48)),
     });
     const genre = Array.isArray(opts?.genre)
       ? opts.genre.filter(Boolean).join(",")
@@ -391,8 +393,8 @@ export async function fetchUnifiedSearch(
     if (opts?.sort) q.set("sort", opts.sort);
     if (opts?.order) q.set("order", opts.order);
     const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(
-      `/search/unified?${q}`,
-      { revalidate: 120, timeoutMs: 8000 },
+      `/catalog/unified?${q}`,
+      { revalidate: 60, timeoutMs: 4000 },
     );
     return (data.results || []).map(normalizeCard);
   } catch {

@@ -1610,7 +1610,7 @@ export function WatchPlayer({
       mediaReloadNonce > 0 ? withCacheBust(source.hlsUrl) : source.hlsUrl;
 
     const onWaiting = () => {
-      if (!video.paused) setBuffering(true);
+      if (!userPausedRef.current && !video.ended) setBuffering(true);
     };
     const onPlaying = () => {
       setPaused(false);
@@ -1620,8 +1620,8 @@ export function WatchPlayer({
       // Do NOT set userPausedRef here — buffer stalls / tab freezes also fire pause.
       // Intentional pauses go through togglePause / resume hold.
       setPaused(true);
-      setBuffering(false);
       setUiVisible(true);
+      if (video.ended || userPausedRef.current) setBuffering(false);
     };
     const onStalled = () => {
       if (userPausedRef.current || video.ended) return;
@@ -1635,6 +1635,13 @@ export function WatchPlayer({
     };
     const onCanPlay = () => {
       if (!video.paused) setBuffering(false);
+    };
+    const onSeeking = () => {
+      if (userPausedRef.current || video.ended) return;
+      setBuffering(true);
+    };
+    const onSeeked = () => {
+      if (!video.paused && video.readyState >= 2) setBuffering(false);
     };
     const onMeta = () => setDuration(video.duration || 0);
     const onVol = () => {
@@ -1975,25 +1982,37 @@ export function WatchPlayer({
         });
         setHlsLevels(unique);
 
-        // Honor saved quality pref against adaptive levels; otherwise leave ABR auto.
+        // Fast first frame at ~720, then climb to saved pref / 1080 without locking ABR.
         const preferred = getPlayerQuality();
-        if (preferred && unique.length) {
-          const exact = unique.find((l) => l.height === preferred);
-          const near =
-            exact ||
-            unique.find((l) => Math.abs(l.height - preferred) <= 24) ||
-            [...unique]
-              .filter((l) => l.height <= preferred)
-              .sort((a, b) => b.height - a.height)[0];
-          if (near) {
-            hls.currentLevel = near.id;
-            setHlsLevelId(near.id);
-          } else {
-            setHlsLevelId(-1);
-          }
-        } else {
-          setHlsLevelId(-1);
+        const targetHeight = preferred || 1080;
+        const target =
+          unique.find((l) => l.height === targetHeight) ||
+          unique.find((l) => Math.abs(l.height - targetHeight) <= 24) ||
+          [...unique]
+            .filter((l) => l.height <= targetHeight)
+            .sort((a, b) => b.height - a.height)[0] ||
+          [...unique].sort((a, b) => b.height - a.height)[0];
+        const start =
+          unique.find((l) => l.height === 720) ||
+          [...unique]
+            .filter((l) => l.height > 0 && l.height <= 720)
+            .sort((a, b) => b.height - a.height)[0] ||
+          target;
+        if (start) {
+          hls.startLevel = start.id;
         }
+        if (target && start && target.id !== start.id) {
+          const climb = () => {
+            try {
+              hls.nextLevel = target.id;
+            } catch {
+              /* ignore */
+            }
+            hls.off(Hls.Events.FRAG_BUFFERED, climb);
+          };
+          hls.on(Hls.Events.FRAG_BUFFERED, climb);
+        }
+        setHlsLevelId(-1);
         tryPlay();
       });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
@@ -2042,6 +2061,8 @@ export function WatchPlayer({
     video.addEventListener("pause", onPause);
     video.addEventListener("stalled", onStalled);
     video.addEventListener("canplay", onCanPlay);
+    video.addEventListener("seeking", onSeeking);
+    video.addEventListener("seeked", onSeeked);
     video.addEventListener("loadedmetadata", onMeta);
     video.addEventListener("durationchange", onMeta);
     video.addEventListener("volumechange", onVol);
@@ -2065,6 +2086,8 @@ export function WatchPlayer({
       video.removeEventListener("pause", onPause);
       video.removeEventListener("stalled", onStalled);
       video.removeEventListener("canplay", onCanPlay);
+      video.removeEventListener("seeking", onSeeking);
+      video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("loadedmetadata", onMeta);
       video.removeEventListener("durationchange", onMeta);
       video.removeEventListener("volumechange", onVol);
@@ -2616,8 +2639,11 @@ export function WatchPlayer({
         ) : null}
 
         {!iframeMode && buffering ? (
-          <div className="cm-player-loading" aria-live="polite">
-            <span className="cm-spinner" />
+          <div className="cm-player-loading" aria-live="polite" aria-busy="true">
+            <div className="cm-player-loading-inner">
+              <span className="cm-spinner" />
+              <span className="cm-player-loading-label">Загрузка…</span>
+            </div>
           </div>
         ) : null}
 

@@ -18,6 +18,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     items: [
       "Роль moderator: пользователи (бан, 18+, пароль), шортс, чредс и жалобы; роли и health/flags только у admin",
       "Бейджи на профиле: Администратор / Модератор; «Команда 404» для Nanda",
+      "Топ 100 в избранных жанрах каталога (без «Мультфильм» в избранном)",
+      "Поиск по снимку каталога + индикатор «Загрузка…» в плеере, быстрый старт HLS",
       "A/B rollout на feature flags (0–100%) с детерминированным bucket по userId или guest-cookie",
       "Флаг new_player_ui — эксперимент с порядком провайдеров в watch-плеере",
       "SQLite backup/restore в /admin/health — safe snapshot через backup API, только admin",
