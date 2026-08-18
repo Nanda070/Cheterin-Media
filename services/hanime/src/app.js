@@ -32,6 +32,11 @@ const UA =
 let catalogCache = { at: 0, items: [] };
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
+/** Cached handshake probe — Cloudflare often 403s datacenter IPs. */
+let streamStatus = { at: 0, ok: null, error: null };
+let streamStatusInflight = null;
+const STREAM_STATUS_TTL_MS = 10 * 60 * 1000;
+
 function request(url, opts = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
@@ -291,6 +296,49 @@ async function fetchStreams(slug) {
   return { streams, error: streams.length ? null : "no_sources" };
 }
 
+function streamsHealthField() {
+  if (streamStatus.ok === true) return "ok";
+  if (streamStatus.ok === false) return "blocked";
+  return "unknown";
+}
+
+async function refreshStreamStatus(catalog) {
+  const now = Date.now();
+  if (
+    streamStatus.ok != null &&
+    now - streamStatus.at < STREAM_STATUS_TTL_MS
+  ) {
+    return streamStatus;
+  }
+  if (streamStatusInflight) return streamStatusInflight;
+  streamStatusInflight = (async () => {
+    try {
+      const sample = catalog.find((x) => x && x.slug);
+      if (!sample) {
+        streamStatus = { at: Date.now(), ok: null, error: "no_catalog" };
+        return streamStatus;
+      }
+      const { streams, error } = await fetchStreams(sample.slug);
+      streamStatus = {
+        at: Date.now(),
+        ok: streams.length > 0,
+        error: streams.length ? null : error,
+      };
+      return streamStatus;
+    } catch (e) {
+      streamStatus = {
+        at: Date.now(),
+        ok: false,
+        error: (e && e.message) || "handshake_failed",
+      };
+      return streamStatus;
+    } finally {
+      streamStatusInflight = null;
+    }
+  })();
+  return streamStatusInflight;
+}
+
 function franchiseFromCatalog(item, catalog) {
   if (!item) return [];
   // Same brand + shared title prefix heuristic (hanime no longer returns franchise list in search)
@@ -311,7 +359,16 @@ function franchiseFromCatalog(item, catalog) {
 }
 
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, service: "hanime", catalog: catalogCache.items.length });
+  res.json({
+    ok: true,
+    service: "hanime",
+    catalog: catalogCache.items.length,
+    streams: streamsHealthField(),
+    stream_error: streamStatus.error,
+  });
+  if (catalogCache.items.length) {
+    refreshStreamStatus(catalogCache.items).catch(() => {});
+  }
 });
 
 app.get("/trending/:time/:page", async (req, res, next) => {
@@ -386,7 +443,10 @@ app.get("/watch/:slug", async (req, res, next) => {
       res.status(404).json({ error: "not_found", results: [] });
       return;
     }
-    const { streams, error } = await fetchStreams(slug);
+    const metaOnly = String(req.query.meta || "") === "1";
+    const { streams, error } = metaOnly
+      ? { streams: [], error: null }
+      : await fetchStreams(slug);
     const tags = (item.tags || []).map((t) => ({
       name: t,
       link: `/hentai-tags/${encodeURIComponent(t)}/0`,
@@ -449,7 +509,9 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`ChetMedia hanime bridge on http://${HOST}:${PORT}`);
-  loadCatalog().catch((e) =>
-    console.warn("[hanime] initial catalog load failed:", e.message),
-  );
+  loadCatalog()
+    .then((items) => refreshStreamStatus(items))
+    .catch((e) =>
+      console.warn("[hanime] initial catalog load failed:", e.message),
+    );
 });

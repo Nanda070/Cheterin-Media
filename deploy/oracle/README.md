@@ -19,7 +19,7 @@ OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 
 Не открывать **3000**, **5055** и **5060** наружу.
 
-Hanime bridge (`chetmedia-hanime`): каталог `/hentai` через guest API. Потоки могут быть пустыми, если Cloudflare блокирует handshake с IP VM — метаданные всё равно отдаются.
+Hanime bridge (`chetmedia-hanime`): optional extra for `/hentai`. Cloudflare may block handshake from the VM — then `/hentai` is AniLibria 18+ only (same HLS pipeline as anime, adult-gated). Metadata from the guest API can still load.
 
 Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
 Пересборка web — только это: `sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh` (см. §8).

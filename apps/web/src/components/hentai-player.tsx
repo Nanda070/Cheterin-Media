@@ -22,7 +22,6 @@ export function HentaiPlayer({
   slug,
   poster,
   streams,
-  streamError,
   episodes,
 }: {
   title: string;
@@ -127,18 +126,22 @@ export function HentaiPlayer({
         ) : (
           <div className="flex aspect-video flex-col items-center justify-center gap-4 bg-[#0a0a0a] p-6 text-center">
             <p className="max-w-md text-sm text-[var(--muted)]">
-              Поток недоступен через мост
-              {streamError ? ` (${streamError})` : ""}. Источник часто блокирует
-              серверные IP — можно открыть на сайте-источнике.
+              Этот источник сейчас не отдаёт поток. В каталоге 18+ есть тайтлы
+              с озвучкой, которые воспроизводятся как обычное аниме.
             </p>
-            <a
-              href={`https://hanime.tv/videos/hentai/${encodeURIComponent(slug)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary text-sm"
-            >
-              Открыть на hanime.tv
-            </a>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link href="/hentai" className="btn btn-primary text-sm">
+                К каталогу 18+
+              </Link>
+              <a
+                href={`https://hanime.tv/videos/hentai/${encodeURIComponent(slug)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost text-sm"
+              >
+                Открыть на hanime.tv
+              </a>
+            </div>
           </div>
         )}
       </div>

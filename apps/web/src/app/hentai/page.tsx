@@ -34,7 +34,7 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-const AL_PAGE_SIZE = 24;
+const AL_PAGE_SIZE = 36;
 const TIMES: { id: HanimeTimeWindow; label: string }[] = [
   { id: "day", label: "День" },
   { id: "week", label: "Неделя" },
@@ -136,44 +136,48 @@ export default async function HentaiCatalogPage({
 
   const params = await searchParams;
   const query = params.q?.trim() || "";
-  const tag = params.tag?.trim() || "";
+  const tagRaw = params.tag?.trim() || "";
   const timeRaw = params.time?.trim() || "week";
   const time = (
     TIMES.some((t) => t.id === timeRaw) ? timeRaw : "week"
   ) as HanimeTimeWindow;
   const page = Math.max(0, Number(params.page) || 0);
 
-  // Tag filters are hanime-only; AL section skipped.
-  const skipAl = Boolean(tag);
-
   // Health is soft: list/tags still run if /health is flaky or times out.
   const [alResult, hanime] = await Promise.all([
-    skipAl
-      ? Promise.resolve({ items: [] as HentaiFeedItem[], hasMore: false })
-      : fetchAlHentai({ query, page }),
-    loadHanimeSection({ query, tag, time, page }),
+    fetchAlHentai({ query, page }),
+    loadHanimeSection({ query, tag: tagRaw, time, page }),
   ]);
 
-  const hanimeItems: HentaiFeedItem[] = hanime.cards.map((item) => ({
-    key: `h-${item.id}-${item.slug}`,
-    name: item.name,
-    href: `/hentai/${encodeURIComponent(item.slug)}`,
-    cover_url: item.cover_url,
-    meta: formatHanimeViews(item.views),
-    source: "hanime" as const,
-  }));
+  // Cloudflare often blocks hanime handshake from the VM. Only mix those
+  // cards in when guest streams actually resolve.
+  const hanimeStreamsOk = hanime.status.streamsOk === true;
+  const tag = hanimeStreamsOk ? tagRaw : "";
+  const skipAl = Boolean(tag);
+  const alItems = skipAl ? [] : alResult.items;
+
+  const hanimeItems: HentaiFeedItem[] = hanimeStreamsOk
+    ? hanime.cards.map((item) => ({
+        key: `h-${item.id}-${item.slug}`,
+        name: item.name,
+        href: `/hentai/${encodeURIComponent(item.slug)}`,
+        cover_url: item.cover_url,
+        meta: formatHanimeViews(item.views),
+        source: "hanime" as const,
+      }))
+    : [];
 
   const hanimeUp =
     hanime.status.healthy ||
     hanimeItems.length > 0 ||
-    hanime.tags.length > 0;
-  const popularTags = hanime.tags.slice(0, 24);
-  const showAdminDiag = Boolean(user.isAdmin && !hanimeUp);
+    (hanimeStreamsOk && hanime.tags.length > 0);
+  const popularTags = hanimeStreamsOk ? hanime.tags.slice(0, 24) : [];
+  const showAdminDiag = Boolean(user.isAdmin && !hanime.status.healthy);
 
-  // Combined grid: AL first, then hanime (tag mode = hanime only).
-  const feed = [...alResult.items, ...hanimeItems];
+  // Combined grid: AL first, then hanime only when streams work.
+  const feed = [...alItems, ...hanimeItems];
   const hasMore =
-    alResult.hasMore || hanimeItems.length >= 12;
+    (!skipAl && alResult.hasMore) || hanimeItems.length >= 12;
 
   const emptyMessage = (() => {
     if (query || tag) return "Ничего не найдено";
@@ -193,12 +197,11 @@ export default async function HentaiCatalogPage({
           Хентай
         </h1>
         <p className="mt-2 max-w-xl text-sm text-[var(--muted-2)]">
-          Каталог 18+: тайтлы с озвучкой и дополнительные источники. Доступ
-          только по флагу аккаунта.
+          Каталог 18+ с озвучкой. Доступ только по флагу аккаунта.
         </p>
       </div>
 
-      {!hanimeUp && alResult.items.length > 0 ? (
+      {!hanimeUp && alItems.length > 0 ? (
         <p className="mt-6 text-sm text-[var(--muted)]">
           Часть каталога временно недоступна — показаны доступные тайтлы.
         </p>
@@ -255,7 +258,7 @@ export default async function HentaiCatalogPage({
         </button>
       </form>
 
-      {!query && hanimeUp ? (
+      {!query && hanimeStreamsOk ? (
         <div className="mt-6 flex flex-wrap gap-2">
           {TIMES.map((t) => (
             <Link

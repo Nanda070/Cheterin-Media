@@ -6,8 +6,10 @@ import { getCurrentUser } from "@/lib/auth/session";
 import {
   fetchHanimeWatch,
   formatHanimeViews,
+  probeHanimeBridge,
   stripHanimeHtml,
 } from "@/lib/hanime/client";
+import { findPlayableAdultByTitle } from "@/lib/hanime/match-adult";
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -24,8 +26,16 @@ export default async function HentaiTitlePage({
   }
 
   const { slug } = await params;
-  const video = await fetchHanimeWatch(slug);
+  const [video, status] = await Promise.all([
+    fetchHanimeWatch(slug, { metaOnly: true }),
+    probeHanimeBridge(),
+  ]);
   if (!video) notFound();
+
+  const match = await findPlayableAdultByTitle(video.name);
+  const watchHref = match
+    ? `/watch/${match.slug}/1`
+    : `/watch/hentai/${encodeURIComponent(video.slug)}`;
 
   const title = video.name;
   const poster = video.poster_url || video.cover_url;
@@ -75,12 +85,17 @@ export default async function HentaiTitlePage({
                 : null}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link
-                href={`/watch/hentai/${encodeURIComponent(video.slug)}`}
-                className="btn btn-primary"
-              >
+              <Link href={watchHref} className="btn btn-primary">
                 Смотреть
               </Link>
+              {match && status.streamsOk === true ? (
+                <Link
+                  href={`/watch/hentai/${encodeURIComponent(video.slug)}`}
+                  className="btn btn-ghost"
+                >
+                  Другой источник
+                </Link>
+              ) : null}
               <Link href="/hentai" className="btn btn-ghost">
                 К каталогу 18+
               </Link>
@@ -123,9 +138,14 @@ export default async function HentaiTitlePage({
                 </li>
               ))}
             </ul>
+          ) : match ? (
+            <p className="mt-4 text-sm text-[var(--muted)]">
+              Воспроизведение через каталог с озвучкой ({match.name}).
+            </p>
           ) : (
             <p className="mt-4 text-sm text-[var(--muted)]">
-              Потоки недоступны без premium-аккаунта источника.
+              Прямой поток источника недоступен. Попробуйте другой тайтл в
+              каталоге 18+.
             </p>
           )}
         </div>

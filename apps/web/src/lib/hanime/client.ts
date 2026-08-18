@@ -76,6 +76,8 @@ export type HanimeBridgeStatus = {
   healthy: boolean;
   catalogSize: number | null;
   error: string | null;
+  /** Handshake probe: true when guest streams resolve; false if CF-blocked. */
+  streamsOk: boolean | null;
 };
 
 /** Strip systemd EnvironmentFile quotes / whitespace; bracket access avoids build-time inlining. */
@@ -316,6 +318,13 @@ export async function checkHanimeHealth(): Promise<boolean> {
   return status.healthy;
 }
 
+function parseStreamsOk(data: { streams?: unknown } | null | undefined): boolean | null {
+  if (!data || typeof data !== "object") return null;
+  if (data.streams === "ok") return true;
+  if (data.streams === "blocked") return false;
+  return null;
+}
+
 /** Health + diagnostics for logs / admin UI. */
 export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
   const baseUrl = getHanimeApiBaseUrl();
@@ -327,10 +336,14 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
     if (!res.ok) {
       const error = `health HTTP ${res.status}`;
       logHanimeError(error, new Error(error), baseUrl);
-      return { baseUrl, healthy: false, catalogSize: null, error };
+      return { baseUrl, healthy: false, catalogSize: null, error, streamsOk: null };
     }
     try {
-      const data = (await res.json()) as { ok?: boolean; catalog?: number };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        catalog?: number;
+        streams?: unknown;
+      };
       if (data && typeof data === "object" && "ok" in data && data.ok === false) {
         return {
           baseUrl,
@@ -338,6 +351,7 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
           catalogSize:
             typeof data.catalog === "number" ? data.catalog : null,
           error: "health ok:false",
+          streamsOk: parseStreamsOk(data),
         };
       }
       return {
@@ -345,15 +359,22 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
         healthy: true,
         catalogSize: typeof data?.catalog === "number" ? data.catalog : null,
         error: null,
+        streamsOk: parseStreamsOk(data),
       };
     } catch {
       // Non-JSON 200 still counts as reachable.
-      return { baseUrl, healthy: true, catalogSize: null, error: null };
+      return {
+        baseUrl,
+        healthy: true,
+        catalogSize: null,
+        error: null,
+        streamsOk: null,
+      };
     }
   } catch (err) {
     const error = formatErrorCause(err);
     logHanimeError("health", err, baseUrl);
-    return { baseUrl, healthy: false, catalogSize: null, error };
+    return { baseUrl, healthy: false, catalogSize: null, error, streamsOk: null };
   }
 }
 
@@ -405,10 +426,15 @@ export async function searchHanime(
 
 export async function fetchHanimeWatch(
   slug: string,
+  opts?: { metaOnly?: boolean },
 ): Promise<HanimeVideo | null> {
+  const qs = opts?.metaOnly ? "?meta=1" : "";
   const outcome = await hanimeFetchJson<{ results?: HanimeVideo[] }>(
-    `/watch/${encodeURIComponent(slug)}`,
-    { cache: "no-store", timeoutMs: 20_000 },
+    `/watch/${encodeURIComponent(slug)}${qs}`,
+    {
+      cache: "no-store",
+      timeoutMs: opts?.metaOnly ? 8_000 : 20_000,
+    },
   );
   if (!outcome.ok) return null;
   const first = outcome.data?.results?.[0];
