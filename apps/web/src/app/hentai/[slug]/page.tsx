@@ -88,7 +88,9 @@ export default async function HentaiTitlePage({
               <Link href={watchHref} className="btn btn-primary">
                 Смотреть
               </Link>
-              {match && status.streamsOk === true ? (
+              {match &&
+              (status.streamsOk === true ||
+                status.catalogSource === "hentaimama") ? (
                 <Link
                   href={`/watch/hentai/${encodeURIComponent(video.slug)}`}
                   className="btn btn-ghost"

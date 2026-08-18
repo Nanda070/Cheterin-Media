@@ -17,6 +17,14 @@ import {
 } from "@/lib/player/volume";
 import { shouldPreferNativeHls } from "@/lib/player/apple";
 
+function isMp4Stream(stream: HanimeStream | null) {
+  if (!stream?.url) return false;
+  if (stream.kind === "mp4") return true;
+  if (stream.kind === "hls") return false;
+  const path = stream.url.split("?")[0].toLowerCase();
+  return path.endsWith(".mp4") || path.endsWith(".webm");
+}
+
 export function HentaiPlayer({
   title,
   slug,
@@ -59,8 +67,9 @@ export function HentaiPlayer({
     hlsRef.current = null;
 
     const src = proxiedHlsUrl(active.url);
+    const mp4 = isMp4Stream(active);
 
-    if (shouldPreferNativeHls(video)) {
+    if (mp4 || shouldPreferNativeHls(video)) {
       video.src = src;
       return () => {
         video.removeAttribute("src");
@@ -85,7 +94,7 @@ export function HentaiPlayer({
     }
 
     setError("HLS не поддерживается в этом браузере");
-  }, [active?.url, qualityIdx]);
+  }, [active?.url, active?.kind, qualityIdx]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -133,14 +142,6 @@ export function HentaiPlayer({
               <Link href="/hentai" className="btn btn-primary text-sm">
                 К каталогу 18+
               </Link>
-              <a
-                href={`https://hanime.tv/videos/hentai/${encodeURIComponent(slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-ghost text-sm"
-              >
-                Открыть на hanime.tv
-              </a>
             </div>
           </div>
         )}

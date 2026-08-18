@@ -2,7 +2,7 @@
  * Server-only client for the ChetMedia hanime bridge (services/hanime).
  * Never call hanime.tv from the browser — use this + adult gate on pages/APIs.
  *
- * Part of the unified `/hentai` catalog (AL adult titles + hanime when up).
+ * Part of the unified `/hentai` catalog (AL adult titles + HentaiMama when up).
  * Same `adultContent` / `canViewAdult` gate as AniLibria hentai.
  *
  * HANIME_API_URL is a **runtime** server env (not NEXT_PUBLIC). Under systemd it
@@ -44,6 +44,7 @@ export type HanimeStream = {
   height: number;
   size_mbs?: number | null;
   url: string;
+  kind?: "mp4" | "hls";
 };
 
 export type HanimeTag = {
@@ -76,8 +77,10 @@ export type HanimeBridgeStatus = {
   healthy: boolean;
   catalogSize: number | null;
   error: string | null;
-  /** Handshake probe: true when guest streams resolve; false if CF-blocked. */
+  /** Stream probe: true when HentaiMama (or legacy guest) streams resolve. */
   streamsOk: boolean | null;
+  /** Bridge parser id, e.g. hentaimama. */
+  catalogSource: string | null;
 };
 
 /** Strip systemd EnvironmentFile quotes / whitespace; bracket access avoids build-time inlining. */
@@ -336,13 +339,21 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
     if (!res.ok) {
       const error = `health HTTP ${res.status}`;
       logHanimeError(error, new Error(error), baseUrl);
-      return { baseUrl, healthy: false, catalogSize: null, error, streamsOk: null };
+      return {
+        baseUrl,
+        healthy: false,
+        catalogSize: null,
+        error,
+        streamsOk: null,
+        catalogSource: null,
+      };
     }
     try {
       const data = (await res.json()) as {
         ok?: boolean;
         catalog?: number;
         streams?: unknown;
+        source?: string;
       };
       if (data && typeof data === "object" && "ok" in data && data.ok === false) {
         return {
@@ -352,6 +363,8 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
             typeof data.catalog === "number" ? data.catalog : null,
           error: "health ok:false",
           streamsOk: parseStreamsOk(data),
+          catalogSource:
+            typeof data.source === "string" ? data.source : null,
         };
       }
       return {
@@ -360,6 +373,8 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
         catalogSize: typeof data?.catalog === "number" ? data.catalog : null,
         error: null,
         streamsOk: parseStreamsOk(data),
+        catalogSource:
+          typeof data?.source === "string" ? data.source : null,
       };
     } catch {
       // Non-JSON 200 still counts as reachable.
@@ -369,12 +384,20 @@ export async function probeHanimeBridge(): Promise<HanimeBridgeStatus> {
         catalogSize: null,
         error: null,
         streamsOk: null,
+        catalogSource: null,
       };
     }
   } catch (err) {
     const error = formatErrorCause(err);
     logHanimeError("health", err, baseUrl);
-    return { baseUrl, healthy: false, catalogSize: null, error, streamsOk: null };
+    return {
+      baseUrl,
+      healthy: false,
+      catalogSize: null,
+      error,
+      streamsOk: null,
+      catalogSource: null,
+    };
   }
 }
 

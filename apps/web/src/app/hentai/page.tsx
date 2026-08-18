@@ -149,9 +149,14 @@ export default async function HentaiCatalogPage({
     loadHanimeSection({ query, tag: tagRaw, time, page }),
   ]);
 
-  // Cloudflare often blocks hanime handshake from the VM. Only mix those
-  // cards in when guest streams actually resolve.
-  const hanimeStreamsOk = hanime.status.streamsOk === true;
+  // Mix extra catalog when the bridge has a playable source.
+  // HentaiMama: show list whenever the bridge answers (per-title resolve).
+  // Legacy hanime.tv: only when handshake probe is ok.
+  const hanimeStreamsOk =
+    hanime.status.catalogSource === "hentaimama"
+      ? hanime.cards.length > 0 || hanime.status.healthy
+      : hanime.status.streamsOk === true;
+  const showTimeWindows = hanime.status.catalogSource === "hanime";
   const tag = hanimeStreamsOk ? tagRaw : "";
   const skipAl = Boolean(tag);
   const alItems = skipAl ? [] : alResult.items;
@@ -197,7 +202,8 @@ export default async function HentaiCatalogPage({
           Хентай
         </h1>
         <p className="mt-2 max-w-xl text-sm text-[var(--muted-2)]">
-          Каталог 18+ с озвучкой. Доступ только по флагу аккаунта.
+          Каталог 18+: озвучка AniLibria и прямые потоки. Доступ только по
+          флагу аккаунта.
         </p>
       </div>
 
@@ -258,7 +264,7 @@ export default async function HentaiCatalogPage({
         </button>
       </form>
 
-      {!query && hanimeStreamsOk ? (
+      {!query && hanimeStreamsOk && showTimeWindows ? (
         <div className="mt-6 flex flex-wrap gap-2">
           {TIMES.map((t) => (
             <Link

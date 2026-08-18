@@ -37,6 +37,15 @@ function upstreamHeadersFor(hostname: string): Record<string, string> {
     headers.Referer = "https://alloha.tv/";
     headers.Origin = "https://alloha.tv";
   } else if (
+    hostname === "gdvid.info" ||
+    hostname.endsWith(".gdvid.info") ||
+    hostname.endsWith("javprovider.com") ||
+    hostname === "hentaimama.io" ||
+    hostname.endsWith(".hentaimama.io")
+  ) {
+    headers.Referer = "https://hentaimama.io/";
+    headers.Origin = "https://hentaimama.io";
+  } else if (
     hostname.includes("hanime") ||
     hostname.endsWith("nscdn.ml") ||
     hostname.endsWith("htv-services.com") ||
@@ -92,7 +101,13 @@ function hostAllowed(hostname: string): boolean {
     h.endsWith("htv-services.com") ||
     h.endsWith("highwinds-cdn.com") ||
     h.endsWith("freeanimehentai.net") ||
-    h.endsWith("streamable.cloud")
+    h.endsWith("streamable.cloud") ||
+    // HentaiMama MP4 / HLS CDNs (18+ /hentai player only)
+    h === "gdvid.info" ||
+    h.endsWith(".gdvid.info") ||
+    h.endsWith("javprovider.com") ||
+    h === "hentaimama.io" ||
+    h.endsWith(".hentaimama.io")
   );
 }
 

@@ -2,7 +2,7 @@
   "name": "chetmedia-hanime",
   "version": "1.0.0",
   "private": true,
-  "description": "ChetMedia localhost bridge over Lishan778/hanime-api (hanime.tv)",
+  "description": "ChetMedia localhost 18+ bridge (HentaiMama catalog + streams)",
   "main": "src/app.js",
   "scripts": {
     "start": "node src/app.js",

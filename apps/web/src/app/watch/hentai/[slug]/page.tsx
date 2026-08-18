@@ -2,10 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { HentaiPlayer } from "@/components/hentai-player";
 import { getCurrentUser } from "@/lib/auth/session";
-import {
-  fetchHanimeWatch,
-  probeHanimeBridge,
-} from "@/lib/hanime/client";
+import { fetchHanimeWatch } from "@/lib/hanime/client";
 import { findPlayableAdultByTitle } from "@/lib/hanime/match-adult";
 
 export const metadata = {
@@ -23,29 +20,23 @@ export default async function WatchHentaiPage({
   }
 
   const { slug } = await params;
-  const [video, status] = await Promise.all([
-    fetchHanimeWatch(slug, { metaOnly: true }),
-    probeHanimeBridge(),
-  ]);
+  const video = await fetchHanimeWatch(slug);
   if (!video) notFound();
 
-  if (status.streamsOk !== false) {
-    const full = await fetchHanimeWatch(slug);
-    if (full?.streams.length) {
-      return (
-        <HentaiPlayer
-          title={full.name}
-          slug={full.slug}
-          poster={full.poster_url || full.cover_url}
-          streams={full.streams}
-          streamError={full.stream_error}
-          episodes={full.episodes.map((e) => ({
-            slug: e.slug,
-            name: e.name,
-          }))}
-        />
-      );
-    }
+  if (video.streams.length) {
+    return (
+      <HentaiPlayer
+        title={video.name}
+        slug={video.slug}
+        poster={video.poster_url || video.cover_url}
+        streams={video.streams}
+        streamError={video.stream_error}
+        episodes={video.episodes.map((e) => ({
+          slug: e.slug,
+          name: e.name,
+        }))}
+      />
+    );
   }
 
   const match = await findPlayableAdultByTitle(video.name);
@@ -59,7 +50,7 @@ export default async function WatchHentaiPage({
       slug={video.slug}
       poster={video.poster_url || video.cover_url}
       streams={[]}
-      streamError={video.stream_error || "handshake_blocked"}
+      streamError={video.stream_error || "no_sources"}
       episodes={video.episodes.map((e) => ({
         slug: e.slug,
         name: e.name,
