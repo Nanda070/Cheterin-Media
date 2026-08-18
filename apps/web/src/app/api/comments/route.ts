@@ -93,7 +93,7 @@ export async function DELETE(req: Request) {
   const row = db.select().from(comments).where(eq(comments.id, id)).get();
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  if (row.userId !== user.id && !user.isAdmin) {
+  if (row.userId !== user.id && !user.canModerate) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

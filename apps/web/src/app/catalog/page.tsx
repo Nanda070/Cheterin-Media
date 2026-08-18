@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CatalogFilters } from "@/components/catalog-filters";
-import { AnimeGrid } from "@/components/anime-grid";
+import { VirtualAnimeGrid } from "@/components/virtual-anime-grid";
 import { anicliToAnime, fetchUnifiedSearch } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
 import {
@@ -175,7 +175,7 @@ export default async function CatalogPage({
       />
 
       <div className="mt-8">
-        <AnimeGrid
+        <VirtualAnimeGrid
           items={items}
           empty={
             query || selectedGenres.length

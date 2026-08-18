@@ -13,6 +13,7 @@ export function SiteHeaderActions({
     username: string;
     avatarUrl?: string | null;
     isAdmin?: boolean;
+    isModerator?: boolean;
     canViewAdult?: boolean;
   } | null;
   shortsEnabled?: boolean;
@@ -49,6 +50,7 @@ export function SiteHeaderActions({
             username={user.username}
             avatarUrl={user.avatarUrl}
             isAdmin={user.isAdmin}
+            isModerator={user.isModerator}
             canViewAdult={user.canViewAdult}
           />
         </>

@@ -1,7 +1,7 @@
 import { AdminModerationPanel } from "@/components/admin-moderation-panel";
 import { AdminNav } from "@/components/admin-nav";
 import type { AdminUnifiedReport } from "@/lib/admin/types";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdminOrModerator } from "@/lib/auth/session";
 
 export const metadata = { title: "Модерация" };
 
@@ -13,7 +13,7 @@ async function loadOpenReports(): Promise<AdminUnifiedReport[]> {
 }
 
 export default async function AdminModerationPage() {
-  const me = await requireAdmin();
+  const me = await requireAdminOrModerator();
   const reports = await loadOpenReports();
 
   return (
@@ -25,7 +25,7 @@ export default async function AdminModerationPage() {
       <p className="mt-2 text-sm text-[var(--muted)]">
         Жалобы на треды, комментарии и шортсы · @{me.username}
       </p>
-      <AdminNav active="moderation" />
+      <AdminNav active="moderation" role={me.isAdmin ? "admin" : "moderator"} />
       <AdminModerationPanel initialReports={reports} />
     </div>
   );

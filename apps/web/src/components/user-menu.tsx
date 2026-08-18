@@ -16,11 +16,13 @@ export function UserMenu({
   username,
   avatarUrl,
   isAdmin,
+  isModerator,
   canViewAdult,
 }: {
   username: string;
   avatarUrl?: string | null;
   isAdmin?: boolean;
+  isModerator?: boolean;
   canViewAdult?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -108,6 +110,10 @@ export function UserMenu({
           {isAdmin ? (
             <MenuLink href="/admin" onNavigate={() => go("/admin")}>
               Админ
+            </MenuLink>
+          ) : isModerator ? (
+            <MenuLink href="/admin/moderation" onNavigate={() => go("/admin/moderation")}>
+              Модерация
             </MenuLink>
           ) : null}
           <form action={logoutAction} className="border-t border-white/[.06] pt-1">

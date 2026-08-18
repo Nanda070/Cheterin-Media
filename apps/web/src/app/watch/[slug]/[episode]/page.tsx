@@ -16,6 +16,8 @@ import {
 } from "@/lib/anicli/client";
 import { isAdultAnime } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getAbSubjectId } from "@/lib/features/ab-subject";
+import { isFeatureEnabledForSubject } from "@/lib/features/flags";
 import {
   animePoster,
   animeSlug,
@@ -101,6 +103,7 @@ function WatchShell({
   roomCode,
   resolveQuery,
   loggedIn,
+  providerOrderV2,
 }: {
   shikimoriId: number;
   slug: string;
@@ -113,6 +116,7 @@ function WatchShell({
   roomCode?: string;
   resolveQuery?: WatchResolveQuery;
   loggedIn: boolean;
+  providerOrderV2?: boolean;
 }) {
   return (
     <>
@@ -128,6 +132,7 @@ function WatchShell({
         bridgeOk={bridgeOk}
         roomCode={roomCode}
         resolveQuery={resolveQuery}
+        providerOrderV2={providerOrderV2}
       />
       <div className="page-wrap pb-10">
         <EpisodeComments
@@ -157,6 +162,8 @@ export default async function WatchPage({
 
   const user = await getCurrentUser();
   const allowAdult = Boolean(user?.canViewAdult);
+  const abSubject = await getAbSubjectId();
+  const providerOrderV2 = isFeatureEnabledForSubject("new_player_ui", abSubject);
 
   if (parsed.source === "anilibria") {
     const [bridgeOk, detail] = await Promise.all([
@@ -236,6 +243,7 @@ export default async function WatchPage({
         roomCode={roomCode}
         resolveQuery={resolveQuery}
         loggedIn={Boolean(user)}
+        providerOrderV2={providerOrderV2}
       />
     );
   }
@@ -312,6 +320,7 @@ export default async function WatchPage({
         roomCode={roomCode}
         resolveQuery={bridgeOk ? resolveQuery : undefined}
         loggedIn={Boolean(user)}
+        providerOrderV2={providerOrderV2}
       />
     );
   }
@@ -372,6 +381,7 @@ export default async function WatchPage({
       roomCode={roomCode}
       resolveQuery={bridgeOk ? resolveQuery : undefined}
       loggedIn={Boolean(user)}
+      providerOrderV2={providerOrderV2}
     />
   );
 }

@@ -21,6 +21,7 @@ export async function SiteHeader({
         username: user.username,
         avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
+        isModerator: user.isModerator,
         canViewAdult: user.canViewAdult && hanimeEnabled,
       }
     : null;
@@ -78,6 +79,7 @@ export async function SiteHeader({
                 username={userPayload.username}
                 avatarUrl={userPayload.avatarUrl}
                 isAdmin={userPayload.isAdmin}
+                isModerator={userPayload.isModerator}
                 canViewAdult={userPayload.canViewAdult && hanimeEnabled}
               />
             ) : null}

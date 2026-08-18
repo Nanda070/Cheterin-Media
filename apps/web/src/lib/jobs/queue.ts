@@ -6,10 +6,12 @@ import { getDb } from "@/lib/db";
 import { backgroundJobs } from "@/lib/db/schema";
 import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
 import { purgeExpiredShorts } from "@/lib/shorts/purge";
+import { warmResolveCacheForTopTitles } from "@/lib/watch/resolve-warmup";
 
 export type JobType =
   | "catalog_refresh"
   | "catalog_warmup"
+  | "resolve_warmup"
   | "shorts_purge"
   | "notify_new_episodes";
 
@@ -57,6 +59,11 @@ async function runJob(type: string): Promise<void> {
     const { results, meta } = await fetchUnifiedCatalogCached({ page: 1, limit: 48 });
     if (results.length) rememberCatalogSnapshot(results, meta);
     await detectAndNotifyNewEpisodes();
+    await warmResolveCacheForTopTitles(100);
+    return;
+  }
+  if (type === "resolve_warmup") {
+    await warmResolveCacheForTopTitles(100);
     return;
   }
   if (type === "notify_new_episodes") {

@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, canModerateUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
   commentReports,
@@ -13,12 +13,12 @@ import {
 import type { AdminUnifiedReport } from "@/lib/admin/types";
 import { reasonLabel } from "@/lib/reports/reasons";
 
-async function requireAdminApi() {
+async function requireModeratorApi() {
   const user = await getCurrentUser();
   if (!user) {
     return { error: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
   }
-  if (!user.isAdmin) {
+  if (!canModerateUser(user)) {
     return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) } as const;
   }
   return { user } as const;
@@ -137,7 +137,7 @@ function listLegacyComments(status: string | null): AdminUnifiedReport[] {
 }
 
 export async function GET(req: Request) {
-  const gate = await requireAdminApi();
+  const gate = await requireModeratorApi();
   if ("error" in gate) return gate.error;
 
   const status = new URL(req.url).searchParams.get("status") || "open";
@@ -159,7 +159,7 @@ type PatchBody = {
 };
 
 export async function PATCH(req: Request) {
-  const gate = await requireAdminApi();
+  const gate = await requireModeratorApi();
   if ("error" in gate) return gate.error;
   const admin = gate.user;
 

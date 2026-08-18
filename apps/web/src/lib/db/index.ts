@@ -5,6 +5,7 @@ import path from "node:path";
 import * as schema from "./schema";
 
 let _db: ReturnType<typeof drizzle<typeof schema>> | null = null;
+let _sqlite: Database.Database | null = null;
 let _resolvedDbPath: string | null = null;
 
 /**
@@ -393,8 +394,19 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE TABLE IF NOT EXISTS feature_flags (
       key TEXT PRIMARY KEY NOT NULL,
       enabled INTEGER NOT NULL DEFAULT 1,
+      rollout_percent INTEGER NOT NULL DEFAULT 100,
       updated_at INTEGER NOT NULL,
       updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS shikimori_oauth_tokens (
+      user_id TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shikimori_user_id INTEGER NOT NULL,
+      access_token TEXT NOT NULL,
+      refresh_token TEXT,
+      expires_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS resolve_cache (
@@ -559,6 +571,13 @@ function ensureSchema(sqlite: Database.Database) {
     "activity_visible TEXT NOT NULL DEFAULT 'friends'",
   );
   addColumnIfMissing(sqlite, "users", "shikimori_username", "shikimori_username TEXT");
+  addColumnIfMissing(sqlite, "users", "shikimori_user_id", "shikimori_user_id INTEGER");
+  addColumnIfMissing(
+    sqlite,
+    "feature_flags",
+    "rollout_percent",
+    "rollout_percent INTEGER NOT NULL DEFAULT 100",
+  );
   addColumnIfMissing(sqlite, "threads", "pinned", "pinned INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "comments", "episode", "episode INTEGER");
   addColumnIfMissing(sqlite, "comments", "timestamp_seconds", "timestamp_seconds INTEGER");
@@ -613,11 +632,24 @@ export function getDb() {
   if (_db) return _db;
   const dbPath = getDbPath();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const sqlite = new Database(dbPath);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.pragma("busy_timeout = 5000");
-  ensureSchema(sqlite);
-  _db = drizzle(sqlite, { schema });
+  _sqlite = new Database(dbPath);
+  _sqlite.pragma("journal_mode = WAL");
+  _sqlite.pragma("foreign_keys = ON");
+  _sqlite.pragma("busy_timeout = 5000");
+  ensureSchema(_sqlite);
+  _db = drizzle(_sqlite, { schema });
   return _db;
+}
+
+/** Close singleton (e.g. before DB restore). Next getDb() reopens. */
+export function closeDb() {
+  if (_sqlite) {
+    try {
+      _sqlite.close();
+    } catch {
+      /* ignore */
+    }
+    _sqlite = null;
+  }
+  _db = null;
 }

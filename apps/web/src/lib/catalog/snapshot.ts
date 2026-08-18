@@ -80,3 +80,14 @@ export function getCachedCatalogPage(opts: {
     return null;
   }
 }
+
+export function readCatalogSnapshot(): SnapshotFile | null {
+  try {
+    const raw = fs.readFileSync(snapshotPath(), "utf8");
+    const snap = JSON.parse(raw) as SnapshotFile;
+    if (!snap?.results?.length || !snap.savedAt) return null;
+    return snap;
+  } catch {
+    return null;
+  }
+}

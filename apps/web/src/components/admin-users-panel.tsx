@@ -165,6 +165,7 @@ export function AdminUsersPanel({
                 filteredUsers.map((u) => {
                   const isSelf = u.id === meId;
                   const isAdmin = u.role === "admin";
+                  const isModerator = u.role === "moderator";
                   const busy = busyId === u.id;
                   const lastAdmin = isAdmin && adminCount <= 1;
 
@@ -196,6 +197,10 @@ export function AdminUsersPanel({
                         {isAdmin ? (
                           <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
                             admin
+                          </span>
+                        ) : isModerator ? (
+                          <span className="rounded-md bg-white/[.08] px-2 py-0.5 text-xs font-semibold text-[var(--fg)]">
+                            mod
                           </span>
                         ) : (
                           <span className="text-[var(--muted)]">user</span>
@@ -263,6 +268,15 @@ export function AdminUsersPanel({
                           <button
                             type="button"
                             className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                            disabled={busy || isAdmin || isSelf}
+                            title={isAdmin ? "Уже админ" : isSelf ? "Не себя" : undefined}
+                            onClick={() => void patchUser(u.id, { role: "moderator" })}
+                          >
+                            Мод
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
                             disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
                             title={
                               isAdmin && isSelf
@@ -272,10 +286,12 @@ export function AdminUsersPanel({
                                   : undefined
                             }
                             onClick={() =>
-                              void patchUser(u.id, { role: isAdmin ? "user" : "admin" })
+                              void patchUser(u.id, {
+                                role: isAdmin ? "user" : isModerator ? "user" : "admin",
+                              })
                             }
                           >
-                            {isAdmin ? "Снять админ" : "Админ"}
+                            {isAdmin ? "Снять админ" : isModerator ? "Снять мод" : "Админ"}
                           </button>
                         </div>
                       </td>

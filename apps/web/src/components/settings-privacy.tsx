@@ -64,7 +64,15 @@ export function PrivacySettings({ initial }: { initial: string }) {
   );
 }
 
-export function ShikimoriImport({ initialUsername }: { initialUsername?: string | null }) {
+export function ShikimoriImport({
+  initialUsername,
+  oauthConfigured = false,
+  oauthLinked = false,
+}: {
+  initialUsername?: string | null;
+  oauthConfigured?: boolean;
+  oauthLinked?: boolean;
+}) {
   const [username, setUsername] = useState(initialUsername || "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -110,7 +118,19 @@ export function ShikimoriImport({ initialUsername }: { initialUsername?: string 
       </p>
       <p className="mb-3 text-sm text-[var(--muted)]">
         Импорт списков по публичному юзернейму
+        {oauthConfigured ? " · OAuth для синхронизации изменений" : ""}
       </p>
+      {oauthConfigured ? (
+        <div className="mb-3">
+          {oauthLinked ? (
+            <p className="text-sm text-[var(--success)]">Shikimori привязан — изменения списков синхронизируются</p>
+          ) : (
+            <a href="/api/auth/shikimori" className="btn btn-ghost text-sm">
+              Привязать Shikimori (OAuth)
+            </a>
+          )}
+        </div>
+      ) : null}
       <div className="flex max-w-md flex-wrap gap-2">
         <input
           className="input min-w-[10rem] flex-1"

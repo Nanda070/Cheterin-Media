@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import { parseBackupCodes } from "@/lib/auth/totp";
 import { SettingsCabinet } from "@/components/settings-cabinet";
+import { isShikimoriLinked, shikimoriOAuthConfigured } from "@/lib/shikimori/oauth";
 import { parseSettingsTab, type SettingsTabId } from "@/lib/settings/tabs";
 
 export const metadata = { title: "Настройки" };
@@ -32,7 +33,7 @@ export default async function SettingsPage({
             </h1>
             <p className="mt-2 text-sm font-medium text-white/45">
               @{user.username}
-              {user.isAdmin ? " · админ" : ""}
+              {user.isAdmin ? " · админ" : user.isModerator ? " · мод" : ""}
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-[var(--muted)]">
@@ -66,6 +67,8 @@ export default async function SettingsPage({
           backupCodesCount: parseBackupCodes(user.totpBackupCodes).length,
           activityVisible: user.activityVisible,
           shikimoriUsername: user.shikimoriUsername,
+          shikimoriOAuthConfigured: shikimoriOAuthConfigured(),
+          shikimoriOAuthLinked: isShikimoriLinked(user.id),
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

@@ -13,6 +13,8 @@ import { createSession } from "@/lib/auth/session";
 import { consumeBackupCode, verifyTotpCode } from "@/lib/auth/totp";
 import { getDb } from "@/lib/db";
 import { passwordResetTokens, users } from "@/lib/db/schema";
+import { sendMail, getSmtpConfig } from "@/lib/mail/smtp";
+import { absoluteUrl } from "@/lib/site-url";
 
 export type AuthState = {
   error?: string;
@@ -214,11 +216,37 @@ export async function forgotPasswordAction(
     })
     .run();
 
-  const resetUrl = `/reset-password?token=${token}`;
+  const resetUrl = absoluteUrl(`/reset-password?token=${token}`);
+  const smtpReady = Boolean(getSmtpConfig());
+
+  if (smtpReady) {
+    try {
+      await sendMail({
+        to: user.email,
+        subject: "Сброс пароля ChetMedia",
+        text: `Перейди по ссылке для сброса пароля (действует 1 час):\n${resetUrl}`,
+        html: `<p>Перейди по ссылке для сброса пароля (действует 1 час):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+      });
+      return {
+        ok: true,
+        message: "Если аккаунт существует, письмо со ссылкой отправлено на email.",
+      };
+    } catch {
+      if (process.env.NODE_ENV === "production") {
+        return {
+          ok: true,
+          message: "Если аккаунт существует, письмо со ссылкой отправлено на email.",
+        };
+      }
+    }
+  }
+
   return {
     ok: true,
-    message: "Ссылка для сброса (локально, без почты):",
-    resetUrl,
+    message: smtpReady
+      ? "Если аккаунт существует, письмо со ссылкой отправлено на email."
+      : "Ссылка для сброса (SMTP не настроен, локально):",
+    resetUrl: smtpReady ? undefined : resetUrl,
   };
 }
 

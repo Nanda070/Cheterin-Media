@@ -73,7 +73,7 @@ type PatchBody = {
   userId?: string;
   password?: string;
   banned?: boolean;
-  role?: "admin" | "user";
+  role?: "admin" | "moderator" | "user";
   adultContent?: boolean;
 };
 
@@ -126,8 +126,8 @@ export async function PATCH(req: Request) {
     updates.bannedAt = body.banned ? now : null;
   }
 
-  if (body.role === "admin" || body.role === "user") {
-    if (body.role === "user") {
+  if (body.role === "admin" || body.role === "moderator" || body.role === "user") {
+    if (body.role === "user" || body.role === "moderator") {
       if (isSelf) {
         return NextResponse.json(
           {

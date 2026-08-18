@@ -8,10 +8,23 @@ import { sessions, users, type User } from "@/lib/db/schema";
 export const SESSION_COOKIE = "chetmedia_session";
 const SESSION_DAYS = 30;
 
-export type AuthUser = User & { isAdmin: boolean; canViewAdult: boolean };
+export type AuthUser = User & {
+  isAdmin: boolean;
+  isModerator: boolean;
+  canModerate: boolean;
+  canViewAdult: boolean;
+};
 
 export function isAdminUser(user: Pick<User, "role"> | null | undefined): boolean {
   return user?.role === "admin";
+}
+
+export function isModeratorUser(user: Pick<User, "role"> | null | undefined): boolean {
+  return user?.role === "moderator";
+}
+
+export function canModerateUser(user: Pick<User, "role"> | null | undefined): boolean {
+  return isAdminUser(user) || isModeratorUser(user);
 }
 
 export function canViewAdult(
@@ -88,9 +101,12 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     }
 
     const isAdmin = isAdminUser(row.user);
+    const isModerator = isModeratorUser(row.user);
     return {
       ...row.user,
       isAdmin,
+      isModerator,
+      canModerate: isAdmin || isModerator,
       canViewAdult: isAdmin || Boolean(row.user.adultContent),
     };
   } catch {
@@ -107,6 +123,14 @@ export async function requireAdmin(): Promise<AuthUser> {
   return user;
 }
 
+/** Moderators and admins — moderation panel + reports API. */
+export async function requireAdminOrModerator(): Promise<AuthUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/admin/moderation");
+  if (!user.canModerate) redirect("/");
+  return user;
+}
+
 export type PublicUser = {
   id: string;
   email: string;
@@ -114,12 +138,15 @@ export type PublicUser = {
   displayName: string | null;
   role: string;
   isAdmin: boolean;
+  isModerator: boolean;
+  canModerate: boolean;
   adultContent: boolean;
   canViewAdult: boolean;
 };
 
 export function toPublicUser(user: User): PublicUser {
   const isAdmin = isAdminUser(user);
+  const isModerator = isModeratorUser(user);
   const adultContent = Boolean(user.adultContent);
   return {
     id: user.id,
@@ -128,6 +155,8 @@ export function toPublicUser(user: User): PublicUser {
     displayName: user.displayName,
     role: user.role,
     isAdmin,
+    isModerator,
+    canModerate: isAdmin || isModerator,
     adultContent,
     canViewAdult: isAdmin || adultContent,
   };

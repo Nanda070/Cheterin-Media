@@ -28,6 +28,8 @@ export const users = sqliteTable("users", {
   activityVisible: text("activity_visible").notNull().default("friends"),
   /** Linked Shikimori username for public list import (no OAuth write). */
   shikimoriUsername: text("shikimori_username"),
+  /** Shikimori numeric user id when OAuth-linked. */
+  shikimoriUserId: integer("shikimori_user_id"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -403,7 +405,7 @@ export const contentReactions = sqliteTable(
 /** SQLite-backed background jobs (catalog refresh / warmup / purge). */
 export const backgroundJobs = sqliteTable("background_jobs", {
   id: text("id").primaryKey(),
-  type: text("type").notNull(), // catalog_refresh | catalog_warmup | shorts_purge
+  type: text("type").notNull(), // catalog_refresh | catalog_warmup | resolve_warmup | shorts_purge
   payload: text("payload"),
   status: text("status").notNull().default("pending"), // pending | running | done | failed
   attempts: integer("attempts").notNull().default(0),
@@ -416,10 +418,25 @@ export const backgroundJobs = sqliteTable("background_jobs", {
 
 /** Runtime feature flags (admin toggles; env can force-disable). */
 export const featureFlags = sqliteTable("feature_flags", {
-  key: text("key").primaryKey(), // hanime | shorts | threads
+  key: text("key").primaryKey(), // hanime | shorts | threads | new_player_ui
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  /** 0–100 rollout bucket; 100 = everyone when enabled. */
+  rolloutPercent: integer("rollout_percent").notNull().default(100),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   updatedBy: text("updated_by"),
+});
+
+/** Shikimori OAuth tokens for list write-back. */
+export const shikimoriOauthTokens = sqliteTable("shikimori_oauth_tokens", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  shikimoriUserId: integer("shikimori_user_id").notNull(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
 /** Successful /api/watch/resolve responses — short TTL. */

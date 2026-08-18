@@ -59,3 +59,10 @@ export function getDiscordRedirectUri(): string {
     `${getSiteOrigin()}/api/auth/discord/callback`
   );
 }
+
+export function getShikimoriRedirectUri(): string {
+  return (
+    process.env.SHIKIMORI_OAUTH_REDIRECT_URI?.trim() ||
+    `${getSiteOrigin()}/api/auth/shikimori/callback`
+  );
+}

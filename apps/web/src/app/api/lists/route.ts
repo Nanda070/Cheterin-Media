@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { userLists } from "@/lib/db/schema";
+import { syncListEntryToShikimori, removeListEntryFromShikimori } from "@/lib/shikimori/lists-sync";
 import { DEFAULT_LIST_STATUS_SET } from "@/lib/lists/defaults";
 
 const STATUSES = DEFAULT_LIST_STATUS_SET
@@ -82,6 +83,13 @@ export async function POST(req: Request) {
       .run();
   }
 
+  void syncListEntryToShikimori(user.id, {
+    shikimoriId: body.shikimoriId,
+    status: body.status,
+    score: body.score,
+    episodesWatched: body.episodesWatched,
+  }).catch(() => undefined);
+
   return NextResponse.json({ ok: true });
 }
 
@@ -95,5 +103,6 @@ export async function DELETE(req: Request) {
     .delete(userLists)
     .where(and(eq(userLists.userId, user.id), eq(userLists.shikimoriId, shikimoriId)))
     .run();
+  void removeListEntryFromShikimori(user.id, shikimoriId).catch(() => undefined);
   return NextResponse.json({ ok: true });
 }

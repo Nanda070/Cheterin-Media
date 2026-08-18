@@ -1,4 +1,5 @@
 import { AdminCachePanel } from "@/components/admin-cache-panel";
+import { AdminDbPanel } from "@/components/admin-db-panel";
 import { AdminFlagsPanel } from "@/components/admin-flags-panel";
 import { AdminNav } from "@/components/admin-nav";
 import { getAdminHealth } from "@/lib/admin/health";
@@ -133,6 +134,7 @@ export default async function AdminHealthPage() {
       </div>
 
       <AdminCachePanel />
+      <AdminDbPanel />
       <AdminFlagsPanel />
     </div>
   );

@@ -113,6 +113,13 @@ const PROVIDER_ORDER: StreamProvider[] = [
   "kodik",
 ];
 
+const PROVIDER_ORDER_V2: StreamProvider[] = [
+  "kodik",
+  "alloha",
+  "anilibria",
+  "collaps",
+];
+
 /** Providers shown on the not-found empty state (never AnimeVost). */
 const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
   "anilibria",
@@ -165,8 +172,8 @@ function voiceOf(s: WatchSource): string {
   return (s.voiceLabel || s.translation || "").trim();
 }
 
-function providerRank(p: StreamProvider) {
-  const i = PROVIDER_ORDER.indexOf(p);
+function providerRank(p: StreamProvider, order: StreamProvider[] = PROVIDER_ORDER) {
+  const i = order.indexOf(p);
   return i >= 0 ? i : 99;
 }
 
@@ -222,7 +229,7 @@ function snapQualityHeight(height: number): number {
   return height;
 }
 
-function pickDefaultSource(sources: WatchSource[]) {
+function pickDefaultSource(sources: WatchSource[], order: StreamProvider[] = PROVIDER_ORDER) {
   if (!sources.length) return 0;
 
   const savedProvider = getPlayerProvider();
@@ -235,7 +242,7 @@ function pickDefaultSource(sources: WatchSource[]) {
     pool = indexed.filter(({ s }) => s.provider === savedProvider);
   } else {
     const ranked = [...indexed].sort((a, b) => {
-      const pr = providerRank(a.s.provider) - providerRank(b.s.provider);
+      const pr = providerRank(a.s.provider, order) - providerRank(b.s.provider, order);
       if (pr !== 0) return pr;
       const an = isIframe(a.s) ? 1 : 0;
       const bn = isIframe(b.s) ? 1 : 0;
@@ -255,10 +262,10 @@ function pickDefaultSource(sources: WatchSource[]) {
   return pickBestInPool(pool);
 }
 
-function uniqueProviders(sources: WatchSource[]): StreamProvider[] {
+function uniqueProviders(sources: WatchSource[], order: StreamProvider[] = PROVIDER_ORDER): StreamProvider[] {
   const seen = new Set<StreamProvider>();
   const out: StreamProvider[] = [];
-  for (const p of PROVIDER_ORDER) {
+  for (const p of order) {
     if (sources.some((s) => s.provider === p) && !seen.has(p)) {
       seen.add(p);
       out.push(p);
@@ -407,6 +414,7 @@ export function WatchPlayer({
   bridgeOk,
   roomCode,
   resolveQuery,
+  providerOrderV2 = false,
 }: {
   shikimoriId: number;
   slug: string;
@@ -419,7 +427,10 @@ export function WatchPlayer({
   roomCode?: string;
   /** When set, client merges other providers via /api/watch/resolve (non-blocking SSR). */
   resolveQuery?: WatchResolveQuery;
+  /** A/B: Kodik-first provider chain when true. */
+  providerOrderV2?: boolean;
 }) {
+  const providerOrder = providerOrderV2 ? PROVIDER_ORDER_V2 : PROVIDER_ORDER;
   const shellRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -450,7 +461,7 @@ export function WatchPlayer({
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
-  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp));
+  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder));
   const [error, setError] = useState<string | null>(null);
   const [buffering, setBuffering] = useState(true);
   const [paused, setPaused] = useState(true);
@@ -627,7 +638,7 @@ export function WatchPlayer({
   useEffect(() => {
     setSources(sourcesProp);
     setEpisodesTotal(episodesTotalProp);
-    setActive(pickDefaultSource(sourcesProp));
+    setActive(pickDefaultSource(sourcesProp, providerOrder));
     autoNextArmedRef.current = true;
     hardReloadUrlRef.current = null;
     streamRefreshAttemptsRef.current = 0;
@@ -729,7 +740,7 @@ export function WatchPlayer({
                 }
               }
               // Empty → first playable (never leave active pointing at nothing).
-              setActive(pickDefaultSource(merged));
+              setActive(pickDefaultSource(merged, providerOrder));
             });
             return merged;
           });
@@ -792,7 +803,7 @@ export function WatchPlayer({
 
   const source = sources[active] || null;
   const iframeMode = Boolean(source && isIframe(source));
-  const loadedProviders = useMemo(() => uniqueProviders(sources), [sources]);
+  const loadedProviders = useMemo(() => uniqueProviders(sources, providerOrder), [sources, providerOrder]);
   /** Always list switchable providers when resolve is possible — not only loaded ones. */
   const providers = useMemo(() => {
     if (!bridgeOk || !resolveQuery?.title) return loadedProviders;
@@ -1044,9 +1055,9 @@ export function WatchPlayer({
           match >= 0
             ? match
             : incoming.findIndex((s) => s.provider === current.provider);
-        nextIdx = soft >= 0 ? soft : pickDefaultSource(incoming);
+        nextIdx = soft >= 0 ? soft : pickDefaultSource(incoming, providerOrder);
       } else {
-        nextIdx = pickDefaultSource(incoming);
+        nextIdx = pickDefaultSource(incoming, providerOrder);
       }
 
       const next = incoming[nextIdx];
@@ -1432,7 +1443,7 @@ export function WatchPlayer({
     const currentProvider = current?.provider;
 
     // 1) Another provider already loaded
-    for (const p of PROVIDER_ORDER) {
+    for (const p of providerOrder) {
       if (p === currentProvider) continue;
       if (sources.some((s) => s.provider === p)) {
         changeProvider(p);
@@ -1452,11 +1463,11 @@ export function WatchPlayer({
     }
 
     // 3) Force resolve next provider in order
-    const idx = currentProvider ? PROVIDER_ORDER.indexOf(currentProvider) : -1;
+    const idx = currentProvider ? providerOrder.indexOf(currentProvider) : -1;
     const next =
-      PROVIDER_ORDER[(idx + 1) % PROVIDER_ORDER.length] || PROVIDER_ORDER[0];
+      providerOrder[(idx + 1) % providerOrder.length] || providerOrder[0];
     if (next) changeProvider(next);
-  }, [sources, active, changeProvider, changeSource]);
+  }, [sources, active, changeProvider, changeSource, providerOrder]);
 
   const onCastClick = useCallback(async () => {
     if (castBusy || iframeMode || !source?.hlsUrl) return;
@@ -1535,7 +1546,7 @@ export function WatchPlayer({
 
     setActive((cur) => {
       const current = sources[cur];
-      if (!current) return pickDefaultSource(sources);
+      if (!current) return pickDefaultSource(sources, providerOrder);
 
       const savedProvAvailable =
         !!savedProvider && sources.some((s) => s.provider === savedProvider);
@@ -1562,9 +1573,9 @@ export function WatchPlayer({
         !savedQualityAvailable || current.quality === savedQuality;
 
       if (providerOk && voiceOk && qualityOk) return cur;
-      return pickDefaultSource(sources);
+      return pickDefaultSource(sources, providerOrder);
     });
-  }, [sources]);
+  }, [sources, providerOrder]);
 
   // Media attach (HLS / MP4 / iframe last-resort)
   useEffect(() => {
