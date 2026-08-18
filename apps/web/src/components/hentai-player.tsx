@@ -4,7 +4,7 @@ import Hls from "hls.js";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HanimeStream } from "@/lib/hanime/client";
-import { dedupeHanimeStreams } from "@/lib/hanime/client";
+import { dedupeHanimeStreams } from "@/lib/hanime/streams";
 import { proxiedHlsUrl } from "@/lib/media";
 import {
   bindHlsRecovery,

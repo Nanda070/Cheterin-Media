@@ -17,6 +17,9 @@
 
 import http from "node:http";
 import https from "node:https";
+import { dedupeHanimeStreams } from "@/lib/hanime/streams";
+
+export { dedupeHanimeStreams, pickBestHanimeStream } from "@/lib/hanime/streams";
 
 const DEFAULT_HANIME_API_URL = "http://127.0.0.1:5060";
 const HEALTH_TIMEOUT_MS = 2500;
@@ -559,36 +562,3 @@ export function formatHanimeViews(views?: number | null): string | null {
   return String(n);
 }
 
-export function pickBestHanimeStream(
-  streams: HanimeStream[],
-): HanimeStream | null {
-  const playable = dedupeHanimeStreams(streams);
-  if (!playable.length) return null;
-  return playable[0];
-}
-
-/** One stream per height — keeps distinct 720 vs 1080, drops duplicate mirrors. */
-export function dedupeHanimeStreams(streams: HanimeStream[]): HanimeStream[] {
-  const playable = streams.filter((s) => s.url);
-  if (!playable.length) return [];
-
-  const byHeight = new Map<number, HanimeStream>();
-  let unknownIdx = 0;
-  for (const s of playable) {
-    const h = s.height && s.height > 0 ? s.height : 0;
-    const key = h > 0 ? h : -(++unknownIdx);
-    const prev = byHeight.get(key);
-    if (!prev) {
-      byHeight.set(key, s);
-      continue;
-    }
-    // Same height from multiple mirrors — prefer shorter/stable URL.
-    if ((s.url?.length || 9999) < (prev.url?.length || 9999)) {
-      byHeight.set(key, s);
-    }
-  }
-
-  return [...byHeight.values()].sort(
-    (a, b) => (b.height || 0) - (a.height || 0),
-  );
-}
