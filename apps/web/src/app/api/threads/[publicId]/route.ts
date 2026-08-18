@@ -11,8 +11,8 @@ type Props = { params: Promise<{ publicId: string }> };
 /** Soft-delete on site only — Discord message is left as-is. */
 export async function DELETE(_req: Request, { params }: Props) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: "Только для админов" }, { status: 403 });
+  if (!user?.canModerate) {
+    return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
 
   const { publicId } = await params;
@@ -33,8 +33,8 @@ export async function DELETE(_req: Request, { params }: Props) {
 /** Admin: pin / unpin / hide / publish. */
 export async function PATCH(req: Request, { params }: Props) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: "Только для админов" }, { status: 403 });
+  if (!user?.canModerate) {
+    return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
 
   const { publicId } = await params;

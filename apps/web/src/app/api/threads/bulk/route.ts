@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 /** Admin bulk actions for Чредс. */
 export async function POST(req: Request) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: "Только для админов" }, { status: 403 });
+  if (!user?.canModerate) {
+    return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
 
   let body: { publicIds?: unknown; action?: unknown };

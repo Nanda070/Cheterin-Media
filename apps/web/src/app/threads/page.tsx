@@ -52,18 +52,18 @@ export default async function ThreadsPage() {
         </div>
       </div>
 
-      {user?.isAdmin ? <ThreadsComposer authorUsername={user.username} /> : null}
+      {user?.canModerate ? <ThreadsComposer authorUsername={user.username} /> : null}
 
       {rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-white/[.1] px-5 py-10 text-center text-white/45">
-          Пока нет постов. {user?.isAdmin ? "Опубликуйте первый чредс." : ""}
+          Пока нет постов. {user?.canModerate ? "Опубликуйте первый чредс." : ""}
         </p>
       ) : (
         <div className="mx-auto flex max-w-3xl flex-col gap-5">
           {rows.map((row) => (
             <ThreadCard
               key={row.id}
-              canDelete={Boolean(user?.isAdmin)}
+              canDelete={Boolean(user?.canModerate)}
               pinned={Boolean(row.pinned)}
               post={{
                 publicId: row.publicId,

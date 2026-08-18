@@ -1,14 +1,14 @@
 import { desc, sql } from "drizzle-orm";
 import { AdminNav } from "@/components/admin-nav";
 import { AdminThreadsPanel } from "@/components/admin-threads-panel";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdminOrModerator } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 
 export const metadata = { title: "Админ · Чредс" };
 
 export default async function AdminThreadsPage() {
-  const me = await requireAdmin();
+  const me = await requireAdminOrModerator();
   const rows = getDb()
     .select()
     .from(threads)
@@ -39,7 +39,7 @@ export default async function AdminThreadsPage() {
       <p className="mt-2 text-sm text-[var(--muted)]">
         Модерация чредсов · @{me.username}
       </p>
-      <AdminNav active="threads" />
+      <AdminNav active="threads" role={me.isAdmin ? "admin" : "moderator"} />
       <AdminThreadsPanel initialItems={items} />
     </div>
   );

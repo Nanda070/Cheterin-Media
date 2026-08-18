@@ -6,7 +6,7 @@ import type {
   AdminShortRow,
   AdminShortsSettings,
 } from "@/lib/admin/types";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdminOrModerator } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { shortReports, shorts } from "@/lib/db/schema";
 import { getShortsCrawlSettings } from "@/lib/shorts/settings";
@@ -18,7 +18,7 @@ function toIso(d: Date | number) {
 }
 
 export default async function AdminShortsPage() {
-  const admin = await requireAdmin();
+  const admin = await requireAdminOrModerator();
   const db = getDb();
 
   const rows = db.select().from(shorts).orderBy(desc(shorts.publishedAt)).limit(500).all();
@@ -80,7 +80,7 @@ export default async function AdminShortsPage() {
       <p className="mt-1 text-sm text-[var(--muted)]">
         Шортс · @{admin.username}
       </p>
-      <AdminNav active="shorts" />
+      <AdminNav active="shorts" role={admin.isAdmin ? "admin" : "moderator"} />
       <AdminShortsPanel
         initialItems={items}
         initialReports={initialReports}

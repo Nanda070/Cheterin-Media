@@ -16,7 +16,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-08-18",
     title: "Модерация, A/B флаги, бэкап БД и Shikimori sync",
     items: [
-      "Роль moderator между user и admin: /admin/moderation, жалобы, скрытие/удаление комментариев",
+      "Роль moderator: пользователи (бан, 18+, пароль), шортс, чредс и жалобы; роли и health/flags только у admin",
+      "Бейджи на профиле: Администратор / Модератор; «Команда 404» для Nanda",
       "A/B rollout на feature flags (0–100%) с детерминированным bucket по userId или guest-cookie",
       "Флаг new_player_ui — эксперимент с порядком провайдеров в watch-плеере",
       "SQLite backup/restore в /admin/health — safe snapshot через backup API, только admin",

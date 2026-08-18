@@ -123,10 +123,10 @@ export async function requireAdmin(): Promise<AuthUser> {
   return user;
 }
 
-/** Moderators and admins — moderation panel + reports API. */
+/** Moderators and admins — users / shorts / threads / moderation. */
 export async function requireAdminOrModerator(): Promise<AuthUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login?next=/admin/moderation");
+  if (!user) redirect("/login?next=/admin");
   if (!user.canModerate) redirect("/");
   return user;
 }

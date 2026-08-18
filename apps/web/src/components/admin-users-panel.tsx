@@ -34,10 +34,12 @@ export function AdminUsersPanel({
   initialUsers,
   initialBanAudit,
   meId,
+  canManageRoles,
 }: {
   initialUsers: AdminUserRow[];
   initialBanAudit: BanAuditRow[];
   meId: string;
+  canManageRoles: boolean;
 }) {
   const [users, setUsers] = useState(initialUsers);
   const [banAudit, setBanAudit] = useState(initialBanAudit);
@@ -253,46 +255,57 @@ export function AdminUsersPanel({
                           <button
                             type="button"
                             className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                            disabled={busy || isSelf || (u.banned === false && lastAdmin)}
+                            disabled={
+                              busy ||
+                              isSelf ||
+                              (u.banned === false && lastAdmin) ||
+                              (!canManageRoles && isAdmin)
+                            }
                             title={
                               isSelf
                                 ? "Нельзя заблокировать себя"
-                                : lastAdmin && !u.banned
-                                  ? "Последний админ"
-                                  : undefined
+                                : !canManageRoles && isAdmin
+                                  ? "Нельзя заблокировать администратора"
+                                  : lastAdmin && !u.banned
+                                    ? "Последний админ"
+                                    : undefined
                             }
                             onClick={() => void patchUser(u.id, { banned: !u.banned })}
                           >
                             {u.banned ? "Разбан" : "Бан"}
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                            disabled={busy || isAdmin || isSelf}
-                            title={isAdmin ? "Уже админ" : isSelf ? "Не себя" : undefined}
-                            onClick={() => void patchUser(u.id, { role: "moderator" })}
-                          >
-                            Мод
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                            disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
-                            title={
-                              isAdmin && isSelf
-                                ? "Нельзя снять админку с себя"
-                                : isAdmin && lastAdmin
-                                  ? "Последний админ"
-                                  : undefined
-                            }
-                            onClick={() =>
-                              void patchUser(u.id, {
-                                role: isAdmin ? "user" : isModerator ? "user" : "admin",
-                              })
-                            }
-                          >
-                            {isAdmin ? "Снять админ" : isModerator ? "Снять мод" : "Админ"}
-                          </button>
+                          {canManageRoles ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                                disabled={busy || isAdmin || isSelf}
+                                title={isAdmin ? "Уже админ" : isSelf ? "Не себя" : undefined}
+                                onClick={() => void patchUser(u.id, { role: "moderator" })}
+                              >
+                                Мод
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                                disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
+                                title={
+                                  isAdmin && isSelf
+                                    ? "Нельзя снять админку с себя"
+                                    : isAdmin && lastAdmin
+                                      ? "Последний админ"
+                                      : undefined
+                                }
+                                onClick={() =>
+                                  void patchUser(u.id, {
+                                    role: isAdmin ? "user" : isModerator ? "user" : "admin",
+                                  })
+                                }
+                              >
+                                {isAdmin ? "Снять админ" : isModerator ? "Снять мод" : "Админ"}
+                              </button>
+                            </>
+                          ) : null}
                         </div>
                       </td>
                     </tr>

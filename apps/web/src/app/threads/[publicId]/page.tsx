@@ -53,7 +53,7 @@ export default async function ThreadPostPage({ params }: Props) {
       </Link>
       <div className="mx-auto max-w-3xl">
         <ThreadCard
-          canDelete={Boolean(user?.isAdmin)}
+          canDelete={Boolean(user?.canModerate)}
           post={{
             publicId: row.publicId,
             title: row.title,

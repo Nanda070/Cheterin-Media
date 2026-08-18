@@ -107,13 +107,9 @@ export function UserMenu({
               18+ каталог
             </MenuLink>
           ) : null}
-          {isAdmin ? (
+          {isAdmin || isModerator ? (
             <MenuLink href="/admin" onNavigate={() => go("/admin")}>
-              Админ
-            </MenuLink>
-          ) : isModerator ? (
-            <MenuLink href="/admin/moderation" onNavigate={() => go("/admin/moderation")}>
-              Модерация
+              {isAdmin ? "Админ" : "Модерация"}
             </MenuLink>
           ) : null}
           <form action={logoutAction} className="border-t border-white/[.06] pt-1">

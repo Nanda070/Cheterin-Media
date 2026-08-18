@@ -2,7 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { AdminNav } from "@/components/admin-nav";
 import { AdminUsersPanel } from "@/components/admin-users-panel";
 import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdminOrModerator } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { banAuditLog, commentReports, comments, rooms, users } from "@/lib/db/schema";
 
@@ -69,7 +69,7 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 export default async function AdminPage() {
-  const me = await requireAdmin();
+  const me = await requireAdminOrModerator();
   const db = getDb();
   const rows = db.select().from(users).orderBy(desc(users.createdAt)).all();
   const auditRows = db
@@ -89,7 +89,7 @@ export default async function AdminPage() {
       <p className="mt-2 text-sm text-[var(--muted)]">
         Управление пользователями · @{me.username}
       </p>
-      <AdminNav active="users" />
+      <AdminNav active="users" role={me.isAdmin ? "admin" : "moderator"} />
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="Пользователи" value={stats.users} />
@@ -103,6 +103,7 @@ export default async function AdminPage() {
         initialUsers={rows.map(toRow)}
         initialBanAudit={auditRows.map(toAudit)}
         meId={me.id}
+        canManageRoles={me.isAdmin}
       />
     </div>
   );

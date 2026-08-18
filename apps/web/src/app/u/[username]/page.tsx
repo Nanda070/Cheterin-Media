@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import { FollowButton } from "@/components/follow-button";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isTeam404Member } from "@/lib/auth/team";
 import { getDb } from "@/lib/db";
 import {
   episodeProgress,
@@ -51,6 +52,7 @@ export default async function ProfilePage({
 
   const me = await getCurrentUser();
   const isOwner = me?.id === user.id;
+  const team404 = isTeam404Member(user);
 
   const lists = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
   const summary = {
@@ -112,7 +114,6 @@ export default async function ProfilePage({
               </h1>
               <p className="mt-2 text-[var(--muted-2)]">
                 {user.displayName || "Пользователь ChetMedia"}
-                {user.role === "admin" ? " · админ" : ""}
               </p>
               {user.bio ? (
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--muted)] whitespace-pre-wrap">
@@ -175,13 +176,19 @@ export default async function ProfilePage({
         ) : null}
 
         {(user.role === "admin" ||
+          user.role === "moderator" ||
+          team404 ||
           summary.completed >= 10 ||
           summary.watching >= 1 ||
           watchHistory.length >= 5) && (
           <div className="mt-6 flex flex-wrap gap-2">
             {user.role === "admin" ? (
-              <Badge tone="accent">Админ</Badge>
+              <Badge tone="accent">Администратор</Badge>
             ) : null}
+            {user.role === "moderator" ? (
+              <Badge tone="accent">Модератор</Badge>
+            ) : null}
+            {team404 ? <Badge tone="team">Команда 404</Badge> : null}
             {summary.completed >= 50 ? (
               <Badge>50+ просмотрено</Badge>
             ) : summary.completed >= 10 ? (
@@ -436,12 +443,14 @@ function Badge({
   tone = "muted",
 }: {
   children: ReactNode;
-  tone?: "muted" | "accent";
+  tone?: "muted" | "accent" | "team";
 }) {
   const cls =
     tone === "accent"
       ? "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]"
-      : "border-white/[.1] bg-white/[.04] text-white/70";
+      : tone === "team"
+        ? "border-[#ff3b5c]/40 bg-[#ff3b5c]/15 text-[#ff3b5c]"
+        : "border-white/[.1] bg-white/[.04] text-white/70";
   return (
     <span
       className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${cls}`}

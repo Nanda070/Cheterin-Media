@@ -11,7 +11,7 @@ async function requireAdminApi() {
   if (!user) {
     return { error: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
   }
-  if (!user.isAdmin) {
+  if (!user.canModerate) {
     return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) } as const;
   }
   return { user } as const;

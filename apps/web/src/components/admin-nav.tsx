@@ -34,6 +34,9 @@ export function AdminNav({
   if (role === "moderator") {
     return (
       <nav className="mt-4 flex flex-wrap gap-1 border-b border-white/[.06] pb-3">
+        {link("/admin", "users", "Пользователи")}
+        {link("/admin/shorts", "shorts", "Шортс")}
+        {link("/admin/threads", "threads", "Чредs")}
         {link("/admin/moderation", "moderation", "Жалобы")}
       </nav>
     );

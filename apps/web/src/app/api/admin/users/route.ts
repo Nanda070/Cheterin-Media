@@ -45,19 +45,19 @@ function countAdmins() {
   return Number(row?.n ?? 0);
 }
 
-async function requireAdminApi() {
+async function requireStaffApi() {
   const user = await getCurrentUser();
   if (!user) {
     return { error: NextResponse.json({ error: "auth_required" }, { status: 401 }) } as const;
   }
-  if (!user.isAdmin) {
+  if (!user.canModerate) {
     return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) } as const;
   }
   return { user } as const;
 }
 
 export async function GET() {
-  const gate = await requireAdminApi();
+  const gate = await requireStaffApi();
   if ("error" in gate) return gate.error;
 
   const db = getDb();
@@ -78,7 +78,7 @@ type PatchBody = {
 };
 
 export async function PATCH(req: Request) {
-  const gate = await requireAdminApi();
+  const gate = await requireStaffApi();
   if ("error" in gate) return gate.error;
   const admin = gate.user;
 
@@ -113,6 +113,12 @@ export async function PATCH(req: Request) {
         { status: 400 },
       );
     }
+    if (!admin.isAdmin && targetIsAdmin) {
+      return NextResponse.json(
+        { error: "forbidden", message: "Нельзя заблокировать администратора" },
+        { status: 403 },
+      );
+    }
     if (body.banned && targetIsAdmin && adminCount <= 1) {
       return NextResponse.json(
         {
@@ -127,6 +133,12 @@ export async function PATCH(req: Request) {
   }
 
   if (body.role === "admin" || body.role === "moderator" || body.role === "user") {
+    if (!admin.isAdmin) {
+      return NextResponse.json(
+        { error: "forbidden", message: "Только администратор может менять роли" },
+        { status: 403 },
+      );
+    }
     if (body.role === "user" || body.role === "moderator") {
       if (isSelf) {
         return NextResponse.json(

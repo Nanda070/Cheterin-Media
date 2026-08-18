@@ -12,7 +12,7 @@ const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 /** Admin-only upload for Чредс images → `/api/threads/file/:name`. */
 export async function POST(req: Request) {
   const user = await getCurrentUser();
-  if (!user?.isAdmin) {
+  if (!user?.canModerate) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
