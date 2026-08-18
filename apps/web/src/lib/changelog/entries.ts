@@ -12,6 +12,22 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-08-18",
+    date: "2026-08-18",
+    title: "Модерация, A/B флаги, бэкап БД и Shikimori sync",
+    items: [
+      "Роль moderator между user и admin: /admin/moderation, жалобы, скрытие/удаление комментариев",
+      "A/B rollout на feature flags (0–100%) с детерминированным bucket по userId или guest-cookie",
+      "Флаг new_player_ui — эксперимент с порядком провайдеров в watch-плеере",
+      "SQLite backup/restore в /admin/health — safe snapshot через backup API, только admin",
+      "Виртуальный скролл сетки каталога при 24+ карточках на странице",
+      "Job resolve_warmup: prefetch /api/watch/resolve для top-100 из catalog snapshot",
+      "Season recap: месячная статистика и shareable PNG в настройках профиля",
+      "Forgot-password: реальная отправка письма через SMTP с production-ссылкой",
+      "Shikimori OAuth write-back: привязка аккаунта и sync списков при POST/DELETE",
+    ],
+  },
+  {
     id: "2026-08-10",
     date: "2026-08-10",
     title: "Плеер 2.1: субтитры, каст, офлайн и история",
