@@ -465,7 +465,7 @@ export async function fetchHanimeWatch(
   return {
     ...first,
     slug: first.slug || slug,
-    streams: (first.streams || []).filter((s) => Boolean(s?.url)),
+    streams: dedupeHanimeStreams((first.streams || []).filter((s) => Boolean(s?.url))),
     stream_error: first.stream_error || null,
     tags: first.tags || [],
     episodes: first.episodes || [],
@@ -562,7 +562,33 @@ export function formatHanimeViews(views?: number | null): string | null {
 export function pickBestHanimeStream(
   streams: HanimeStream[],
 ): HanimeStream | null {
-  const playable = streams.filter((s) => s.url);
+  const playable = dedupeHanimeStreams(streams);
   if (!playable.length) return null;
-  return [...playable].sort((a, b) => (b.height || 0) - (a.height || 0))[0];
+  return playable[0];
+}
+
+/** One stream per height — keeps distinct 720 vs 1080, drops duplicate mirrors. */
+export function dedupeHanimeStreams(streams: HanimeStream[]): HanimeStream[] {
+  const playable = streams.filter((s) => s.url);
+  if (!playable.length) return [];
+
+  const byHeight = new Map<number, HanimeStream>();
+  let unknownIdx = 0;
+  for (const s of playable) {
+    const h = s.height && s.height > 0 ? s.height : 0;
+    const key = h > 0 ? h : -(++unknownIdx);
+    const prev = byHeight.get(key);
+    if (!prev) {
+      byHeight.set(key, s);
+      continue;
+    }
+    // Same height from multiple mirrors — prefer shorter/stable URL.
+    if ((s.url?.length || 9999) < (prev.url?.length || 9999)) {
+      byHeight.set(key, s);
+    }
+  }
+
+  return [...byHeight.values()].sort(
+    (a, b) => (b.height || 0) - (a.height || 0),
+  );
 }

@@ -2,8 +2,9 @@
 
 import Hls from "hls.js";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HanimeStream } from "@/lib/hanime/client";
+import { dedupeHanimeStreams } from "@/lib/hanime/client";
 import { proxiedHlsUrl } from "@/lib/media";
 import {
   bindHlsRecovery,
@@ -43,7 +44,10 @@ export function HentaiPlayer({
   const hlsRef = useRef<Hls | null>(null);
   const recoveryRef = useRef<{ dispose: () => void } | null>(null);
 
-  const playable = streams.filter((s) => s.url);
+  const playable = useMemo(
+    () => dedupeHanimeStreams(streams.filter((s) => s.url)),
+    [streams],
+  );
   const [qualityIdx, setQualityIdx] = useState(() => {
     if (!playable.length) return 0;
     let best = 0;
@@ -155,7 +159,7 @@ export function HentaiPlayer({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {playable.map((s, i) => (
             <button
-              key={`${s.height}-${i}`}
+              key={`${s.height}-${s.url}`}
               type="button"
               className={
                 i === qualityIdx

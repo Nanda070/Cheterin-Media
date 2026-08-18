@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { HanimeCard } from "@/lib/hanime/client";
 import { formatHanimeViews } from "@/lib/hanime/client";
+import { proxiedAdultImageUrl } from "@/lib/media";
 
 /** Unified 18+ catalog card (AniLibria or hanime). */
 export type HentaiFeedItem = {
@@ -15,16 +16,18 @@ export type HentaiFeedItem = {
 };
 
 export function HentaiFeedCard({ item }: { item: HentaiFeedItem }) {
+  const coverSrc = proxiedAdultImageUrl(item.cover_url);
   return (
     <Link href={item.href} className="anime-card group">
       <div className="anime-card-poster-wrapper">
-        {item.cover_url ? (
+        {coverSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={item.cover_url}
+            src={coverSrc}
             alt={item.name}
             className="anime-card-poster"
             loading="lazy"
+            referrerPolicy="no-referrer"
           />
         ) : (
           <div className="flex h-full items-center justify-center bg-[var(--card)] p-3 text-center text-xs text-[var(--muted)]">

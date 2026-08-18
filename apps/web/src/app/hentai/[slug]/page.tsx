@@ -10,6 +10,7 @@ import {
   stripHanimeHtml,
 } from "@/lib/hanime/client";
 import { findPlayableAdultByTitle } from "@/lib/hanime/match-adult";
+import { proxiedAdultImageUrl } from "@/lib/media";
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -38,8 +39,8 @@ export default async function HentaiTitlePage({
     : `/watch/hentai/${encodeURIComponent(video.slug)}`;
 
   const title = video.name;
-  const poster = video.poster_url || video.cover_url;
-  const heroImage = video.cover_url || video.poster_url;
+  const poster = proxiedAdultImageUrl(video.poster_url || video.cover_url);
+  const heroImage = proxiedAdultImageUrl(video.cover_url || video.poster_url);
   const description = stripHanimeHtml(video.description);
   const views = formatHanimeViews(video.views);
   const franchise = (video.episodes || []).filter((e) => e.slug !== video.slug);
@@ -54,6 +55,7 @@ export default async function HentaiTitlePage({
               src={heroImage}
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-35"
+              referrerPolicy="no-referrer"
             />
           ) : null}
           <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-[#090909]/75 to-[#090909]/40" />
@@ -66,6 +68,7 @@ export default async function HentaiTitlePage({
                 src={poster}
                 alt={title}
                 className="aspect-[2/3] w-full object-cover"
+                referrerPolicy="no-referrer"
               />
             ) : (
               <div className="aspect-[2/3] bg-[var(--card)]" />

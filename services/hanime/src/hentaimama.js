@@ -122,6 +122,39 @@ function absoluteUrl(href) {
   return `${SITE}/${href}`;
 }
 
+function isPlaceholderImageUrl(url) {
+  if (!url) return true;
+  const s = String(url).trim();
+  return !s || /^data:/i.test(s) || /^blob:/i.test(s);
+}
+
+/** Prefer lazyload data-src over placeholder src (1×1 GIF). */
+function pickImageUrlFromTag(tagHtml) {
+  if (!tagHtml) return null;
+  const attrs = [
+    ...tagHtml.matchAll(
+      /(?:data-src|data-lazy-src|data-original|srcset|src)\s*=\s*"([^"]+)"/gi,
+    ),
+  ].map((m) => m[1].trim());
+  for (const raw of attrs) {
+    if (isPlaceholderImageUrl(raw)) continue;
+    const first = raw.split(/\s+/)[0];
+    if (isPlaceholderImageUrl(first)) continue;
+    if (
+      /\.(?:jpg|jpeg|png|webp|gif)(?:\?|$)/i.test(first) ||
+      /wp-content\/uploads/i.test(first)
+    ) {
+      return absoluteUrl(first);
+    }
+  }
+  return null;
+}
+
+function pickImageFromHtml(html) {
+  const imgTag = html.match(/<(?:img|amp-img)\b[^>]*>/i);
+  return imgTag ? pickImageUrlFromTag(imgTag[0]) : null;
+}
+
 function mapCard(item) {
   return {
     id: item.id || item.slug,
@@ -180,16 +213,14 @@ function parseCardsFromHtml(html) {
     const nameM =
       block.match(/<h3[^>]*>\s*<a[^>]*>([^<]+)<\/a>/i) ||
       block.match(/<a[^>]+href="[^"]*\/tvshows\/[^"]+"[^>]*>([^<]+)<\/a>/i);
-    const imgM =
-      block.match(/data-src="([^"]+)"/i) ||
-      block.match(/<img[^>]+src="([^"]+)"/i);
+    const imgUrl = pickImageFromHtml(block);
     const name = decodeEntities(nameM ? nameM[1] : titleFromSlug(slug));
     if (isBlockedText(slug, name)) continue;
     bySlug.set(slug, {
       id: slug,
       slug,
       name,
-      cover_url: imgM ? absoluteUrl(imgM[1]) : null,
+      cover_url: imgUrl,
       views: null,
       recentRank: 9999,
     });
@@ -245,19 +276,54 @@ function parseGenres(html) {
 }
 
 function parsePoster(html) {
-  const m =
-    html.match(/property="og:image"\s+content="([^"]+)"/i) ||
-    html.match(/name="twitter:image"\s+content="([^"]+)"/i) ||
-    html.match(/<div[^>]+class="[^"]*poster[^"]*"[\s\S]{0,400}?<(?:img|amp-img)[^>]+(?:data-src|src)="([^"]+)"/i) ||
-    html.match(/wp-content\/uploads\/[^"' \s>]+\.(?:jpg|jpeg|png|webp)/i);
-  if (!m) return null;
-  const raw = m[1] || m[0];
-  if (!raw || /snapshot/i.test(raw)) {
-    const imgs = html.match(/wp-content\/uploads\/[^"' \s>]+\.(?:jpg|jpeg|png|webp)/gi) || [];
-    const pick = imgs.find((p) => !/snapshot|mkv_/i.test(p));
-    return pick ? absoluteUrl(pick) : null;
+  const sheader = html.match(
+    /<div class="sheader">[\s\S]*?<div class="data">/i,
+  );
+  if (sheader) {
+    const posterDiv = sheader[0].match(/<div class="poster">[\s\S]*?<\/div>/i);
+    if (posterDiv) {
+      const picked = pickImageFromHtml(posterDiv[0]);
+      if (picked) return picked;
+    }
   }
-  return absoluteUrl(raw);
+  const imgs =
+    html.match(/wp-content\/uploads\/[^"' \s>]+\.(?:jpg|jpeg|png|webp)/gi) ||
+    [];
+  const posterPick = imgs.find(
+    (p) => !/snapshot|mkv_|\/themes\//i.test(p) && /poster/i.test(p),
+  );
+  if (posterPick) return absoluteUrl(posterPick);
+  const fallback = imgs.find((p) => !/snapshot|mkv_|\/themes\//i.test(p));
+  return fallback ? absoluteUrl(fallback) : null;
+}
+
+function parseEpisodePosterMap(html) {
+  const map = {};
+  const articleRe =
+    /<article\b[^>]*class="[^"]*\bepisodes\b[^"]*"[\s\S]*?<\/article>/gi;
+  let article;
+  while ((article = articleRe.exec(html))) {
+    const block = article[0];
+    const slugM = block.match(/\/episodes\/([a-z0-9][a-z0-9-]*)\//i);
+    if (!slugM) continue;
+    const slug = slugM[1].toLowerCase();
+    const posterDiv = block.match(/<div class="poster">[\s\S]*?<\/div>/i);
+    const img = posterDiv
+      ? pickImageFromHtml(posterDiv[0])
+      : pickImageFromHtml(block);
+    if (img) map[slug] = img;
+  }
+  const liRe = /<li[^>]*class="[^"]*mark-[^"]*"[\s\S]*?<\/li>/gi;
+  let li;
+  while ((li = liRe.exec(html))) {
+    const block = li[0];
+    const slugM = block.match(/\/episodes\/([a-z0-9][a-z0-9-]*)\//i);
+    if (!slugM) continue;
+    const slug = slugM[1].toLowerCase();
+    const img = pickImageFromHtml(block);
+    if (img) map[slug] = img;
+  }
+  return map;
 }
 
 function parseDescription(html) {
@@ -482,6 +548,7 @@ async function getSeries(slug) {
     tags,
     episodeSlugs:
       episodeSlugs.length > 0 ? episodeSlugs : [`${key}-episode-1`],
+    episodePosters: parseEpisodePosterMap(res.body),
   };
   seriesCache.set(key, { at: Date.now(), data });
   return data;
@@ -508,21 +575,51 @@ function streamKind(url) {
   return "mp4";
 }
 
-function preferStable(urls) {
-  const score = (u) => {
-    const h = (() => {
-      try {
-        return new URL(u).hostname;
-      } catch {
-        return "";
-      }
-    })();
+function mirrorScore(u) {
+  try {
+    const h = new URL(u).hostname;
     if (h === "gdvid.info" || h.endsWith(".gdvid.info")) return 0;
     if (h.endsWith("hentaimama.io")) return 1;
     if (h.endsWith("javprovider.com")) return 2;
     return 5;
-  };
-  return [...urls].sort((a, b) => score(a) - score(b));
+  } catch {
+    return 9;
+  }
+}
+
+function preferStable(urls) {
+  return [...urls].sort((a, b) => mirrorScore(a) - mirrorScore(b));
+}
+
+function inferStreamHeight(url) {
+  const u = String(url).toLowerCase();
+  const m = u.match(/(?:^|[/_-])(1080|720|480|360|240)p?(?:[._/-]|$)/);
+  if (m) return Number(m[1]);
+  if (/1080/.test(u)) return 1080;
+  if (/720/.test(u)) return 720;
+  if (/480/.test(u)) return 480;
+  if (/360/.test(u)) return 360;
+  return 720;
+}
+
+function dedupeStreams(urls) {
+  const byHeight = new Map();
+  for (const url of urls) {
+    const height = inferStreamHeight(url);
+    const prev = byHeight.get(height);
+    if (!prev || mirrorScore(url) < mirrorScore(prev.url)) {
+      byHeight.set(height, { url, height, kind: streamKind(url) });
+    }
+  }
+  return [...byHeight.values()]
+    .sort((a, b) => b.height - a.height)
+    .map(({ url, height, kind }) => ({
+      width: Math.round((height * 16) / 9),
+      height,
+      size_mbs: null,
+      url,
+      kind,
+    }));
 }
 
 async function extractEpisodeStreams(episodeSlug) {
@@ -570,14 +667,7 @@ async function extractEpisodeStreams(episodeSlug) {
     }
   }
 
-  const urls = preferStable(found);
-  const streams = urls.map((url) => ({
-    width: 1280,
-    height: 720,
-    size_mbs: null,
-    url,
-    kind: streamKind(url),
-  }));
+  const streams = dedupeStreams(preferStable(found));
   return {
     streams,
     error: streams.length ? null : "no_sources",
@@ -585,6 +675,8 @@ async function extractEpisodeStreams(episodeSlug) {
 }
 
 function episodeCards(series, cover) {
+  const posters = series.episodePosters || {};
+  const fallback = cover || series.cover_url || series.poster_url;
   return (series.episodeSlugs || []).map((slug) => ({
     id: slug,
     name:
@@ -592,7 +684,7 @@ function episodeCards(series, cover) {
         ? `${series.name} · ${episodeOrdinal(slug)}`
         : series.name,
     slug,
-    cover_url: cover || series.cover_url || series.poster_url,
+    cover_url: posters[slug] || fallback,
     views: null,
     link: `/watch/${slug}`,
   }));
