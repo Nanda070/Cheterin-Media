@@ -373,10 +373,10 @@ export default async function AnimePage({
             <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
           ) : null}
         </div>
-        <div className="card-panel p-5">
+        <div className="card-panel flex flex-col p-5">
           <h2 className="font-logo text-xl font-bold">Серии</h2>
           {episodeCount > 0 ? (
-            <div className="mt-4 grid max-h-80 grid-cols-4 gap-2 overflow-auto overscroll-contain sm:grid-cols-5 [-webkit-overflow-scrolling:touch]">
+            <div className="mt-4 grid min-h-0 flex-1 auto-rows-max grid-cols-4 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-5 [-webkit-overflow-scrolling:touch]">
               {Array.from({ length: episodeCount }, (_, i) => i + 1).map((ep) => (
                 <Link
                   key={ep}
