@@ -290,6 +290,8 @@ export async function resolveEpisodeSources(params: {
   kind?: string | null;
   /** Premiere year for franchise disambiguation. */
   year?: number | null;
+  /** Restrict search to specific providers (comma-separated). */
+  providers?: string | null;
 }): Promise<AnicliResolve> {
   const q = new URLSearchParams({
     title: params.title,
@@ -310,6 +312,7 @@ export async function resolveEpisodeSources(params: {
     q.set("year", String(Math.trunc(Number(params.year))));
   }
   if (params.skipAnilibria) q.set("skip_anilibria", "true");
+  if (params.providers) q.set("providers", params.providers);
 
   try {
     // Longer budget so parallel Alloha∥Collaps∥Kodik can finish; bridge cancels stragglers.

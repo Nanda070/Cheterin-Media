@@ -32,6 +32,7 @@ export async function GET(req: Request) {
   const yearRaw = url.searchParams.get("year");
   const year = yearRaw != null && yearRaw !== "" ? Number(yearRaw) : undefined;
   const skipAnilibria = url.searchParams.get("skip_anilibria") === "true";
+  const providers = url.searchParams.get("providers");
 
   const cacheKey = resolveCacheKey({
     title,
@@ -42,6 +43,7 @@ export async function GET(req: Request) {
     kind: kind || "",
     year: year != null && Number.isFinite(year) ? year : "",
     skip_anilibria: skipAnilibria ? "true" : "",
+    providers: providers || "",
   });
 
   const cached = getResolveCached(cacheKey);
@@ -70,6 +72,7 @@ export async function GET(req: Request) {
       kind: kind || undefined,
       year: year != null && Number.isFinite(year) ? year : undefined,
       skipAnilibria,
+      providers: providers || undefined,
     });
 
     if (resolved.error === "bridge_unavailable") {

@@ -697,9 +697,14 @@ export function WatchPlayer({
         ? preferred !== "anilibria"
         : Boolean(resolveQuery.skipAnilibria);
     if (skipAl) q.set("skip_anilibria", "true");
+    // When user explicitly picks a provider, scope the bridge request to that
+    // provider only. This gives a unique cache key (busting any stale all-Alloha
+    // result) and makes the bridge search faster/more targeted.
+    if (preferred) q.set("providers", preferred);
 
-    // Check client-side sessionStorage cache before hitting the network.
-    const cachedResult = getResolveClientCached(q) as {
+    // Skip sessionStorage cache when user explicitly picked a provider — we
+    // must reach the bridge to check if that provider actually has this episode.
+    const cachedResult = preferred ? null : getResolveClientCached(q) as {
       sources?: WatchSource[];
       episodes_available?: number[];
       episodes_total?: number;
@@ -733,6 +738,17 @@ export function WatchPlayer({
                 ),
               );
               return;
+            }
+            // If user explicitly requested a provider but it wasn't found after
+            // re-resolve, notify them and reset the preferred provider so the
+            // active provider button reverts to the actual playing source.
+            if (preferred && !merged.some((s) => s.provider === preferred)) {
+              const providerLabel = PROVIDER_LABEL[preferred] || preferred;
+              setError(`${providerLabel} не доступен для этой серии`);
+              preferProviderRef.current = null;
+              setEmptyPreferProvider(null);
+              const actualProvider = current?.provider;
+              if (actualProvider) setPlayerProvider(actualProvider);
             }
             if (current) {
               const keep = merged.findIndex((s) => sameWatchSource(s, current));
@@ -2174,15 +2190,21 @@ export function WatchPlayer({
     return subscribeAirPlayAvailability(video, setAirplayAvailable);
   }, [iframeMode, mediaReloadNonce, source?.hlsUrl]);
 
-  // Iframe load timeout: if iframe provider is active for 10s, show a non-blocking
-  // hint so the user knows they can (and should) switch to another provider.
+  // Iframe hint: if the iframe-based player has been active for 60 s with no
+  // explicit provider switch by the user, show a soft hint once per session
+  // per title so they know alternatives may be available.
   useEffect(() => {
     if (!iframeMode) return;
+    const sessionKey = `chm_iframe_hint_v1:${slug}`;
+    try {
+      if (sessionStorage.getItem(sessionKey)) return; // already shown this session
+    } catch { /* ignore */ }
     const timer = setTimeout(() => {
+      try { sessionStorage.setItem(sessionKey, "1"); } catch { /* ignore */ }
       setError("Iframe-плеер может не работать — попробуйте другой источник");
-    }, 10_000);
+    }, 60_000);
     return () => clearTimeout(timer);
-  }, [iframeMode, active]);
+  }, [iframeMode, slug, active]);
 
   // Room / Safari: unlock audio on first gesture so sync play() can succeed.
   useEffect(() => {
