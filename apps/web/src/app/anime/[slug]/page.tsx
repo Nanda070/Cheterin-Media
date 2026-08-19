@@ -339,7 +339,7 @@ export default async function AnimePage({
         </div>
       </section>
 
-      <section className="page-wrap grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
+      <section className="page-wrap grid items-start gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
         <div>
           <h2 className="section-title">
             <span className="section-bar" />
@@ -373,7 +373,7 @@ export default async function AnimePage({
             <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
           ) : null}
         </div>
-        <div className="card-panel flex flex-col p-5">
+        <div className="card-panel flex min-h-0 flex-col overflow-hidden p-5 lg:max-h-[48rem]">
           <h2 className="font-logo text-xl font-bold">Серии</h2>
           {episodeCount > 0 ? (
             <div className="mt-4 grid min-h-0 flex-1 auto-rows-max grid-cols-4 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-5 [-webkit-overflow-scrolling:touch]">
