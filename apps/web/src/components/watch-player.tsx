@@ -112,24 +112,24 @@ const PROVIDER_LABEL: Record<StreamProvider, string> = {
 
 const PROVIDER_ORDER: StreamProvider[] = [
   "anilibria",
-  "alloha",
-  "collaps",
   "kodik",
+  "collaps",
+  "alloha",
 ];
 
 const PROVIDER_ORDER_V2: StreamProvider[] = [
   "kodik",
-  "alloha",
   "anilibria",
   "collaps",
+  "alloha",
 ];
 
 /** Providers shown on the not-found empty state (never AnimeVost). */
 const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
   "anilibria",
-  "alloha",
-  "collaps",
   "kodik",
+  "collaps",
+  "alloha",
 ];
 
 function isIframe(source: WatchSource) {
@@ -1380,6 +1380,7 @@ export function WatchPlayer({
 
   const changeProvider = useCallback(
     (provider: StreamProvider) => {
+      setError(null);
       setPlayerProvider(provider);
       setEmptyPreferProvider(provider);
       const hasProvider = sources.some((s) => s.provider === provider);
@@ -2172,6 +2173,16 @@ export function WatchPlayer({
     }
     return subscribeAirPlayAvailability(video, setAirplayAvailable);
   }, [iframeMode, mediaReloadNonce, source?.hlsUrl]);
+
+  // Iframe load timeout: if iframe provider is active for 10s, show a non-blocking
+  // hint so the user knows they can (and should) switch to another provider.
+  useEffect(() => {
+    if (!iframeMode) return;
+    const timer = setTimeout(() => {
+      setError("Iframe-плеер может не работать — попробуйте другой источник");
+    }, 10_000);
+    return () => clearTimeout(timer);
+  }, [iframeMode, active]);
 
   // Room / Safari: unlock audio on first gesture so sync play() can succeed.
   useEffect(() => {

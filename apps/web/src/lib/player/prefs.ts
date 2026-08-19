@@ -7,9 +7,9 @@ const AUTO_SKIP_OP_KEY = "chetmedia.player.autoSkipOp";
 
 const STREAM_PROVIDERS: readonly StreamProvider[] = [
   "anilibria",
-  "alloha",
-  "collaps",
   "kodik",
+  "collaps",
+  "alloha",
   "animevost",
 ];
 

@@ -1967,7 +1967,7 @@ def try_fallbacks(
 ) -> dict[str, Any]:
     """
     Collect secondary providers (always, not only after AniLibria miss):
-    1 Alloha → 2 Collaps → 3 Kodik (reserve).
+    1 Kodik → 2 Collaps → 3 Alloha (last resort).
 
     Runs enabled providers in parallel with a short per-batch timeout so
     AniLibria-primary playback can still return quickly while extras enrich
@@ -1980,6 +1980,14 @@ def try_fallbacks(
     episodes_total: Optional[int] = None
 
     chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
+    if kodik_token():
+        chain.append(
+            ("kodik", lambda: resolve_kodik(title, episode, title_en, shikimori_id))
+        )
+    if collaps_token():
+        chain.append(
+            ("collaps", lambda: resolve_collaps(title, episode, title_en, kinopoisk_id))
+        )
     if alloha_token():
         chain.append(
             (
@@ -1988,14 +1996,6 @@ def try_fallbacks(
                     title, episode, title_en, kinopoisk_id, shikimori_id
                 ),
             )
-        )
-    if collaps_token():
-        chain.append(
-            ("collaps", lambda: resolve_collaps(title, episode, title_en, kinopoisk_id))
-        )
-    if kodik_token():
-        chain.append(
-            ("kodik", lambda: resolve_kodik(title, episode, title_en, shikimori_id))
         )
 
     # Preserve chain order in providers_hit / merged list.

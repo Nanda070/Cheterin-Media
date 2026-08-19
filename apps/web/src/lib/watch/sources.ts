@@ -6,9 +6,9 @@ import {
 
 const PROVIDER_ORDER: StreamProvider[] = [
   "anilibria",
-  "alloha",
-  "collaps",
   "kodik",
+  "collaps",
+  "alloha",
 ];
 
 export type WatchSource = {

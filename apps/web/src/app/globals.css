@@ -1482,6 +1482,10 @@ a {
 .cm-player-iframe {
   border: 0;
   background: #000;
+  /* Leave room at the bottom for provider switch buttons so the cross-origin
+     iframe doesn't swallow pointer events over them. */
+  height: calc(100% - 52px) !important;
+  inset: 0 0 52px 0 !important;
 }
 .cm-iframe-badge {
   position: absolute;
@@ -1500,14 +1504,17 @@ a {
 }
 .cm-iframe-sources {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-width: min(90%, 420px);
-  justify-content: flex-end;
+  padding: 8px 12px;
+  background: #0a0a0af0;
+  justify-content: flex-start;
+  pointer-events: auto;
 }
 .cm-q-item {
   display: flex;
