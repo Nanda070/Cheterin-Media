@@ -1655,7 +1655,19 @@ def _kodik_extract_streams(
                 )
             )
     sources.sort(key=lambda s: int(s.get("quality") or 0), reverse=True)
-    return sources
+
+    # Kodik sometimes returns the same CDN URL under multiple quality labels
+    # (e.g. 720p and 480p both point to the same manifest). Deduplicate by URL,
+    # keeping only the first occurrence (highest quality after the sort above).
+    seen_urls: set[str] = set()
+    deduped: list[dict[str, Any]] = []
+    for s in sources:
+        url = (s.get("hlsUrl") or "").split("?")[0]
+        if url and url in seen_urls:
+            continue
+        seen_urls.add(url)
+        deduped.append(s)
+    return deduped
 
 
 def _kodik_episode_link(
@@ -1964,6 +1976,7 @@ def try_fallbacks(
     title_en: Optional[str] = None,
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
+    allowed_providers: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """
     Collect secondary providers (always, not only after AniLibria miss):
@@ -1972,6 +1985,8 @@ def try_fallbacks(
     Runs enabled providers in parallel with a short per-batch timeout so
     AniLibria-primary playback can still return quickly while extras enrich
     «Плеер» / «Озвучка». Prefer direct MP4/HLS; keep iframe only as last resort.
+
+    allowed_providers: when set, only collect these providers (e.g. ["kodik"]).
     """
     collected: list[dict[str, Any]] = []
     iframe_only: list[dict[str, Any]] = []
@@ -1980,15 +1995,16 @@ def try_fallbacks(
     episodes_total: Optional[int] = None
 
     chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
-    if kodik_token():
+    allowed = set(p.strip().lower() for p in (allowed_providers or [])) if allowed_providers else None
+    if kodik_token() and (allowed is None or "kodik" in allowed):
         chain.append(
             ("kodik", lambda: resolve_kodik(title, episode, title_en, shikimori_id))
         )
-    if collaps_token():
+    if collaps_token() and (allowed is None or "collaps" in allowed):
         chain.append(
             ("collaps", lambda: resolve_collaps(title, episode, title_en, kinopoisk_id))
         )
-    if alloha_token():
+    if alloha_token() and (allowed is None or "alloha" in allowed):
         chain.append(
             (
                 "alloha",

@@ -216,6 +216,7 @@ def _run_fallbacks(
     title_en: Optional[str],
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
+    allowed_providers: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     return try_fallbacks(
         title,
@@ -223,6 +224,7 @@ def _run_fallbacks(
         title_en=title_en,
         shikimori_id=shikimori_id,
         kinopoisk_id=kinopoisk_id,
+        allowed_providers=allowed_providers,
     )
 
 
@@ -460,6 +462,11 @@ def resolve(
         False,
         description="When SSR already loaded AniLibria by id — only collect secondary providers.",
     ),
+    providers: Optional[str] = Query(
+        None,
+        description="Comma-separated list of providers to include (kodik, alloha, collaps, anilibria). "
+        "When set, only these providers are collected. Omit to collect all configured providers.",
+    ),
 ):
     """Find best AniLibria match and return HLS + secondary providers for episode.
 
@@ -641,14 +648,23 @@ def resolve(
         }
 
     # AniLibria episode HLS + secondary providers in parallel.
+    allowed_providers = (
+        [p.strip().lower() for p in providers.split(",") if p.strip()]
+        if providers
+        else None
+    )
+    skip_al = skip_anilibria or (
+        allowed_providers is not None and "anilibria" not in allowed_providers
+    )
     with ThreadPoolExecutor(max_workers=2) as pool:
         al_fut = (
             pool.submit(lambda: {"sources": [], "ep": None, "episodes": [], "error": "skipped"})
-            if skip_anilibria
+            if skip_al
             else pool.submit(_anilibria_episode_payload)
         )
         fb_fut = pool.submit(
-            _run_fallbacks, title, episode, title_en, shikimori_id, kinopoisk_id
+            _run_fallbacks, title, episode, title_en, shikimori_id, kinopoisk_id,
+            allowed_providers,
         )
         al = al_fut.result()
         fb = fb_fut.result()

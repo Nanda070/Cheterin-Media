@@ -925,21 +925,29 @@ a {
 }
 .cm-ep-menu {
   position: absolute;
-  top: calc(100% + 8px);
+  bottom: calc(100% + 8px);
+  top: auto;
   left: 50%;
   transform: translateX(-50%);
   width: min(72vw, 220px);
   max-height: min(48vh, 320px);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border-radius: 12px;
   border: 1px solid #ffffff18;
   background: #0c0c0cf2;
-  padding: 4px 4px 6px;
   backdrop-filter: blur(16px);
   box-shadow: 0 12px 40px #00000088;
+}
+.cm-ep-menu-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  padding: 0 4px 6px;
+  flex: 1 1 0;
+  min-height: 0;
 }
 @media (max-width: 480px) {
   .cm-ep-menu {
@@ -957,6 +965,7 @@ a {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #ffffff55;
+  flex-shrink: 0;
 }
 .cm-ep-grid {
   display: grid;
@@ -1543,6 +1552,12 @@ a {
 .cm-q-item.is-on {
   color: var(--accent);
   background: var(--accent-soft);
+}
+.cm-q-item.is-disabled,
+.cm-q-item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 .cm-q-check {
   font-size: 0.75rem;

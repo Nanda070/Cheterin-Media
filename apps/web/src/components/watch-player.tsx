@@ -241,9 +241,14 @@ function pickDefaultSource(sources: WatchSource[], order: StreamProvider[] = PRO
   const indexed = sources.map((s, i) => ({ s, i }));
 
   // 1. Prefer saved provider when present for this title; else AniLibria / chain order.
+  //    However, if the saved provider only has iframe embeds and a higher-priority
+  //    provider offers real HLS streams, prefer the better source (avoids Alloha stickiness).
   let pool: { s: WatchSource; i: number }[];
-  if (savedProvider && sources.some((s) => s.provider === savedProvider)) {
-    pool = indexed.filter(({ s }) => s.provider === savedProvider);
+  const savedHits = savedProvider ? indexed.filter(({ s }) => s.provider === savedProvider) : [];
+  const savedOnlyIframe = savedHits.length > 0 && savedHits.every(({ s }) => isIframe(s));
+  const betterNonIframe = savedOnlyIframe && indexed.some(({ s }) => !isIframe(s) && providerRank(s.provider, order) < providerRank(savedProvider!, order));
+  if (savedProvider && savedHits.length > 0 && !betterNonIframe) {
+    pool = savedHits;
   } else {
     const ranked = [...indexed].sort((a, b) => {
       const pr = providerRank(a.s.provider, order) - providerRank(b.s.provider, order);
@@ -2585,25 +2590,27 @@ export function WatchPlayer({
               {epPickerOpen ? (
                 <div className="cm-ep-menu" role="listbox" aria-label={"Выбор серии"}>
                   <p className="cm-ep-heading">{"Серии"}</p>
-                  <div className="cm-ep-grid">
-                    {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
-                      const on = n === episode;
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          role="option"
-                          aria-selected={on}
-                          className={`cm-ep-item ${on ? "is-on" : ""}`}
-                          onClick={() => {
-                            setEpPickerOpen(false);
-                            if (n !== episode) goToEpisode(n);
-                          }}
-                        >
-                          {n}
-                        </button>
-                      );
-                    })}
+                  <div className="cm-ep-menu-scroll">
+                    <div className="cm-ep-grid">
+                      {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
+                        const on = n === episode;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            role="option"
+                            aria-selected={on}
+                            className={`cm-ep-item ${on ? "is-on" : ""}`}
+                            onClick={() => {
+                              setEpPickerOpen(false);
+                              if (n !== episode) goToEpisode(n);
+                            }}
+                          >
+                            {n}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               ) : null}
@@ -2851,8 +2858,11 @@ export function WatchPlayer({
                           type="button"
                           role="menuitemcheckbox"
                           aria-checked={autoSkipOpening}
-                          className={`cm-q-item ${autoSkipOpening ? "is-on" : ""}`}
+                          disabled={!hasOpeningMeta}
+                          title={!hasOpeningMeta ? "Нет меток пропуска для этого эпизода" : undefined}
+                          className={`cm-q-item ${autoSkipOpening ? "is-on" : ""} ${!hasOpeningMeta ? "is-disabled" : ""}`}
                           onClick={() => {
+                            if (!hasOpeningMeta) return;
                             const next = !autoSkipOpening;
                             setAutoSkipOpeningState(next);
                             setAutoSkipOpening(next);
@@ -2862,7 +2872,7 @@ export function WatchPlayer({
                           }}
                         >
                           <span>Авто-пропуск опенинга</span>
-                          {autoSkipOpening ? <span className="cm-q-check">✓</span> : null}
+                          {autoSkipOpening && hasOpeningMeta ? <span className="cm-q-check">✓</span> : null}
                         </button>
                       </div>
                     ) : null}
