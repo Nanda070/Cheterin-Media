@@ -422,6 +422,80 @@ def _merge_into(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str,
     return base
 
 
+def _should_merge(existing: dict[str, Any], incoming: dict[str, Any], match_key: str) -> bool:
+    """Guard against false merges: reject if strong IDs conflict or titles diverge."""
+    ex_shiki = existing.get("shikimori_id")
+    in_shiki = incoming.get("shikimori_id")
+
+    # If both have shikimori_id and they differ, never merge (different anime).
+    if ex_shiki and in_shiki and str(ex_shiki) != str(in_shiki):
+        return False
+
+    ex_mal = existing.get("mal_id")
+    in_mal = incoming.get("mal_id")
+    if ex_mal and in_mal and str(ex_mal) != str(in_mal):
+        return False
+
+    # For kinopoisk_id matches: KP often uses one id per franchise (all seasons).
+    # Only merge if titles are reasonably similar or one side lacks a shikimori_id.
+    if match_key.startswith("kp:"):
+        if ex_shiki and in_shiki and str(ex_shiki) != str(in_shiki):
+            return False
+        # If both have shikimori_id and they differ → blocked above.
+        # If one has shikimori_id and the other doesn't, check title similarity.
+        if (ex_shiki or in_shiki) and ex_shiki != in_shiki:
+            if not _titles_similar(existing, incoming):
+                return False
+
+    # For title-based matches, require titles actually overlap significantly.
+    if match_key.startswith("title:"):
+        if ex_shiki and in_shiki and str(ex_shiki) != str(in_shiki):
+            return False
+        if not _titles_similar(existing, incoming):
+            return False
+
+    return True
+
+
+def _titles_similar(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Check if two cards have sufficiently similar titles to merge."""
+    pairs = []
+    for field in ("title", "title_en"):
+        ta = (a.get(field) or "").strip()
+        tb = (b.get(field) or "").strip()
+        if ta and tb:
+            pairs.append((ta.lower(), tb.lower()))
+
+    if not pairs:
+        return True  # Can't compare — allow merge
+
+    for ta, tb in pairs:
+        # Exact or containment
+        if ta == tb or ta in tb or tb in ta:
+            return True
+        # Normalize and check overlap
+        na = normalize_title_key(ta) or ta
+        nb = normalize_title_key(tb) or tb
+        if na == nb or na in nb or nb in na:
+            return True
+        # Token overlap: require high similarity — at least 60% of shorter
+        # title's tokens present AND at least 2 shared tokens (avoids single
+        # common-word matches like "реинкарнация" or "tensei").
+        tokens_a = set(na.split())
+        tokens_b = set(nb.split())
+        if tokens_a and tokens_b:
+            overlap = tokens_a & tokens_b
+            shorter = min(len(tokens_a), len(tokens_b))
+            if shorter > 0 and len(overlap) >= 2 and len(overlap) / shorter >= 0.6:
+                return True
+    return False
+
+
+import logging as _logging
+
+_merge_log = _logging.getLogger("unified_catalog.merge")
+
+
 def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Stable dedupe: first occurrence kept as seed, later matches merge in."""
     by_key: dict[str, int] = {}
@@ -429,9 +503,11 @@ def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     for card in cards:
         matched_idx: Optional[int] = None
+        matched_key: Optional[str] = None
         for key in _index_keys(card):
             if key in by_key:
                 matched_idx = by_key[key]
+                matched_key = key
                 break
 
         if matched_idx is None:
@@ -439,6 +515,21 @@ def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out.append(card)
             for key in _index_keys(card):
                 by_key[key] = idx
+            continue
+
+        if not _should_merge(out[matched_idx], card, matched_key or ""):
+            _merge_log.debug(
+                "Rejected merge: %s (%s) ← %s (%s) on key=%s",
+                out[matched_idx].get("title"),
+                out[matched_idx].get("id"),
+                card.get("title"),
+                card.get("id"),
+                matched_key,
+            )
+            idx = len(out)
+            out.append(card)
+            for key in _index_keys(card):
+                by_key.setdefault(key, idx)
             continue
 
         merged = _merge_into(out[matched_idx], card)

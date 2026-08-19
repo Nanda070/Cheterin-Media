@@ -95,6 +95,10 @@ import {
   type WatchResolveQuery,
   type WatchSource,
 } from "@/lib/watch/sources";
+import {
+  getResolveClientCached,
+  setResolveClientCached,
+} from "@/lib/watch/resolve-client-cache";
 
 export type { WatchSource };
 
@@ -694,6 +698,72 @@ export function WatchPlayer({
         : Boolean(resolveQuery.skipAnilibria);
     if (skipAl) q.set("skip_anilibria", "true");
 
+    // Check client-side sessionStorage cache before hitting the network.
+    const cachedResult = getResolveClientCached(q) as {
+      sources?: WatchSource[];
+      episodes_available?: number[];
+      episodes_total?: number;
+    } | null;
+
+    const applyResolveData = (data: {
+      sources?: WatchSource[];
+      episodes_available?: number[];
+      episodes_total?: number;
+    } | null) => {
+      if (!data) return;
+      const incoming = Array.isArray(data.sources) ? data.sources : [];
+      if (incoming.length) {
+        setSources((prev) => {
+          const current = prev[activeRef.current] || prev[0] || null;
+          const merged = mergeWatchSources(prev, incoming);
+          const savedProvider = preferred || getPlayerProvider();
+          const preferHit =
+            !!savedProvider &&
+            merged.some((s) => s.provider === savedProvider) &&
+            (!current || current.provider !== savedProvider);
+          queueMicrotask(() => {
+            if (preferHit && savedProvider) {
+              setPlayerProvider(savedProvider);
+              setActive(
+                findSourceIndex(
+                  merged,
+                  savedProvider,
+                  preferredDubRef.current || "",
+                  getPlayerQuality() ?? undefined,
+                ),
+              );
+              return;
+            }
+            if (current) {
+              const keep = merged.findIndex((s) => sameWatchSource(s, current));
+              if (keep >= 0) {
+                setActive(keep);
+                return;
+              }
+            }
+            setActive(pickDefaultSource(merged, providerOrder));
+          });
+          return merged;
+        });
+      }
+      // Always raise episode total from multi-provider resolve.
+      setEpisodesTotal((prev) =>
+        honestEpisodesTotal({
+          declared: Math.max(prev, data.episodes_total || 0),
+          availableOrdinals: data.episodes_available || [],
+          playable: incoming.length > 0,
+          requestedEpisode: episode,
+        }),
+      );
+    };
+
+    if (cachedResult) {
+      // Instant hydration from cache — no network round-trip needed.
+      applyResolveData(cachedResult);
+      setProvidersLoading(false);
+      return () => ac.abort();
+    }
+
     setProvidersLoading(true);
     void fetch(`/api/watch/resolve?${q.toString()}`, {
       signal: ac.signal,
@@ -709,52 +779,9 @@ export function WatchPlayer({
       })
       .then((data) => {
         if (!data || ac.signal.aborted) return;
-        const incoming = Array.isArray(data.sources) ? data.sources : [];
-        if (incoming.length) {
-          setSources((prev) => {
-            const current = prev[activeRef.current] || prev[0] || null;
-            const merged = mergeWatchSources(prev, incoming);
-            const savedProvider = preferred || getPlayerProvider();
-            const preferHit =
-              !!savedProvider &&
-              merged.some((s) => s.provider === savedProvider) &&
-              (!current || current.provider !== savedProvider);
-            queueMicrotask(() => {
-              if (preferHit && savedProvider) {
-                setPlayerProvider(savedProvider);
-                setActive(
-                  findSourceIndex(
-                    merged,
-                    savedProvider,
-                    preferredDubRef.current || "",
-                    getPlayerQuality() ?? undefined,
-                  ),
-                );
-                return;
-              }
-              if (current) {
-                const keep = merged.findIndex((s) => sameWatchSource(s, current));
-                if (keep >= 0) {
-                  setActive(keep);
-                  return;
-                }
-              }
-              // Empty → first playable (never leave active pointing at nothing).
-              setActive(pickDefaultSource(merged, providerOrder));
-            });
-            return merged;
-          });
-        }
-        // Always raise episode total from multi-provider resolve (AniLibria may
-        // only expose a partial list while Kodik/Shikimori know the full span).
-        setEpisodesTotal((prev) =>
-          honestEpisodesTotal({
-            declared: Math.max(prev, data.episodes_total || 0),
-            availableOrdinals: data.episodes_available || [],
-            playable: incoming.length > 0,
-            requestedEpisode: episode,
-          }),
-        );
+        // Store in client cache so next visit (or back-navigation) is instant.
+        setResolveClientCached(q, data);
+        applyResolveData(data);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -1707,24 +1734,31 @@ export function WatchPlayer({
         }
         const rq = resolveQuery;
         if (rq?.title && bridgeOk) {
-          const q = new URLSearchParams({
+          const pq = new URLSearchParams({
             title: rq.title,
             episode: String(nextEp),
           });
-          if (rq.titleEn) q.set("title_en", rq.titleEn);
+          if (rq.titleEn) pq.set("title_en", rq.titleEn);
           if (rq.shikimoriId != null && String(rq.shikimoriId)) {
-            q.set("shikimori_id", String(rq.shikimoriId));
+            pq.set("shikimori_id", String(rq.shikimoriId));
           }
           if (rq.anilibriaId != null && String(rq.anilibriaId)) {
-            q.set("anilibria_id", String(rq.anilibriaId));
+            pq.set("anilibria_id", String(rq.anilibriaId));
           }
-          if (rq.kind) q.set("kind", String(rq.kind));
+          if (rq.kind) pq.set("kind", String(rq.kind));
           if (rq.year != null && Number.isFinite(Number(rq.year))) {
-            q.set("year", String(Math.trunc(Number(rq.year))));
+            pq.set("year", String(Math.trunc(Number(rq.year))));
           }
-          void fetch(`/api/watch/resolve?${q.toString()}`, {
+          // Prefetch and store in client cache so episode N+1 loads instantly.
+          void fetch(`/api/watch/resolve?${pq.toString()}`, {
             cache: "no-store",
-          }).catch(() => undefined);
+          })
+            .then(async (res) => {
+              if (!res.ok) return;
+              const data = await res.json();
+              setResolveClientCached(pq, data);
+            })
+            .catch(() => undefined);
         }
       }
 

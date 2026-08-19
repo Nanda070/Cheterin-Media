@@ -528,6 +528,33 @@ function youtubeIdFromVideo(video: RestVideo): string | null {
 }
 
 /**
+ * Strip Shikimori BBCode-style markup from description text.
+ *
+ * Shikimori description fields contain tags like:
+ *   [character=111245 рудеус-грейрат]Рудеус[/character]
+ *   [anime=ID]Title[/anime]   [person=ID]Name[/person]
+ *   [url=https://...]text[/url]   [br]
+ *
+ * We keep the inner text and drop the wrapper tags.
+ */
+export function stripShikiMarkup(text: string | null | undefined): string {
+  if (!text) return "";
+  return (
+    text
+      // [tag=...]inner[/tag] or [tag]inner[/tag] → inner
+      .replace(/\[[\w-]+=?[^\]]*\]([\s\S]*?)\[\/[\w-]+\]/g, "$1")
+      // [br] or [br/] → newline
+      .replace(/\[br\/?]/gi, "\n")
+      // Any remaining [tag] or [/tag] standalone
+      .replace(/\[\/?\w[^\]]*\]/g, "")
+      // Strip residual HTML tags (Shikimori sometimes returns <br> etc.)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/  +/g, " ")
+      .trim()
+  );
+}
+
+/**
  * Soft-fetch a YouTube trailer / PV id for an anime from Shikimori REST videos.
  * Never throws; null when missing.
  */

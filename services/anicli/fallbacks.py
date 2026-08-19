@@ -1061,16 +1061,27 @@ def resolve_alloha(
             candidates = [payload]
         elif isinstance(payload, list):
             candidates = [p for p in payload if isinstance(p, dict)]
-        # KP / Shikimori id lookups are authoritative; name search must pass title score.
-        by_id = "kp" in params or "shiki" in params or "id_shiki" in params
+        # Shikimori id lookups are strictly per-season and authoritative.
+        # KP (kinopoisk_id) covers entire franchises — multiple seasons can share one KP id,
+        # so we still validate title similarity even for KP hits to avoid cross-title leakage.
+        by_shiki_id = "shiki" in params or "id_shiki" in params
+        by_kp = "kp" in params and not by_shiki_id
         for cand in candidates:
-            if by_id or title_match_ok(
-                [cand.get("name"), cand.get("original_name"), cand.get("alternative_name")],
-                title,
-                title_en,
-            ):
+            cand_titles = [cand.get("name"), cand.get("original_name"), cand.get("alternative_name")]
+            if by_shiki_id:
+                # Shikimori-id hit: trust, no title check needed.
                 data = cand
                 break
+            elif by_kp:
+                # KP hit: require title similarity — franchises share KP ids.
+                if title_match_ok(cand_titles, title, title_en):
+                    data = cand
+                    break
+            else:
+                # Name search: must pass title score.
+                if title_match_ok(cand_titles, title, title_en):
+                    data = cand
+                    break
         if data:
             break
 

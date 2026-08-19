@@ -25,6 +25,7 @@ import {
   animeYear,
   fetchAnimeById,
   softFetchAnimeByTitles,
+  stripShikiMarkup,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 import { absolutePublicUrl } from "@/lib/site-url";
@@ -68,14 +69,14 @@ export async function generateMetadata({
       const anime = anicliToAnime(detail.release);
       title = `${animeTitle(anime)} · серия ${episode}`;
       poster = animePoster(anime);
-      description = anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) || description;
+      description = (anime.description ? stripShikiMarkup(anime.description).slice(0, 160) : null) || description;
     }
   } else if (parsed.source === "shikimori" || /^\d+$/.test(parsed.id)) {
     const anime = await fetchAnimeById(parsed.id);
     if (anime) {
       title = `${animeTitle(anime)} · серия ${episode}`;
       poster = animePoster(anime);
-      description = anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) || description;
+      description = (anime.description ? stripShikiMarkup(anime.description).slice(0, 160) : null) || description;
     }
   }
 

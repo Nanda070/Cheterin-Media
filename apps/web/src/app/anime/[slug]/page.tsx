@@ -33,6 +33,7 @@ import {
   softFetchAnimeByTitles,
   softFetchAnimeBackdrop,
   softFetchAnimeTrailerYoutubeId,
+  stripShikiMarkup,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 import { absolutePublicUrl } from "@/lib/site-url";
@@ -189,8 +190,9 @@ export async function generateMetadata({
   const title = animeTitle(loaded.anime);
   const poster = animePoster(loaded.anime);
   const description =
-    loaded.anime.description?.replace(/<[^>]+>/g, " ").slice(0, 160) ||
-    `${title} на ChetMedia`;
+    (loaded.anime.description
+      ? stripShikiMarkup(loaded.anime.description).slice(0, 160)
+      : null) || `${title} на ChetMedia`;
   const image = poster ? absolutePublicUrl(poster) : null;
   return {
     title,
@@ -344,7 +346,7 @@ export default async function AnimePage({
             Описание
           </h2>
           <p className="mt-4 whitespace-pre-line leading-relaxed text-[var(--muted-2)]">
-            {anime.description?.replace(/<[^>]+>/g, "") || "Описание скоро появится."}
+            {stripShikiMarkup(anime.description) || "Описание скоро появится."}
           </p>
           {anime.genres?.length ? (
             <div className="mt-5 flex flex-wrap gap-2">
