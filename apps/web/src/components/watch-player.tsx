@@ -484,6 +484,8 @@ export function WatchPlayer({
     "player" | "dub" | "quality" | "subs" | "speed" | null
   >(null);
   const [epPickerOpen, setEpPickerOpen] = useState(false);
+  const [epMenuPos, setEpMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const epTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [showOp, setShowOp] = useState(false);
   const [showEd, setShowEd] = useState(false);
   const [isFs, setIsFs] = useState(false);
@@ -2245,7 +2247,19 @@ export function WatchPlayer({
   }, [revealUi]);
 
   useEffect(() => {
-    if (!epPickerOpen) return;
+    if (!epPickerOpen) { setEpMenuPos(null); return; }
+    // Compute position for fixed menu relative to trigger button
+    const trigger = epTriggerRef.current;
+    if (trigger) {
+      const r = trigger.getBoundingClientRect();
+      const menuW = Math.min(0.72 * window.innerWidth, 220);
+      let left = r.left + r.width / 2 - menuW / 2;
+      if (left < 4) left = 4;
+      if (left + menuW > window.innerWidth - 4) left = window.innerWidth - menuW - 4;
+      const menuH = Math.min(0.48 * window.innerHeight, 320);
+      const top = r.top - menuH - 8;
+      setEpMenuPos({ top: Math.max(4, top), left });
+    }
     const onPointer = (e: PointerEvent) => {
       const el = epPickerRef.current;
       if (el && !el.contains(e.target as Node)) setEpPickerOpen(false);
@@ -2576,6 +2590,7 @@ export function WatchPlayer({
             <div className="cm-ep-picker" ref={epPickerRef}>
               <button
                 type="button"
+                ref={epTriggerRef}
                 className="cm-chip cm-ep-trigger"
                 aria-expanded={epPickerOpen}
                 aria-haspopup="listbox"
@@ -2587,8 +2602,13 @@ export function WatchPlayer({
                   ▾
                 </span>
               </button>
-              {epPickerOpen ? (
-                <div className="cm-ep-menu" role="listbox" aria-label={"Выбор серии"}>
+              {epPickerOpen && epMenuPos ? (
+                <div
+                  className="cm-ep-menu"
+                  role="listbox"
+                  aria-label={"Выбор серии"}
+                  style={{ top: epMenuPos.top, left: epMenuPos.left }}
+                >
                   <p className="cm-ep-heading">{"Серии"}</p>
                   <div className="cm-ep-menu-scroll">
                     <div className="cm-ep-grid">

@@ -924,11 +924,7 @@ a {
   line-height: 1;
 }
 .cm-ep-menu {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  top: auto;
-  left: 50%;
-  transform: translateX(-50%);
+  position: fixed;
   width: min(72vw, 220px);
   max-height: min(48vh, 320px);
   overflow: hidden;
@@ -939,6 +935,7 @@ a {
   background: #0c0c0cf2;
   backdrop-filter: blur(16px);
   box-shadow: 0 12px 40px #00000088;
+  z-index: 9999;
 }
 .cm-ep-menu-scroll {
   overflow-x: hidden;
@@ -951,9 +948,6 @@ a {
 }
 @media (max-width: 480px) {
   .cm-ep-menu {
-    left: 0;
-    right: auto;
-    transform: none;
     width: min(78vw, 200px);
   }
 }
