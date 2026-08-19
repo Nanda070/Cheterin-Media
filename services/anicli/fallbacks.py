@@ -1710,6 +1710,11 @@ def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
     Kodik often sets ``episodes_count`` to the size of the returned window
     (e.g. 104 recent eps) while ``last_episode`` / season keys reach 1000+.
     Prefer the max of count, last_episode, season keys, and material aired.
+
+    IMPORTANT: prefer ``episodes_aired`` over ``episodes_total`` in material_data.
+    For ongoing series (e.g. MT S3), ``episodes_total`` is the planned season count
+    (14) while ``episodes_aired`` is what has actually aired (8). Using the planned
+    total creates ghost episode buttons that have no content.
     """
     totals: list[int] = []
     for key in ("last_episode", "episodes_count"):
@@ -1718,10 +1723,16 @@ def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
             totals.append(n)
     md = item.get("material_data")
     if isinstance(md, dict):
-        for key in ("episodes_aired", "episodes", "episodes_total"):
-            n = _int_positive(md.get(key))
-            if n:
-                totals.append(n)
+        # Prefer aired count — it's the ground truth for what's available.
+        # Only fall back to episodes/episodes_total when aired is absent.
+        aired = _int_positive(md.get("episodes_aired"))
+        if aired:
+            totals.append(aired)
+        else:
+            for key in ("episodes", "episodes_total"):
+                n = _int_positive(md.get(key))
+                if n:
+                    totals.append(n)
     seasons = item.get("seasons")
     if isinstance(seasons, dict):
         for season in seasons.values():

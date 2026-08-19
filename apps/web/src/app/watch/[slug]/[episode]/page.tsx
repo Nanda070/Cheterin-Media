@@ -339,7 +339,17 @@ export default async function WatchPage({
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = animeSlug(anime);
-  const shikiTotal = anime.episodesAired || anime.episodes || 0;
+  // episodesAired is the Shikimori ground-truth for what has actually aired.
+  // For finished anime, fall back to episodes (total planned).
+  const shikiAired = anime.episodesAired || 0;
+  const shikiPlanned = anime.episodes || 0;
+  const isOngoing = anime.status === "ongoing" || anime.status === "airing";
+  // Hard 404 guard: if Shikimori says only N episodes aired and this is ongoing,
+  // reject episodes beyond aired count immediately — don't even hit the bridge.
+  if (isOngoing && shikiAired > 0 && episode > shikiAired) {
+    notFound();
+  }
+  const shikiTotal = shikiAired || shikiPlanned;
 
   const resolveQuery: WatchResolveQuery = {
     title,
@@ -358,12 +368,22 @@ export default async function WatchPage({
     : null;
 
   const sources = toWatchSources(resolved?.sources || []);
+
+  // For episodes_total shown in the UI: never let a provider's "planned" total
+  // override Shikimori's episodesAired for ongoing series. The provider may
+  // report episodes_total=14 (planned season) while only 8 have aired.
+  const resolvedProviderTotal = Math.max(
+    resolved?.release?.episodes_total || 0,
+    resolved?.episodes_total || 0,
+  );
+  // When ongoing and Shikimori has a confirmed aired count, cap the provider total
+  // to that aired count — avoids showing ghost episode buttons 9-14 for MT S3.
+  const cappedProviderTotal =
+    isOngoing && shikiAired > 0
+      ? Math.min(resolvedProviderTotal, shikiAired)
+      : resolvedProviderTotal;
   const episodesTotal = honestEpisodesTotal({
-    declared: Math.max(
-      shikiTotal,
-      resolved?.release?.episodes_total || 0,
-      resolved?.episodes_total || 0,
-    ),
+    declared: Math.max(shikiTotal, cappedProviderTotal),
     availableOrdinals: resolved?.episodes_available || [],
     playable: sources.length > 0,
     requestedEpisode: episode,
