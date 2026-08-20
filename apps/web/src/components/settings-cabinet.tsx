@@ -10,8 +10,11 @@ import {
   disableTotpAction,
   regenerateBackupCodesAction,
   requestEmailChangeAction,
+  setTelegramTwoFactorAction,
   startTotpSetupAction,
   unlinkDiscordAction,
+  unlinkTelegramAction,
+  updateExternalEpisodeNotificationsAction,
   updateProfileAction,
   type SettingsState,
 } from "@/lib/auth/settings-actions";
@@ -36,6 +39,10 @@ type Props = {
     bio: string | null;
     avatarUrl: string | null;
     discordId: string | null;
+    telegramId: string | null;
+    telegramUsername: string | null;
+    telegram2faEnabled: boolean;
+    externalEpisodeNotifications: boolean;
     emailPending: string | null;
     totpEnabled: boolean;
     backupCodesCount: number;
@@ -211,6 +218,10 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
   );
   const [disableState, disableAction, disablePending] = useActionState(disableTotpAction, {});
   const [regenState, regenAction, regenPending] = useActionState(regenerateBackupCodesAction, {});
+  const [telegram2faState, telegram2faAction, telegram2faPending] = useActionState(
+    setTelegramTwoFactorAction,
+    {},
+  );
 
   const [totpSetup, setTotpSetup] = useState<SettingsState | null>(null);
   const [totpBusy, setTotpBusy] = useState(false);
@@ -623,6 +634,38 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                     </form>
                   </div>
                 )}
+                <div className="border-t border-white/[.06] pt-5">
+                  <h4 className="text-sm font-semibold">По коду Telegram</h4>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                    При каждом входе код придёт в личные сообщения бота. Перед включением привяжи
+                    Telegram и нажми Start у бота.
+                  </p>
+                  <form action={telegram2faAction} className="mt-3 flex max-w-md flex-col gap-3 sm:flex-row sm:items-end">
+                    <input type="hidden" name="enabled" value={user.telegram2faEnabled ? "false" : "true"} />
+                    <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
+                      <FieldLabel>Пароль для подтверждения</FieldLabel>
+                      <input className="input" type="password" name="password" required />
+                    </label>
+                    <button
+                      type="submit"
+                      className="btn btn-ghost shrink-0 !rounded-xl !px-5 text-sm"
+                      disabled={telegram2faPending}
+                    >
+                      {telegram2faPending
+                        ? "…"
+                        : user.telegram2faEnabled
+                          ? "Отключить"
+                          : "Включить"}
+                    </button>
+                  </form>
+                  <Flash state={telegram2faState} />
+                  <p className="mt-2 text-xs text-[var(--muted)]">
+                    Статус:{" "}
+                    <span className={user.telegram2faEnabled ? "text-[var(--success)]" : undefined}>
+                      {user.telegram2faEnabled ? "включена" : "выключена"}
+                    </span>
+                  </p>
+                </div>
               </div>
             </div>
           </section>
@@ -653,7 +696,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
           <section>
             <SectionHead title="Привязки">Внешние аккаунты для входа.</SectionHead>
 
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-4 border-b border-white/[.06] pb-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
                 <StatusDot on={Boolean(user.discordId)} />
                 <span>
@@ -682,6 +725,63 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   </form>
                 ) : null}
               </div>
+            </div>
+            <div className="flex flex-col gap-4 border-b border-white/[.06] py-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+                  <StatusDot on={Boolean(user.telegramId)} />
+                  <span>
+                    Telegram:{" "}
+                    {user.telegramId ? (
+                      <span className="text-[var(--success)]">
+                        привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--muted-2)]">не привязан</span>
+                    )}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-[var(--muted-2)]">
+                  Для личных уведомлений после привязки открой бота и нажми Start.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a href="/api/auth/telegram" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                  {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
+                </a>
+                {user.telegramId ? (
+                  <form
+                    action={async () => {
+                      await unlinkTelegramAction();
+                      router.refresh();
+                    }}
+                  >
+                    <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">
+                      Отвязать
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-col gap-3 pt-5">
+              <div>
+                <p className="text-sm font-medium">Уведомления о новых сериях</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Отправляем в Telegram и Discord только для привязанных аккаунтов и тайтлов из
+                  «Смотрю», «Пересматриваю» или «В планах».
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
+                <input
+                  type="checkbox"
+                  checked={user.externalEpisodeNotifications}
+                  onChange={async (event) => {
+                    await updateExternalEpisodeNotificationsAction(event.target.checked);
+                    router.refresh();
+                  }}
+                />
+                Получать личные уведомления в Telegram / Discord
+              </label>
             </div>
           </section>
         ) : null}

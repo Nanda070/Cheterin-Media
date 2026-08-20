@@ -9,6 +9,15 @@ export const users = sqliteTable("users", {
   bio: text("bio"),
   avatarUrl: text("avatar_url"),
   discordId: text("discord_id"),
+  telegramId: text("telegram_id"),
+  telegramUsername: text("telegram_username"),
+  telegram2faEnabled: integer("telegram_2fa_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** Opt-in for direct Telegram/Discord episode alerts. */
+  externalEpisodeNotifications: integer("external_episode_notifications", {
+    mode: "boolean",
+  }).notNull().default(false),
   role: text("role").notNull().default("user"),
   banned: integer("banned", { mode: "boolean" }).notNull().default(false),
   bannedAt: integer("banned_at", { mode: "timestamp" }),
@@ -508,6 +517,33 @@ export const notifications = sqliteTable(
   (t) => [uniqueIndex("notifications_user_dedupe").on(t.userId, t.dedupeKey)],
 );
 
+/** Successfully delivered external episode alerts — prevents repeat DMs across cron runs. */
+export const externalNotificationDeliveries = sqliteTable(
+  "external_notification_deliveries",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(), // telegram | discord
+    dedupeKey: text("dedupe_key").notNull(),
+    deliveredAt: integer("delivered_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("external_notification_delivery_dedupe").on(t.userId, t.channel, t.dedupeKey)],
+);
+
+/** Short-lived hashed login challenges for Telegram-delivered 2FA codes. */
+export const telegramTwoFactorCodes = sqliteTable("telegram_two_factor_codes", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 /**
  * Unified content reports (thread | comment | short).
  * Legacy comment_reports / short_reports remain for older rows.
@@ -618,6 +654,8 @@ export type ContentReaction = typeof contentReactions.$inferSelect;
 export type BackgroundJob = typeof backgroundJobs.$inferSelect;
 export type FeatureFlag = typeof featureFlags.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
+export type ExternalNotificationDelivery = typeof externalNotificationDeliveries.$inferSelect;
+export type TelegramTwoFactorCode = typeof telegramTwoFactorCodes.$inferSelect;
 export type Report = typeof reports.$inferSelect;
 export type UserStreak = typeof userStreaks.$inferSelect;
 export type RoomInvite = typeof roomInvites.$inferSelect;

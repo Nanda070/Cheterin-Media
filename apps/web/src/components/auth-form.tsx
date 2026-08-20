@@ -117,9 +117,16 @@ export function AuthForm({
 
       {needs2fa ? (
         <>
-          <input type="hidden" name="pendingUserId" value={state.pendingUserId} />
+          {state.pendingUserId ? (
+            <input type="hidden" name="pendingUserId" value={state.pendingUserId} />
+          ) : null}
+          {state.pendingChallengeId ? (
+            <input type="hidden" name="pendingChallengeId" value={state.pendingChallengeId} />
+          ) : null}
           <label className="block space-y-1.5 text-sm">
-            <span className="text-[var(--muted)]">Код 2FA</span>
+            <span className="text-[var(--muted)]">
+              {state.twoFactorMethod === "telegram" ? "Код из Telegram" : "Код 2FA"}
+            </span>
             <input
               className="input"
               name="totpCode"
@@ -301,9 +308,14 @@ export function AuthForm({
       </button>
 
       {!needs2fa ? (
-        <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
-          Войти через Discord
-        </a>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
+            Войти через Discord
+          </a>
+          <a href="/api/auth/telegram" className="btn btn-ghost w-full !rounded-xl">
+            Войти через Telegram
+          </a>
+        </div>
       ) : null}
 
       <p className="text-center text-sm text-[var(--muted)]">

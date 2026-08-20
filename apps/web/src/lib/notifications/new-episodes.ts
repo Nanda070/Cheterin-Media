@@ -6,8 +6,10 @@ import {
 } from "@/lib/anicli/client";
 import { getCachedCatalogPage } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
-import { animeEpisodeCursors, userLists } from "@/lib/db/schema";
+import { animeEpisodeCursors, userLists, users } from "@/lib/db/schema";
 import { createNotification } from "@/lib/notifications/create";
+import { sendExternalEpisodeNotification } from "@/lib/notifications/external";
+import { absoluteUrl } from "@/lib/site-url";
 
 function cursorKey(card: AnicliReleaseCard): string {
   const sid = card.shikimori_id != null ? Number(card.shikimori_id) : NaN;
@@ -51,12 +53,14 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
   scanned: number;
   advanced: number;
   notified: number;
+  externalNotified: number;
 }> {
   const ongoing = await loadOngoingCards();
   const db = getDb();
   const now = new Date();
   let advanced = 0;
   let notified = 0;
+  let externalNotified = 0;
 
   for (const card of ongoing) {
     const episodes = Number(card.episodes_total) || 0;
@@ -122,8 +126,14 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     if (!shikimoriId) continue;
 
     const watchers = db
-      .select({ userId: userLists.userId })
+      .select({
+        userId: userLists.userId,
+        telegramId: users.telegramId,
+        discordId: users.discordId,
+        externalEpisodeNotifications: users.externalEpisodeNotifications,
+      })
       .from(userLists)
+      .innerJoin(users, eq(users.id, userLists.userId))
       .where(
         and(
           eq(userLists.shikimoriId, shikimoriId),
@@ -135,6 +145,8 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     const href = `/watch/${encodeURIComponent(slug)}/${episodes}`;
     const notifTitle = `Новая серия: ${title}`;
     const body = `Вышла серия ${episodes}`;
+    const dedupeKey = `new_episode:${shikimoriId}:${episodes}`;
+    const message = `🎬 ${notifTitle}\n${body}\n${absoluteUrl(href)}`;
 
     for (const w of watchers) {
       const id = createNotification({
@@ -143,11 +155,34 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         title: notifTitle,
         body,
         href,
-        dedupeKey: `new_episode:${shikimoriId}:${episodes}`,
+        dedupeKey,
       });
       if (id) notified += 1;
+      if (!w.externalEpisodeNotifications) continue;
+      if (
+        await sendExternalEpisodeNotification({
+          channel: "telegram",
+          userId: w.userId,
+          recipientId: w.telegramId,
+          dedupeKey,
+          text: message,
+        })
+      ) {
+        externalNotified += 1;
+      }
+      if (
+        await sendExternalEpisodeNotification({
+          channel: "discord",
+          userId: w.userId,
+          recipientId: w.discordId,
+          dedupeKey,
+          text: message,
+        })
+      ) {
+        externalNotified += 1;
+      }
     }
   }
 
-  return { scanned: ongoing.length, advanced, notified };
+  return { scanned: ongoing.length, advanced, notified, externalNotified };
 }

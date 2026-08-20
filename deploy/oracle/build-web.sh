@@ -47,7 +47,7 @@ fi
 WEB_DIR="$APP_ROOT/apps/web"
 NGINX_SRC="$APP_ROOT/deploy/oracle/nginx/chetmedia.conf"
 NGINX_DST="/etc/nginx/sites-available/chetmedia.conf"
-SERVICES=(chetmedia-web chetmedia-bridge chetmedia-hanime)
+SERVICES=(chetmedia-web chetmedia-bridge chetmedia-hanime chetmedia-discord-presence)
 
 run_as_app() {
   sudo -u "$APP_USER" bash -c "$1"
@@ -92,7 +92,7 @@ echo "==> restart ${SERVICES[*]}"
 systemctl restart "${SERVICES[@]}"
 
 echo "==> status"
-systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime --no-pager || true
+systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime chetmedia-discord-presence --no-pager || true
 
 echo "==> nginx site"
 if [[ ! -f "$NGINX_SRC" ]]; then

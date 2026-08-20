@@ -336,6 +336,61 @@ export async function unlinkDiscordAction(): Promise<SettingsState> {
   return { ok: true, message: "Discord отвязан" };
 }
 
+export async function unlinkTelegramAction(): Promise<SettingsState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+
+  getDb()
+    .update(users)
+    .set({ telegramId: null, telegramUsername: null, updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .run();
+
+  revalidatePath("/settings");
+  return { ok: true, message: "Telegram отвязан" };
+}
+
+export async function updateExternalEpisodeNotificationsAction(
+  enabled: boolean,
+): Promise<SettingsState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+
+  getDb()
+    .update(users)
+    .set({ externalEpisodeNotifications: enabled, updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .run();
+
+  revalidatePath("/settings");
+  return {
+    ok: true,
+    message: enabled ? "Уведомления о сериях включены" : "Уведомления о сериях отключены",
+  };
+}
+
+export async function setTelegramTwoFactorAction(
+  _prev: SettingsState,
+  formData: FormData,
+): Promise<SettingsState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+  const enabled = String(formData.get("enabled") || "") === "true";
+  const password = String(formData.get("password") || "");
+  if (!(await verifyPassword(password, user.passwordHash))) return { error: "Пароль неверный" };
+  if (enabled && !user.telegramId) {
+    return { error: "Сначала привяжи Telegram на вкладке «Привязки»" };
+  }
+
+  getDb()
+    .update(users)
+    .set({ telegram2faEnabled: enabled, updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .run();
+  revalidatePath("/settings");
+  return { ok: true, message: enabled ? "2FA по коду Telegram включена" : "2FA по коду Telegram отключена" };
+}
+
 export async function getBackupCodesCount(): Promise<number> {
   const user = await getCurrentUser();
   if (!user) return 0;

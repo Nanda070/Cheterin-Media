@@ -71,6 +71,10 @@ function ensureSchema(sqlite: Database.Database) {
       bio TEXT,
       avatar_url TEXT,
       discord_id TEXT,
+      telegram_id TEXT,
+      telegram_username TEXT,
+      telegram_2fa_enabled INTEGER NOT NULL DEFAULT 0,
+      external_episode_notifications INTEGER NOT NULL DEFAULT 0,
       role TEXT NOT NULL DEFAULT 'user',
       banned INTEGER NOT NULL DEFAULT 0,
       banned_at INTEGER,
@@ -471,6 +475,27 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
       ON notifications(user_id, read_at);
 
+    CREATE TABLE IF NOT EXISTS external_notification_deliveries (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL,
+      dedupe_key TEXT NOT NULL,
+      delivered_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS external_notification_delivery_dedupe
+      ON external_notification_deliveries(user_id, channel, dedupe_key);
+
+    CREATE TABLE IF NOT EXISTS telegram_two_factor_codes (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_telegram_two_factor_user
+      ON telegram_two_factor_codes(user_id, created_at);
+
     CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY NOT NULL,
       target_type TEXT NOT NULL,
@@ -549,6 +574,24 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "users", "bio", "bio TEXT");
   addColumnIfMissing(sqlite, "users", "avatar_url", "avatar_url TEXT");
   addColumnIfMissing(sqlite, "users", "discord_id", "discord_id TEXT");
+  addColumnIfMissing(sqlite, "users", "telegram_id", "telegram_id TEXT");
+  addColumnIfMissing(sqlite, "users", "telegram_username", "telegram_username TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "telegram_2fa_enabled",
+    "telegram_2fa_enabled INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "external_episode_notifications",
+    "external_episode_notifications INTEGER NOT NULL DEFAULT 0",
+  );
+  createIndexIfMissing(
+    sqlite,
+    "CREATE UNIQUE INDEX IF NOT EXISTS users_telegram_id_unique ON users(telegram_id) WHERE telegram_id IS NOT NULL",
+  );
   addColumnIfMissing(sqlite, "users", "role", "role TEXT NOT NULL DEFAULT 'user'");
   addColumnIfMissing(sqlite, "users", "banned", "banned INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "users", "banned_at", "banned_at INTEGER");
