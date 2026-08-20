@@ -193,7 +193,7 @@ export async function GET(req: NextRequest) {
     if (range) upstreamHeaders.Range = range;
 
     const looksPlaylist = looksLikePlaylist(raw, "");
-    const timeoutMs = looksPlaylist ? 8000 : 12000;
+    const timeoutMs = looksPlaylist ? 15000 : 20000;
     const upstream = await fetch(raw, {
       headers: upstreamHeaders,
       cache: "no-store",
@@ -222,7 +222,9 @@ export async function GET(req: NextRequest) {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.apple.mpegurl",
-          "Cache-Control": "no-store",
+          // Never let Cloudflare/edge cache playlists (stale keys break seekers).
+          "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
+          "X-Accel-Buffering": "no",
           "Access-Control-Allow-Origin": "*",
         },
       });
@@ -230,7 +232,9 @@ export async function GET(req: NextRequest) {
 
     const headers: Record<string, string> = {
       "Content-Type": contentType || "video/mp2t",
-      "Cache-Control": "public, max-age=3600, immutable",
+      // no-store: CF must not cache Range/HLS segments (breaks scrubbing / partial responses).
+      "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
+      "X-Accel-Buffering": "no",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
     };

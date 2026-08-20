@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { catalogMetrics, resolveCache, resolveMetrics } from "@/lib/db/schema";
 
-const RESOLVE_TTL_MS = 90_000;
+/** Keep resolve hits warm longer so repeat watches skip bridge round-trips. */
+const RESOLVE_TTL_MS = 5 * 60_000;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_IP = 30;
 const METRICS_KEEP_MS = 24 * 60 * 60 * 1000;

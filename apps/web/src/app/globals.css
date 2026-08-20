@@ -923,7 +923,7 @@ a {
   background: color-mix(in oklab, var(--accent) 28%, transparent);
 }
 
-/* Episode picker (watch header) */
+/* Episode picker (watch header) — portaled fixed dropdown */
 .cm-ep-picker {
   position: relative;
   z-index: 6;
@@ -935,38 +935,48 @@ a {
   font-size: 0.65rem;
   opacity: 0.55;
   line-height: 1;
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+.cm-ep-trigger[aria-expanded="true"] .cm-ep-caret {
+  transform: rotate(180deg);
+  opacity: 0.85;
 }
 .cm-ep-menu {
   position: fixed;
-  width: min(72vw, 220px);
-  max-height: min(48vh, 320px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid #ffffff18;
-  background: #0c0c0cf2;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 12px 40px #00000088;
-  z-index: 9999;
+  border-radius: 14px;
+  border: 1px solid #ffffff1f;
+  background: #0a0a0cfa;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 16px 48px #000000a0, 0 0 0 1px #ffffff08;
+  z-index: 10050;
+  animation: cm-ep-pop 0.14s ease-out;
+}
+@keyframes cm-ep-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .cm-ep-menu-scroll {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 4px 6px;
-  flex: 1 1 0;
+  padding: 0 6px 8px;
+  flex: 1 1 auto;
   min-height: 0;
-}
-@media (max-width: 480px) {
-  .cm-ep-menu {
-    width: min(78vw, 200px);
-  }
 }
 .cm-ep-heading {
   margin: 0;
-  padding: 0.35rem 0.55rem 0.25rem;
+  padding: 0.45rem 0.65rem 0.3rem;
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -977,14 +987,14 @@ a {
 .cm-ep-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3px;
+  gap: 4px;
   padding: 0 2px 2px;
 }
 .cm-ep-item {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 2rem;
+  min-height: 2.1rem;
   border-radius: 8px;
   border: 1px solid transparent;
   font-size: 0.8125rem;
@@ -1000,6 +1010,44 @@ a {
   border-color: color-mix(in oklab, var(--accent) 45%, transparent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* Continue watching dismiss */
+.cw-card {
+  position: relative;
+}
+.cw-card-link {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.cw-dismiss {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  border: 1px solid #ffffff22;
+  background: #000000aa;
+  color: #fff;
+  font-size: 1.05rem;
+  line-height: 1;
+  opacity: 0.85;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+.cw-dismiss:hover {
+  opacity: 1;
+  background: #000000dd;
+}
+.cw-dismiss:disabled {
+  opacity: 0.4;
 }
 
 .cm-hotkeys {

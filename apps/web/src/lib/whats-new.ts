@@ -1,7 +1,7 @@
 /**
  * «Что нового» — one-time banner content.
  *
- * On each deploy: bump `id` and replace `items` with user-facing Russian bullets.
+ * On each deploy: bump `id` and replace `items` with short user-facing Russian lines.
  * localStorage key is scoped to `id`, so a new deploy shows the modal again.
  */
 export type WhatsNewRelease = {
@@ -11,25 +11,17 @@ export type WhatsNewRelease = {
   title?: string;
   /** Optional ISO date shown under the title. */
   publishedAt?: string;
-  /** Short Russian bullets (keep 6–10). */
+  /** Short Russian lines (keep to ~2). */
   items: string[];
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-08-18-player",
+  id: "2026-08-20-cloudflare",
   title: "Что нового",
-  publishedAt: "2026-08-18",
+  publishedAt: "2026-08-20",
   items: [
-    "Модераторы: пользователи, шортс, чредс и жалобы — без флагов, health и комнат",
-      "Топ 100 — кнопка в избранных жанрах каталога, не в шапке",
-      "Поиск аниме по снимку каталога (без живых AniLibria/Shikimori на каждый символ)",
-    "A/B rollout флагов — процент раскатки в /admin/flags; эксперимент с порядком провайдеров в плеере",
-    "Бэкап и восстановление SQLite в /admin/health — только для админов",
-    "Виртуальная сетка каталога — плавный скролл при большом числе карточек",
-    "Прогрев resolve-кэша top-100 из снимка каталога (job resolve_warmup)",
-    "Итоги месяца: карточка в настройках с PNG и Web Share",
-    "Сброс пароля по email через SMTP — ссылка на chetmedia.com/reset-password",
-    "Shikimori OAuth: привязка в настройках и синхронизация списков при изменениях",
+    "Сайт снова доступен из РФ",
+    "Подключён Cloudflare (прокси и DNS)",
   ],
 };
 

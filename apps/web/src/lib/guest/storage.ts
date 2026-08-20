@@ -40,6 +40,12 @@ export function upsertGuestProgress(entry: GuestProgress) {
   localStorage.setItem(PROGRESS_KEY, JSON.stringify(list.slice(0, 40)));
 }
 
+export function removeGuestProgress(shikimoriId: number) {
+  if (!canUseStorage()) return;
+  const list = getGuestProgress().filter((x) => x.shikimoriId !== shikimoriId);
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify(list));
+}
+
 export function getGuestPrefs(): GuestPrefs {
   if (!canUseStorage()) return {};
   try {

@@ -98,3 +98,25 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true });
 }
+
+export async function DELETE(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+
+  const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
+  if (!shikimoriId || !Number.isFinite(shikimoriId)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  getDb()
+    .delete(episodeProgress)
+    .where(
+      and(
+        eq(episodeProgress.userId, user.id),
+        eq(episodeProgress.shikimoriId, shikimoriId),
+      ),
+    )
+    .run();
+
+  return NextResponse.json({ ok: true });
+}

@@ -5,7 +5,8 @@ export const HLS_FAST: Partial<HlsConfig> = {
   enableWorker: true,
   lowLatencyMode: false,
   backBufferLength: 30,
-  maxBufferLength: 12,
+  /** Short start buffer → earlier first frame; raised after first frag in watch-player. */
+  maxBufferLength: 8,
   maxMaxBufferLength: 36,
   maxBufferSize: 36 * 1000 * 1000,
   maxBufferHole: 0.5,
@@ -18,7 +19,8 @@ export const HLS_FAST: Partial<HlsConfig> = {
   fragLoadingMaxRetry: 5,
   manifestLoadingMaxRetry: 3,
   levelLoadingMaxRetry: 3,
-  abrEwmaDefaultEstimate: 2_200_000,
+  /** ~mid bitrate estimate so ABR doesn't start at the bottom rung. */
+  abrEwmaDefaultEstimate: 2_500_000,
   abrEwmaFastVoD: 3,
   abrEwmaSlowVoD: 9,
   abrBandWidthFactor: 0.9,

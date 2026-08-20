@@ -10,6 +10,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { upsertGuestProgress } from "@/lib/guest/storage";
 import { ResumeWatchPrompt } from "@/components/resume-watch-prompt";
 import {
@@ -484,8 +485,14 @@ export function WatchPlayer({
     "player" | "dub" | "quality" | "subs" | "speed" | null
   >(null);
   const [epPickerOpen, setEpPickerOpen] = useState(false);
-  const [epMenuPos, setEpMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [epMenuPos, setEpMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const epTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const epMenuRef = useRef<HTMLDivElement | null>(null);
   const [showOp, setShowOp] = useState(false);
   const [showEd, setShowEd] = useState(false);
   const [isFs, setIsFs] = useState(false);
@@ -2040,7 +2047,7 @@ export function WatchPlayer({
         });
         setHlsLevels(unique);
 
-        // Fast first frame at ~720, then climb to saved pref / 1080 without locking ABR.
+        // Fast first frame at mid (~480–720), then climb to saved pref / 1080 without locking ABR.
         const preferred = getPlayerQuality();
         const targetHeight = preferred || 1080;
         const target =
@@ -2050,8 +2057,12 @@ export function WatchPlayer({
             .filter((l) => l.height <= targetHeight)
             .sort((a, b) => b.height - a.height)[0] ||
           [...unique].sort((a, b) => b.height - a.height)[0];
+        const ascending = [...unique].sort((a, b) => a.height - b.height);
+        const midLevel = ascending[Math.floor((ascending.length - 1) / 2)];
         const start =
           unique.find((l) => l.height === 720) ||
+          unique.find((l) => l.height === 480) ||
+          midLevel ||
           [...unique]
             .filter((l) => l.height > 0 && l.height <= 720)
             .sort((a, b) => b.height - a.height)[0] ||
@@ -2063,12 +2074,23 @@ export function WatchPlayer({
           const climb = () => {
             try {
               hls.nextLevel = target.id;
+              hls.config.maxBufferLength = 24;
             } catch {
               /* ignore */
             }
             hls.off(Hls.Events.FRAG_BUFFERED, climb);
           };
           hls.on(Hls.Events.FRAG_BUFFERED, climb);
+        } else {
+          const raiseBuf = () => {
+            try {
+              hls.config.maxBufferLength = 24;
+            } catch {
+              /* ignore */
+            }
+            hls.off(Hls.Events.FRAG_BUFFERED, raiseBuf);
+          };
+          hls.on(Hls.Events.FRAG_BUFFERED, raiseBuf);
         }
         setHlsLevelId(-1);
         tryPlay();
@@ -2247,37 +2269,57 @@ export function WatchPlayer({
   }, [revealUi]);
 
   useEffect(() => {
-    if (!epPickerOpen) { setEpMenuPos(null); return; }
-    // Compute position for fixed menu relative to trigger button
-    const trigger = epTriggerRef.current;
-    if (trigger) {
-      const r = trigger.getBoundingClientRect();
-      const menuW = Math.min(0.72 * window.innerWidth, 220);
-      let left = r.left + r.width / 2 - menuW / 2;
-      if (left < 4) left = 4;
-      if (left + menuW > window.innerWidth - 4) left = window.innerWidth - menuW - 4;
-      const menuH = Math.min(0.48 * window.innerHeight, 320);
-      const top = r.top - menuH - 8;
-      setEpMenuPos({ top: Math.max(4, top), left });
+    if (!epPickerOpen) {
+      setEpMenuPos(null);
+      return;
     }
+    const placeMenu = () => {
+      const trigger = epTriggerRef.current;
+      if (!trigger) return;
+      const r = trigger.getBoundingClientRect();
+      const width = Math.min(0.78 * window.innerWidth, 240);
+      const maxHeight = Math.min(0.55 * window.innerHeight, 360);
+      let left = r.left + r.width / 2 - width / 2;
+      if (left < 8) left = 8;
+      if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+      // Prefer below the trigger; flip above only when not enough room under.
+      const spaceBelow = window.innerHeight - r.bottom - 8;
+      const top =
+        spaceBelow >= Math.min(maxHeight, 180)
+          ? r.bottom + 6
+          : Math.max(8, r.top - maxHeight - 6);
+      setEpMenuPos({ top, left, width, maxHeight });
+    };
+    placeMenu();
+    // Defer outside-close so the opening click cannot immediately dismiss.
     const onPointer = (e: PointerEvent) => {
-      const el = epPickerRef.current;
-      if (el && !el.contains(e.target as Node)) setEpPickerOpen(false);
+      const root = epPickerRef.current;
+      const menu = epMenuRef.current;
+      const t = e.target as Node;
+      if (root?.contains(t) || menu?.contains(t)) return;
+      setEpPickerOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setEpPickerOpen(false);
     };
-    window.addEventListener("pointerdown", onPointer);
+    const onReposition = () => placeMenu();
+    const listenTimer = window.setTimeout(() => {
+      window.addEventListener("pointerdown", onPointer);
+    }, 0);
     window.addEventListener("keydown", onKey);
-    // Keep current episode visible in long lists
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
     requestAnimationFrame(() => {
-      epPickerRef.current
+      epMenuRef.current
         ?.querySelector<HTMLElement>(".cm-ep-item.is-on")
         ?.scrollIntoView({ block: "nearest" });
     });
     return () => {
+      window.clearTimeout(listenTimer);
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
     };
   }, [epPickerOpen]);
 
@@ -2602,38 +2644,47 @@ export function WatchPlayer({
                   ▾
                 </span>
               </button>
-              {epPickerOpen && epMenuPos ? (
-                <div
-                  className="cm-ep-menu"
-                  role="listbox"
-                  aria-label={"Выбор серии"}
-                  style={{ top: epMenuPos.top, left: epMenuPos.left }}
-                >
-                  <p className="cm-ep-heading">{"Серии"}</p>
-                  <div className="cm-ep-menu-scroll">
-                    <div className="cm-ep-grid">
-                      {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
-                        const on = n === episode;
-                        return (
-                          <button
-                            key={n}
-                            type="button"
-                            role="option"
-                            aria-selected={on}
-                            className={`cm-ep-item ${on ? "is-on" : ""}`}
-                            onClick={() => {
-                              setEpPickerOpen(false);
-                              if (n !== episode) goToEpisode(n);
-                            }}
-                          >
-                            {n}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
+              {epPickerOpen && epMenuPos && typeof document !== "undefined"
+                ? createPortal(
+                    <div
+                      ref={epMenuRef}
+                      className="cm-ep-menu"
+                      role="listbox"
+                      aria-label={"Выбор серии"}
+                      style={{
+                        top: epMenuPos.top,
+                        left: epMenuPos.left,
+                        width: epMenuPos.width,
+                        maxHeight: epMenuPos.maxHeight,
+                      }}
+                    >
+                      <p className="cm-ep-heading">{"Серии"}</p>
+                      <div className="cm-ep-menu-scroll">
+                        <div className="cm-ep-grid">
+                          {Array.from({ length: episodesTotal }, (_, i) => i + 1).map((n) => {
+                            const on = n === episode;
+                            return (
+                              <button
+                                key={n}
+                                type="button"
+                                role="option"
+                                aria-selected={on}
+                                className={`cm-ep-item ${on ? "is-on" : ""}`}
+                                onClick={() => {
+                                  setEpPickerOpen(false);
+                                  if (n !== episode) goToEpisode(n);
+                                }}
+                              >
+                                {n}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>,
+                    document.body,
+                  )
+                : null}
             </div>
           ) : null}
           {episode < episodesTotal ? (

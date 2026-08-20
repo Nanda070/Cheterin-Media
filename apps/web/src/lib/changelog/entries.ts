@@ -12,6 +12,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-08-20",
+    date: "2026-08-20",
+    title: "Доступ из РФ и Cloudflare",
+    items: [
+      "Сайт снова доступен из РФ",
+      "Подключён Cloudflare (прокси/DNS) перед origin",
+      "Плеер: быстрее первый кадр HLS, выпадающий список серий",
+      "«Продолжить просмотр» — можно убрать тайтл с полки",
+    ],
+  },
+  {
     id: "2026-08-18",
     date: "2026-08-18",
     title: "Модерация, A/B флаги, бэкап БД и Shikimori sync",

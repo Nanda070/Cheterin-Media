@@ -203,6 +203,30 @@ sudo certbot --nginx -d chetmedia.com -d www.chetmedia.com
 
 Автообновление: `certbot.timer` (обычно уже enabled).
 
+### Cloudflare (когда NS на CF, Proxy orange)
+
+Плеер тянет AniLibria/Kodik HLS через same-origin `/api/proxy/hls` (браузер → CF → origin → CDN). Alloha iframe проксировать нельзя — это запасной вариант.
+
+В дашборде CF обязательно:
+
+| Раздел | Настройка |
+|--------|-----------|
+| **DNS** | `@` и `www` — **Proxied** (оранжевое облако) → origin `16.16.78.165` |
+| **SSL/TLS** | **Full** или **Full (strict)** (на origin уже Let's Encrypt). Не Flexible. |
+| **Speed → Optimization** | **Rocket Loader = Off** (ломает hls.js) |
+| **Caching → Cache Rules** | Bypass cache for URI Path starts with `/api/` (или хотя бы `/api/proxy/`) |
+| **Network** | WebSockets **On** (комнаты / live) |
+
+Проверка с origin:
+
+```bash
+# playlist + rewritten segments
+curl -sS -D- -o /tmp/p.m3u8 \
+  "https://chetmedia.com/api/proxy/hls?url=$(python3 -c 'import urllib.parse;print(urllib.parse.quote("https://cache.libria.fun/videos/media/ts/9500/1/720/x.m3u8",safe=""))')" \
+  | head
+# ожидаем: HTTP/2 200, cf-cache-status: DYNAMIC|BYPASS, Cache-Control: no-store
+```
+
 ---
 
 ## 7) Discord (prod)

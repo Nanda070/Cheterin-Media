@@ -8,7 +8,7 @@
  * to the browser tab and clears automatically when the tab closes.
  */
 
-const RESOLVE_CLIENT_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const RESOLVE_CLIENT_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const STORAGE_PREFIX = "chm_resolve_v1:";
 const MAX_ENTRIES = 20; // guard against very long sessions
 

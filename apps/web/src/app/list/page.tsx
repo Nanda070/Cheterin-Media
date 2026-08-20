@@ -256,6 +256,20 @@ export default function ListPage() {
     }
   }
 
+  async function removeHistory(item: HistoryItem) {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      const res = await fetch(`/api/progress?shikimoriId=${item.shikimoriId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+      setHistoryItems((prev) => prev.filter((x) => x.id !== item.id));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div className="page-wrap py-8 md:py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -268,7 +282,7 @@ export default function ListPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {error !== "auth" && status !== "history" ? <ListExportButtons compact /> : null}
-          {error !== "auth" && status !== "history" ? (
+          {error !== "auth" ? (
             <button
               type="button"
               className={`btn text-sm !rounded-xl ${
@@ -332,36 +346,53 @@ export default function ListPage() {
         <div className="space-y-4">
           <p className="text-sm text-[var(--muted)]">
             Недавние тайтлы из прогресса просмотра (episode progress).
+            {managing ? " Нажми «Убрать», чтобы очистить прогресс по тайтлу." : ""}
           </p>
           {historyItems.length ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {pagedHistory.map((item) => (
-                  <Link
+                  <div
                     key={item.id}
-                    href={`/watch/${item.slug}/${item.episode}`}
-                    className="card-panel flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
+                    className="card-panel relative flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
                   >
-                    <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
-                      {item.poster ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={item.poster}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      ) : null}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 font-semibold">{item.title}</p>
-                      <p className="mt-1 text-sm text-[var(--accent)]">
-                        Эпизод {item.episode}
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--muted)]">
-                        {formatHistoryWhen(item.updatedAt)}
-                      </p>
-                    </div>
-                  </Link>
+                    <Link
+                      href={`/watch/${item.slug}/${item.episode}`}
+                      className="flex min-w-0 flex-1 gap-3"
+                      tabIndex={managing ? -1 : undefined}
+                      onClick={managing ? (e) => e.preventDefault() : undefined}
+                    >
+                      <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
+                        {item.poster ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.poster}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 font-semibold">{item.title}</p>
+                        <p className="mt-1 text-sm text-[var(--accent)]">
+                          Эпизод {item.episode}
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          {formatHistoryWhen(item.updatedAt)}
+                        </p>
+                      </div>
+                    </Link>
+                    {managing ? (
+                      <button
+                        type="button"
+                        className="shrink-0 self-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:opacity-50"
+                        disabled={busyId === item.id}
+                        onClick={() => void removeHistory(item)}
+                      >
+                        Убрать
+                      </button>
+                    ) : null}
+                  </div>
                 ))}
               </div>
               <ListPagination page={page} totalPages={totalPages} onPage={setPage} />

@@ -96,7 +96,12 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
 
     if (row.user.banned) {
       db.delete(sessions).where(eq(sessions.userId, row.user.id)).run();
-      cookieStore.delete(SESSION_COOKIE);
+      // Server Components cannot modify cookies — clear session only in actions/routes.
+      try {
+        cookieStore.delete(SESSION_COOKIE);
+      } catch {
+        /* ignore */
+      }
       return null;
     }
 

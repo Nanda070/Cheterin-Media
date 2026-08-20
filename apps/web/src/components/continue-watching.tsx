@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CarouselRail } from "@/components/carousel-rail";
-import { getGuestProgress, type GuestProgress } from "@/lib/guest/storage";
+import {
+  getGuestProgress,
+  removeGuestProgress,
+  type GuestProgress,
+} from "@/lib/guest/storage";
 
 const MAX_ITEMS = 5;
 
@@ -30,6 +34,7 @@ function guestToItem(g: GuestProgress): ContinueItem {
 /** Last 3–5 watched titles — open watch page at the saved episode. */
 export function ContinueWatching() {
   const [items, setItems] = useState<ContinueItem[]>([]);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +90,22 @@ export function ContinueWatching() {
     };
   }, []);
 
+  async function dismiss(shikimoriId: number) {
+    if (busyId != null) return;
+    setBusyId(shikimoriId);
+    removeGuestProgress(shikimoriId);
+    setItems((prev) => prev.filter((x) => x.shikimoriId !== shikimoriId));
+    try {
+      await fetch(`/api/progress?shikimoriId=${shikimoriId}`, {
+        method: "DELETE",
+      });
+    } catch {
+      /* local already cleared */
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (!items.length) return null;
 
   return (
@@ -97,25 +118,36 @@ export function ContinueWatching() {
 
       <CarouselRail ariaLabel="Продолжить просмотр">
         {items.map((item) => (
-          <Link
-            key={item.shikimoriId}
-            href={`/watch/${item.slug}/${item.episode}`}
-            className="anime-card"
-          >
-            <div className="anime-card-poster-wrapper">
-              {item.poster ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.poster}
-                  alt=""
-                  className="anime-card-poster"
-                  loading="lazy"
-                />
-              ) : null}
-              <div className="anime-card-score">эп {item.episode}</div>
-            </div>
-            <p className="anime-card-title">{item.title}</p>
-          </Link>
+          <div key={item.shikimoriId} className="anime-card cw-card">
+            <button
+              type="button"
+              className="cw-dismiss"
+              aria-label={`Убрать «${item.title}» из продолжить просмотр`}
+              disabled={busyId === item.shikimoriId}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                void dismiss(item.shikimoriId);
+              }}
+            >
+              ×
+            </button>
+            <Link href={`/watch/${item.slug}/${item.episode}`} className="cw-card-link">
+              <div className="anime-card-poster-wrapper">
+                {item.poster ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.poster}
+                    alt=""
+                    className="anime-card-poster"
+                    loading="lazy"
+                  />
+                ) : null}
+                <div className="anime-card-score">эп {item.episode}</div>
+              </div>
+              <p className="anime-card-title">{item.title}</p>
+            </Link>
+          </div>
         ))}
       </CarouselRail>
     </section>
