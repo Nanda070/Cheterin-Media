@@ -79,8 +79,9 @@ Discord Rich Presence из браузерного сайта не поддерж
 локального Discord-клиента и desktop-приложения/IPC, а не веб-страницы.
 
 Отдельный systemd-процесс `chetmedia-discord-presence` поддерживает статус самого бота через
-Discord Gateway: **Watching «аниме на chetmedia.com»**. Он использует только
-`DISCORD_BOT_TOKEN` из production `.env.local`; это не пользовательский Rich Presence.
+Discord Gateway. Он циклично показывает названия аниме и варианты ChetMedia каждые 2–5 минут,
+например **Watching «Наруто» · chetmedia.com**. Он использует только `DISCORD_BOT_TOKEN` из
+production `.env.local`; это не пользовательский Rich Presence.
 
 ## Сообщество и возраст
 
