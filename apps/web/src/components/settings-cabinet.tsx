@@ -746,7 +746,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a href="/api/auth/telegram" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                <a href="/auth/telegram" className="btn btn-primary !rounded-xl !px-5 text-sm">
                   {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
                 </a>
                 {user.telegramId ? (

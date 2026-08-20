@@ -312,7 +312,7 @@ export function AuthForm({
           <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
             Войти через Discord
           </a>
-          <a href="/api/auth/telegram" className="btn btn-ghost w-full !rounded-xl">
+          <a href="/auth/telegram" className="btn btn-ghost w-full !rounded-xl">
             Войти через Telegram
           </a>
         </div>
