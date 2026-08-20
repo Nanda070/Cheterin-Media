@@ -650,6 +650,19 @@ a {
   flex: none;
 }
 
+/* After the grid in document flow; never overlay posters (virtualizer used to collapse height). */
+.catalog-pagination {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+@media (max-width: 767px) {
+  .catalog-pagination {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .anime-card-poster-wrapper {
   position: relative;
   width: 100%;

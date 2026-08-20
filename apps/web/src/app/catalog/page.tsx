@@ -182,7 +182,10 @@ export default async function CatalogPage({
         />
       </div>
       {!useLiveSearch && (page > 1 || hasNext) ? (
-        <div className="mt-8 flex items-center justify-center gap-3">
+        <nav
+          className="catalog-pagination mt-8 flex items-center justify-center gap-3"
+          aria-label="Страницы каталога"
+        >
           {page > 1 ? (
             <Link href={pageHref(page - 1)} className="btn btn-ghost text-sm font-bold">
               ← Назад
@@ -199,7 +202,7 @@ export default async function CatalogPage({
               Дальше →
             </Link>
           ) : null}
-        </div>
+        </nav>
       ) : null}
     </div>
   );
