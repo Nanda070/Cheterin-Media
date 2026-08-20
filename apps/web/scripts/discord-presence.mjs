@@ -8,7 +8,7 @@ if (!token) {
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-client.once("ready", () => {
+client.once("clientReady", () => {
   client.user.setPresence({
     activities: [{ name: "аниме на chetmedia.com", type: ActivityType.Watching }],
     status: "online",
