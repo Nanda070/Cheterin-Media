@@ -1,0 +1,12 @@
+[Unit]
+Description=Run ChetMedia queued jobs every ten minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=45s
+Persistent=true
+Unit=chetmedia-jobs.service
+
+[Install]
+WantedBy=timers.target
