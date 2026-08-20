@@ -13,11 +13,8 @@ type Tab = {
 };
 
 /** Cap at 5: Home + Catalog + Cabinet are fixed; fill remaining slots by priority. */
-function buildTabs(shortsEnabled: boolean, threadsEnabled: boolean): Tab[] {
+function buildTabs(threadsEnabled: boolean): Tab[] {
   const mid: Tab[] = [];
-  if (shortsEnabled) {
-    mid.push({ href: "/shorts", label: "Шортс", icon: <ShortsIcon /> });
-  }
   if (threadsEnabled) {
     mid.push({ href: "/threads", label: "Чредс", icon: <ThreadsIcon /> });
   }
@@ -50,14 +47,12 @@ function onTabNavigate(href: string) {
 }
 
 export function MobileTabbar({
-  shortsEnabled = true,
   threadsEnabled = true,
 }: {
-  shortsEnabled?: boolean;
   threadsEnabled?: boolean;
 }) {
   const pathname = usePathname();
-  const tabs = buildTabs(shortsEnabled, threadsEnabled);
+  const tabs = buildTabs(threadsEnabled);
 
   return (
     <nav className="mobile-tabbar" aria-label="Основная навигация">
@@ -135,15 +130,6 @@ function CalendarIcon() {
         strokeWidth="2"
         strokeLinecap="round"
       />
-    </svg>
-  );
-}
-
-function ShortsIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-      <rect x="7" y="2" width="10" height="20" rx="3" stroke="currentColor" strokeWidth="2" />
-      <path d="M10 9l5 3-5 3V9z" fill="currentColor" />
     </svg>
   );
 }

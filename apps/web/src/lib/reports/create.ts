@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { comments, reports, shorts, threads } from "@/lib/db/schema";
+import { comments, reports, threads } from "@/lib/db/schema";
 import {
   isReportReason,
   type ReportTargetType,
@@ -41,15 +41,6 @@ export function createReport(opts: {
         status: 400,
         message: "Нельзя пожаловаться на свой комментарий",
       };
-    }
-  } else if (opts.targetType === "short") {
-    const short = db
-      .select()
-      .from(shorts)
-      .where(eq(shorts.publicId, targetId))
-      .get();
-    if (!short || short.status === "deleted") {
-      return { ok: false, error: "not_found", status: 404 };
     }
   } else if (opts.targetType === "thread") {
     const thread = db

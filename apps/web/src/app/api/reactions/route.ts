@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { contentReactions } from "@/lib/db/schema";
 
-const VALID_TYPES = new Set(["thread", "short"]);
+const VALID_TYPES = new Set(["thread"]);
 const DEFAULT_EMOJI = "❤️";
 
 function parseTarget(url: string) {
@@ -12,7 +12,7 @@ function parseTarget(url: string) {
   const targetType = params.get("targetType") || "";
   const targetId = (params.get("targetId") || "").trim();
   if (!VALID_TYPES.has(targetType) || !targetId) return null;
-  return { targetType: targetType as "thread" | "short", targetId };
+  return { targetType: targetType as "thread", targetId };
 }
 
 function parseBody(body: {
@@ -24,7 +24,7 @@ function parseBody(body: {
   const targetId = (body.targetId || "").trim();
   if (!VALID_TYPES.has(targetType) || !targetId) return null;
   const emoji = (body.emoji || DEFAULT_EMOJI).trim() || DEFAULT_EMOJI;
-  return { targetType: targetType as "thread" | "short", targetId, emoji };
+  return { targetType: targetType as "thread", targetId, emoji };
 }
 
 export async function GET(req: Request) {

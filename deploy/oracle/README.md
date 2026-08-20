@@ -276,27 +276,6 @@ On ~1GB RAM, add swap and/or `NODE_OPTIONS=--max-old-space-size=2048` / `npm run
 
 Админ локально: `npm run create-admin` из `apps/web` (под user `chetmedia`, с тем же env).
 
-### Shorts auto-crawl (МСК)
-
-Расписание (час/минута МСК) задаётся в **/admin/shorts**. На VM нужен тик cron:
-
-1. В `.env.local` задай `YOUTUBE_API_KEY` и `CRON_SECRET`.
-2. Включи timer:
-
-```bash
-sudo cp /opt/chetmedia/deploy/oracle/systemd/chetmedia-shorts-cron.* /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now chetmedia-shorts-cron.timer
-```
-
-Или crontab (каждую минуту / каждые 15 мин):
-
-```bash
-curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/shorts/cron
-```
-
-Тик чистит ролики старше 24 часов и, если по расписанию МСК пора и сегодня ещё не собирали — запускает crawl.
-
 ---
 
 ## Архитектура
@@ -317,7 +296,5 @@ Internet → OCI SL/NSG → ufw → nginx :80/:443
 | `deploy/oracle/.env.production.example` | шаблон секретов |
 | `deploy/oracle/systemd/chetmedia-web.service` | `next start` :3000 |
 | `deploy/oracle/systemd/chetmedia-bridge.service` | `server.py` :5055 |
-| `deploy/oracle/systemd/chetmedia-shorts-cron.service` | curl tick → `/api/shorts/cron` |
-| `deploy/oracle/systemd/chetmedia-shorts-cron.timer` | каждые 5 мин |
 | `deploy/oracle/nginx/chetmedia.conf` | reverse proxy + HLS timeouts |
 | `deploy/oracle/nginx/websocket-map.conf` | `$connection_upgrade` map |

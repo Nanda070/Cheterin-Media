@@ -5,14 +5,12 @@ import { rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { backgroundJobs } from "@/lib/db/schema";
 import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
-import { purgeExpiredShorts } from "@/lib/shorts/purge";
 import { warmResolveCacheForTopTitles } from "@/lib/watch/resolve-warmup";
 
 export type JobType =
   | "catalog_refresh"
   | "catalog_warmup"
   | "resolve_warmup"
-  | "shorts_purge"
   | "notify_new_episodes";
 
 const MAX_ATTEMPTS = 3;
@@ -68,10 +66,6 @@ async function runJob(type: string): Promise<void> {
   }
   if (type === "notify_new_episodes") {
     await detectAndNotifyNewEpisodes();
-    return;
-  }
-  if (type === "shorts_purge") {
-    purgeExpiredShorts(new Date());
     return;
   }
   throw new Error(`unknown_job:${type}`);

@@ -19,7 +19,6 @@ function formatDate(iso: string) {
 
 const TYPE_LABEL: Record<string, string> = {
   comment: "Комментарий",
-  short: "Шортс",
   thread: "Чредс",
 };
 

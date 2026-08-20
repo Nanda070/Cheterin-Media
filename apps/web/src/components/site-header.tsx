@@ -8,10 +8,8 @@ import { SiteHeaderActions } from "@/components/site-header-actions";
 import { UserMenu } from "@/components/user-menu";
 
 export async function SiteHeader({
-  shortsEnabled = true,
   threadsEnabled = true,
 }: {
-  shortsEnabled?: boolean;
   threadsEnabled?: boolean;
 }) {
   const user = await getCurrentUser();
@@ -43,7 +41,6 @@ export async function SiteHeader({
             <RandomAnimeButton />
             <SiteHeaderActions
               user={userPayload}
-              shortsEnabled={shortsEnabled}
               threadsEnabled={threadsEnabled}
             />
           </div>

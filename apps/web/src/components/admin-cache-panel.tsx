@@ -63,7 +63,7 @@ export function AdminCachePanel() {
     });
   }
 
-  function enqueue(type: "catalog_refresh" | "catalog_warmup" | "resolve_warmup" | "shorts_purge") {
+  function enqueue(type: "catalog_refresh" | "catalog_warmup" | "resolve_warmup") {
     setMsg(null);
     setError(null);
     startTransition(async () => {
@@ -132,14 +132,6 @@ export function AdminCachePanel() {
           onClick={() => enqueue("resolve_warmup")}
         >
           Job: resolve_warmup
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost text-sm"
-          disabled={pending}
-          onClick={() => enqueue("shorts_purge")}
-        >
-          Job: shorts_purge
         </button>
       </div>
       {msg ? <p className="mt-3 text-sm text-[var(--success)]">{msg}</p> : null}

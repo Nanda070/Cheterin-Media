@@ -94,7 +94,6 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const shortsEnabled = isFeatureEnabled("shorts");
   const threadsEnabled = isFeatureEnabled("threads");
 
   return (
@@ -104,10 +103,10 @@ export default async function RootLayout({
     >
       <body className="flex min-h-screen flex-col antialiased">
         <NavProgress />
-        <SiteHeader shortsEnabled={shortsEnabled} threadsEnabled={threadsEnabled} />
+        <SiteHeader threadsEnabled={threadsEnabled} />
         <main className="relative z-10 flex-1">{children}</main>
         <SiteFooter />
-        <MobileTabbar shortsEnabled={shortsEnabled} threadsEnabled={threadsEnabled} />
+        <MobileTabbar threadsEnabled={threadsEnabled} />
         <WhatsNewBanner />
         <PwaRegister />
       </body>

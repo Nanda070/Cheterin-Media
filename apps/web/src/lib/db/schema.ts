@@ -405,7 +405,7 @@ export const contentReactions = sqliteTable(
 /** SQLite-backed background jobs (catalog refresh / warmup / purge). */
 export const backgroundJobs = sqliteTable("background_jobs", {
   id: text("id").primaryKey(),
-  type: text("type").notNull(), // catalog_refresh | catalog_warmup | resolve_warmup | shorts_purge
+  type: text("type").notNull(), // catalog_refresh | catalog_warmup | resolve_warmup | notify_new_episodes
   payload: text("payload"),
   status: text("status").notNull().default("pending"), // pending | running | done | failed
   attempts: integer("attempts").notNull().default(0),

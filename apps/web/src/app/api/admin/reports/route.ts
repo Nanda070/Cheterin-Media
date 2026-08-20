@@ -6,7 +6,6 @@ import {
   commentReports,
   comments,
   reports,
-  shorts,
   threads,
   users,
 } from "@/lib/db/schema";
@@ -60,10 +59,6 @@ function listUnified(status: string | null): AdminUnifiedReport[] {
       const c = db.select().from(comments).where(eq(comments.id, r.targetId)).get();
       preview = c?.body?.slice(0, 200) || "(комментарий удалён)";
       href = c ? `/anime/${c.slug || c.shikimoriId}` : null;
-    } else if (targetType === "short") {
-      const s = db.select().from(shorts).where(eq(shorts.publicId, r.targetId)).get();
-      preview = s?.title || r.targetId;
-      href = `/shorts?id=${encodeURIComponent(r.targetId)}`;
     } else if (targetType === "thread") {
       const t = db.select().from(threads).where(eq(threads.publicId, r.targetId)).get();
       preview = t?.title || r.targetId;
@@ -217,16 +212,6 @@ export async function PATCH(req: Request) {
   if (action === "hide_content" || action === "delete_comment") {
     if (report.targetType === "comment") {
       db.delete(comments).where(eq(comments.id, report.targetId)).run();
-    } else if (report.targetType === "short") {
-      db.update(shorts)
-        .set({
-          status: "disabled",
-          disabledBy: admin.id,
-          disabledReason: "report",
-          updatedAt: now,
-        })
-        .where(eq(shorts.publicId, report.targetId))
-        .run();
     } else if (report.targetType === "thread") {
       db.update(threads)
         .set({ status: "hidden" })

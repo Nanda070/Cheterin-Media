@@ -4,7 +4,7 @@ import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { createReport } from "@/lib/reports/create";
 import type { ReportTargetType } from "@/lib/reports/reasons";
 
-const TARGETS = new Set<ReportTargetType>(["thread", "comment", "short"]);
+const TARGETS = new Set<ReportTargetType>(["thread", "comment"]);
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();

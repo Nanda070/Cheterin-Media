@@ -62,7 +62,7 @@ export type AdminCommentReport = {
 
 export type AdminUnifiedReport = {
   id: string;
-  targetType: "thread" | "comment" | "short";
+  targetType: "thread" | "comment";
   targetId: string;
   preview: string;
   href: string | null;
@@ -116,40 +116,4 @@ export type AdminRoomMute = {
 export type AdminRoomDetail = AdminRoomRow & {
   messages: AdminRoomMessage[];
   mutes: AdminRoomMute[];
-};
-
-export type AdminShortRow = {
-  id: string;
-  publicId: string;
-  platform: string;
-  externalId: string;
-  title: string;
-  thumbUrl: string | null;
-  durationSec: number | null;
-  channelTitle: string | null;
-  shikimoriId: number | null;
-  animeSlug: string | null;
-  animeTitle: string | null;
-  matchScore: number | null;
-  status: string;
-  publishedAt: string;
-  openReports: number;
-};
-
-export type AdminShortReport = {
-  id: string;
-  shortId: string;
-  publicId: string;
-  reason: string | null;
-  status: string;
-  createdAt: string;
-  reporterUserId: string | null;
-};
-
-export type AdminShortsSettings = {
-  crawlEnabled: boolean;
-  crawlHourMsk: number;
-  crawlMinuteMsk: number;
-  lastCrawlDateMsk: string | null;
-  updatedAt: string;
 };

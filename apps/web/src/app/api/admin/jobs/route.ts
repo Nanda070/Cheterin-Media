@@ -6,7 +6,6 @@ const VALID_TYPES = new Set<JobType>([
   "catalog_refresh",
   "catalog_warmup",
   "resolve_warmup",
-  "shorts_purge",
   "notify_new_episodes",
 ]);
 
