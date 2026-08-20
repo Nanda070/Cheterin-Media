@@ -30,24 +30,6 @@ export default function TelegramLoginPage() {
             Вход через Telegram временно не настроен. Попробуйте другой способ входа.
           </p>
         )}
-
-        <div className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-sm leading-relaxed text-[var(--muted)]">
-          <p className="font-medium text-[var(--foreground)]">Ошибка «Bot domain invalid»?</p>
-          <p className="mt-1">
-            Владелец бота должен открыть{" "}
-            <a
-              href="https://t.me/BotFather"
-              target="_blank"
-              rel="noreferrer"
-              className="text-[var(--accent)] hover:underline"
-            >
-              @BotFather
-            </a>
-            , выполнить <code>/setdomain</code>, выбрать <code>@ChetMedia_bot</code> и указать{" "}
-            <code>chetmedia.com</code>. Сайт должен перенаправлять <code>www.chetmedia.com</code> на
-            этот основной домен.
-          </p>
-        </div>
       </main>
     </div>
   );
