@@ -26,7 +26,9 @@ export function AuthForm({
   const [cooldown, setCooldown] = useState(0);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const needs2fa = Boolean(state.needs2fa && state.pendingUserId);
+  const needs2fa = Boolean(
+    state.needs2fa && (state.pendingUserId || state.pendingChallengeId),
+  );
   const showPasswordHints =
     mode === "register" && !needs2fa && (passwordFocused || password.length > 0);
   const passwordChecks = passwordRequirementStatus(password);

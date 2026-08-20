@@ -32,7 +32,9 @@ export async function createTelegramTwoFactorChallenge(input: {
       ),
     )
     .get();
-  if (recent) return { id: "", error: "Код уже отправлен. Подожди минуту." };
+  if (recent) {
+    return { id: recent.id };
+  }
 
   const code = newCode();
   const id = crypto.randomUUID();
