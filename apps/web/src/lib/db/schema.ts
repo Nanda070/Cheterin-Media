@@ -544,6 +544,17 @@ export const telegramTwoFactorCodes = sqliteTable("telegram_two_factor_codes", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+/** One-time deep-link tokens to bind Telegram via the bot (no Login Widget). */
+export const telegramLinkCodes = sqliteTable("telegram_link_codes", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 /**
  * Unified content reports (thread | comment | short).
  * Legacy comment_reports / short_reports remain for older rows.

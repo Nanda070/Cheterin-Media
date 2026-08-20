@@ -7,6 +7,7 @@ import {
   changePasswordAction,
   clearAvatarAction,
   confirmTotpSetupAction,
+  createTelegramLinkAction,
   disableTotpAction,
   regenerateBackupCodesAction,
   requestEmailChangeAction,
@@ -742,13 +743,26 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   </span>
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-2)]">
-                  Для личных уведомлений после привязки открой бота и нажми Start.
+                  Привязка через бота: без входа в аккаунт Telegram на сайте. Открой ссылку и
+                  нажми Start.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a href="/auth/telegram" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                <button
+                  type="button"
+                  className="btn btn-primary !rounded-xl !px-5 text-sm"
+                  onClick={async () => {
+                    const result = await createTelegramLinkAction();
+                    if (result.deepLink) {
+                      window.open(result.deepLink, "_blank", "noopener,noreferrer");
+                      router.refresh();
+                      return;
+                    }
+                    window.alert(result.error || "Не удалось создать ссылку");
+                  }}
+                >
                   {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
-                </a>
+                </button>
                 {user.telegramId ? (
                   <form
                     action={async () => {

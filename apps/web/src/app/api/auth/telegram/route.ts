@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl } from "@/lib/site-url";
 
-/**
- * Backward-compatible entrypoint for old links. The login UI lives outside
- * `/api` so users do not mistake the Telegram widget for an API response.
- */
+/** Old Login Widget entry — Telegram no longer logs users into site accounts. */
 export async function GET() {
-  return NextResponse.redirect(absoluteUrl("/auth/telegram"));
+  return NextResponse.redirect(absoluteUrl("/settings?tab=links"));
 }

@@ -496,6 +496,16 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_telegram_two_factor_user
       ON telegram_two_factor_codes(user_id, created_at);
 
+    CREATE TABLE IF NOT EXISTS telegram_link_codes (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_telegram_link_user
+      ON telegram_link_codes(user_id, created_at);
+
     CREATE TABLE IF NOT EXISTS reports (
       id TEXT PRIMARY KEY NOT NULL,
       target_type TEXT NOT NULL,

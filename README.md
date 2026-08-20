@@ -56,10 +56,10 @@
 
 ## Telegram и Discord
 
-Вход через Telegram использует Telegram Login Widget. В `apps/web/.env.local` (и production
-`EnvironmentFile`) укажите `TELEGRAM_BOT_TOKEN` и `TELEGRAM_BOT_USERNAME`; в @BotFather задайте
-домен виджета, совпадающий с hostname `SITE_URL`. Чтобы получать личные Telegram-уведомления,
-пользователь должен сначала нажать **Start** у бота.
+Telegram **не** используется для входа на сайт (никакого Login Widget / Confirm в Telegram).
+Привязка: в кабинете «Привязки» → «Привязать Telegram» → открывается бот → Start.
+Нужны `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` и webhook на
+`https://chetmedia.com/api/telegram/webhook` (секрет `TELEGRAM_WEBHOOK_SECRET`).
 
 Для Discord-входа нужны `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` и redirect URI. Для личных
 уведомлений добавьте бота на сервер/в приложение и задайте `DISCORD_BOT_TOKEN`; доставка зависит

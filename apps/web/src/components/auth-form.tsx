@@ -308,12 +308,9 @@ export function AuthForm({
       </button>
 
       {!needs2fa ? (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2">
           <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
             Войти через Discord
-          </a>
-          <a href="/auth/telegram" className="btn btn-ghost w-full !rounded-xl">
-            Войти через Telegram
           </a>
         </div>
       ) : null}

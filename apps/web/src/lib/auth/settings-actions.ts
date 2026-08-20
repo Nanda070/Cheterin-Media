@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hashPassword, validatePassword, verifyPassword } from "@/lib/auth/password";
 import { getCurrentUser } from "@/lib/auth/session";
+import { createTelegramLinkCode } from "@/lib/auth/telegram-link";
 import {
   generateBackupCodes,
   generateTotpSecret,
@@ -342,12 +343,34 @@ export async function unlinkTelegramAction(): Promise<SettingsState> {
 
   getDb()
     .update(users)
-    .set({ telegramId: null, telegramUsername: null, updatedAt: new Date() })
+    .set({
+      telegramId: null,
+      telegramUsername: null,
+      telegram2faEnabled: false,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, user.id))
     .run();
 
   revalidatePath("/settings");
   return { ok: true, message: "Telegram отвязан" };
+}
+
+/** Create a one-time bot deep link — Telegram is bound via /start, not Login Widget. */
+export async function createTelegramLinkAction(): Promise<
+  SettingsState & { deepLink?: string }
+> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+  const created = createTelegramLinkCode(user.id);
+  if (!created) {
+    return { error: "Telegram-бот не настроен на сервере" };
+  }
+  return {
+    ok: true,
+    deepLink: created.deepLink,
+    message: "Открой бота по ссылке и нажми Start — аккаунт привяжется без входа через Telegram.",
+  };
 }
 
 export async function updateExternalEpisodeNotificationsAction(
