@@ -94,13 +94,22 @@ systemctl restart "${SERVICES[@]}"
 echo "==> status"
 systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime --no-pager || true
 
-echo "==> nginx site copy"
+echo "==> nginx site"
 if [[ ! -f "$NGINX_SRC" ]]; then
   echo "Missing $NGINX_SRC — skip nginx update." >&2
+elif [[ -f "$NGINX_DST" ]] && grep -q "ssl_certificate" "$NGINX_DST"; then
+  # Never overwrite certbot-managed SSL blocks with the HTTP-only repo template.
+  ts="$(date +%Y%m%d%H%M%S)"
+  cp "$NGINX_DST" "${NGINX_DST}.bak.${ts}"
+  if grep -q "location /api/proxy/hls" "$NGINX_DST"; then
+    echo "Patching HLS location → /api/proxy/ (SSL config preserved)"
+    sed -i 's|location /api/proxy/hls {|location /api/proxy/ {|' "$NGINX_DST"
+  else
+    echo "SSL nginx config present — skip full copy (template is HTTP-only)."
+  fi
+  nginx -t && systemctl reload nginx
 else
-  echo "WARNING: copying HTTP-only nginx template can wipe SSL listen/ssl_certificate" \
-    "blocks managed by certbot. Re-run: certbot --nginx -d chetmedia.com -d www.chetmedia.com" \
-    "if HTTPS breaks after reload."
+  echo "Installing nginx site from template (no SSL yet — run certbot after DNS)."
   cp "$NGINX_SRC" "$NGINX_DST"
   nginx -t && systemctl reload nginx
 fi
