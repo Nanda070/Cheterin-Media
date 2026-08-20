@@ -373,22 +373,47 @@ export async function createTelegramLinkAction(): Promise<
   };
 }
 
-export async function updateExternalEpisodeNotificationsAction(
+export async function updateTelegramEpisodeNotificationsAction(
   enabled: boolean,
 ): Promise<SettingsState> {
   const user = await getCurrentUser();
   if (!user) return { error: "Нужен вход" };
+  if (enabled && !user.telegramId) {
+    return { error: "Сначала привяжи Telegram" };
+  }
 
   getDb()
     .update(users)
-    .set({ externalEpisodeNotifications: enabled, updatedAt: new Date() })
+    .set({ telegramEpisodeNotifications: enabled, updatedAt: new Date() })
     .where(eq(users.id, user.id))
     .run();
 
   revalidatePath("/settings");
   return {
     ok: true,
-    message: enabled ? "Уведомления о сериях включены" : "Уведомления о сериях отключены",
+    message: enabled ? "Уведомления Telegram включены" : "Уведомления Telegram выключены",
+  };
+}
+
+export async function updateDiscordEpisodeNotificationsAction(
+  enabled: boolean,
+): Promise<SettingsState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+  if (enabled && !user.discordId) {
+    return { error: "Сначала привяжи Discord" };
+  }
+
+  getDb()
+    .update(users)
+    .set({ discordEpisodeNotifications: enabled, updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .run();
+
+  revalidatePath("/settings");
+  return {
+    ok: true,
+    message: enabled ? "Уведомления Discord включены" : "Уведомления Discord выключены",
   };
 }
 

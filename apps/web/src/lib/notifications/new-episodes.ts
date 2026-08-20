@@ -130,7 +130,8 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         userId: userLists.userId,
         telegramId: users.telegramId,
         discordId: users.discordId,
-        externalEpisodeNotifications: users.externalEpisodeNotifications,
+        telegramEpisodeNotifications: users.telegramEpisodeNotifications,
+        discordEpisodeNotifications: users.discordEpisodeNotifications,
       })
       .from(userLists)
       .innerJoin(users, eq(users.id, userLists.userId))
@@ -158,26 +159,27 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         dedupeKey,
       });
       if (id) notified += 1;
-      if (!w.externalEpisodeNotifications) continue;
       if (
-        await sendExternalEpisodeNotification({
+        w.telegramEpisodeNotifications &&
+        (await sendExternalEpisodeNotification({
           channel: "telegram",
           userId: w.userId,
           recipientId: w.telegramId,
           dedupeKey,
           text: message,
-        })
+        }))
       ) {
         externalNotified += 1;
       }
       if (
-        await sendExternalEpisodeNotification({
+        w.discordEpisodeNotifications &&
+        (await sendExternalEpisodeNotification({
           channel: "discord",
           userId: w.userId,
           recipientId: w.discordId,
           dedupeKey,
           text: message,
-        })
+        }))
       ) {
         externalNotified += 1;
       }

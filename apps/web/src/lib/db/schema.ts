@@ -14,7 +14,22 @@ export const users = sqliteTable("users", {
   telegram2faEnabled: integer("telegram_2fa_enabled", { mode: "boolean" })
     .notNull()
     .default(false),
-  /** Opt-in for direct Telegram/Discord episode alerts. */
+  /** Opt-in for direct Telegram episode alerts. */
+  telegramEpisodeNotifications: integer("telegram_episode_notifications", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
+  /** Opt-in for direct Discord episode alerts. */
+  discordEpisodeNotifications: integer("discord_episode_notifications", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
+  /**
+   * @deprecated Prefer telegram/discord episode notification flags.
+   * Kept for migration of existing rows.
+   */
   externalEpisodeNotifications: integer("external_episode_notifications", {
     mode: "boolean",
   }).notNull().default(false),

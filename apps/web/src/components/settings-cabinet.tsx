@@ -15,7 +15,8 @@ import {
   startTotpSetupAction,
   unlinkDiscordAction,
   unlinkTelegramAction,
-  updateExternalEpisodeNotificationsAction,
+  updateDiscordEpisodeNotificationsAction,
+  updateTelegramEpisodeNotificationsAction,
   updateProfileAction,
   type SettingsState,
 } from "@/lib/auth/settings-actions";
@@ -43,7 +44,8 @@ type Props = {
     telegramId: string | null;
     telegramUsername: string | null;
     telegram2faEnabled: boolean;
-    externalEpisodeNotifications: boolean;
+    telegramEpisodeNotifications: boolean;
+    discordEpisodeNotifications: boolean;
     emailPending: string | null;
     totpEnabled: boolean;
     backupCodesCount: number;
@@ -88,11 +90,23 @@ function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">{children}</span>;
 }
 
-function StatusDot({ on }: { on: boolean }) {
+function StatusDot({
+  on,
+  tone = "success",
+}: {
+  on: boolean;
+  tone?: "success" | "discord" | "telegram";
+}) {
+  const onClass =
+    tone === "discord"
+      ? "bg-[#5865F2]"
+      : tone === "telegram"
+        ? "bg-[#2AABEE]"
+        : "bg-[var(--success)]";
   return (
     <span
       className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-        on ? "bg-[var(--success)]" : "bg-white/25"
+        on ? onClass : "bg-white/25"
       }`}
       aria-hidden
     />
@@ -699,7 +713,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
             <div className="flex flex-col gap-4 border-b border-white/[.06] pb-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
-                <StatusDot on={Boolean(user.discordId)} />
+                <StatusDot on={Boolean(user.discordId)} tone="discord" />
                 <span>
                   Discord:{" "}
                   {user.discordId ? (
@@ -709,7 +723,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   )}
                 </span>
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-nowrap items-center gap-2">
                 <a href="/api/auth/discord" className="btn btn-primary !rounded-xl !px-5 text-sm">
                   {user.discordId ? "Перепривязать" : "Привязать Discord"}
                 </a>
@@ -728,26 +742,20 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               </div>
             </div>
             <div className="flex flex-col gap-4 border-b border-white/[.06] py-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
-                  <StatusDot on={Boolean(user.telegramId)} />
-                  <span>
-                    Telegram:{" "}
-                    {user.telegramId ? (
-                      <span className="text-[var(--success)]">
-                        привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}
-                      </span>
-                    ) : (
-                      <span className="text-[var(--muted-2)]">не привязан</span>
-                    )}
-                  </span>
-                </p>
-                <p className="mt-1 text-xs text-[var(--muted-2)]">
-                  Привязка через бота: без входа в аккаунт Telegram на сайте. Открой ссылку и
-                  нажми Start.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
+              <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+                <StatusDot on={Boolean(user.telegramId)} tone="telegram" />
+                <span>
+                  Telegram:{" "}
+                  {user.telegramId ? (
+                    <span className="text-[var(--success)]">
+                      привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--muted-2)]">не привязан</span>
+                  )}
+                </span>
+              </p>
+              <div className="flex flex-nowrap items-center gap-2">
                 <button
                   type="button"
                   className="btn btn-primary !rounded-xl !px-5 text-sm"
@@ -777,24 +785,39 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 ) : null}
               </div>
             </div>
-            <div className="flex flex-col gap-3 pt-5">
+            <div className="flex flex-col gap-4 pt-5">
               <div>
                 <p className="text-sm font-medium">Уведомления о новых сериях</p>
                 <p className="mt-1 text-xs text-[var(--muted)]">
-                  Отправляем в Telegram и Discord только для привязанных аккаунтов и тайтлов из
-                  «Смотрю», «Пересматриваю» или «В планах».
+                  Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В
+                  планах».
                 </p>
               </div>
               <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
+                <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
                 <input
                   type="checkbox"
-                  checked={user.externalEpisodeNotifications}
+                  checked={user.discordEpisodeNotifications}
+                  disabled={!user.discordId}
                   onChange={async (event) => {
-                    await updateExternalEpisodeNotificationsAction(event.target.checked);
+                    await updateDiscordEpisodeNotificationsAction(event.target.checked);
                     router.refresh();
                   }}
                 />
-                Получать личные уведомления в Telegram / Discord
+                Discord
+              </label>
+              <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
+                <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
+                <input
+                  type="checkbox"
+                  checked={user.telegramEpisodeNotifications}
+                  disabled={!user.telegramId}
+                  onChange={async (event) => {
+                    await updateTelegramEpisodeNotificationsAction(event.target.checked);
+                    router.refresh();
+                  }}
+                />
+                Telegram
               </label>
             </div>
           </section>

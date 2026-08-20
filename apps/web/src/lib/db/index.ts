@@ -74,6 +74,8 @@ function ensureSchema(sqlite: Database.Database) {
       telegram_id TEXT,
       telegram_username TEXT,
       telegram_2fa_enabled INTEGER NOT NULL DEFAULT 0,
+      telegram_episode_notifications INTEGER NOT NULL DEFAULT 0,
+      discord_episode_notifications INTEGER NOT NULL DEFAULT 0,
       external_episode_notifications INTEGER NOT NULL DEFAULT 0,
       role TEXT NOT NULL DEFAULT 'user',
       banned INTEGER NOT NULL DEFAULT 0,
@@ -598,6 +600,27 @@ function ensureSchema(sqlite: Database.Database) {
     "external_episode_notifications",
     "external_episode_notifications INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "telegram_episode_notifications",
+    "telegram_episode_notifications INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "discord_episode_notifications",
+    "discord_episode_notifications INTEGER NOT NULL DEFAULT 0",
+  );
+  // One-time copy from the legacy combined flag into per-channel flags.
+  sqlite.exec(`
+    UPDATE users
+    SET telegram_episode_notifications = 1,
+        discord_episode_notifications = 1
+    WHERE external_episode_notifications = 1
+      AND telegram_episode_notifications = 0
+      AND discord_episode_notifications = 0
+  `);
   createIndexIfMissing(
     sqlite,
     "CREATE UNIQUE INDEX IF NOT EXISTS users_telegram_id_unique ON users(telegram_id) WHERE telegram_id IS NOT NULL",
