@@ -12,6 +12,18 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-08-21",
+    date: "2026-08-21",
+    title: "Telegram, Discord и уведомления",
+    items: [
+      "Привязка Telegram через бота (без входа в аккаунт Telegram на сайте)",
+      "2FA «По коду Telegram» при входе",
+      "Личные уведомления о новых сериях отдельно для Telegram и Discord",
+      "Статус Discord-бота: ротация «Смотрит … · chetmedia.com»",
+      "Шортсы отключены",
+    ],
+  },
+  {
     id: "2026-08-20",
     date: "2026-08-20",
     title: "Доступ из РФ и Cloudflare",
