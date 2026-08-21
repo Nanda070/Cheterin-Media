@@ -75,11 +75,14 @@ export function AnimeCard({
         <div className="anime-card-overlay">
           <div className="anime-card-info">
             {[
-              anime.episodes || anime.episodesAired ? (
-                <span key="ep" className="anime-card-info-item">
-                  {anime.episodesAired || anime.episodes} эп
-                </span>
-              ) : null,
+              (() => {
+                const ep = anime.episodesAired || anime.episodes;
+                return ep && ep > 0 ? (
+                  <span key="ep" className="anime-card-info-item">
+                    {ep} эп
+                  </span>
+                ) : null;
+              })(),
               st ? (
                 <span key="status" className={`anime-card-info-item ${st.className}`}>
                   {st.text}

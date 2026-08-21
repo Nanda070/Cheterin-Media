@@ -467,7 +467,12 @@ export default function ListPage() {
               slug: item.slug,
               title: item.title,
               poster: item.poster,
-              meta: `эп ${item.episodesWatched}${item.score ? ` · ★ ${item.score}` : ""}`,
+              meta: [
+                item.episodesWatched > 0 ? `эп ${item.episodesWatched}` : null,
+                item.score ? `★ ${item.score}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || null,
             }))}
             managing={managing}
             busyId={busyId}
