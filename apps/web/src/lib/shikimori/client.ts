@@ -141,14 +141,20 @@ async function withRestFallback(
   restPath: string,
 ): Promise<ShikimoriAnime[]> {
   try {
-    return await graphql();
+    const rows = await graphql();
+    // GraphQL search can return an empty list for a valid title while the REST
+    // endpoint still has the record. Treat that as a soft miss, not an
+    // authoritative absence — callers need episodesAired to bound playback.
+    if (rows.length) return rows;
   } catch {
-    try {
-      const rows = await shikimoriRestFetchJson<RestAnime[]>(restPath);
-      return rows.map(mapRestAnime);
-    } catch {
-      return [];
-    }
+    // REST fallback below.
+  }
+
+  try {
+    const rows = await shikimoriRestFetchJson<RestAnime[]>(restPath);
+    return rows.map(mapRestAnime);
+  } catch {
+    return [];
   }
 }
 
