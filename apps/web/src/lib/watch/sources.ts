@@ -68,6 +68,38 @@ export function honestEpisodesTotal(opts: {
   return total;
 }
 
+/**
+ * Episode count that is safe to expose in navigation.
+ *
+ * A provider's `episodes_total` may be a planned season size. Shikimori's
+ * `episodesAired`, when present, is the authoritative upper bound. Without
+ * that bound, ongoing releases use their concrete episode list only; this
+ * prevents creating links to unpublished episodes.
+ */
+export function selectableEpisodesTotal(opts: {
+  shikimoriAired?: number | null;
+  isOngoing?: boolean;
+  declared?: number | null;
+  availableOrdinals?: number[];
+  playable: boolean;
+  requestedEpisode: number;
+}) {
+  const aired = Number(opts.shikimoriAired) || 0;
+  if (aired > 0) return aired;
+
+  const available = opts.availableOrdinals?.filter(
+    (n) => Number.isFinite(n) && n > 0,
+  ) || [];
+  const maxAvailable = available.length ? Math.max(...available) : 0;
+  if (opts.isOngoing) {
+    // A resolved stream proves only the requested episode, never the declared
+    // (often planned) season total.
+    return opts.playable ? Math.max(maxAvailable, opts.requestedEpisode) : maxAvailable;
+  }
+
+  return honestEpisodesTotal(opts);
+}
+
 function sourceKey(s: WatchSource) {
   const voice = (s.voiceLabel || s.translation || "").trim();
   return `${s.provider}|${s.type || ""}|${s.quality ?? ""}|${voice}|${s.hlsUrl}`;

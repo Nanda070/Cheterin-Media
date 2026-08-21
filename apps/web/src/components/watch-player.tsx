@@ -420,6 +420,7 @@ export function WatchPlayer({
   poster,
   episode,
   episodesTotal: episodesTotalProp,
+  episodeLimit,
   sources: sourcesProp,
   bridgeOk,
   roomCode,
@@ -432,6 +433,8 @@ export function WatchPlayer({
   poster?: string | null;
   episode: number;
   episodesTotal: number;
+  /** Confirmed aired ceiling; provider metadata may contain a planned total. */
+  episodeLimit?: number;
   sources: WatchSource[];
   bridgeOk: boolean;
   roomCode?: string;
@@ -674,7 +677,7 @@ export function WatchPlayer({
     const deep = parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
-  }, [sourcesProp, episodesTotalProp, resolveQuery, bridgeOk, episode, slug]);
+  }, [sourcesProp, episodesTotalProp, episodeLimit, resolveQuery, bridgeOk, episode, slug]);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
   // Also re-runs from the empty-state player switcher (resolveNonce / preferProvider).
@@ -777,14 +780,15 @@ export function WatchPlayer({
         });
       }
       // Always raise episode total from multi-provider resolve.
-      setEpisodesTotal((prev) =>
-        honestEpisodesTotal({
+      setEpisodesTotal((prev) => {
+        const total = honestEpisodesTotal({
           declared: Math.max(prev, data.episodes_total || 0),
           availableOrdinals: data.episodes_available || [],
           playable: incoming.length > 0,
           requestedEpisode: episode,
-        }),
-      );
+        });
+        return episodeLimit && episodeLimit > 0 ? Math.min(total, episodeLimit) : total;
+      });
     };
 
     if (cachedResult) {
@@ -833,6 +837,7 @@ export function WatchPlayer({
     resolveQuery?.kind,
     resolveQuery?.year,
     resolveQuery?.skipAnilibria,
+    episodeLimit,
     episode,
     slug,
     resolveNonce,

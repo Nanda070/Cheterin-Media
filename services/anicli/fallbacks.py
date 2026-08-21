@@ -782,27 +782,13 @@ def prefer_direct(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # ── Alloha ───────────────────────────────────────────────────────────────────
 
 
-def _walk_urls(node: Any, out: list[str]) -> None:
-    if isinstance(node, dict):
-        for k, v in node.items():
-            key = str(k).lower()
-            if isinstance(v, str) and v.startswith(("http://", "https://", "//")):
-                if any(
-                    x in key
-                    for x in ("iframe", "url", "link", "file", "hls", "src", "video", "stream")
-                ) or any(
-                    x in v.lower() for x in (".m3u8", ".mp4", "iframe", "player", "embed")
-                ):
-                    out.append(v)
-            else:
-                _walk_urls(v, out)
-    elif isinstance(node, list):
-        for item in node:
-            _walk_urls(item, out)
-
-
 def _alloha_pick_episode(data: dict[str, Any], episode: int) -> tuple[list[dict[str, Any]], Optional[str]]:
-    """Return (sources, iframe_fallback) from Alloha payload."""
+    """Return sources for exactly ``episode`` from an Alloha season map.
+
+    Alloha payloads often contain a title-level iframe or URLs for several
+    episodes. They are not episode-specific and must never be used as a
+    fallback: doing so can make a request for episode 9 play episode 6.
+    """
     sources: list[dict[str, Any]] = []
     iframe: Optional[str] = None
 
@@ -888,21 +874,6 @@ def _alloha_pick_episode(data: dict[str, Any], episode: int) -> tuple[list[dict[
                     iframe = iframe or iframe_url
             if sources or iframe:
                 break
-
-    if not sources and not iframe:
-        found: list[str] = []
-        _walk_urls(data, found)
-        for u in found:
-            abs_u = _abs_url(u) or u
-            low = abs_u.lower()
-            if ".m3u8" in low or ".mp4" in low:
-                sources.append(_source("alloha", "Alloha", abs_u))
-            elif "iframe" in low or "embed" in low or "player" in low:
-                iframe = iframe or abs_u
-
-    top_iframe = data.get("iframe") if isinstance(data.get("iframe"), str) else None
-    if top_iframe and not sources:
-        iframe = iframe or top_iframe
 
     return sources, iframe
 
@@ -1100,8 +1071,6 @@ def resolve_alloha(
     token_movie = str(data.get("token_movie") or data.get("token") or "")
     if token_movie and alloha_secret():
         translations = _alloha_episode_translations(data, episode)
-        if not translations:
-            translations = [("1", "Alloha")]
         direct_all: list[dict[str, Any]] = []
         for tr_id, tr_name in translations:
             direct_all.extend(

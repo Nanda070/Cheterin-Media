@@ -14,13 +14,13 @@ import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
   anicliToAnime,
-  episodesTotalFromDetail,
   fetchAnicliRelease,
   fetchProviderLookup,
   parseCatalogSlug,
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
+import { selectableEpisodesTotal } from "@/lib/watch/sources";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
 import { preferFullSizePoster } from "@/lib/media";
@@ -76,7 +76,11 @@ async function softEnrichShiki(
       return null;
     }
   }
-  const needsMeta = anime.score == null || !anime.genres?.length;
+  // Ongoing provider cards commonly expose a planned `episodes_total`. Fetch
+  // Shikimori even when visual metadata is complete so `episodesAired` can
+  // safely bound the selector.
+  const needsMeta =
+    anime.score == null || !anime.genres?.length || Boolean(card?.is_ongoing);
   if (!needsMeta) return null;
   return softFetchAnimeByTitles(titles);
 }
@@ -109,16 +113,19 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
     const fromEps = detail.episodes
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
-    // Never invent a default season length — empty AniLiberty lists must stay empty.
-    // Long-runners (One Piece etc.) often have only a few eps on AniLibria while
-    // Shikimori / other sources know the full aired count — take the max.
-    const episodeCount = Math.max(
-      detail.release.episodes_total || 0,
-      episodesTotalFromDetail(detail),
-      fromEps.length ? Math.max(...fromEps) : 0,
-      shiki?.episodesAired || 0,
-      shiki?.episodes || 0,
-    );
+    const episodeCount = selectableEpisodesTotal({
+      // `episodes_total` is frequently the planned season size. Do not let it
+      // create watch links beyond Shikimori's confirmed aired episode count.
+      shikimoriAired: shiki?.episodesAired,
+      isOngoing:
+        shiki?.status === "ongoing" ||
+        shiki?.status === "airing" ||
+        Boolean(detail.release.is_ongoing),
+      declared: detail.release.episodes_total,
+      availableOrdinals: fromEps,
+      playable: false,
+      requestedEpisode: 0,
+    });
     return {
       anime,
       numericId: Number(parsed.id),
@@ -148,12 +155,16 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
       anime.russian,
     ]);
     enrichFromShiki(anime, shiki);
-    const episodeCount = Math.max(
-      card.episodes_total || 0,
-      shiki?.episodesAired || 0,
-      shiki?.episodes || 0,
-      1,
-    );
+    const episodeCount = selectableEpisodesTotal({
+      shikimoriAired: shiki?.episodesAired,
+      isOngoing:
+        shiki?.status === "ongoing" ||
+        shiki?.status === "airing" ||
+        Boolean(card.is_ongoing),
+      declared: card.episodes_total,
+      playable: false,
+      requestedEpisode: 0,
+    });
     return {
       anime,
       numericId: Number(parsed.id) || 0,
@@ -172,7 +183,8 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
   return {
     anime,
     numericId: Number(parsed.id),
-    episodeCount: anime.episodesAired || anime.episodes || 12,
+    // Never invent a conventional 12-episode season when metadata is absent.
+    episodeCount: anime.episodesAired || anime.episodes || 0,
     source: parsed.source,
     releaseId: parsed.id,
     shikimoriId: parsed.id,
