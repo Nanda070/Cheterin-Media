@@ -1,6 +1,14 @@
 import { eq } from "drizzle-orm";
+import { isTeam404Member } from "@/lib/auth/team";
 import { getDb } from "@/lib/db";
-import { userStreaks } from "@/lib/db/schema";
+import { userStreaks, users } from "@/lib/db/schema";
+
+const NANDA_STREAK = 404;
+
+function nandaStreakOverride(userId: string): boolean {
+  const user = getDb().select().from(users).where(eq(users.id, userId)).get();
+  return Boolean(user && isTeam404Member(user));
+}
 
 /** Minimum seconds of progress in one update to count as a streak day. */
 export const STREAK_MIN_SECONDS = 120;
@@ -33,6 +41,38 @@ export type StreakSnapshot = {
  * Call when: episode advanced OR seconds >= STREAK_MIN_SECONDS.
  */
 export function recordWatchStreak(userId: string): StreakSnapshot {
+  if (nandaStreakOverride(userId)) {
+    const db = getDb();
+    const today = mskDateString();
+    const now = new Date();
+    const row = db.select().from(userStreaks).where(eq(userStreaks.userId, userId)).get();
+    if (!row) {
+      db.insert(userStreaks)
+        .values({
+          userId,
+          currentStreak: NANDA_STREAK,
+          longestStreak: NANDA_STREAK,
+          lastActiveDate: today,
+          updatedAt: now,
+        })
+        .run();
+    } else {
+      db.update(userStreaks)
+        .set({
+          currentStreak: NANDA_STREAK,
+          longestStreak: Math.max(row.longestStreak, NANDA_STREAK),
+          lastActiveDate: today,
+          updatedAt: now,
+        })
+        .where(eq(userStreaks.userId, userId))
+        .run();
+    }
+    return {
+      currentStreak: NANDA_STREAK,
+      longestStreak: NANDA_STREAK,
+      lastActiveDate: today,
+    };
+  }
   const db = getDb();
   const today = mskDateString();
   const now = new Date();
@@ -81,6 +121,13 @@ export function recordWatchStreak(userId: string): StreakSnapshot {
 }
 
 export function getUserStreak(userId: string): StreakSnapshot {
+  if (nandaStreakOverride(userId)) {
+    return {
+      currentStreak: NANDA_STREAK,
+      longestStreak: NANDA_STREAK,
+      lastActiveDate: mskDateString(),
+    };
+  }
   const row = getDb()
     .select()
     .from(userStreaks)

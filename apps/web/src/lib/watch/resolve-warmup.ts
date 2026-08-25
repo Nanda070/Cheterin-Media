@@ -6,7 +6,34 @@ import {
   setResolveCached,
 } from "@/lib/watch/resolve-guard";
 
-export async function warmResolveCacheForTopTitles(limit = 100): Promise<{
+function cardHasAnilibria(card: {
+  id?: unknown;
+  providers?: unknown;
+  primary_provider?: unknown;
+  slug?: unknown;
+}): boolean {
+  const providers = Array.isArray(card.providers)
+    ? card.providers.map((p) => String(p).toLowerCase())
+    : [];
+  if (providers.includes("anilibria")) return true;
+  if (String(card.primary_provider || "").toLowerCase() === "anilibria") return true;
+  const id = String(card.id || "");
+  if (/^al\d+$/i.test(id)) return true;
+  return /-al\d+/i.test(String(card.slug || ""));
+}
+
+function anilibriaIdFromCard(card: Record<string, unknown>): string | undefined {
+  const direct = card.anilibria_id ?? card.anilibriaId;
+  if (direct != null && String(direct).trim()) return String(direct);
+  const id = String(card.id || "");
+  const idMatch = id.match(/^al(\d+)$/i);
+  if (idMatch) return idMatch[1];
+  const slugMatch = String(card.slug || "").match(/-al(\d+)/i);
+  if (slugMatch) return slugMatch[1];
+  return undefined;
+}
+
+export async function warmResolveCacheForTopTitles(limit = 400): Promise<{
   attempted: number;
   cached: number;
   errors: number;
@@ -16,33 +43,50 @@ export async function warmResolveCacheForTopTitles(limit = 100): Promise<{
     return { attempted: 0, cached: 0, errors: 0 };
   }
 
-  const titles = snap.results.slice(0, limit);
+  const ranked = [...snap.results].sort((a, b) => {
+    const aAl = cardHasAnilibria(a) ? 0 : 1;
+    const bAl = cardHasAnilibria(b) ? 0 : 1;
+    return aAl - bAl;
+  });
+  const titles = ranked.slice(0, limit);
   let cached = 0;
   let errors = 0;
 
   for (const card of titles) {
+    const rec = card as Record<string, unknown>;
     const title =
-      (typeof card.title === "string" && card.title) ||
-      (typeof card.title_en === "string" && card.title_en) ||
+      (typeof rec.title === "string" && rec.title) ||
+      (typeof rec.title === "string" && rec.title) ||
+      (typeof rec.title_en === "string" && rec.title_en) ||
+      (typeof rec.title_en === "string" && rec.title_en) ||
       "";
     if (!title.trim()) continue;
 
     const shikimoriId =
-      typeof card.shikimori_id === "number"
-        ? card.shikimori_id
-        : typeof card.id === "number"
-          ? card.id
-          : Number(card.id);
-    const titleEn = typeof card.title_en === "string" ? card.title_en : undefined;
-    const year = typeof card.year === "number" ? card.year : undefined;
-    const kind = typeof card.type === "string" ? card.type : undefined;
+      typeof rec.shikimori_id === "number"
+        ? rec.shikimori_id
+        : typeof rec.shikimoriId === "number"
+          ? rec.shikimoriId
+          : typeof rec.id === "number"
+            ? rec.id
+            : Number(rec.id);
+    const titleEn =
+      (typeof rec.title_en === "string" && rec.title_en) ||
+      (typeof rec.titleEn === "string" && rec.titleEn) ||
+      undefined;
+    const year = typeof rec.year === "number" ? rec.year : undefined;
+    const kind =
+      (typeof rec.type === "string" && rec.type) ||
+      (typeof rec.kind === "string" && rec.kind) ||
+      undefined;
+    const anilibriaId = anilibriaIdFromCard(rec);
 
     const cacheKey = resolveCacheKey({
       title,
       title_en: titleEn || "",
       episode: 1,
       shikimori_id: Number.isFinite(shikimoriId) ? shikimoriId : "",
-      anilibria_id: "",
+      anilibria_id: anilibriaId || "",
       kind: kind || "",
       year: year != null && Number.isFinite(year) ? year : "",
       skip_anilibria: "",
@@ -54,6 +98,7 @@ export async function warmResolveCacheForTopTitles(limit = 100): Promise<{
         titleEn,
         episode: 1,
         shikimoriId: Number.isFinite(shikimoriId) ? shikimoriId : undefined,
+        anilibriaId,
         kind,
         year,
       });

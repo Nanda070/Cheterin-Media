@@ -57,11 +57,11 @@ async function runJob(type: string): Promise<void> {
     const { results, meta } = await fetchUnifiedCatalogCached({ page: 1, limit: 48 });
     if (results.length) rememberCatalogSnapshot(results, meta);
     await detectAndNotifyNewEpisodes();
-    await warmResolveCacheForTopTitles(100);
+    await warmResolveCacheForTopTitles(400);
     return;
   }
   if (type === "resolve_warmup") {
-    await warmResolveCacheForTopTitles(100);
+    await warmResolveCacheForTopTitles(400);
     return;
   }
   if (type === "notify_new_episodes") {

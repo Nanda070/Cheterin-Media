@@ -8,6 +8,7 @@ import {
   DEFAULT_LIST_STATUSES,
   type DefaultListStatus,
 } from "@/lib/lists/defaults";
+import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
 
 type ListItem = {
   id: string;
@@ -198,10 +199,15 @@ export default function ListPage() {
       .then((data) => setCatItems(data.items || []));
   }, [activeCat]);
 
+  const visibleItems = useMemo(() => {
+    if (status !== "completed") return items;
+    return groupCompletedFranchises(items);
+  }, [items, status]);
+
   const pagedItems = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
-    return items.slice(start, start + PAGE_SIZE);
-  }, [items, page]);
+    return visibleItems.slice(start, start + PAGE_SIZE);
+  }, [visibleItems, page]);
 
   const pagedHistory = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -219,23 +225,30 @@ export default function ListPage() {
         ? catItems.length
         : status === "history"
           ? historyItems.length
-          : items.length;
+          : visibleItems.length;
     return Math.max(1, Math.ceil(count / PAGE_SIZE));
-  }, [status, catItems.length, historyItems.length, items.length]);
+  }, [status, catItems.length, historyItems.length, visibleItems.length]);
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  async function removeDefault(item: ListItem) {
+  async function removeDefault(item: ListItem & { memberIds?: string[] }) {
     if (busyId) return;
     setBusyId(item.id);
+    const members =
+      item.memberIds && item.memberIds.length > 1
+        ? items.filter((x) => item.memberIds!.includes(x.id))
+        : [item];
     try {
-      const res = await fetch(`/api/lists?shikimoriId=${item.shikimoriId}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) return;
-      setItems((prev) => prev.filter((x) => x.id !== item.id));
+      for (const member of members) {
+        const res = await fetch(`/api/lists?shikimoriId=${member.shikimoriId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return;
+      }
+      const removed = new Set(members.map((x) => x.id));
+      setItems((prev) => prev.filter((x) => !removed.has(x.id)));
     } finally {
       setBusyId(null);
     }
@@ -468,7 +481,14 @@ export default function ListPage() {
               title: item.title,
               poster: item.poster,
               meta: [
-                item.episodesWatched > 0 ? `эп ${item.episodesWatched}` : null,
+                (() => {
+                  const n =
+                    "groupedCount" in item && typeof item.groupedCount === "number"
+                      ? item.groupedCount
+                      : 1;
+                  return n > 1 ? `${n} сезона` : null;
+                })() ??
+                  (item.episodesWatched > 0 ? `эп ${item.episodesWatched}` : null),
                 item.score ? `★ ${item.score}` : null,
               ]
                 .filter(Boolean)
@@ -477,7 +497,7 @@ export default function ListPage() {
             managing={managing}
             busyId={busyId}
             onRemove={(id) => {
-              const item = items.find((x) => x.id === id);
+              const item = visibleItems.find((x) => x.id === id);
               if (item) void removeDefault(item);
             }}
           />

@@ -14,6 +14,7 @@ import {
   userLists,
   users,
 } from "@/lib/db/schema";
+import { ProfileCompletedGrid } from "@/components/profile-completed-grid";
 import { getUserStreak } from "@/lib/streaks/record";
 
 const WATCH_HISTORY_LIMIT = 18;
@@ -148,7 +149,12 @@ export default async function ProfilePage({
           <Stat label="Всего в списках" value={summary.total} />
           <Stat label="Смотрю" value={summary.watching} />
           <Stat label="В планах" value={summary.planned} />
-          <Stat label="Просмотрено" value={summary.completed} />
+          <Link
+            href={`/u/${encodeURIComponent(user.username)}/list?status=completed`}
+            className="hover:opacity-80"
+          >
+            <Stat label="Просмотрено" value={summary.completed} />
+          </Link>
           {streak.currentStreak > 0 || streak.longestStreak > 0 ? (
             <Stat
               label="Серия дней"
@@ -257,49 +263,18 @@ export default async function ProfilePage({
           );
         })()}
 
-        {(() => {
-          const completed = lists
+        <ProfileCompletedGrid
+          username={user.username}
+          items={lists
             .filter((x) => x.status === "completed")
             .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-            .slice(0, 12);
-          if (!completed.length) return null;
-          return (
-            <section className="mt-12 space-y-4">
-              <div>
-                <h2 className="section-title">
-                  <span className="section-bar" />
-                  Просмотрено
-                </h2>
-                <p className="section-sub">Недавние из списка</p>
-              </div>
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
-                {completed.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/anime/${item.slug}`}
-                    className="group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40"
-                  >
-                    <div className="aspect-[2/3] overflow-hidden">
-                      {item.poster ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={item.poster}
-                          alt=""
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-[var(--muted)]">
-                          нет постера
-                        </div>
-                      )}
-                    </div>
-                    <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          );
-        })()}
+            .map((item) => ({
+              id: item.id,
+              slug: item.slug,
+              title: item.title,
+              poster: item.poster,
+            }))}
+        />
 
         <section className="mt-12 space-y-6">
           <div>
