@@ -8,6 +8,7 @@ import {
   DEFAULT_LIST_STATUSES,
   type DefaultListStatus,
 } from "@/lib/lists/defaults";
+import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
 
 const PAGE_SIZE = 36;
 
@@ -52,9 +53,24 @@ export default async function PublicUserListPage({
     .filter((row) => row.status === status)
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 
-  const totalPages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+  const visible =
+    status === "completed"
+      ? groupCompletedFranchises(
+          all.map((row) => ({
+            id: row.id,
+            shikimoriId: row.shikimoriId,
+            slug: row.slug,
+            title: row.title,
+            poster: row.poster,
+            score: row.score,
+            updatedAt: row.updatedAt,
+          })),
+        )
+      : all;
+
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paged = all.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const paged = visible.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="page-wrap py-10 md:py-14">

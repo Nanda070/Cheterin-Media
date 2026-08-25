@@ -15,6 +15,7 @@ import {
   users,
 } from "@/lib/db/schema";
 import { ProfileCompletedGrid } from "@/components/profile-completed-grid";
+import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
 import { getUserStreak } from "@/lib/streaks/record";
 
 const WATCH_HISTORY_LIMIT = 18;
@@ -265,15 +266,24 @@ export default async function ProfilePage({
 
         <ProfileCompletedGrid
           username={user.username}
-          items={lists
-            .filter((x) => x.status === "completed")
-            .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-            .map((item) => ({
-              id: item.id,
-              slug: item.slug,
-              title: item.title,
-              poster: item.poster,
-            }))}
+          items={groupCompletedFranchises(
+            lists
+              .filter((x) => x.status === "completed")
+              .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+              .map((item) => ({
+                id: item.id,
+                shikimoriId: item.shikimoriId,
+                slug: item.slug,
+                title: item.title,
+                poster: item.poster,
+                updatedAt: item.updatedAt,
+              })),
+          ).map((item) => ({
+            id: item.id,
+            slug: item.slug,
+            title: item.title,
+            poster: item.poster,
+          }))}
         />
 
         <section className="mt-12 space-y-6">
