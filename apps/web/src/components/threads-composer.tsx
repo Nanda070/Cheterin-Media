@@ -250,7 +250,7 @@ export function ThreadsComposer({ authorUsername }: { authorUsername: string }) 
         </div>
 
         <div>
-          <p className="mb-2 text-sm text-white/50">Preview embed</p>
+          <p className="mb-2 text-sm text-white/50">Preview · Discord Components 2.0</p>
           <DiscordEmbedPreview values={preview} />
         </div>
       </div>
