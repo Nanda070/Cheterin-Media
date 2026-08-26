@@ -1,5 +1,5 @@
 import { absolutePublicUrl, absoluteUrl, hasPublicSiteOrigin } from "@/lib/site-url";
-import { formatThreadFooter } from "@/lib/threads/format";
+import { formatThreadUsername } from "@/lib/threads/format";
 
 const ACCENT_COLOR = 0xff3b5c;
 /** MessageFlags.IS_COMPONENTS_V2 — disables legacy content/embeds. */
@@ -8,15 +8,14 @@ const IS_COMPONENTS_V2 = 1 << 15;
 const TYPE = {
   actionRow: 1,
   button: 2,
-  section: 9,
   text: 10,
-  thumbnail: 11,
   mediaGallery: 12,
   separator: 14,
   container: 17,
 } as const;
 
 const BUTTON_LINK = 5;
+const TEXT_DISPLAY_LIMIT = 4000;
 
 export type ThreadWebhookPayload = {
   publicId: string;
@@ -47,64 +46,64 @@ function truncate(text: string, max: number) {
   return `${text.slice(0, Math.max(0, max - 1))}…`;
 }
 
-/** Discord Components 2.0 payload for a wall post (Container + Section + gallery + link). */
-export function buildThreadDiscordComponents(post: ThreadWebhookPayload): DiscordComponent[] {
-  const title = post.title.trim();
+function wallUrlFor(publicId: string): string {
+  if (hasPublicSiteOrigin()) return absoluteUrl(`/threads/${publicId}`);
+  return `https://chetmedia.com/threads/${publicId}`;
+}
+
+/**
+ * Components V2 header (no relative `<t:ts:R>`):
+ * ### {title}
+ * <t:{unix}:f> · @{authorUsername}
+ */
+export function formatThreadDiscordText(post: ThreadWebhookPayload): string {
+  const title = truncate(post.title.trim() || "ChetMedia", 200);
+  const username = formatThreadUsername(post.authorUsername);
+  const unix = Math.floor(post.publishedAt.getTime() / 1000);
+  let content = `### ${title}\n<t:${unix}:f> · ${username}`;
   const body = post.description.trim();
-  const wallUrl = hasPublicSiteOrigin() ? absoluteUrl(`/threads/${post.publicId}`) : null;
-  const image = post.imageUrl?.trim() ? absolutePublicUrl(post.imageUrl.trim()) : null;
-  const thumb = post.thumbnailUrl?.trim() ? absolutePublicUrl(post.thumbnailUrl.trim()) : null;
-  const footer = formatThreadFooter(post.authorUsername, post.publishedAt).slice(0, 200);
+  if (body) {
+    const remaining = TEXT_DISPLAY_LIMIT - content.length - 2;
+    content = `${content}\n\n${truncate(body, Math.max(0, remaining))}`;
+  }
+  return truncate(content, TEXT_DISPLAY_LIMIT);
+}
 
-  const heading = title ? `## ${truncate(title, 200)}` : "Чредс";
-  const remaining = 3900 - heading.length - footer.length - 8;
-  const bodyText = body ? truncate(body, Math.max(0, remaining)) : "";
+/** Discord Components 2.0 payload: Container + text + gallery + divider + wall link. */
+export function buildThreadDiscordComponents(post: ThreadWebhookPayload): DiscordComponent[] {
+  const title = post.title.trim() || "ChetMedia";
+  const wallUrl = wallUrlFor(post.publicId);
+  const image =
+    (post.imageUrl?.trim() ? absolutePublicUrl(post.imageUrl.trim()) : null) ||
+    (post.thumbnailUrl?.trim() ? absolutePublicUrl(post.thumbnailUrl.trim()) : null);
 
-  const sectionChildren: DiscordComponent[] = [textDisplay(heading)];
-  if (bodyText) sectionChildren.push(textDisplay(bodyText));
-  sectionChildren.push(textDisplay(`-# ${footer}`));
-
-  const accessory: DiscordComponent = thumb
-    ? { type: TYPE.thumbnail, media: { url: thumb }, description: title.slice(0, 1024) || "thumbnail" }
-    : wallUrl
-      ? { type: TYPE.button, style: BUTTON_LINK, label: "Открыть на стене", url: wallUrl }
-      : { type: TYPE.button, style: BUTTON_LINK, label: "ChetMedia", url: "https://chetmedia.com" };
-
-  const inner: DiscordComponent[] = [
-    {
-      type: TYPE.section,
-      components: sectionChildren.slice(0, 3),
-      accessory,
-    },
-  ];
+  const children: DiscordComponent[] = [textDisplay(formatThreadDiscordText(post))];
 
   if (image) {
-    inner.push({
+    children.push({
       type: TYPE.mediaGallery,
       items: [{ media: { url: image }, description: title.slice(0, 1024) || "image" }],
     });
   }
 
-  if (wallUrl && thumb) {
-    inner.push({ type: TYPE.separator, divider: true, spacing: 1 });
-    inner.push({
-      type: TYPE.actionRow,
-      components: [
-        {
-          type: TYPE.button,
-          style: BUTTON_LINK,
-          label: "Открыть на стене",
-          url: wallUrl,
-        },
-      ],
-    });
-  }
+  children.push({ type: TYPE.separator, divider: true, spacing: 1 });
+  children.push({
+    type: TYPE.actionRow,
+    components: [
+      {
+        type: TYPE.button,
+        style: BUTTON_LINK,
+        label: "Открыть на стене",
+        url: wallUrl,
+      },
+    ],
+  });
 
   return [
     {
       type: TYPE.container,
       accent_color: ACCENT_COLOR,
-      components: inner,
+      components: children,
     },
   ];
 }

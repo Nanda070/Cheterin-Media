@@ -1,6 +1,24 @@
+export function formatThreadUsername(username: string): string {
+  const name = username.replace(/^@/, "").trim() || "admin";
+  return `@${name}`;
+}
+
+/** Discord `<t:unix:f>` stand-in for the admin preview (Europe/Moscow). */
+export function formatThreadDiscordLongDate(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(at);
+}
+
 /** Footer like `@nanda | 05.08.2026 в 15:00` (Europe/Moscow). */
 export function formatThreadFooter(username: string, at: Date = new Date()): string {
-  const name = username.replace(/^@/, "").trim() || "admin";
+  const name = formatThreadUsername(username).slice(1);
   const parts = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow",
     day: "2-digit",

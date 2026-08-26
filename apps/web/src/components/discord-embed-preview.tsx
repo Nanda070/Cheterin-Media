@@ -1,6 +1,6 @@
 "use client";
 
-import { formatThreadFooter } from "@/lib/threads/format";
+import { formatThreadDiscordLongDate, formatThreadUsername } from "@/lib/threads/format";
 
 export type EmbedPreviewValues = {
   title: string;
@@ -12,34 +12,24 @@ export type EmbedPreviewValues = {
 
 /** Client preview of the Discord Components 2.0 container we send via webhook. */
 export function DiscordEmbedPreview({ values }: { values: EmbedPreviewValues }) {
-  const title = values.title.trim() || "Заголовок";
+  const title = values.title.trim() || "ChetMedia";
   const description = values.description.trim() || "Описание…";
-  const footer = formatThreadFooter(values.authorUsername || "admin");
-  const image = values.imageUrl.trim();
-  const thumb = values.thumbnailUrl.trim();
+  const username = formatThreadUsername(values.authorUsername || "admin");
+  const timestamp = formatThreadDiscordLongDate();
+  const image = values.imageUrl.trim() || values.thumbnailUrl.trim();
 
   return (
     <div className="overflow-hidden rounded-xl bg-[#2b2d31] text-left shadow-lg ring-1 ring-white/[.06]">
       <div className="flex">
         <div className="w-1 shrink-0 bg-[var(--accent)]" aria-hidden />
         <div className="min-w-0 flex-1 p-3">
-          <div className="flex gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[16px] font-bold leading-snug text-white">{title}</p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-[14px] leading-snug text-[#dbdee1]">
-                {description}
-              </p>
-              <p className="mt-2 text-[11px] text-[#949ba4]">{footer}</p>
-            </div>
-            {thumb ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={thumb}
-                alt=""
-                className="h-[72px] w-[72px] shrink-0 rounded-lg object-cover"
-              />
-            ) : null}
-          </div>
+          <p className="text-[16px] font-bold leading-snug text-white">{title}</p>
+          <p className="mt-0.5 text-[12px] text-[#949ba4]">
+            {timestamp} · {username}
+          </p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-snug text-[#dbdee1]">
+            {description}
+          </p>
 
           {image ? (
             // eslint-disable-next-line @next/next/no-img-element
