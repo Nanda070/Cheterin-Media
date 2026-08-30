@@ -12,9 +12,36 @@ import {
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 
+const TITLE_STOP = new Set([
+  "a",
+  "an",
+  "the",
+  "of",
+  "and",
+  "to",
+  "к",
+  "и",
+  "на",
+  "по",
+  "из",
+  "tv",
+  "тв",
+  "ova",
+  "ona",
+  "movie",
+  "film",
+  "фильм",
+  "special",
+  "specials",
+  "спецвыпуски",
+  "спешл",
+  "спешлы",
+]);
+
 function normalizeTitleKey(value: string) {
   return value
     .toLowerCase()
+    .replace(/ё/g, "е")
     .replace(/[^a-z0-9а-яё]+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -27,18 +54,156 @@ function titleKeys(anime: Pick<ShikimoriAnime, "name" | "russian">) {
     .filter(Boolean);
 }
 
+function titleBlob(anime: Pick<ShikimoriAnime, "name" | "russian">) {
+  return `${anime.name || ""} ${anime.russian || ""}`.toLowerCase();
+}
+
+function kindGroup(
+  kind?: string | null,
+  anime?: Pick<ShikimoriAnime, "name" | "russian"> | null,
+): "tv" | "movie" | "ova" | "other" {
+  const title = anime ? titleBlob(anime) : "";
+  // Episode-zero / commemorative / specials often arrive typed as TV from AniLibria.
+  if (
+    /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог/i.test(
+      title,
+    )
+  ) {
+    return "ova";
+  }
+  const k = String(kind || "")
+    .trim()
+    .toLowerCase();
+  if (k === "tv" || k === "ona") return "tv";
+  if (k === "movie" || k === "film") return "movie";
+  if (k === "ova" || k === "special" || k === "music") return "ova";
+  return "other";
+}
+
+/** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 → 2. */
+function seasonNum(key: string): number {
+  const m =
+    key.match(/(?:^|\s)(?:tv|тв|s|season|сезон)\s*([0-9]{1,2})\b/) ||
+    key.match(/\b([0-9]{1,2})(?:st|nd|rd|th)?\s*(?:season|сезон|s)?$/) ||
+    key.match(/(?:^|\s)([2-9]|[1-9][0-9])$/);
+  if (!m) return 1;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function significantTokens(key: string): string[] {
+  return key
+    .split(" ")
+    .map((t) => t.trim())
+    .filter((t) => t.length > 1 && !TITLE_STOP.has(t) && !/^\d{1,2}$/.test(t));
+}
+
+function tokensLooseMatch(a: string, b: string): boolean {
+  const ta = significantTokens(a);
+  const tb = significantTokens(b);
+  if (!ta.length || !tb.length) return false;
+  let matched = 0;
+  for (const x of ta) {
+    const hit = tb.some(
+      (y) =>
+        x === y ||
+        (x.length >= 4 &&
+          y.length >= 4 &&
+          (x.startsWith(y.slice(0, 4)) || y.startsWith(x.slice(0, 4)))),
+    );
+    if (hit) matched += 1;
+  }
+  const shorter = Math.min(ta.length, tb.length);
+  return matched >= Math.max(2, Math.ceil(shorter * 0.75));
+}
+
 function isCatalogId(id: string) {
   return /^(al|av|kd|ah|cl)\d+$/i.test(id);
 }
 
+function catalogRank(id: string) {
+  const s = String(id || "");
+  if (/^al\d+$/i.test(s)) return 0;
+  if (/^ah\d+$/i.test(s)) return 1;
+  if (/^kd\d+$/i.test(s)) return 2;
+  if (/^cl\d+$/i.test(s)) return 3;
+  if (isCatalogId(s)) return 4;
+  return 5;
+}
+
 function sameAnime(
-  a: Pick<ShikimoriAnime, "id" | "name" | "russian">,
-  b: Pick<ShikimoriAnime, "id" | "name" | "russian">,
+  a: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
+  b: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
 ) {
   if (String(a.id) === String(b.id)) return true;
   const aKeys = titleKeys(a);
-  const bKeys = new Set(titleKeys(b));
-  return aKeys.length > 0 && aKeys.some((k) => bKeys.has(k));
+  const bKeys = titleKeys(b);
+  if (!aKeys.length || !bKeys.length) return false;
+  if (aKeys.some((k) => bKeys.includes(k))) return true;
+
+  // Near-duplicates (AL OVA vs Shikimori/Kodik OVA with slightly different RU).
+  // Only within the same kind group so TV S2 ≠ S2 special / episode-zero.
+  if (kindGroup(a.kind, a) !== kindGroup(b.kind, b)) return false;
+
+  for (const ak of aKeys) {
+    for (const bk of bKeys) {
+      if (seasonNum(ak) !== seasonNum(bk)) continue;
+      if (tokensLooseMatch(ak, bk)) return true;
+    }
+  }
+  return false;
+}
+
+function yearOf(anime: Pick<ShikimoriAnime, "season">): number {
+  const n = Number(String(anime.season || "").replace(/[^\d]/g, "").slice(0, 4));
+  return Number.isFinite(n) && n > 1900 ? n : 0;
+}
+
+function relatedSortRank(anime: ShikimoriAnime): number {
+  const g = kindGroup(anime.kind, anime);
+  if (g === "tv") return 0;
+  if (g === "movie") return 1;
+  if (g === "ova") return 2;
+  return 3;
+}
+
+function sortRelated(items: ShikimoriAnime[]): ShikimoriAnime[] {
+  return [...items].sort((a, b) => {
+    const kr = relatedSortRank(a) - relatedSortRank(b);
+    if (kr !== 0) return kr;
+    const ya = yearOf(a);
+    const yb = yearOf(b);
+    if (ya && yb && ya !== yb) return ya - yb;
+    const sa = Math.min(...titleKeys(a).map(seasonNum), 1);
+    const sb = Math.min(...titleKeys(b).map(seasonNum), 1);
+    if (sa !== sb) return sa - sb;
+    return String(a.russian || a.name || "").localeCompare(
+      String(b.russian || b.name || ""),
+      "ru",
+    );
+  });
+}
+
+function pickPreferred(
+  prev: ShikimoriAnime,
+  next: ShikimoriAnime,
+): ShikimoriAnime {
+  // Prefer AniLibria catalog ids; keep richer poster/score/kind from either side.
+  const preferNext = catalogRank(String(next.id)) < catalogRank(String(prev.id));
+  const base = preferNext ? next : prev;
+  const donor = preferNext ? prev : next;
+  return {
+    ...donor,
+    ...base,
+    id: base.id,
+    poster: base.poster || donor.poster,
+    score: base.score ?? donor.score,
+    kind: base.kind || donor.kind,
+    season: base.season || donor.season,
+    providers: Array.from(
+      new Set([...(base.providers || []), ...(donor.providers || [])]),
+    ),
+  };
 }
 
 function pickCatalogMatch(
@@ -48,6 +213,8 @@ function pickCatalogMatch(
   if (!results.length) return null;
   const needles = titleKeys(anime);
   if (!needles.length) return results[0] ?? null;
+  const wantSeason = Math.min(...needles.map(seasonNum), 1);
+  const wantKind = kindGroup(anime.kind, anime);
 
   const scored = results.map((card) => {
     const keys = [card.title_en, card.title]
@@ -60,6 +227,16 @@ function pickCatalogMatch(
         else if (key.includes(needle) || needle.includes(key)) rank = Math.max(rank, 2);
       }
     }
+    const cardSeason = Math.min(...keys.map(seasonNum), 1);
+    if (cardSeason !== wantSeason) rank -= 3;
+    const type = String(card.type || "")
+      .trim()
+      .toLowerCase();
+    const cardKind = kindGroup(
+      type === "film" ? "movie" : type === "tv" || !type ? "tv" : type,
+      { name: card.title_en || card.title || "", russian: card.title || null },
+    );
+    if (wantKind !== "other" && cardKind !== wantKind) rank -= 2;
     // Prefer AniLibria / primary al cards when titles tie.
     const id = String(card.id);
     if (/^al\d+$/i.test(id) || card.primary_provider === "anilibria") {
@@ -97,24 +274,21 @@ async function remapToCatalogSlug(anime: ShikimoriAnime): Promise<ShikimoriAnime
 
 function mergeRelated(
   batches: ShikimoriAnime[][],
-  current: Pick<ShikimoriAnime, "id" | "name" | "russian">,
+  current: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
 ): ShikimoriAnime[] {
   const out: ShikimoriAnime[] = [];
   for (const batch of batches) {
     for (const item of batch) {
       if (sameAnime(item, current)) continue;
-      if (out.some((prev) => sameAnime(prev, item))) {
-        // Prefer catalog-native ids when merging duplicates.
-        const idx = out.findIndex((prev) => sameAnime(prev, item));
-        if (idx >= 0 && isCatalogId(item.id) && !isCatalogId(out[idx].id)) {
-          out[idx] = { ...out[idx], ...item, id: item.id };
-        }
+      const idx = out.findIndex((prev) => sameAnime(prev, item));
+      if (idx >= 0) {
+        out[idx] = pickPreferred(out[idx], item);
         continue;
       }
       out.push(item);
     }
   }
-  return out;
+  return sortRelated(out);
 }
 
 export type RelatedLoadInput = {

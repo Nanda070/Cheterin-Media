@@ -46,7 +46,7 @@ from fallbacks import (
 )
 
 CACHE_TTL_SEC = 45 * 60
-CACHE_SCHEMA = 2  # genres / score / popularity enrichment
+CACHE_SCHEMA = 3  # season-normalized title keys + yearless index for Kodik merge
 PAGE_SIZE_DEFAULT = 36
 ANILIBRIA_PAGE_LIMIT = 50
 ANILIBRIA_MAX_PAGES = 80  # safety; API reports ~38 for 1853 titles
@@ -92,6 +92,50 @@ KODIK_CLASSIC_SEEDS = (
     "Fairy Tail",
     "Dragon Ball",
     "Sailor Moon",
+    # One Punch Man — year-slice crawl can miss classics; AL title lacks [ТВ-N]
+    # so merge depends on seeds + season-normalized title keys.
+    "One Punch Man",
+    "One-Punch Man",
+    "Ванпанчмен",
+    "Ванпачмен",
+    "Attack on Titan",
+    "Shingeki no Kyojin",
+    "Атака титанов",
+    "Jujutsu Kaisen",
+    "Магическая битва",
+    "Demon Slayer",
+    "Kimetsu no Yaiba",
+    "Клинок, рассекающий демонов",
+    "Spy x Family",
+    "Семья шпиона",
+    "Chainsaw Man",
+    "Человек-бензопила",
+    "Mob Psycho",
+    "Моб Психо",
+    "Vinland Saga",
+    "Сага о Винланде",
+)
+
+# Authoritative Shikimori IDs for classics often missed by year-slice caps / title drift.
+KODIK_CLASSIC_SHIKI_IDS = (
+    30276,  # One Punch Man S1
+    34134,  # One Punch Man S2
+    52807,  # One Punch Man S3
+    31704,  # One Punch Man: Road to Hero
+    1535,  # Death Note
+    30,  # Evangelion
+    1,  # Cowboy Bebop
+    9253,  # Steins;Gate
+    5114,  # Fullmetal Alchemist: Brotherhood
+    20,  # Naruto
+    21,  # One Piece
+    269,  # Bleach
+    19,  # Monster
+    16498,  # Attack on Titan
+    40748,  # Jujutsu Kaisen
+    38000,  # Demon Slayer
+    50265,  # Spy x Family
+    44511,  # Chainsaw Man
 )
 
 _DISK_CACHE_PATH = Path(__file__).with_name("catalog_cache.json")
@@ -141,25 +185,62 @@ _TRANS = str.maketrans(
 )
 
 
+def _season_num_from_bracket(bit: str) -> Optional[int]:
+    """Parse [ТВ-2] / [TV-1] / [OVA] → season number (OVA/ONA → None)."""
+    inner = bit.strip("[]").lower().translate(_TRANS)
+    if re.search(r"\b(?:ova|ona)\b", inner):
+        return None
+    m = re.search(r"(\d+)", inner)
+    if m:
+        try:
+            return int(m.group(1))
+        except ValueError:
+            return None
+    if re.search(r"\b(?:тв|tv)\b", inner):
+        return 1
+    return None
+
+
 def normalize_title_key(title: Optional[str], year: Optional[int] = None) -> str:
     if not title:
         return ""
-    # Keep season markers that brackets would otherwise erase ([ТВ-1] vs [ТВ-2]).
-    season_bits = re.findall(r"\[(?:\s*(?:тв|tv|ova|ona)\s*[-\s]?\d*\s*)\]", title, flags=re.IGNORECASE)
-    season_tail = ""
+    # Preserve season identity across catalogs:
+    #   "Ванпанчмен" ≈ "Ванпанчмен [ТВ-1]"  (S1 / bare — no suffix)
+    #   "Ванпанчмен 2" ≈ "Ванпанчмен [ТВ-2]" (suffix " 2")
+    # Bare [ТВ]/[TV] without a digit counts as season 1.
+    season_bits = re.findall(
+        r"\[(?:\s*(?:тв|tv|ova|ona)\s*[-\s]?\d*\s*)\]",
+        title,
+        flags=re.IGNORECASE,
+    )
+    season_num: Optional[int] = None
     for bit in season_bits:
-        inner = bit.strip("[]").lower().translate(_TRANS)
-        inner = _PUNCT_RE.sub(" ", inner)
-        inner = _SPACE_RE.sub(" ", inner).strip()
-        if inner:
-            season_tail += f" {inner}"
+        parsed = _season_num_from_bracket(bit)
+        if parsed is not None:
+            season_num = parsed
+            break
+
     t = _strip_brackets(title).lower().translate(_TRANS)
     t = t.replace("season", "s").replace("сезон", "s")
+    # "2nd season" / "tv 2" left in free text → trailing season digit
+    t = re.sub(r"\b(?:тв|tv|s)\s*[-\s]?(\d+)\b", r" \1 ", t)
+    t = re.sub(r"\b(\d+)(?:st|nd|rd|th)?\s*s\b", r" \1 ", t)
     t = _PUNCT_RE.sub(" ", t)
     t = _SPACE_RE.sub(" ", t).strip()
     # Drop ultra-common filler tokens that differ across catalogs
     parts = [p for p in t.split() if p not in {"tv", "ova", "ona", "movie", "film", "the", "a", "an"}]
-    key = " ".join(parts) + season_tail
+
+    # If brackets didn't yield a season but the last token is a small digit, treat
+    # it as the season number (AniLibria "Ванпанчмен 2"). Keep larger numbers
+    # (Mob Psycho 100, Code 7 edge cases stay in the title).
+    if season_num is None and parts and re.fullmatch(r"[2-9]", parts[-1]):
+        season_num = int(parts[-1])
+        parts = parts[:-1]
+
+    key = " ".join(parts)
+    # Season 1 ≡ bare title (Kodik [ТВ-1] must merge with AniLibria "Ванпанчмен").
+    if season_num is not None and season_num >= 2:
+        key = f"{key} {season_num}".strip()
     key = _SPACE_RE.sub(" ", key).strip()
     if year:
         key = f"{key}|{year}"
@@ -176,18 +257,22 @@ def _index_keys(card: dict[str, Any]) -> list[str]:
         keys.append(f"kp:{card['kinopoisk_id']}")
 
     year = card.get("year")
+    seen_title: set[str] = set()
     for t in (card.get("title_en"), card.get("title")):
         if not t:
             continue
-        # When year is known, only index year-qualified titles so FMA 2003 ≠ Brotherhood.
+        # Always index yearless keys so AL (year set) can merge Kodik rows that
+        # omit year. Remakes with the same bare title are rejected in _should_merge
+        # when both years are present and differ by >1.
+        k0 = normalize_title_key(t, None)
+        if k0 and k0 not in seen_title:
+            seen_title.add(k0)
+            keys.append(f"title:{k0}")
         if year:
-            k = normalize_title_key(t, year)
-            if k:
-                keys.append(f"title:{k}")
-        else:
-            k = normalize_title_key(t, None)
-            if k:
-                keys.append(f"title:{k}")
+            k1 = normalize_title_key(t, year)
+            if k1 and k1 not in seen_title:
+                seen_title.add(k1)
+                keys.append(f"title:{k1}")
     return keys
 
 
@@ -434,6 +519,17 @@ def _should_merge(existing: dict[str, Any], incoming: dict[str, Any], match_key:
     ex_mal = existing.get("mal_id")
     in_mal = incoming.get("mal_id")
     if ex_mal and in_mal and str(ex_mal) != str(in_mal):
+        return False
+
+    ex_year = _year_of(existing.get("year"))
+    in_year = _year_of(incoming.get("year"))
+    # Remakes that share a bare title (Berserk 1997 vs 2016) must not collapse.
+    if (
+        match_key.startswith("title:")
+        and ex_year
+        and in_year
+        and abs(ex_year - in_year) > 1
+    ):
         return False
 
     # For kinopoisk_id matches: KP often uses one id per franchise (all seasons).
@@ -776,7 +872,7 @@ def fetch_kodik_browse_cards(limit: int = KODIK_BROWSE_LIMIT) -> list[dict[str, 
     if not cards:
         crawl_list(year=None, max_pages=KODIK_MAX_PAGES_FALLBACK)
 
-    # Classic title seeds (Death Note / Eva / Bebop / …) — cheap insurance
+    # Classic title seeds (Death Note / Eva / Bebop / OPM / …) — cheap insurance
     for title in KODIK_CLASSIC_SEEDS:
         with lock:
             if len(cards) >= limit:
@@ -789,6 +885,30 @@ def fetch_kodik_browse_cards(limit: int = KODIK_BROWSE_LIMIT) -> list[dict[str, 
                     "types": "anime-serial,anime",
                     "with_material_data": "true",
                     "limit": "50",
+                }
+            )
+        )
+        if not data:
+            continue
+        results = data.get("results") or []
+        if isinstance(results, list):
+            with lock:
+                raw_rows += len(results)
+            ingest(results)
+
+    # Shikimori-id seeds — attaches Kodik even when titles diverge ([ТВ-N], RU/EN).
+    for sid in KODIK_CLASSIC_SHIKI_IDS:
+        with lock:
+            if len(cards) >= limit:
+                break
+        data = _kodik_api_get(
+            "/search?"
+            + urllib.parse.urlencode(
+                {
+                    "shikimori_id": str(sid),
+                    "types": "anime-serial,anime",
+                    "with_material_data": "true",
+                    "limit": "20",
                 }
             )
         )
@@ -1433,7 +1553,7 @@ def build_unified_browse(extractor: Any, release_card_fn: Any) -> dict[str, Any]
             ),
             "collaps": "search-only (no browse list)",
             "anilibria": "full catalog pagination to exhaustion",
-            "kodik": "year-scoped /list next_page (1980→now) + classic title seeds",
+            "kodik": "year-scoped /list next_page (1980→now) + classic title/shiki seeds",
             "animevost": "removed — legacy -av slugs soft-resolve by title",
         },
         "blocked": blocks,
