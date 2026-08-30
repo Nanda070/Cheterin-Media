@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-08-30-episodes-notify",
+  id: "2026-08-30-legal-docs",
   title: "Что нового",
   publishedAt: "2026-08-30",
   items: [
-    "Новые серии не ломают просмотр; уведомления починены (Discord, браузер, Telegram)",
-    "Колокольчик по тайтлу в списке + «Убрать из списка» на странице аниме",
+    "Обновлены Условия, Конфиденциальность и DMCA — реквизиты CHETERIN GROUP",
+    "Контакты администрации: email, Telegram, Discord, телефон",
   ],
 };
 

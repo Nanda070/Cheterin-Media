@@ -1,4 +1,4 @@
-import { LegalList, LegalPage } from "@/components/legal-page";
+import { LegalAdminBlock, LegalList, LegalPage } from "@/components/legal-page";
 
 export const metadata = {
   title: "Условия пользования",
@@ -12,13 +12,17 @@ export default function TermsPage() {
       activePath="/legal/terms"
       title="Условия пользования"
       subtitle="Настоящие Условия регулируют доступ к сайту chetmedia.com, мобильным и веб-интерфейсам ChetMedia, аккаунтам, спискам, плееру и сообществу. Пользуясь сервисом, вы подтверждаете, что прочитали и принимаете этот документ вместе с Политикой конфиденциальности и процедурой DMCA."
-      updatedAt="26 августа 2026"
+      updatedAt="30 августа 2026"
       sections={[
         {
           id: "about",
           title: "1. О сервисе",
           content: (
             <>
+              <p>
+                Сервис предоставляется «CHETERIN GROUP» (Администрация ChetMedia). Используя сайт,
+                вы заключаете договор на условиях настоящего документа с Администрацией.
+              </p>
               <p>
                 ChetMedia — информационная и навигационная платформа об аниме: каталог, карточки
                 тайтлов, прогресс просмотра, списки, уведомления, комнаты и связанные функции.
@@ -226,13 +230,19 @@ export default function TermsPage() {
                 изменения могут дополнительно отмечаться в Devblog. Продолжение использования сайта
                 после публикации новой редакции означает согласие с ней, если иное не требует закон.
               </p>
-              <LegalList
-                items={[
-                  "Email: chetteam@yandex.ru",
-                  "Discord: https://discord.gg/cheterin",
-                  "Сайт: https://chetmedia.com",
-                ]}
-              />
+              <div className="mt-4">
+                <LegalAdminBlock />
+              </div>
+              <p className="mt-4 text-sm text-[var(--muted)]">
+                Сообщество:{" "}
+                <a
+                  href="https://discord.gg/cheterin"
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  discord.gg/cheterin
+                </a>
+                . Сайт: https://chetmedia.com
+              </p>
             </>
           ),
         },

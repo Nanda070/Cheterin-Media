@@ -1,4 +1,4 @@
-import { LegalList, LegalPage } from "@/components/legal-page";
+import { LegalAdminBlock, LegalList, LegalPage } from "@/components/legal-page";
 
 export const metadata = {
   title: "DMCA / жалобы",
@@ -11,7 +11,7 @@ export default function DmcaPage() {
       activePath="/legal/dmca"
       title="DMCA / жалобы"
       subtitle="Процедура для правообладателей: как сообщить о нарушении, что указать в заявке и что происходит после проверки. ChetMedia не хостит видеофайлы."
-      updatedAt="3 августа 2026"
+      updatedAt="30 августа 2026"
       sections={[
         {
           id: "position",
@@ -81,15 +81,24 @@ export default function DmcaPage() {
           title: "Куда отправлять",
           content: (
             <>
-              <LegalList
-                items={[
-                  "Email: chetteam@yandex.ru",
-                  "Альтернативно: модерация через Discord discord.gg/cheterin (менее предпочтительно для юр. жалоб)",
-                ]}
-              />
               <p>
+                Официальные DMCA-уведомления и жалобы правообладателей направляйте Администрации
+                сайта:
+              </p>
+              <div className="mt-4">
+                <LegalAdminBlock />
+              </div>
+              <p className="mt-4">
+                Тема письма: <strong className="text-white">DMCA Notice — [Название] — ChetMedia</strong>.
                 Для формальных претензий используйте email — так проще сохранить переписку и
-                вложения.
+                вложения. Discord-сервер{" "}
+                <a
+                  href="https://discord.gg/cheterin"
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  discord.gg/cheterin
+                </a>{" "}
+                — для оперативных вопросов, не для юридически значимых претензий.
               </p>
             </>
           ),
@@ -133,8 +142,11 @@ export default function DmcaPage() {
               <p>
                 Если материал был скрыт по жалобе, а вы считаете это ошибкой (например, у вас
                 есть лицензия), направьте контруведомление на{" "}
-                <a href="mailto:chetteam@yandex.ru" className="text-[var(--accent)] hover:underline">
-                  chetteam@yandex.ru
+                <a
+                  href="mailto:adnan.huseynli1@gmail.com"
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  adnan.huseynli1@gmail.com
                 </a>{" "}
                 с:
               </p>

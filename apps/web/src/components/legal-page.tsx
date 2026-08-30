@@ -138,6 +138,26 @@ export function LegalPage({
   );
 }
 
+export function LegalAdminBlock({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="rounded-2xl border border-[var(--card-border)] bg-[#ffffff06] p-4 md:p-5">
+      <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+        Администрация сайта
+      </p>
+      <p className="mt-2 font-semibold text-white">«CHETERIN GROUP»</p>
+      <LegalList
+        items={[
+          "Email: adnan.huseynli1@gmail.com",
+          "Telegram: @nanda070",
+          "Discord: nandak070",
+          "Телефон: +41-77-259-9608",
+          ...(compact ? [] : ["Общая поддержка: chetteam@yandex.ru"]),
+        ]}
+      />
+    </div>
+  );
+}
+
 export function LegalList({ items }: { items: string[] }) {
   return (
     <ul className="mt-1 space-y-2">

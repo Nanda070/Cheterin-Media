@@ -1,4 +1,4 @@
-import { LegalList, LegalPage } from "@/components/legal-page";
+import { LegalAdminBlock, LegalList, LegalPage } from "@/components/legal-page";
 
 export const metadata = {
   title: "Политика конфиденциальности",
@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       activePath="/legal/privacy"
       title="Политика конфиденциальности"
       subtitle="Документ описывает обработку персональных и технических данных на chetmedia.com. Он составлен с учётом принципов прозрачности, минимизации данных и применимых требований (включая логику 152-ФЗ РФ, если вы находитесь в российской юрисдикции). Для видеоплееров и Discord действуют политики соответствующих сервисов."
-      updatedAt="26 августа 2026"
+      updatedAt="30 августа 2026"
       sections={[
         {
           id: "controller",
@@ -20,22 +20,52 @@ export default function PrivacyPage() {
           content: (
             <>
               <p>
-                Оператором данных в рамках этого сайта выступает команда ChetMedia (контакт —
-                chetteam@yandex.ru). Политика покрывает веб-сайт, аккаунты, гостевой режим,
-                уведомления, формы жалоб и служебные API, которые мы контролируем.
+                Оператором персональных данных и администратором сайта выступает{" "}
+                <strong className="text-white">«CHETERIN GROUP»</strong> (далее — Администрация
+                ChetMedia). Контактные реквизиты указаны в разделе ниже и в футере юридических
+                документов.
               </p>
-              <p>
+              <p className="mt-4">
+                Политика покрывает веб-сайт chetmedia.com, аккаунты, гостевой режим, уведомления,
+                формы жалоб и служебные API, которые мы контролируем.
+              </p>
+              <p className="mt-4">
                 Если вы переходите в плеер AniLibria, Kodik, Alloha, Discord, Telegram или
                 Shikimori — их обработка регулируется их документами. Мы передаём им только то,
-                без чего запрошенная функция не работает (например, идентификатор чата бота
-                после вашей привязки).
+                без чего запрошенная функция не работает (например, идентификатор чата бота после
+                вашей привязки).
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "admin",
+          title: "2. Администрация сайта",
+          content: (
+            <>
+              <p>
+                По вопросам обработки персональных данных, удаления аккаунта, прав субъекта данных
+                и официальных обращений правообладателей используйте реквизиты Администрации:
+              </p>
+              <div className="mt-4">
+                <LegalAdminBlock />
+              </div>
+              <p className="mt-4 text-sm text-[var(--muted)]">
+                Для оперативных вопросов сообщества также доступен Discord-сервер{" "}
+                <a
+                  href="https://discord.gg/cheterin"
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  discord.gg/cheterin
+                </a>
+                . Юридически значимые обращения предпочтительно направлять на email Администрации.
               </p>
             </>
           ),
         },
         {
           id: "categories",
-          title: "2. Какие данные обрабатываем",
+          title: "3. Какие данные обрабатываем",
           content: (
             <>
               <p className="font-semibold text-white">Аккаунт</p>
@@ -75,7 +105,7 @@ export default function PrivacyPage() {
         },
         {
           id: "purposes",
-          title: "3. Цели и правовые основания",
+          title: "4. Цели и правовые основания",
           content: (
             <LegalList
               items={[
@@ -89,7 +119,7 @@ export default function PrivacyPage() {
         },
         {
           id: "cookies",
-          title: "4. Cookies и локальное хранение",
+          title: "5. Cookies и локальное хранение",
           content: (
             <>
               <p>Необходимые cookies/сессии нужны, чтобы вы оставались в аккаунте и не теряли защиту форм.</p>
@@ -109,7 +139,7 @@ export default function PrivacyPage() {
         },
         {
           id: "third",
-          title: "5. Третьи стороны",
+          title: "6. Третьи стороны",
           content: (
             <>
               <p>Для работы сайта мы можем обращаться к:</p>
@@ -132,7 +162,7 @@ export default function PrivacyPage() {
         },
         {
           id: "retention",
-          title: "6. Срок хранения",
+          title: "7. Срок хранения",
           content: (
             <LegalList
               items={[
@@ -147,7 +177,7 @@ export default function PrivacyPage() {
         },
         {
           id: "rights",
-          title: "7. Ваши права",
+          title: "8. Ваши права",
           content: (
             <>
               <p>Вы можете запросить:</p>
@@ -162,6 +192,13 @@ export default function PrivacyPage() {
               />
               <p>
                 Пишите на{" "}
+                <a
+                  href="mailto:adnan.huseynli1@gmail.com"
+                  className="text-[var(--accent)] hover:underline"
+                >
+                  adnan.huseynli1@gmail.com
+                </a>{" "}
+                или{" "}
                 <a href="mailto:chetteam@yandex.ru" className="text-[var(--accent)] hover:underline">
                   chetteam@yandex.ru
                 </a>{" "}
@@ -173,7 +210,7 @@ export default function PrivacyPage() {
         },
         {
           id: "security",
-          title: "8. Защита",
+          title: "9. Защита",
           content: (
             <LegalList
               items={[
@@ -188,7 +225,7 @@ export default function PrivacyPage() {
         },
         {
           id: "children",
-          title: "9. Дети",
+          title: "10. Дети",
           content: (
             <p>
               Мы сознательно не собираем данные детей младше 16 лет и не предлагаем им 18+.
@@ -198,7 +235,7 @@ export default function PrivacyPage() {
         },
         {
           id: "changes",
-          title: "10. Изменения политики",
+          title: "11. Изменения политики",
           content: (
             <>
               <p>
@@ -206,13 +243,9 @@ export default function PrivacyPage() {
                 Devblog. Продолжение использования сайта означает принятие обновлённой политики,
                 если закон не требует отдельного согласия.
               </p>
-              <LegalList
-                items={[
-                  "Email: chetteam@yandex.ru",
-                  "Тема: Privacy / ChetMedia",
-                  "Discord: https://discord.gg/cheterin",
-                ]}
-              />
+              <div className="mt-4">
+                <LegalAdminBlock compact />
+              </div>
             </>
           ),
         },
