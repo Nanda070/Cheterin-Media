@@ -17,6 +17,7 @@ import {
   unlinkTelegramAction,
   updateDiscordEpisodeNotificationsAction,
   updateTelegramEpisodeNotificationsAction,
+  updateBrowserEpisodeNotificationsAction,
   updateProfileAction,
   type SettingsState,
 } from "@/lib/auth/settings-actions";
@@ -46,6 +47,7 @@ type Props = {
     telegram2faEnabled: boolean;
     telegramEpisodeNotifications: boolean;
     discordEpisodeNotifications: boolean;
+    browserEpisodeNotifications: boolean;
     emailPending: string | null;
     totpEnabled: boolean;
     backupCodesCount: number;
@@ -95,14 +97,16 @@ function StatusDot({
   tone = "success",
 }: {
   on: boolean;
-  tone?: "success" | "discord" | "telegram";
+  tone?: "success" | "discord" | "telegram" | "browser";
 }) {
   const onClass =
     tone === "discord"
       ? "bg-[#5865F2]"
       : tone === "telegram"
         ? "bg-[#2AABEE]"
-        : "bg-[var(--success)]";
+        : tone === "browser"
+          ? "bg-[var(--accent)]"
+          : "bg-[var(--success)]";
   return (
     <span
       className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -818,6 +822,26 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   }}
                 />
                 Telegram
+              </label>
+              <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
+                <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
+                <input
+                  type="checkbox"
+                  checked={user.browserEpisodeNotifications}
+                  onChange={async (event) => {
+                    const enabled = event.target.checked;
+                    if (enabled && typeof window !== "undefined" && "Notification" in window) {
+                      const perm = await Notification.requestPermission();
+                      if (perm !== "granted") {
+                        router.refresh();
+                        return;
+                      }
+                    }
+                    await updateBrowserEpisodeNotificationsAction(enabled);
+                    router.refresh();
+                  }}
+                />
+                Браузер (всплывающие)
               </label>
             </div>
           </section>

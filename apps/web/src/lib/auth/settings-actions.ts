@@ -417,6 +417,27 @@ export async function updateDiscordEpisodeNotificationsAction(
   };
 }
 
+export async function updateBrowserEpisodeNotificationsAction(
+  enabled: boolean,
+): Promise<SettingsState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Нужен вход" };
+
+  getDb()
+    .update(users)
+    .set({ browserEpisodeNotifications: enabled, updatedAt: new Date() })
+    .where(eq(users.id, user.id))
+    .run();
+
+  revalidatePath("/settings");
+  return {
+    ok: true,
+    message: enabled
+      ? "Браузерные уведомления включены"
+      : "Браузерные уведомления выключены",
+  };
+}
+
 export async function setTelegramTwoFactorAction(
   _prev: SettingsState,
   formData: FormData,

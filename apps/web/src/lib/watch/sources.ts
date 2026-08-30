@@ -54,6 +54,27 @@ export function toWatchSources(list: AnicliSource[]): WatchSource[] {
   }));
 }
 
+/**
+ * Shikimori `episodesAired` can lag behind provider counts on ongoing titles.
+ * Allow the requested episode when the catalog already exposes it.
+ */
+export function episodeWithinShikimoriBounds(opts: {
+  shikimoriAired: number;
+  episode: number;
+  isOngoing: boolean;
+  declared?: number | null;
+  availableOrdinals?: number[];
+}): boolean {
+  const aired = Number(opts.shikimoriAired) || 0;
+  if (aired <= 0 || opts.episode <= aired) return true;
+  if (!opts.isOngoing) return false;
+  const ordinals =
+    opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+  if (ordinals.includes(opts.episode)) return true;
+  const declared = Number(opts.declared) || 0;
+  return declared >= opts.episode;
+}
+
 export function honestEpisodesTotal(opts: {
   declared?: number | null;
   availableOrdinals?: number[];
@@ -85,17 +106,23 @@ export function selectableEpisodesTotal(opts: {
   requestedEpisode: number;
 }) {
   const aired = Number(opts.shikimoriAired) || 0;
-  if (aired > 0) return aired;
-
-  const available = opts.availableOrdinals?.filter(
-    (n) => Number.isFinite(n) && n > 0,
-  ) || [];
+  const available =
+    opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
   const maxAvailable = available.length ? Math.max(...available) : 0;
+  const declared = Number(opts.declared) || 0;
+  const providerMax = Math.max(
+    maxAvailable,
+    declared,
+    opts.playable ? opts.requestedEpisode : 0,
+  );
+
   if (opts.isOngoing) {
-    // A resolved stream proves only the requested episode, never the declared
-    // (often planned) season total.
-    return opts.playable ? Math.max(maxAvailable, opts.requestedEpisode) : maxAvailable;
+    if (aired > 0 && providerMax > aired) return providerMax;
+    if (aired > 0) return aired;
+    return providerMax;
   }
+
+  if (aired > 0) return aired;
 
   return honestEpisodesTotal(opts);
 }

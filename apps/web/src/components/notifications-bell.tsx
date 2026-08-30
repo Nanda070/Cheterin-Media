@@ -26,11 +26,41 @@ function formatWhen(iso: string) {
   }
 }
 
-export function NotificationsBell() {
+function pushBrowserNotifications(items: Notif[]) {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+
+  const fresh = items.filter((n) => !n.readAt && n.type === "new_episode").slice(0, 3);
+  for (const n of fresh) {
+    try {
+      const note = new Notification(n.title, {
+        body: n.body || undefined,
+        tag: n.id,
+        icon: "/favicon.ico",
+      });
+      if (n.href) {
+        note.onclick = () => {
+          window.focus();
+          window.location.href = n.href!;
+        };
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function NotificationsBell({
+  browserAlertsEnabled = false,
+}: {
+  browserAlertsEnabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [unread, setUnread] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const prevUnreadRef = useRef(0);
+  const seenIdsRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -38,12 +68,23 @@ export function NotificationsBell() {
       if (res.status === 401) return;
       if (!res.ok) return;
       const data = (await res.json()) as { items?: Notif[]; unread?: number };
-      setItems(data.items || []);
-      setUnread(Number(data.unread) || 0);
+      const nextItems = data.items || [];
+      const nextUnread = Number(data.unread) || 0;
+      setItems(nextItems);
+      setUnread(nextUnread);
+
+      if (browserAlertsEnabled && nextUnread > prevUnreadRef.current) {
+        const unseen = nextItems.filter(
+          (n) => !n.readAt && !seenIdsRef.current.has(n.id),
+        );
+        for (const n of unseen) seenIdsRef.current.add(n.id);
+        if (unseen.length) pushBrowserNotifications(unseen);
+      }
+      prevUnreadRef.current = nextUnread;
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [browserAlertsEnabled]);
 
   useEffect(() => {
     void load();

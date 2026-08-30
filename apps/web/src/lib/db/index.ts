@@ -612,6 +612,18 @@ function ensureSchema(sqlite: Database.Database) {
     "discord_episode_notifications",
     "discord_episode_notifications INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "browser_episode_notifications",
+    "browser_episode_notifications INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "user_lists",
+    "episode_notifications",
+    "episode_notifications INTEGER NOT NULL DEFAULT 1",
+  );
   // One-time copy from the legacy combined flag into per-channel flags.
   sqlite.exec(`
     UPDATE users

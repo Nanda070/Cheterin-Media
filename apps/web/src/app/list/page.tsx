@@ -19,6 +19,7 @@ type ListItem = {
   status: string;
   episodesWatched: number;
   score: number | null;
+  episodeNotifications?: boolean;
 };
 
 type HistoryItem = {
@@ -233,6 +234,30 @@ export default function ListPage() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
+  async function toggleNotify(item: ListItem) {
+    if (busyId) return;
+    setBusyId(item.id);
+    const next = item.episodeNotifications === false;
+    try {
+      const res = await fetch("/api/lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shikimoriId: item.shikimoriId,
+          episodeNotifications: next,
+        }),
+      });
+      if (!res.ok) return;
+      setItems((prev) =>
+        prev.map((x) =>
+          x.id === item.id ? { ...x, episodeNotifications: next } : x,
+        ),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function removeDefault(item: ListItem & { memberIds?: string[] }) {
     if (busyId) return;
     setBusyId(item.id);
@@ -344,7 +369,8 @@ export default function ListPage() {
 
       {managing && error !== "auth" ? (
         <p className="mb-4 text-sm text-[var(--muted)]">
-          Нажми «Убрать», чтобы удалить тайтл из текущего списка.
+          Нажми «Убрать», чтобы удалить тайтл из текущего списка. Колокольчик — уведомления о
+          новых сериях для этого тайтла.
         </p>
       ) : null}
 
@@ -480,6 +506,12 @@ export default function ListPage() {
               slug: item.slug,
               title: item.title,
               poster: item.poster,
+              shikimoriId: item.shikimoriId,
+              notify: item.episodeNotifications !== false,
+              showNotify:
+                status === "watching" ||
+                status === "planned" ||
+                status === "rewatching",
               meta: [
                 (() => {
                   const n =
@@ -499,6 +531,10 @@ export default function ListPage() {
             onRemove={(id) => {
               const item = visibleItems.find((x) => x.id === id);
               if (item) void removeDefault(item);
+            }}
+            onToggleNotify={(id) => {
+              const item = items.find((x) => x.id === id);
+              if (item) void toggleNotify(item);
             }}
           />
           <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
@@ -556,17 +592,22 @@ function AnimeGrid({
   managing = false,
   busyId = null,
   onRemove,
+  onToggleNotify,
 }: {
   items: Array<{
     id: string;
     slug: string;
     title: string;
     poster: string | null;
+    shikimoriId?: number;
+    notify?: boolean;
+    showNotify?: boolean;
     meta: string | null;
   }>;
   managing?: boolean;
   busyId?: string | null;
   onRemove?: (id: string) => void;
+  onToggleNotify?: (id: string) => void;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -599,18 +640,68 @@ function AnimeGrid({
               ) : null}
             </div>
           </Link>
-          {managing ? (
-            <button
-              type="button"
-              className="shrink-0 self-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:opacity-50"
-              disabled={busyId === item.id}
-              onClick={() => onRemove?.(item.id)}
-            >
-              Убрать
-            </button>
-          ) : null}
+          <div className="flex shrink-0 flex-col items-end justify-center gap-1.5">
+            {item.showNotify ? (
+              <button
+                type="button"
+                title={
+                  item.notify
+                    ? "Уведомления включены — нажми, чтобы выключить"
+                    : "Уведомления выключены — нажми, чтобы включить"
+                }
+                className={`rounded-lg p-1.5 transition disabled:opacity-50 ${
+                  item.notify
+                    ? "text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                    : "text-[var(--muted)] hover:bg-white/[.06]"
+                }`}
+                disabled={busyId === item.id}
+                onClick={() => onToggleNotify?.(item.id)}
+              >
+                <BellMini on={item.notify !== false} />
+              </button>
+            ) : null}
+            {managing ? (
+              <button
+                type="button"
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:opacity-50"
+                disabled={busyId === item.id}
+                onClick={() => onRemove?.(item.id)}
+              >
+                Убрать
+              </button>
+            ) : null}
+          </div>
         </div>
       ))}
     </div>
+  );
+}
+
+function BellMini({ on }: { on: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M6 9a6 6 0 1112 0c0 3.5 1.5 5 2 6H4c.5-1 2-2.5 2-6z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+        opacity={on ? 1 : 0.45}
+      />
+      <path
+        d="M10 19a2 2 0 004 0"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        opacity={on ? 1 : 0.45}
+      />
+      {!on ? (
+        <path
+          d="M4 4l16 16"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      ) : null}
+    </svg>
   );
 }

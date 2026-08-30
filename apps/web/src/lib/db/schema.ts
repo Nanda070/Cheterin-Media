@@ -26,6 +26,12 @@ export const users = sqliteTable("users", {
   })
     .notNull()
     .default(false),
+  /** Opt-in for native browser alerts (Notification API). */
+  browserEpisodeNotifications: integer("browser_episode_notifications", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(false),
   /**
    * @deprecated Prefer telegram/discord episode notification flags.
    * Kept for migration of existing rows.
@@ -112,6 +118,10 @@ export const userLists = sqliteTable(
     status: text("status").notNull(), // watching | planned | completed | dropped | rewatching
     score: integer("score"),
     episodesWatched: integer("episodes_watched").notNull().default(0),
+    /** Per-title opt-in for new-episode alerts (in-app + external channels). */
+    episodeNotifications: integer("episode_notifications", { mode: "boolean" })
+      .notNull()
+      .default(true),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },

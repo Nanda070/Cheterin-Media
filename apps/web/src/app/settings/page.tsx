@@ -67,6 +67,7 @@ export default async function SettingsPage({
           telegram2faEnabled: Boolean(user.telegram2faEnabled),
           telegramEpisodeNotifications: Boolean(user.telegramEpisodeNotifications),
           discordEpisodeNotifications: Boolean(user.discordEpisodeNotifications),
+          browserEpisodeNotifications: Boolean(user.browserEpisodeNotifications),
           emailPending: user.emailPending,
           totpEnabled: Boolean(user.totpEnabled),
           backupCodesCount: parseBackupCodes(user.totpBackupCodes).length,

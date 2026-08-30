@@ -14,12 +14,15 @@ export function SiteHeaderActions({
     isAdmin?: boolean;
     isModerator?: boolean;
     canViewAdult?: boolean;
+    browserEpisodeNotifications?: boolean;
   } | null;
   threadsEnabled?: boolean;
 }) {
   return (
     <>
-      {user ? <NotificationsBell /> : null}
+      {user ? (
+        <NotificationsBell browserAlertsEnabled={Boolean(user.browserEpisodeNotifications)} />
+      ) : null}
       {threadsEnabled ? (
         <Link href="/threads" className="icon-btn" title="Чредс" aria-label="Чредс">
           <ThreadsIcon />

@@ -32,17 +32,14 @@ export async function POST(req: Request) {
 
   const body = (await req.json()) as {
     shikimoriId: number;
-    slug: string;
-    title: string;
+    slug?: string;
+    title?: string;
     poster?: string | null;
-    status: string;
+    status?: string;
     score?: number | null;
     episodesWatched?: number;
+    episodeNotifications?: boolean;
   };
-
-  if (!body.shikimoriId || !body.slug || !body.title || !STATUSES.has(body.status)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
 
   const db = getDb();
   const now = new Date();
@@ -51,6 +48,28 @@ export async function POST(req: Request) {
     .from(userLists)
     .where(and(eq(userLists.userId, user.id), eq(userLists.shikimoriId, body.shikimoriId)))
     .get();
+
+  // Toggle-only update for per-title notification preference.
+  if (
+    existing &&
+    body.episodeNotifications !== undefined &&
+    body.status === undefined &&
+    !body.slug &&
+    !body.title
+  ) {
+    db.update(userLists)
+      .set({
+        episodeNotifications: Boolean(body.episodeNotifications),
+        updatedAt: now,
+      })
+      .where(eq(userLists.id, existing.id))
+      .run();
+    return NextResponse.json({ ok: true });
+  }
+
+  if (!body.shikimoriId || !body.slug || !body.title || !body.status || !STATUSES.has(body.status)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
 
   if (existing) {
     db.update(userLists)
@@ -61,6 +80,10 @@ export async function POST(req: Request) {
         title: body.title,
         slug: body.slug,
         poster: body.poster || existing.poster,
+        episodeNotifications:
+          body.episodeNotifications !== undefined
+            ? Boolean(body.episodeNotifications)
+            : existing.episodeNotifications,
         updatedAt: now,
       })
       .where(eq(userLists.id, existing.id))
@@ -77,6 +100,7 @@ export async function POST(req: Request) {
         status: body.status,
         score: body.score ?? null,
         episodesWatched: body.episodesWatched || 0,
+        episodeNotifications: body.episodeNotifications !== false,
         createdAt: now,
         updatedAt: now,
       })

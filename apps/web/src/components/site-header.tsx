@@ -21,6 +21,7 @@ export async function SiteHeader({
         isAdmin: user.isAdmin,
         isModerator: user.isModerator,
         canViewAdult: user.canViewAdult && hanimeEnabled,
+        browserEpisodeNotifications: user.browserEpisodeNotifications,
       }
     : null;
 
@@ -58,7 +59,11 @@ export async function SiteHeader({
           <HeaderSearch compact />
           <div className="flex shrink-0 items-center gap-1">
             <RandomAnimeButton />
-            {userPayload ? <NotificationsBell /> : null}
+            {userPayload ? (
+              <NotificationsBell
+                browserAlertsEnabled={Boolean(userPayload.browserEpisodeNotifications)}
+              />
+            ) : null}
             {/* Schedule lives here on mobile when both feature tabs fill the bottom bar */}
             <Link href="/schedule" className="icon-btn" title="Расписание" aria-label="Расписание">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>

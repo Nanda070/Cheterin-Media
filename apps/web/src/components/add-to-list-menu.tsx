@@ -10,6 +10,8 @@ import {
 
 type CustomList = { id: string; name: string };
 
+const NOTIFY_STATUSES = new Set<DefaultListStatus>(["watching", "planned", "rewatching"]);
+
 type Props = {
   shikimoriId: number;
   slug: string;
@@ -38,6 +40,7 @@ export function AddToListMenu({
   const [busy, setBusy] = useState(false);
   const [customs, setCustoms] = useState<CustomList[]>([]);
   const [status, setStatus] = useState<DefaultListStatus | null>(null);
+  const [notify, setNotify] = useState(true);
   const [flash, setFlash] = useState<string | null>(null);
   const loginHref = `/login?next=${encodeURIComponent(loginNext || `/anime/${slug}`)}`;
 
@@ -49,10 +52,18 @@ export function AddToListMenu({
     ]);
     if (listsRes.ok) {
       const data = await listsRes.json();
-      const items = (data.items || []) as Array<{ shikimoriId: number; status: string }>;
+      const items = (data.items || []) as Array<{
+        shikimoriId: number;
+        status: string;
+        episodeNotifications?: boolean;
+      }>;
       const mine = items.find((x) => x.shikimoriId === shikimoriId);
       if (mine && DEFAULT_LIST_STATUSES.includes(mine.status as DefaultListStatus)) {
         setStatus(mine.status as DefaultListStatus);
+        setNotify(mine.episodeNotifications !== false);
+      } else {
+        setStatus(null);
+        setNotify(true);
       }
     }
     if (catsRes.ok) {
@@ -102,6 +113,7 @@ export function AddToListMenu({
             title,
             poster,
             status: value.status,
+            episodeNotifications: notify,
           }),
         });
         if (!res.ok) {
@@ -129,6 +141,49 @@ export function AddToListMenu({
         setFlash(`В списке: ${value.name}`);
       }
       setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeFromList() {
+    if (!loggedIn || busy || !status) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/lists?shikimoriId=${shikimoriId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setFlash("Не удалось убрать");
+        return;
+      }
+      setStatus(null);
+      setFlash("Убрано из списка");
+      setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleNotify() {
+    if (!loggedIn || busy || !status || !NOTIFY_STATUSES.has(status)) return;
+    const next = !notify;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shikimoriId,
+          episodeNotifications: next,
+        }),
+      });
+      if (!res.ok) {
+        setFlash("Не удалось сохранить");
+        return;
+      }
+      setNotify(next);
+      setFlash(next ? "Уведомления включены" : "Уведомления выключены");
     } finally {
       setBusy(false);
     }
@@ -186,6 +241,38 @@ export function AddToListMenu({
               </button>
             );
           })}
+
+          {status && NOTIFY_STATUSES.has(status) ? (
+            <>
+              <div className="mx-3 my-1 h-px bg-white/[.06]" />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={notify}
+                className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-left text-sm text-[var(--muted-2)] hover:bg-white/[.06]"
+                onClick={() => void toggleNotify()}
+              >
+                <span>Уведомления о сериях</span>
+                <span className={notify ? "text-[var(--accent)]" : "text-[var(--muted)]"}>
+                  {notify ? "вкл" : "выкл"}
+                </span>
+              </button>
+            </>
+          ) : null}
+
+          {status ? (
+            <>
+              <div className="mx-3 my-1 h-px bg-white/[.06]" />
+              <button
+                type="button"
+                role="menuitem"
+                className="flex min-h-11 w-full items-center px-3 py-2.5 text-left text-sm text-red-400 hover:bg-white/[.06]"
+                onClick={() => void removeFromList()}
+              >
+                Убрать из списка
+              </button>
+            </>
+          ) : null}
 
           <div className="mx-3 my-1 h-px bg-white/[.06]" />
 

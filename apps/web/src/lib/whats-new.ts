@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-08-20-cloudflare",
+  id: "2026-08-30-episodes-notify",
   title: "Что нового",
-  publishedAt: "2026-08-20",
+  publishedAt: "2026-08-30",
   items: [
-    "Сайт снова доступен из РФ",
-    "Подключён Cloudflare (прокси и DNS)",
+    "Новые серии не ломают просмотр; уведомления починены (Discord, браузер, Telegram)",
+    "Колокольчик по тайтлу в списке + «Убрать из списка» на странице аниме",
   ],
 };
 

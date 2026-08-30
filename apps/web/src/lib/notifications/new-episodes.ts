@@ -4,7 +4,6 @@ import {
   fetchAnicliOngoing,
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
-import { getCachedCatalogPage } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { animeEpisodeCursors, userLists, users } from "@/lib/db/schema";
 import { createNotification } from "@/lib/notifications/create";
@@ -24,19 +23,24 @@ function resolveShikimoriId(card: AnicliReleaseCard): number | null {
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
+function slugBase(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "anime"
+  );
+}
+
+/** Stable watch slug — prefer Shikimori id so links survive provider slug churn. */
+function watchSlug(card: AnicliReleaseCard, shikimoriId: number | null): string {
+  const title = (card.title || card.title_en || "anime").trim();
+  if (shikimoriId) return `${slugBase(title)}-${shikimoriId}`;
+  return anilibriaSlug(card) || card.slug || String(card.id);
+}
+
 async function loadOngoingCards(): Promise<AnicliReleaseCard[]> {
-  // Prefer disk snapshot — no bridge hit on cron ticks.
-  const snap = getCachedCatalogPage({
-    page: 1,
-    limit: 48,
-    maxAgeMs: 6 * 60 * 60 * 1000,
-  });
-  if (snap?.results?.length) {
-    const fromSnap = snap.results.filter(
-      (c) => c.is_ongoing || (Number(c.episodes_total) || 0) > 0,
-    ) as AnicliReleaseCard[];
-    if (fromSnap.length) return fromSnap;
-  }
   try {
     return await fetchAnicliOngoing();
   } catch {
@@ -47,7 +51,7 @@ async function loadOngoingCards(): Promise<AnicliReleaseCard[]> {
 /**
  * Compare ongoing episode counts to cursors; notify users watching those titles.
  * Idempotent via notifications.dedupe_key + cursor updates.
- * Soft: never throws to callers. Prefers catalog snapshot (no bridge storm).
+ * Soft: never throws to callers.
  */
 export async function detectAndNotifyNewEpisodes(): Promise<{
   scanned: number;
@@ -68,7 +72,7 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
 
     const key = cursorKey(card);
     const shikimoriId = resolveShikimoriId(card);
-    const slug = anilibriaSlug(card) || card.slug || String(card.id);
+    const slug = watchSlug(card, shikimoriId);
     const title = (card.title || card.title_en || "Аниме").trim();
 
     const prev = db
@@ -132,12 +136,14 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         discordId: users.discordId,
         telegramEpisodeNotifications: users.telegramEpisodeNotifications,
         discordEpisodeNotifications: users.discordEpisodeNotifications,
+        episodeNotifications: userLists.episodeNotifications,
       })
       .from(userLists)
       .innerJoin(users, eq(users.id, userLists.userId))
       .where(
         and(
           eq(userLists.shikimoriId, shikimoriId),
+          eq(userLists.episodeNotifications, true),
           inArray(userLists.status, ["watching", "rewatching", "planned"]),
         ),
       )
