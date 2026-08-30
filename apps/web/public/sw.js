@@ -1,9 +1,10 @@
 /* ChetMedia PWA — offline shell + static cache. Never cache HLS / video / APIs / HTML navigations automatically.
  * Explicit offline episode downloads live in OFFLINE_CACHE and are served only when present. */
-const CACHE_VERSION = "chetmedia-shell-v4";
+const CACHE_VERSION = "chetmedia-shell-v5";
 const OFFLINE_CACHE = "chetmedia-offline-episodes-v1";
 const PRECACHE_URLS = [
   "/",
+  "/offline.html",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -101,8 +102,14 @@ self.addEventListener("fetch", (event) => {
   ) {
     event.respondWith(
       fetch(request).catch(async () => {
-        const shell = await caches.match("/");
-        return shell || Response.error();
+        // Never substitute a failed /anime or /watch navigation with the
+        // homepage — that looks like "тайтл пропал, кинуло на главную".
+        if (url.pathname === "/" || url.pathname === "") {
+          const shell = await caches.match("/");
+          return shell || Response.error();
+        }
+        const offline = await caches.match("/offline.html");
+        return offline || Response.error();
       }),
     );
     return;

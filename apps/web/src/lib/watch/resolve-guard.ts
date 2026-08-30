@@ -6,13 +6,15 @@ import { catalogMetrics, resolveCache, resolveMetrics } from "@/lib/db/schema";
 /** Keep resolve hits warm longer so repeat watches skip bridge round-trips. */
 const RESOLVE_TTL_MS = 5 * 60_000;
 const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_PER_IP = 30;
+const RATE_MAX_PER_IP = 80;
 const METRICS_KEEP_MS = 24 * 60 * 60 * 1000;
 
 /** In-memory rate bucket (per process). */
 const ipHits = new Map<string, number[]>();
 
 export function clientIpFromRequest(req: Request): string {
+  const cf = req.headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
   const xf = req.headers.get("x-forwarded-for");
   if (xf) return xf.split(",")[0]?.trim() || "unknown";
   return req.headers.get("x-real-ip")?.trim() || "unknown";

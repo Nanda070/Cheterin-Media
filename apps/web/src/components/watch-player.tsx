@@ -90,7 +90,6 @@ import {
 import { readRoomHostClaim, resolveClientIsHost } from "@/lib/room/host";
 import type { StreamProvider } from "@/lib/anicli/client";
 import {
-  honestEpisodesTotal,
   mergeWatchSources,
   sameWatchSource,
   type WatchResolveQuery,
@@ -779,15 +778,19 @@ export function WatchPlayer({
           return merged;
         });
       }
-      // Always raise episode total from multi-provider resolve.
+      // Raise the selector only for episodes this release actually listed —
+      // never from a provider's planned `episodes_total` (ghost 14/25 buttons).
       setEpisodesTotal((prev) => {
-        const total = honestEpisodesTotal({
-          declared: Math.max(prev, data.episodes_total || 0),
-          availableOrdinals: data.episodes_available || [],
-          playable: incoming.length > 0,
-          requestedEpisode: episode,
-        });
-        return episodeLimit && episodeLimit > 0 ? Math.min(total, episodeLimit) : total;
+        const ordinals = (data.episodes_available || []).filter(
+          (n) => Number.isFinite(n) && n > 0,
+        );
+        const maxOrd = ordinals.length ? Math.max(...ordinals) : 0;
+        const playableBump = incoming.length > 0 ? episode : 0;
+        const next = Math.max(prev, maxOrd, playableBump);
+        if (episodeLimit && episodeLimit > 0) {
+          return Math.max(episodeLimit, maxOrd, playableBump);
+        }
+        return next;
       });
     };
 

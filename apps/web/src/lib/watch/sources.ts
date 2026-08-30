@@ -55,14 +55,14 @@ export function toWatchSources(list: AnicliSource[]): WatchSource[] {
 }
 
 /**
- * Shikimori `episodesAired` can lag behind provider counts on ongoing titles.
- * Allow the requested episode when the catalog already exposes it.
+ * Shikimori `episodesAired` can lag behind a provider that already listed the
+ * file. Allow that episode only when this release actually has it — never
+ * because a provider advertised a planned season size (14 / 25 / 12).
  */
 export function episodeWithinShikimoriBounds(opts: {
   shikimoriAired: number;
   episode: number;
   isOngoing: boolean;
-  declared?: number | null;
   availableOrdinals?: number[];
 }): boolean {
   const aired = Number(opts.shikimoriAired) || 0;
@@ -70,9 +70,7 @@ export function episodeWithinShikimoriBounds(opts: {
   if (!opts.isOngoing) return false;
   const ordinals =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
-  if (ordinals.includes(opts.episode)) return true;
-  const declared = Number(opts.declared) || 0;
-  return declared >= opts.episode;
+  return ordinals.includes(opts.episode);
 }
 
 export function honestEpisodesTotal(opts: {
@@ -92,10 +90,13 @@ export function honestEpisodesTotal(opts: {
 /**
  * Episode count that is safe to expose in navigation.
  *
- * A provider's `episodes_total` may be a planned season size. Shikimori's
- * `episodesAired`, when present, is the authoritative upper bound. Without
- * that bound, ongoing releases use their concrete episode list only; this
- * prevents creating links to unpublished episodes.
+ * `episodes_total` from Kodik/Alloha is often the planned cour size, not what
+ * has aired. Inflating the selector with that number creates ghost episodes
+ * that resolve to a different season of the franchise.
+ *
+ * Prefer Shikimori `episodesAired`, then concrete episode files. A playable
+ * stream for the requested episode may bump the count by one when Shikimori
+ * lags (new episode just dropped).
  */
 export function selectableEpisodesTotal(opts: {
   shikimoriAired?: number | null;
@@ -109,21 +110,13 @@ export function selectableEpisodesTotal(opts: {
   const available =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
   const maxAvailable = available.length ? Math.max(...available) : 0;
-  const declared = Number(opts.declared) || 0;
-  const providerMax = Math.max(
+  const proven = Math.max(
     maxAvailable,
-    declared,
     opts.playable ? opts.requestedEpisode : 0,
   );
 
-  if (opts.isOngoing) {
-    if (aired > 0 && providerMax > aired) return providerMax;
-    if (aired > 0) return aired;
-    return providerMax;
-  }
-
-  if (aired > 0) return aired;
-
+  if (aired > 0) return Math.max(aired, proven);
+  if (opts.isOngoing) return proven;
   return honestEpisodesTotal(opts);
 }
 

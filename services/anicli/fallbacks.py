@@ -782,12 +782,19 @@ def prefer_direct(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # ── Alloha ───────────────────────────────────────────────────────────────────
 
 
-def _alloha_pick_episode(data: dict[str, Any], episode: int) -> tuple[list[dict[str, Any]], Optional[str]]:
+def _alloha_pick_episode(
+    data: dict[str, Any],
+    episode: int,
+    *,
+    season_hint: Optional[int] = None,
+) -> tuple[list[dict[str, Any]], Optional[str]]:
     """Return sources for exactly ``episode`` from an Alloha season map.
 
     Alloha payloads often contain a title-level iframe or URLs for several
     episodes. They are not episode-specific and must never be used as a
     fallback: doing so can make a request for episode 9 play episode 6.
+    Prefer the season that matches the title (S4) over season 1 of the
+    franchise — otherwise S4 ep 10 plays S1 ep 10.
     """
     sources: list[dict[str, Any]] = []
     iframe: Optional[str] = None
@@ -796,15 +803,26 @@ def _alloha_pick_episode(data: dict[str, Any], episode: int) -> tuple[list[dict[
     if isinstance(seasons, dict):
         # seasons may be {"1": {...}} or list-like values
         season_items = list(seasons.values()) if seasons else []
-        # Prefer season 1 for anime unless only one season
-        ordered = []
-        if "1" in seasons:
-            ordered.append(seasons["1"])
-        for k, v in seasons.items():
-            if k == "1":
-                continue
-            ordered.append(v)
-        season_items = ordered or season_items
+        if season_hint is not None:
+            hinted = seasons.get(str(season_hint))
+            if hinted is None and isinstance(season_hint, int):
+                hinted = seasons.get(season_hint)
+            if isinstance(hinted, dict):
+                season_items = [hinted]
+            elif len(seasons) == 1:
+                only = next(iter(seasons.values()))
+                season_items = [only] if isinstance(only, dict) else []
+            else:
+                season_items = []
+        else:
+            ordered = []
+            if "1" in seasons:
+                ordered.append(seasons["1"])
+            for k, v in seasons.items():
+                if str(k) == "1":
+                    continue
+                ordered.append(v)
+            season_items = ordered or season_items
 
         for season in season_items:
             if not isinstance(season, dict):
@@ -1068,6 +1086,7 @@ def resolve_alloha(
     }
 
     # Prefer paid direct HLS when secret is configured — fetch every озвучка.
+    season_n = _season_hint(title, title_en)
     token_movie = str(data.get("token_movie") or data.get("token") or "")
     if token_movie and alloha_secret():
         translations = _alloha_episode_translations(data, episode)
@@ -1075,7 +1094,7 @@ def resolve_alloha(
         for tr_id, tr_name in translations:
             direct_all.extend(
                 _alloha_direct_streams(
-                    token_movie, tr_id, 1, episode, voice=tr_name
+                    token_movie, tr_id, season_n or 1, episode, voice=tr_name
                 )
             )
         direct_all = _dedupe_sources(direct_all)
@@ -1089,7 +1108,7 @@ def resolve_alloha(
                 "sources": direct_all,
             }
 
-    sources, iframe = _alloha_pick_episode(data, episode)
+    sources, iframe = _alloha_pick_episode(data, episode, season_hint=season_n)
     sources = prefer_direct(sources)
     if not sources and iframe:
         sources = [_iframe_source("alloha", "Alloha (iframe)", iframe)]
@@ -1639,6 +1658,18 @@ def _kodik_extract_streams(
     return deduped
 
 
+def _kodik_season_episode_link(season: dict[str, Any], episode: int) -> Optional[str]:
+    eps = season.get("episodes") or {}
+    if not isinstance(eps, dict):
+        return None
+    link = eps.get(str(episode)) or eps.get(episode)
+    if isinstance(link, str):
+        return _kodik_normalize_player_link(link) or link
+    if isinstance(link, dict) and isinstance(link.get("link"), str):
+        return _kodik_normalize_player_link(link["link"]) or link["link"]
+    return None
+
+
 def _kodik_episode_link(
     item: dict[str, Any],
     episode: int,
@@ -1647,27 +1678,23 @@ def _kodik_episode_link(
 ) -> Optional[str]:
     seasons = item.get("seasons")
     if isinstance(seasons, dict) and seasons:
-        # Prefer requested season, then season 1, then any — but ONLY return a
-        # link that actually maps to this episode (never a serial root URL).
-        order: list[str] = []
+        # Never steal episode N from another season of the franchise
+        # (S3 ep 10 → S1 ep 10 looks like a different anime).
         if season_hint is not None:
-            order.append(str(season_hint))
-        order.append("1")
-        for sk in seasons.keys():
-            s = str(sk)
-            if s not in order:
-                order.append(s)
-        for sk in order:
-            season = seasons.get(sk) or seasons.get(int(sk) if str(sk).isdigit() else sk)
-            if not isinstance(season, dict):
-                continue
-            eps = season.get("episodes") or {}
-            if isinstance(eps, dict):
-                link = eps.get(str(episode)) or eps.get(episode)
-                if isinstance(link, str):
-                    return _kodik_normalize_player_link(link) or link
-                if isinstance(link, dict) and isinstance(link.get("link"), str):
-                    return _kodik_normalize_player_link(link["link"]) or link["link"]
+            hinted = seasons.get(str(season_hint)) or (
+                seasons.get(season_hint) if season_hint in seasons else None
+            )
+            if isinstance(hinted, dict):
+                return _kodik_season_episode_link(hinted, episode)
+            # Dedicated row for this cour: usually a single "1" season map.
+            if len(seasons) == 1:
+                only = next(iter(seasons.values()))
+                if isinstance(only, dict):
+                    return _kodik_season_episode_link(only, episode)
+            return None
+        s1 = seasons.get("1") or seasons.get(1)
+        if isinstance(s1, dict):
+            return _kodik_season_episode_link(s1, episode)
         return None
     # Movies / single-file rows: only the top-level player link.
     if int(episode) == 1:
@@ -1688,32 +1715,11 @@ def _kodik_item_has_episode(
 def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
     """Best episode span for a Kodik serial row.
 
-    Kodik often sets ``episodes_count`` to the size of the returned window
-    (e.g. 104 recent eps) while ``last_episode`` / season keys reach 1000+.
-    Prefer the max of count, last_episode, season keys, and material aired.
-
-    IMPORTANT: prefer ``episodes_aired`` over ``episodes_total`` in material_data.
-    For ongoing series (e.g. MT S3), ``episodes_total`` is the planned season count
-    (14) while ``episodes_aired`` is what has actually aired (8). Using the planned
-    total creates ghost episode buttons that have no content.
+    Count only episodes that have a player link, plus material ``episodes_aired``.
+    ``episodes_total`` / ``last_episode`` are often the planned cour size
+    (MT S3: 14 planned, 9 aired) and must not inflate the selector.
     """
-    totals: list[int] = []
-    for key in ("last_episode", "episodes_count"):
-        n = _int_positive(item.get(key))
-        if n:
-            totals.append(n)
-    md = item.get("material_data")
-    if isinstance(md, dict):
-        # Prefer aired count — it's the ground truth for what's available.
-        # Only fall back to episodes/episodes_total when aired is absent.
-        aired = _int_positive(md.get("episodes_aired"))
-        if aired:
-            totals.append(aired)
-        else:
-            for key in ("episodes", "episodes_total"):
-                n = _int_positive(md.get(key))
-                if n:
-                    totals.append(n)
+    linked: list[int] = []
     seasons = item.get("seasons")
     if isinstance(seasons, dict):
         for season in seasons.values():
@@ -1722,11 +1728,29 @@ def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
             eps = season.get("episodes") or {}
             if not isinstance(eps, dict):
                 continue
-            for ek in eps.keys():
+            for ek, link in eps.items():
                 n = _int_positive(ek)
-                if n:
-                    totals.append(n)
-    return max(totals) if totals else None
+                if n and link:
+                    linked.append(n)
+    md = item.get("material_data")
+    aired = _int_positive(md.get("episodes_aired")) if isinstance(md, dict) else None
+    if linked:
+        total = max(linked)
+        if aired:
+            real = [n for n in linked if n <= aired + 1]
+            return max(aired, max(real) if real else aired)
+        return total
+    if aired:
+        return aired
+    for key in ("episodes_count", "last_episode"):
+        n = _int_positive(item.get(key))
+        if n:
+            return n
+    if isinstance(md, dict):
+        n = _int_positive(md.get("episodes"))
+        if n:
+            return n
+    return None
 
 
 def kodik_results_episodes_total(items: list[dict[str, Any]]) -> Optional[int]:
@@ -1790,7 +1814,9 @@ def resolve_kodik(
         if data:
             batch = [r for r in (data.get("results") or []) if isinstance(r, dict)]
             if batch:
-                results.extend(batch)
+                sid = str(shikimori_id)
+                same = [r for r in batch if str(r.get("shikimori_id") or "") == sid]
+                results.extend(same or batch)
                 by_shiki = True
 
     if not results:
@@ -1820,7 +1846,7 @@ def resolve_kodik(
     # Prefer anime-serial / anime with matching title + season.
     # Never fall back to results[0] on a weak fuzzy hit (Helluva Boss vs Hell's Paradise).
     picked: Optional[dict[str, Any]] = None
-    best_key = (-1, 0, 0)
+    best_key = (-1, 0, 0, 0)
     for item in results:
         t = item.get("title") or ""
         to = item.get("title_orig") or ""
@@ -1830,10 +1856,20 @@ def resolve_kodik(
             _title_match_score(t, title_en or "", season) if title_en else -1,
             _title_match_score(to, title, season),
         )
-        # Prefer rows that actually expose this episode, then fuller catalogs.
+        # Prefer the matching season, then rows that actually have this episode.
+        item_season = _season_hint(t, to)
+        season_fit = (
+            1
+            if season
+            and (
+                item_season == season
+                or str(season) in (item.get("seasons") or {})
+            )
+            else 0
+        )
         has_ep = 1 if _kodik_item_has_episode(item, episode, season_hint=season) else 0
         span = kodik_item_episodes_total(item) or 0
-        ranked = (sc, has_ep, span)
+        ranked = (sc, season_fit, has_ep, span)
         if ranked > best_key:
             best_key = ranked
             picked = item

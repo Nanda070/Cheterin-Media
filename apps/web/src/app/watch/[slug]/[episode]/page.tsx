@@ -41,14 +41,8 @@ const SECONDARY: CatalogSlugSource[] = ["animevost", "kodik", "alloha", "collaps
 /** Don't block TTFB on slow multi-provider merge; client finishes via /api/watch/resolve. */
 const RESOLVE_SSR_BUDGET_MS = 2200;
 
-function shikimoriEpisodeLimit(
-  shikiAired: number,
-  episodesTotal: number,
-  isOngoing: boolean,
-): number | undefined {
-  if (!shikiAired) return undefined;
-  if (isOngoing && episodesTotal > shikiAired) return undefined;
-  return shikiAired;
+function shikimoriEpisodeLimit(shikiAired: number): number | undefined {
+  return shikiAired > 0 ? shikiAired : undefined;
 }
 
 function enrichGenres(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | undefined) {
@@ -185,7 +179,28 @@ export default async function WatchPage({
       checkAnicliHealth(),
       fetchAnicliRelease(parsed.id),
     ]);
-    if (!detail?.release) notFound();
+    if (!detail?.release) {
+      const hint = (parsed.titleHint || "Аниме").trim();
+      return (
+        <WatchShell
+          shikimoriId={0}
+          slug={slug}
+          title={hint}
+          episode={episode}
+          episodesTotal={episode}
+          sources={[]}
+          bridgeOk={bridgeOk}
+          roomCode={roomCode}
+          resolveQuery={{
+            title: hint,
+            episode,
+            anilibriaId: parsed.id,
+          }}
+          loggedIn={Boolean(user)}
+          providerOrderV2={providerOrderV2}
+        />
+      );
+    }
 
     const anime = anicliToAnime(detail.release);
     const title = animeTitle(anime);
@@ -227,7 +242,6 @@ export default async function WatchPage({
         shikimoriAired: shikiAired,
         episode,
         isOngoing,
-        declared: detail.release.episodes_total,
         availableOrdinals: fromEps,
       })
     ) {
@@ -268,7 +282,7 @@ export default async function WatchPage({
         poster={poster}
         episode={episode}
         episodesTotal={episodesTotal}
-        episodeLimit={shikimoriEpisodeLimit(shikiAired, episodesTotal, isOngoing)}
+        episodeLimit={shikimoriEpisodeLimit(shikiAired)}
         sources={sources}
         bridgeOk={bridgeOk}
         roomCode={roomCode}
@@ -284,7 +298,28 @@ export default async function WatchPage({
       checkAnicliHealth(),
       fetchProviderLookup(parsed.source, parsed.id, parsed.titleHint),
     ]);
-    if (!card) notFound();
+    if (!card) {
+      const hint = (parsed.titleHint || "Аниме").trim();
+      return (
+        <WatchShell
+          shikimoriId={Number(parsed.id) || 0}
+          slug={slug}
+          title={hint}
+          episode={episode}
+          episodesTotal={episode}
+          sources={[]}
+          bridgeOk={bridgeOk}
+          roomCode={roomCode}
+          resolveQuery={{
+            title: hint,
+            episode,
+            shikimoriId: /^\d+$/.test(parsed.id) ? parsed.id : undefined,
+          }}
+          loggedIn={Boolean(user)}
+          providerOrderV2={providerOrderV2}
+        />
+      );
+    }
 
     const anime = anicliToAnime(card);
     const knownSid =
@@ -315,7 +350,6 @@ export default async function WatchPage({
         shikimoriAired: shikiAired,
         episode,
         isOngoing,
-        declared: card.episodes_total,
       })
     ) {
       notFound();
@@ -364,7 +398,7 @@ export default async function WatchPage({
         poster={poster}
         episode={episode}
         episodesTotal={episodesTotal}
-        episodeLimit={shikimoriEpisodeLimit(shikiAired, episodesTotal, isOngoing)}
+        episodeLimit={shikimoriEpisodeLimit(shikiAired)}
         sources={sources}
         bridgeOk={bridgeOk}
         roomCode={roomCode}
@@ -419,7 +453,6 @@ export default async function WatchPage({
       shikimoriAired: shikiAired,
       episode,
       isOngoing,
-      declared: resolvedProviderTotal || anime.episodes || 0,
       availableOrdinals: resolved?.episodes_available || [],
     })
   ) {
@@ -443,7 +476,7 @@ export default async function WatchPage({
       poster={poster}
       episode={episode}
       episodesTotal={episodesTotal}
-      episodeLimit={shikimoriEpisodeLimit(shikiAired, episodesTotal, isOngoing)}
+      episodeLimit={shikimoriEpisodeLimit(shikiAired)}
       sources={sources}
       bridgeOk={bridgeOk}
       roomCode={roomCode}
