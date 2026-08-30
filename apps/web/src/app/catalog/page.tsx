@@ -1,16 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { CatalogFilters } from "@/components/catalog-filters";
 import { VirtualAnimeGrid } from "@/components/virtual-anime-grid";
 import { anicliToAnime } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached as fetchUnifiedCatalog } from "@/lib/catalog/fetch-unified";
 import { searchCatalogFast } from "@/lib/catalog/search";
-import {
-  filterAdultAnime,
-  filterAdultGenreMeta,
-  isAdultGenreName,
-} from "@/lib/anime/adult";
-import { getCurrentUser } from "@/lib/auth/session";
 import {
   buildCatalogHref,
   type CatalogGenreMeta,
@@ -56,17 +49,10 @@ export default async function CatalogPage({
     hasPlayer?: string;
   }>;
 }) {
-  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
-  const allowAdult = Boolean(user?.canViewAdult);
+  const params = await searchParams;
   const { q, page: pageRaw, sort: sortRaw, order: orderRaw, season, status, studio } = params;
   const hasPlayer = params.hasPlayer === "1" || params.hasPlayer === "true";
-  const selectedGenresRaw = parseGenres(params.genre);
-  // Adult genre is only via /hentai — never as a catalog filter chip/URL.
-  const requestedAdultGenre = selectedGenresRaw.some(isAdultGenreName);
-  if (requestedAdultGenre && allowAdult) {
-    redirect("/hentai");
-  }
-  const selectedGenres = selectedGenresRaw.filter((g) => !isAdultGenreName(g));
+  const selectedGenres = parseGenres(params.genre);
   const sort = sortRaw && VALID_SORTS.has(sortRaw) ? sortRaw : undefined;
   const order =
     orderRaw === "asc" || orderRaw === "desc"
@@ -93,10 +79,10 @@ export default async function CatalogPage({
       searchCatalogFast(query!, 42),
       fetchUnifiedCatalog({ page: 1, limit: 1 }),
     ]);
-    items = filterAdultAnime(unified.map(anicliToAnime), false);
+    items = unified.map(anicliToAnime);
     const rawGenres = (genrePack.meta as { genres?: CatalogGenreMeta[] } | undefined)
       ?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
+    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
   } else {
     const { results, meta } = await fetchUnifiedCatalog({
       page,
@@ -106,11 +92,11 @@ export default async function CatalogPage({
       sort,
       order,
     });
-    items = filterAdultAnime(results.map(anicliToAnime), false);
+    items = results.map(anicliToAnime);
     const total = (meta as { total?: number } | undefined)?.total;
     if (typeof total === "number") catalogTotal = total;
     const rawGenres = (meta as { genres?: CatalogGenreMeta[] } | undefined)?.genres;
-    if (Array.isArray(rawGenres)) genreMeta = filterAdultGenreMeta(rawGenres);
+    if (Array.isArray(rawGenres)) genreMeta = rawGenres;
   }
 
   if (status === "ongoing") {

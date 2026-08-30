@@ -4,14 +4,12 @@ import { getDb } from "@/lib/db";
 import { featureFlags } from "@/lib/db/schema";
 
 export const FEATURE_FLAG_KEYS = [
-  "hanime",
   "threads",
   "new_player_ui",
 ] as const;
 export type FeatureFlagKey = (typeof FEATURE_FLAG_KEYS)[number];
 
 const ENV_DISABLE: Record<FeatureFlagKey, string> = {
-  hanime: "FEATURE_DISABLE_HANIME",
   threads: "FEATURE_DISABLE_THREADS",
   new_player_ui: "FEATURE_DISABLE_NEW_PLAYER_UI",
 };

@@ -657,7 +657,11 @@ export function WatchPlayer({
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
     setSources(sourcesProp);
-    setEpisodesTotal(episodesTotalProp);
+    setEpisodesTotal(
+      episodeLimit && episodeLimit > 0
+        ? Math.min(episodesTotalProp, Math.max(episodeLimit, episode))
+        : episodesTotalProp,
+    );
     setActive(pickDefaultSource(sourcesProp, providerOrder));
     autoNextArmedRef.current = true;
     hardReloadUrlRef.current = null;
@@ -780,6 +784,8 @@ export function WatchPlayer({
       }
       // Raise the selector only for episodes this release actually listed —
       // never from a provider's planned `episodes_total` (ghost 14/25 buttons).
+      // When Shikimori aired (`episodeLimit`) is known, CAP to that — provider
+      // ordinals must not inflate past aired (except the playable current ep).
       setEpisodesTotal((prev) => {
         const ordinals = (data.episodes_available || []).filter(
           (n) => Number.isFinite(n) && n > 0,
@@ -788,7 +794,8 @@ export function WatchPlayer({
         const playableBump = incoming.length > 0 ? episode : 0;
         const next = Math.max(prev, maxOrd, playableBump);
         if (episodeLimit && episodeLimit > 0) {
-          return Math.max(episodeLimit, maxOrd, playableBump);
+          // Hard ceiling: Shikimori aired, or the episode currently playing.
+          return Math.min(next, Math.max(episodeLimit, playableBump));
         }
         return next;
       });

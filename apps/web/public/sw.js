@@ -1,6 +1,6 @@
 /* ChetMedia PWA — offline shell + static cache. Never cache HLS / video / APIs / HTML navigations automatically.
  * Explicit offline episode downloads live in OFFLINE_CACHE and are served only when present. */
-const CACHE_VERSION = "chetmedia-shell-v5";
+const CACHE_VERSION = "chetmedia-shell-v6";
 const OFFLINE_CACHE = "chetmedia-offline-episodes-v1";
 const PRECACHE_URLS = [
   "/",

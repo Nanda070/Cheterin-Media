@@ -2,14 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { AddToListMenu } from "@/components/add-to-list-menu";
-import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { AnimeSocial } from "@/components/anime-social";
-import {
-  filterAdultAnime,
-  isAdultAnime,
-  isAdultGenreName,
-} from "@/lib/anime/adult";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
@@ -228,14 +222,6 @@ export default async function AnimePage({
 
   const { anime, numericId, episodeCount, source, releaseId, release, shikimoriId } = loaded;
   const user = await getCurrentUser();
-  const allowAdult = Boolean(user?.canViewAdult);
-
-  if (isAdultAnime(anime) && !allowAdult) {
-    return <AdultContentBlocked />;
-  }
-
-  // Related adult titles only when already on an adult page (discovery stays on /hentai).
-  const relatedAllowAdult = allowAdult && isAdultAnime(anime);
 
   const title = animeTitle(anime);
   const poster = animePoster(anime);
@@ -263,7 +249,7 @@ export default async function AnimePage({
       anime,
       exclude: [anime],
       limit: 24,
-      allowAdult: relatedAllowAdult,
+      allowAdult: true,
     }),
     trailerShikiId
       ? softFetchAnimeTrailerYoutubeId(trailerShikiId)
@@ -272,8 +258,8 @@ export default async function AnimePage({
       ? softFetchAnimeBackdrop(trailerShikiId)
       : Promise.resolve(null),
   ]);
-  const related = filterAdultAnime(relatedRaw, relatedAllowAdult);
-  const similar = filterAdultAnime(similarRaw, relatedAllowAdult)
+  const related = relatedRaw;
+  const similar = similarRaw
     .filter((item) => !related.some((r) => String(r.id) === String(item.id)))
     .slice(0, 18);
   const heroImage = preferFullSizePoster(shikimoriBackdrop || animeHeroImage(anime));
@@ -364,15 +350,10 @@ export default async function AnimePage({
             <div className="mt-5 flex flex-wrap gap-2">
               {anime.genres.map((g) => {
                 const label = g.russian || g.name;
-                const adult = isAdultGenreName(label);
                 return (
                   <Link
                     key={g.id}
-                    href={
-                      adult
-                        ? "/hentai"
-                        : `/catalog?genre=${encodeURIComponent(label)}`
-                    }
+                    href={`/catalog?genre=${encodeURIComponent(label)}`}
                     className="rounded-full border border-[var(--card-border)] bg-[var(--card)] px-3 py-1 text-xs text-[var(--muted)] transition-colors hover:border-[var(--accent)]/45 hover:text-white"
                   >
                     {label}

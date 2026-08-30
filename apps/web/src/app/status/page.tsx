@@ -38,16 +38,6 @@ export default async function StatusPage() {
       level: s.bridges.anicli,
     },
     {
-      label: "Hanime bridge",
-      value:
-        s.bridges.hanime === "green"
-          ? "ok"
-          : s.bridges.hanime === "yellow"
-            ? "недоступен"
-            : "down",
-      level: s.bridges.hanime,
-    },
-    {
       label: "Очередь джоб",
       value: String(s.jobsPending),
       level: s.jobsPending > 80 ? "red" : s.jobsPending > 20 ? "yellow" : "green",

@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { AdultContentBlocked } from "@/components/adult-content-blocked";
 import { EpisodeComments } from "@/components/episode-comments";
 import { WatchPlayer } from "@/components/watch-player";
 import {
@@ -13,7 +12,6 @@ import {
   resolveEpisodeSources,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
-import { isAdultAnime } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAbSubjectId } from "@/lib/features/ab-subject";
 import { isFeatureEnabledForSubject } from "@/lib/features/flags";
@@ -170,7 +168,6 @@ export default async function WatchPage({
   if (!parsed || !Number.isFinite(episode) || episode < 1) notFound();
 
   const user = await getCurrentUser();
-  const allowAdult = Boolean(user?.canViewAdult);
   const abSubject = await getAbSubjectId();
   const providerOrderV2 = isFeatureEnabledForSubject("new_player_ui", abSubject);
 
@@ -223,10 +220,6 @@ export default async function WatchPage({
             anime.russian,
           ]);
     enrichGenres(anime, shiki);
-
-    if (isAdultAnime(anime) && !allowAdult) {
-      return <AdultContentBlocked />;
-    }
 
     const shikiAired = shiki?.episodesAired || 0;
     const isOngoing =
@@ -336,10 +329,6 @@ export default async function WatchPage({
         ]);
     enrichGenres(anime, shiki);
 
-    if (isAdultAnime(anime) && !allowAdult) {
-      return <AdultContentBlocked />;
-    }
-
     const shikiAired = shiki?.episodesAired || 0;
     const isOngoing =
       shiki?.status === "ongoing" ||
@@ -414,10 +403,6 @@ export default async function WatchPage({
     fetchAnimeById(parsed.id),
   ]);
   if (!anime) notFound();
-
-  if (isAdultAnime(anime) && !allowAdult) {
-    return <AdultContentBlocked />;
-  }
 
   const title = animeTitle(anime);
   const poster = animePoster(anime);

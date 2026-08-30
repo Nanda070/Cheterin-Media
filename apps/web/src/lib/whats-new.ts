@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-08-30-legal-docs",
+  id: "2026-08-30-hentai-removed",
   title: "Что нового",
   publishedAt: "2026-08-30",
   items: [
-    "Обновлены Условия, Конфиденциальность и DMCA — реквизиты CHETERIN GROUP",
-    "Контакты администрации: email, Telegram, Discord, телефон",
+    "Раздел 18+ / hentai полностью удалён — отдельного каталога больше нет",
+    "Исправлены «лишние» серии в плеере и загрузка тайтлов из РФ (PWA)",
   ],
 };
 

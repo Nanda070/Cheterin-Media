@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
-import { isFeatureEnabled } from "@/lib/features/flags";
 import { HeaderSearch } from "@/components/header-search";
 import { NotificationsBell } from "@/components/notifications-bell";
 import { RandomAnimeButton } from "@/components/random-anime-button";
@@ -13,14 +12,12 @@ export async function SiteHeader({
   threadsEnabled?: boolean;
 }) {
   const user = await getCurrentUser();
-  const hanimeEnabled = isFeatureEnabled("hanime");
   const userPayload = user
     ? {
         username: user.username,
         avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
         isModerator: user.isModerator,
-        canViewAdult: user.canViewAdult && hanimeEnabled,
         browserEpisodeNotifications: user.browserEpisodeNotifications,
       }
     : null;
@@ -82,7 +79,6 @@ export async function SiteHeader({
                 avatarUrl={userPayload.avatarUrl}
                 isAdmin={userPayload.isAdmin}
                 isModerator={userPayload.isModerator}
-                canViewAdult={userPayload.canViewAdult && hanimeEnabled}
               />
             ) : null}
           </div>

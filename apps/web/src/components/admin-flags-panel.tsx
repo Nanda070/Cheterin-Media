@@ -11,7 +11,6 @@ type FlagRow = {
 };
 
 const LABELS: Record<string, string> = {
-  hanime: "18+ / Hanime",
   shorts: "Шортс",
   threads: "Чредs",
   new_player_ui: "Новый порядок провайдеров (A/B)",

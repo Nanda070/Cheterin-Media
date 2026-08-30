@@ -8,6 +8,10 @@ type Bucket = { hits: number[]; };
 const buckets = new Map<string, Bucket>();
 
 export function clientIpFromHeaders(req: Request): string {
+  // Cloudflare sets the real client IP here; XFF alone can collapse RF users
+  // onto a shared edge hop and trip per-IP limits as a group.
+  const cf = req.headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
   const xf = req.headers.get("x-forwarded-for");
   if (xf) return xf.split(",")[0]?.trim() || "unknown";
   return req.headers.get("x-real-ip")?.trim() || "unknown";

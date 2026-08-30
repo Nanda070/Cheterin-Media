@@ -41,6 +41,14 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.anilibria.top" },
     ],
   },
+  async redirects() {
+    return [
+      { source: "/hentai", destination: "/catalog", permanent: true },
+      { source: "/hentai/:path*", destination: "/catalog", permanent: true },
+      { source: "/watch/hentai", destination: "/catalog", permanent: true },
+      { source: "/watch/hentai/:path*", destination: "/catalog", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

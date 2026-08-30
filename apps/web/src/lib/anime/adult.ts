@@ -3,13 +3,12 @@ import type { CatalogGenreMeta } from "@/lib/catalog-url";
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
 
 /**
- * AniLibria / Shikimori genre keys for 18+.
- * Public catalog never exposes this as a genre filter — adult titles live
- * under `/hentai` (AL hentai + optional hanime bridge), gated by canViewAdult.
+ * Genre keys for «Хентай» / Hentai. These titles live in the normal catalog
+ * like any other genre — there is no dedicated 18+ section anymore.
  */
 const ADULT_GENRE_KEYS = new Set(["хентай", "hentai"]);
 
-/** Canonical AniLibria genre label used for `/hentai` AL queries. */
+/** Canonical AniLibria / catalog genre label. */
 export const ADULT_GENRE_LABEL = "Хентай";
 
 export function isAdultGenreName(name: string | null | undefined): boolean {
@@ -50,44 +49,39 @@ export function isAdultReleaseCard(
   return hasAdultGenre(card?.genres);
 }
 
+/** @deprecated Dedicated 18+ catalog removed — always false. */
 export function canViewAdultContent(
-  user:
+  _user:
     | { isAdmin?: boolean; adultContent?: boolean | null }
     | null
     | undefined,
 ): boolean {
-  if (!user) return false;
-  return Boolean(user.isAdmin || user.adultContent);
-}
-
-/** Drop hentai titles when the viewer cannot see adult content. */
-export function filterAdultAnime<T extends Pick<ShikimoriAnime, "genres">>(
-  items: T[],
-  allowAdult: boolean,
-): T[] {
-  if (allowAdult) return items;
-  return items.filter((item) => !isAdultAnime(item));
-}
-
-export function filterAdultCards<T extends Pick<AnicliReleaseCard, "genres">>(
-  cards: T[],
-  allowAdult: boolean,
-): T[] {
-  if (allowAdult) return cards;
-  return cards.filter((card) => !isAdultReleaseCard(card));
+  return false;
 }
 
 /**
- * Hide hentai from public genre chips / filter meta.
- * Always strips — adult catalog is only `/hentai`, never `/catalog?genre=…`.
+ * Pass-through: adult-genre titles stay in the regular catalog.
  * `allowAdult` kept for call-site compatibility; unused.
  */
+export function filterAdultAnime<T extends Pick<ShikimoriAnime, "genres">>(
+  items: T[],
+  _allowAdult?: boolean,
+): T[] {
+  return items;
+}
+
+/** Pass-through: adult-genre cards stay in ongoing / search rails. */
+export function filterAdultCards<T extends Pick<AnicliReleaseCard, "genres">>(
+  cards: T[],
+  _allowAdult?: boolean,
+): T[] {
+  return cards;
+}
+
+/** Pass-through: «Хентай» may appear as a normal catalog genre chip. */
 export function filterAdultGenreMeta(
   genres: CatalogGenreMeta[],
   _allowAdult?: boolean,
 ): CatalogGenreMeta[] {
-  return genres.filter((g) => !isAdultGenreName(g.name));
+  return genres;
 }
-
-export const ADULT_BLOCKED_MESSAGE =
-  "Этот тайтл относится к категории 18+ и скрыт. Доступ включает администратор (флаг adultContent).";

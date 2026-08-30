@@ -26,7 +26,7 @@ export async function loadPersonalRecommendations(
   opts?: { limit?: number; allowAdult?: boolean },
 ): Promise<{ items: ShikimoriAnime[]; personalized: boolean }> {
   const limit = Math.min(Math.max(opts?.limit ?? 18, 1), 24);
-  const allowAdult = opts?.allowAdult ?? false;
+  const allowAdult = opts?.allowAdult ?? true;
 
   if (!userId) {
     const items = await loadHomeRecommendations(limit, { allowAdult });

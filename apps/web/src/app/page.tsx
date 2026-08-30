@@ -9,7 +9,6 @@ import {
   anilibriaSlug,
   fetchAnicliOngoing,
 } from "@/lib/anicli/client";
-import { filterAdultAnime, filterAdultCards } from "@/lib/anime/adult";
 import { loadPersonalRecommendations } from "@/lib/anime/personal-recommendations";
 import { getCurrentUser } from "@/lib/auth/session";
 import { listUpcomingDrops } from "@/lib/drops/lifecycle";
@@ -23,8 +22,7 @@ export default async function HomePage() {
     getCurrentUser(),
     fetchAnicliOngoing(),
   ]);
-  // Adult titles live only under /hentai — keep home rails clean for everyone.
-  const ongoing = filterAdultCards(ongoingRaw, false);
+  const ongoing = ongoingRaw;
   const catalog = ongoing.map(anicliToAnime);
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
@@ -33,9 +31,9 @@ export default async function HomePage() {
     await Promise.all([
       catalog.length
         ? Promise.resolve([])
-        : fetchPopularAnime(24).then((items) => filterAdultAnime(items, false)),
-      fetchTopAnime(18).then((items) => filterAdultAnime(items, false)),
-      loadPersonalRecommendations(user?.id, { allowAdult: false, limit: 18 }),
+        : fetchPopularAnime(24),
+      fetchTopAnime(18),
+      loadPersonalRecommendations(user?.id, { allowAdult: true, limit: 18 }),
       Promise.resolve(listUpcomingDrops(3)),
       user ? Promise.resolve(getUserStreak(user.id)) : Promise.resolve(null),
     ]);

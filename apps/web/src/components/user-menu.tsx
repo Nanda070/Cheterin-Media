@@ -17,13 +17,11 @@ export function UserMenu({
   avatarUrl,
   isAdmin,
   isModerator,
-  canViewAdult,
 }: {
   username: string;
   avatarUrl?: string | null;
   isAdmin?: boolean;
   isModerator?: boolean;
-  canViewAdult?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -102,11 +100,6 @@ export function UserMenu({
           <MenuLink href="/list?status=history" onNavigate={() => go("/list?status=history")}>
             История просмотров
           </MenuLink>
-          {canViewAdult ? (
-            <MenuLink href="/hentai" onNavigate={() => go("/hentai")}>
-              18+ каталог
-            </MenuLink>
-          ) : null}
           {isAdmin || isModerator ? (
             <MenuLink href="/admin" onNavigate={() => go("/admin")}>
               {isAdmin ? "Админ" : "Модерация"}

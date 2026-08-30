@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { checkAnicliHealth } from "@/lib/anicli/client";
-import { checkHanimeHealth } from "@/lib/hanime/client";
 import { getDb } from "@/lib/db";
 import { backgroundJobs } from "@/lib/db/schema";
 import { WHATS_NEW } from "@/lib/whats-new";
@@ -16,7 +15,6 @@ export type PublicStatus = {
   processRssMb: number;
   bridges: {
     anicli: PublicStatusLevel;
-    hanime: PublicStatusLevel;
   };
   jobsPending: number;
   whatsNewId: string;
@@ -53,10 +51,7 @@ function worst(...levels: PublicStatusLevel[]): PublicStatusLevel {
 
 /** Public status — no secrets, safe for unauthenticated /status. */
 export async function getPublicStatus(): Promise<PublicStatus> {
-  const [anicliOk, hanimeOk] = await Promise.all([
-    checkAnicliHealth().catch(() => false),
-    checkHanimeHealth().catch(() => false),
-  ]);
+  const anicliOk = await checkAnicliHealth().catch(() => false);
 
   let jobsPending = 0;
   try {
@@ -71,7 +66,6 @@ export async function getPublicStatus(): Promise<PublicStatus> {
 
   const age = snapshotAgeSec();
   const anicli: PublicStatusLevel = anicliOk ? "green" : "red";
-  const hanime: PublicStatusLevel = hanimeOk ? "green" : "yellow";
   const snapshotLevel: PublicStatusLevel =
     age == null ? "yellow" : age < 3600 ? "green" : age < 6 * 3600 ? "yellow" : "red";
   const jobsLevel: PublicStatusLevel =
@@ -84,7 +78,7 @@ export async function getPublicStatus(): Promise<PublicStatus> {
     siteOk: true,
     webUptime: formatUptime(process.uptime()),
     processRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
-    bridges: { anicli, hanime },
+    bridges: { anicli },
     jobsPending,
     whatsNewId: WHATS_NEW.id,
     snapshotAgeSec: age,

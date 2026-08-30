@@ -175,23 +175,6 @@ export function ListPageSkeleton() {
   );
 }
 
-export function HentaiPageSkeleton() {
-  return (
-    <div className="page-wrap py-8 md:py-12" aria-busy="true" aria-label="Загрузка каталога 18+">
-      <Bone className="h-3 w-12 rounded" />
-      <Bone className="mt-3 h-9 w-40 rounded md:h-10" />
-      <Bone className="mt-3 h-3.5 w-full max-w-md rounded" />
-      <div className="mt-8 flex flex-wrap gap-2">
-        <Bone className="h-11 w-full max-w-sm rounded-xl" />
-        <Bone className="h-11 w-24 rounded-xl" />
-      </div>
-      <div className="mt-8">
-        <AnimeGridSkeleton count={18} />
-      </div>
-    </div>
-  );
-}
-
 export function AdminPageSkeleton() {
   return (
     <div className="page-wrap py-8 md:py-10" aria-busy="true" aria-label="Загрузка админки">

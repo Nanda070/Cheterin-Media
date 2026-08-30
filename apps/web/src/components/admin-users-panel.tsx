@@ -50,7 +50,6 @@ export function AdminUsersPanel({
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordMsg, setPasswordMsg] = useState<string | null>(null);
-  const [adultTarget, setAdultTarget] = useState<AdminUserRow | null>(null);
 
   const adminCount = useMemo(
     () => users.filter((u) => u.role === "admin").length,
@@ -234,26 +233,6 @@ export function AdminUsersPanel({
                           </button>
                           <button
                             type="button"
-                            className={
-                              u.adultContent
-                                ? "btn !rounded-lg !px-2.5 !py-1 text-xs font-semibold text-[var(--danger)] shadow-[0_0_14px_color-mix(in_oklab,var(--danger)_55%,transparent)] ring-1 ring-[var(--danger)]/60 bg-[var(--danger)]/15"
-                                : "btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--muted)]"
-                            }
-                            disabled={busy}
-                            title={
-                              u.adultContent
-                                ? "18+ включён — доступ к хентаю"
-                                : "18+ выключен"
-                            }
-                            onClick={() => {
-                              setAdultTarget(u);
-                              setError(null);
-                            }}
-                          >
-                            18+
-                          </button>
-                          <button
-                            type="button"
                             className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
                             disabled={
                               busy ||
@@ -422,73 +401,6 @@ export function AdminUsersPanel({
                 onClick={() => void submitPassword()}
               >
                 Сохранить
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {adultTarget ? (
-        <div
-          className="fixed inset-0 z-[900] flex items-center justify-center bg-black/70 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="admin-adult-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAdultTarget(null);
-          }}
-        >
-          <div className="card-panel w-full max-w-sm space-y-4 p-5">
-            <div>
-              <h2 id="admin-adult-title" className="font-logo text-xl font-bold">
-                Доступ 18+
-              </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Для @{adultTarget.username}. Открывает раздел /hentai (тайтлы 18+ с озвучкой и дополнительные источники).
-              </p>
-            </div>
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--card-border)] bg-[#ffffff06] px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Контент 18+</p>
-                <p className="text-xs text-[var(--muted)]">
-                  {adultTarget.adultContent ? "Сейчас включён" : "Сейчас выключен"}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={adultTarget.adultContent}
-                disabled={busyId === adultTarget.id}
-                className={
-                  adultTarget.adultContent
-                    ? "relative h-7 w-12 shrink-0 rounded-full bg-[var(--danger)] shadow-[0_0_12px_color-mix(in_oklab,var(--danger)_50%,transparent)] transition"
-                    : "relative h-7 w-12 shrink-0 rounded-full bg-white/15 transition"
-                }
-                onClick={() => {
-                  const next = !adultTarget.adultContent;
-                  void patchUser(adultTarget.id, { adultContent: next }).then((updated) => {
-                    if (updated) setAdultTarget(updated);
-                  });
-                }}
-              >
-                <span
-                  className={
-                    adultTarget.adultContent
-                      ? "absolute top-0.5 left-[1.4rem] h-6 w-6 rounded-full bg-white transition"
-                      : "absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white/80 transition"
-                  }
-                  aria-hidden
-                />
-              </button>
-            </div>
-            {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="btn btn-ghost !rounded-xl"
-                onClick={() => setAdultTarget(null)}
-              >
-                Закрыть
               </button>
             </div>
           </div>

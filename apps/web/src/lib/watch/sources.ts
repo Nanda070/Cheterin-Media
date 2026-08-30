@@ -109,13 +109,18 @@ export function selectableEpisodesTotal(opts: {
   const aired = Number(opts.shikimoriAired) || 0;
   const available =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
-  const maxAvailable = available.length ? Math.max(...available) : 0;
-  const proven = Math.max(
-    maxAvailable,
-    opts.playable ? opts.requestedEpisode : 0,
-  );
+  const playableBump = opts.playable ? opts.requestedEpisode : 0;
 
-  if (aired > 0) return Math.max(aired, proven);
+  // When Shikimori reports aired count, treat it as the selector ceiling.
+  // Provider `episodes_available` / AniLibria lists often include planned or
+  // cross-season ordinals (MT S3: aired 9, list shows 10–12 ghosts).
+  // Only bump past aired when THIS requested episode actually resolved.
+  if (aired > 0) {
+    return Math.max(aired, playableBump);
+  }
+
+  const maxAvailable = available.length ? Math.max(...available) : 0;
+  const proven = Math.max(maxAvailable, playableBump);
   if (opts.isOngoing) return proven;
   return honestEpisodesTotal(opts);
 }
