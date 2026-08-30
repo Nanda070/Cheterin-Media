@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { anicliToAnime } from "@/lib/anicli/client";
-import { filterAdultCards } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
 import { type SearchSuggestion } from "@/lib/search/rank";
@@ -38,7 +37,7 @@ export async function GET(request: Request) {
     }
   }
 
-  let cards = filterAdultCards(await searchCatalogFast(q, Math.max(limit, 24)), false);
+  let cards = await searchCatalogFast(q, Math.max(limit, 24));
 
   if (studio) {
     cards = cards.filter((c) => {

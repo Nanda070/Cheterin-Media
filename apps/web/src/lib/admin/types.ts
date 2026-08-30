@@ -7,8 +7,6 @@ export type AdminUserRow = {
   role: string;
   banned: boolean;
   bannedAt: string | null;
-  /** Admin-granted 18+ / hentai access. */
-  adultContent: boolean;
   createdAt: string;
 };
 
@@ -40,7 +38,6 @@ export type AdminHealth = {
   ramTotalMb: number | null;
   swapUsedMb: number | null;
   swapTotalMb: number | null;
-  hanimeOk: boolean | null;
   resolveP95Ms: number | null;
   resolve502Count: number;
   gateway502Total: number;

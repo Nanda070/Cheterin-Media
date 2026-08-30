@@ -249,7 +249,6 @@ export default async function AnimePage({
       anime,
       exclude: [anime],
       limit: 24,
-      allowAdult: true,
     }),
     trailerShikiId
       ? softFetchAnimeTrailerYoutubeId(trailerShikiId)

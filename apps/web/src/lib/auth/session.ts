@@ -12,7 +12,6 @@ export type AuthUser = User & {
   isAdmin: boolean;
   isModerator: boolean;
   canModerate: boolean;
-  canViewAdult: boolean;
 };
 
 export function isAdminUser(user: Pick<User, "role"> | null | undefined): boolean {
@@ -25,13 +24,6 @@ export function isModeratorUser(user: Pick<User, "role"> | null | undefined): bo
 
 export function canModerateUser(user: Pick<User, "role"> | null | undefined): boolean {
   return isAdminUser(user) || isModeratorUser(user);
-}
-
-export function canViewAdult(
-  user: Pick<User, "role" | "adultContent"> | null | undefined,
-): boolean {
-  if (!user) return false;
-  return isAdminUser(user) || Boolean(user.adultContent);
 }
 
 function newId() {
@@ -112,7 +104,6 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       isAdmin,
       isModerator,
       canModerate: isAdmin || isModerator,
-      canViewAdult: isAdmin || Boolean(row.user.adultContent),
     };
   } catch {
     // Static prerender (e.g. /_not-found) or unavailable/outdated DB — treat as logged out.
@@ -145,14 +136,11 @@ export type PublicUser = {
   isAdmin: boolean;
   isModerator: boolean;
   canModerate: boolean;
-  adultContent: boolean;
-  canViewAdult: boolean;
 };
 
 export function toPublicUser(user: User): PublicUser {
   const isAdmin = isAdminUser(user);
   const isModerator = isModeratorUser(user);
-  const adultContent = Boolean(user.adultContent);
   return {
     id: user.id,
     email: user.email,
@@ -162,7 +150,5 @@ export function toPublicUser(user: User): PublicUser {
     isAdmin,
     isModerator,
     canModerate: isAdmin || isModerator,
-    adultContent,
-    canViewAdult: isAdmin || adultContent,
   };
 }

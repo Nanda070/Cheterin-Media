@@ -42,7 +42,7 @@ export const users = sqliteTable("users", {
   role: text("role").notNull().default("user"),
   banned: integer("banned", { mode: "boolean" }).notNull().default(false),
   bannedAt: integer("banned_at", { mode: "timestamp" }),
-  /** Admin-granted flag: user may see hentai / 18+ catalog titles. */
+  /** Unused legacy column — dedicated adult catalog was removed. */
   adultContent: integer("adult_content", { mode: "boolean" }).notNull().default(false),
   emailVerifiedAt: integer("email_verified_at", { mode: "timestamp" }),
   emailPending: text("email_pending"),
@@ -452,7 +452,7 @@ export const backgroundJobs = sqliteTable("background_jobs", {
 
 /** Runtime feature flags (admin toggles; env can force-disable). */
 export const featureFlags = sqliteTable("feature_flags", {
-  key: text("key").primaryKey(), // hanime | shorts | threads | new_player_ui
+  key: text("key").primaryKey(), // shorts | threads | new_player_ui
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   /** 0–100 rollout bucket; 100 = everyone when enabled. */
   rolloutPercent: integer("rollout_percent").notNull().default(100),

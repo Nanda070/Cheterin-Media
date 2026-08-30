@@ -1,7 +1,7 @@
 # ChetMedia → Oracle Cloud (Ubuntu 24.04)
 
-Деплой Next.js + Python anicli bridge + Node hanime bridge + SQLite + nginx на одну VM.  
-Публично только **80/443 → Next (:3000)**. Bridge **:5055** и hanime **:5060** только localhost.
+Деплой Next.js + Python anicli bridge + SQLite + nginx на одну VM.  
+Публично только **80/443 → Next (:3000)**. Bridge **:5055** только localhost.
 
 ## VM
 
@@ -17,9 +17,7 @@ OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 1. **OCI** VCN → Security List / NSG: ingress **22, 80, 443** (TCP) from `0.0.0.0/0` (или свой IP для 22).
 2. **ufw** на VM: `OpenSSH` + `Nginx Full` (скрипт делает это).
 
-Не открывать **3000**, **5055** и **5060** наружу.
-
-Hanime bridge (`chetmedia-hanime`): optional extra for `/hentai`. Cloudflare may block handshake from the VM — then `/hentai` is AniLibria 18+ only (same HLS pipeline as anime, adult-gated). Metadata from the guest API can still load.
+Не открывать **3000** и **5055** наружу.
 
 Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
 Пересборка web — только это: `sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh` (см. §8).
@@ -97,14 +95,11 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
 Ключевые значения:
 
 - `ANICLI_API_URL=http://127.0.0.1:5055`
-- `HANIME_API_URL=http://127.0.0.1:5060` (18+ `/hentai`; отдельно от жанра AniLibria «Хентай»)
   - **runtime** server env (не `NEXT_PUBLIC_*`). systemd `chetmedia-web.service` грузит
     `EnvironmentFile=-$APP_ROOT/apps/web/.env.local` (префикс `-` = missing file silently ignored)
   - путь должен совпадать с реальным checkout (`/opt/chetmedia` **или**
     `/home/ubuntu/Cheterin-Media`, …). Проверка: `systemctl show chetmedia-web -p EnvironmentFiles`
   - после правки: `sudo systemctl restart chetmedia-web`
-  - без кавычек вокруг URL (`HANIME_API_URL=http://…`, не `"http://…"`)
-  - Next SSR ходит в bridge через `node:http` (не undici `fetch`) для loopback
 - `SITE_URL=https://chetmedia.com`
 - `DISCORD_REDIRECT_URI=https://chetmedia.com/api/auth/discord/callback`
 - SMTP / Discord / Kodik (и пр.) — **только плейсхолдеры в репо**, реальные секреты только на VM
@@ -127,10 +122,6 @@ cd /opt/chetmedia/services/anicli
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# Hanime 18+ bridge (optional but needed for /hentai)
-cd /opt/chetmedia/services/hanime
-npm ci || npm install
-
 # Web
 cd /opt/chetmedia/apps/web
 npm ci && npm run build
@@ -142,52 +133,14 @@ sudo ln -sfn /etc/nginx/sites-available/chetmedia.conf /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 sudo systemctl daemon-reload
-sudo systemctl enable --now chetmedia-bridge chetmedia-hanime chetmedia-web
+sudo systemctl enable --now chetmedia-bridge chetmedia-web
 ```
 
 Проверка локально на VM:
 
 ```bash
 curl -sS http://127.0.0.1:5055/health
-curl -sS http://127.0.0.1:5060/health
-curl -sS 'http://127.0.0.1:5060/trending/week/0' | head -c 200
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
-```
-
-### Hanime bridge debug (`/hentai` пустой / soft message)
-
-**Root cause note:** undici/`fetch` forbids port **5060** (SIP) → opaque
-`fetch failed` / `bad port` while `curl http://127.0.0.1:5060/health` still works.
-The web app must talk to the bridge via `node:http` (`localhostRequest` in
-`apps/web/src/lib/hanime/client.ts`), not global `fetch`.
-
-```bash
-# Bridge up?
-curl -sS http://127.0.0.1:5060/health
-curl -sS 'http://127.0.0.1:5060/trending/week/0' | head -c 400
-curl -sS http://127.0.0.1:5060/tags | head -c 200
-
-sudo systemctl status chetmedia-hanime chetmedia-web --no-pager
-# EnvironmentFile must match real APP_ROOT (not stale /opt/chetmedia if code is elsewhere):
-sudo systemctl show chetmedia-web -p EnvironmentFiles
-# Confirm HANIME_API_URL reached the Node process (no quotes around URL):
-sudo systemctl show chetmedia-web -p Environment | tr ' ' '\n' | grep HANIME
-
-# After code/.env.local change:
-sudo systemctl restart chetmedia-hanime chetmedia-web
-sudo journalctl -u chetmedia-web -u chetmedia-hanime -n 80 --no-pager
-```
-
-If units still point at `/opt/chetmedia` but the app lives under
-`/home/ubuntu/Cheterin-Media`:
-
-```bash
-sudo sed -i 's|/opt/chetmedia|/home/ubuntu/Cheterin-Media|g' \
-  /etc/systemd/system/chetmedia-web.service \
-  /etc/systemd/system/chetmedia-hanime.service \
-  /etc/systemd/system/chetmedia-bridge.service
-sudo systemctl daemon-reload
-sudo systemctl restart chetmedia-hanime chetmedia-web
 ```
 
 ---
@@ -252,8 +205,8 @@ Post-login redirects (`/settings`, `/`) строятся из `SITE_URL`, не �
 ## 8) Ops
 
 ```bash
-sudo systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime nginx
-sudo journalctl -u chetmedia-web -u chetmedia-bridge -u chetmedia-hanime -f
+sudo systemctl status chetmedia-web chetmedia-bridge nginx
+sudo journalctl -u chetmedia-web -u chetmedia-bridge -f
 ```
 
 ### Rebuild web (`build-web.sh`)
@@ -266,7 +219,7 @@ sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh
 
 (или `~/Cheterin-Media/deploy/oracle/build-web.sh` — скрипт сам сделает `sudo`.)
 
-Pipeline внутри: `git pull` (как deploy user) → stop web/bridge/hanime → `rm -rf apps/web/.next/cache` → `npm run build` → verify `.next/BUILD_ID` → restart all three → `systemctl status … --no-pager` → copy nginx conf → `nginx -t` + reload.
+Pipeline внутри: `git pull` (как deploy user) → stop web/bridge → `rm -rf apps/web/.next/cache` → `npm run build` → verify `.next/BUILD_ID` → restart → `systemctl status … --no-pager` → copy nginx conf → `nginx -t` + reload.
 
 `APP_ROOT` = git root of this script (no env vars). On build failure: services stay stopped, prints `journalctl -u chetmedia-web -n 30 --no-pager`, exit 1.
 

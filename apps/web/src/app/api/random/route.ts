@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { anilibriaSlug, fetchAnicliOngoing } from "@/lib/anicli/client";
-import { filterAdultCards } from "@/lib/anime/adult";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const ongoing = filterAdultCards(await fetchAnicliOngoing(), false);
+  const ongoing = await fetchAnicliOngoing();
   if (!ongoing.length) {
     return NextResponse.json(
       { error: "empty", message: "Каталог временно недоступен" },

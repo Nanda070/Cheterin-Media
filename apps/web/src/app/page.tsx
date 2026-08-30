@@ -33,7 +33,7 @@ export default async function HomePage() {
         ? Promise.resolve([])
         : fetchPopularAnime(24),
       fetchTopAnime(18),
-      loadPersonalRecommendations(user?.id, { allowAdult: true, limit: 18 }),
+      loadPersonalRecommendations(user?.id, { limit: 18 }),
       Promise.resolve(listUpcomingDrops(3)),
       user ? Promise.resolve(getUserStreak(user.id)) : Promise.resolve(null),
     ]);

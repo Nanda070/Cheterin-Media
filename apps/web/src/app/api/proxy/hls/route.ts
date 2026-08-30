@@ -36,23 +36,6 @@ function upstreamHeadersFor(hostname: string): Record<string, string> {
   } else if (hostname.includes("alloha") || hostname.includes("apbugall")) {
     headers.Referer = "https://alloha.tv/";
     headers.Origin = "https://alloha.tv";
-  } else if (
-    hostname === "gdvid.info" ||
-    hostname.endsWith(".gdvid.info") ||
-    hostname.endsWith("javprovider.com") ||
-    hostname === "hentaimama.io" ||
-    hostname.endsWith(".hentaimama.io")
-  ) {
-    headers.Referer = "https://hentaimama.io/";
-    headers.Origin = "https://hentaimama.io";
-  } else if (
-    hostname.includes("hanime") ||
-    hostname.endsWith("nscdn.ml") ||
-    hostname.endsWith("htv-services.com") ||
-    hostname.endsWith("highwinds-cdn.com")
-  ) {
-    headers.Referer = "https://hanime.tv/";
-    headers.Origin = "https://hanime.tv";
   } else {
     headers.Referer = "https://anilibria.top/";
     headers.Origin = "https://anilibria.top";
@@ -92,22 +75,7 @@ function hostAllowed(hostname: string): boolean {
     h.endsWith("apbugall.org") ||
     h.includes("videocdn") ||
     h.includes("cdnfilms") ||
-    h.includes("svetacdn") ||
-    // hanime.tv / htv CDN (18+ bridge — gated in app pages)
-    h.endsWith("hanime.tv") ||
-    h.includes("hanime") ||
-    h.endsWith("hanime-cdn.com") ||
-    h.endsWith("nscdn.ml") ||
-    h.endsWith("htv-services.com") ||
-    h.endsWith("highwinds-cdn.com") ||
-    h.endsWith("freeanimehentai.net") ||
-    h.endsWith("streamable.cloud") ||
-    // HentaiMama MP4 / HLS CDNs (18+ /hentai player only)
-    h === "gdvid.info" ||
-    h.endsWith(".gdvid.info") ||
-    h.endsWith("javprovider.com") ||
-    h === "hentaimama.io" ||
-    h.endsWith(".hentaimama.io")
+    h.includes("svetacdn")
   );
 }
 

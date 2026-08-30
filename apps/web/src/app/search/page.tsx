@@ -1,7 +1,6 @@
 import { AnimeGrid } from "@/components/anime-grid";
 import { SearchRecent } from "@/components/search-recent";
 import { anicliToAnime } from "@/lib/anicli/client";
-import { filterAdultAnime } from "@/lib/anime/adult";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
@@ -21,7 +20,7 @@ export default async function SearchPage({
 
   if (query) {
     const unified = await searchCatalogFast(query, 48);
-    let mapped = filterAdultAnime(unified.map(anicliToAnime), false);
+    let mapped = unified.map(anicliToAnime);
     if (studio) {
       const s = studio.toLowerCase();
       mapped = mapped.filter((a) => {

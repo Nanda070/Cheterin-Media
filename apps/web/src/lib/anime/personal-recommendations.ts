@@ -1,6 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { anicliToAnime } from "@/lib/anicli/client";
-import { filterAdultAnime, isAdultGenreName } from "@/lib/anime/adult";
 import { loadHomeRecommendations } from "@/lib/anime/recommendations";
 import { getCachedCatalogPage } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
@@ -23,13 +22,12 @@ function genreOverlap(have: Set<string>, genres: string[] | null | undefined): n
  */
 export async function loadPersonalRecommendations(
   userId: string | null | undefined,
-  opts?: { limit?: number; allowAdult?: boolean },
+  opts?: { limit?: number },
 ): Promise<{ items: ShikimoriAnime[]; personalized: boolean }> {
   const limit = Math.min(Math.max(opts?.limit ?? 18, 1), 24);
-  const allowAdult = opts?.allowAdult ?? true;
 
   if (!userId) {
-    const items = await loadHomeRecommendations(limit, { allowAdult });
+    const items = await loadHomeRecommendations(limit);
     return { items, personalized: false };
   }
 
@@ -61,7 +59,7 @@ export async function loadPersonalRecommendations(
   ]);
 
   if (!ownedIds.size) {
-    const items = await loadHomeRecommendations(limit, { allowAdult });
+    const items = await loadHomeRecommendations(limit);
     return { items, personalized: false };
   }
 
@@ -71,7 +69,7 @@ export async function loadPersonalRecommendations(
     maxAgeMs: 6 * 60 * 60 * 1000,
   });
   if (!snap?.results?.length) {
-    const items = await loadHomeRecommendations(limit, { allowAdult });
+    const items = await loadHomeRecommendations(limit);
     return { items, personalized: false };
   }
 
@@ -84,7 +82,6 @@ export async function loadPersonalRecommendations(
     for (const g of card.genres || []) {
       const name = String(g).trim();
       if (!name) continue;
-      if (!allowAdult && isAdultGenreName(name)) continue;
       const key = name.toLowerCase();
       genreCounts.set(key, (genreCounts.get(key) || 0) + 1);
     }
@@ -96,7 +93,7 @@ export async function loadPersonalRecommendations(
     .map(([g]) => g);
 
   if (!taste.length) {
-    const items = await loadHomeRecommendations(limit, { allowAdult });
+    const items = await loadHomeRecommendations(limit);
     return { items, personalized: false };
   }
 
@@ -115,13 +112,10 @@ export async function loadPersonalRecommendations(
     .filter((row) => row.overlap > 0 && !ownedIds.has(row.sid))
     .sort((a, b) => b.overlap - a.overlap || b.score - a.score);
 
-  let items = filterAdultAnime(
-    scored.map((r) => r.anime),
-    allowAdult,
-  ).slice(0, limit);
+  let items = scored.map((r) => r.anime).slice(0, limit);
 
   if (items.length < 6) {
-    const fallback = await loadHomeRecommendations(limit, { allowAdult });
+    const fallback = await loadHomeRecommendations(limit);
     const seen = new Set(items.map((i) => String(i.id)));
     for (const f of fallback) {
       if (seen.has(String(f.id)) || ownedIds.has(Number(f.id))) continue;

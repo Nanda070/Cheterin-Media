@@ -1,7 +1,7 @@
 [Unit]
 Description=ChetMedia Next.js web (127.0.0.1:3000)
-After=network.target chetmedia-bridge.service chetmedia-hanime.service
-Wants=chetmedia-bridge.service chetmedia-hanime.service
+After=network.target chetmedia-bridge.service
+Wants=chetmedia-bridge.service
 
 [Service]
 Type=simple
@@ -13,8 +13,7 @@ Group=chetmedia
 WorkingDirectory=/opt/chetmedia/apps/web
 Environment=NODE_ENV=production
 Environment=PORT=3000
-# Runtime env for server-side fetches (ANICLI_API_URL, HANIME_API_URL, secrets).
-# HANIME_API_URL must be available at *runtime* (not NEXT_PUBLIC / not build-only).
+# Runtime env for server-side fetches (ANICLI_API_URL, secrets).
 # Use KEY=value without surrounding quotes — systemd EnvironmentFile keeps quotes literal.
 # Leading "-" = missing file is ignored (silent); confirm path with:
 #   systemctl show chetmedia-web -p EnvironmentFiles

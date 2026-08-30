@@ -1,8 +1,7 @@
 import dns from "node:dns";
 import type { NextConfig } from "next";
 
-// Prefer IPv4 for `localhost` (bridges bind 127.0.0.1). Separate issue: undici
-// forbids port 5060 (SIP) — hanime client uses node:http, not fetch, for that.
+// Prefer IPv4 for `localhost` (bridges bind 127.0.0.1).
 dns.setDefaultResultOrder("ipv4first");
 
 /** Oracle / small-VPS builds: skip tsc in-process, serialize webpack workers.
@@ -30,7 +29,6 @@ const nextConfig: NextConfig = {
     : {}),
   images: {
     // Next 16 SSRF guard blocks optimizing images from private IPs by default.
-    // Regular server fetch to 127.0.0.1 is unrelated; hanime uses node:http for loopback.
     // Keep this false unless you intentionally optimize images from LAN hosts.
     // dangerouslyAllowLocalIP: false,
     remotePatterns: [
@@ -42,6 +40,7 @@ const nextConfig: NextConfig = {
     ],
   },
   async redirects() {
+    // Legacy bookmarks for the removed dedicated catalog.
     return [
       { source: "/hentai", destination: "/catalog", permanent: true },
       { source: "/hentai/:path*", destination: "/catalog", permanent: true },

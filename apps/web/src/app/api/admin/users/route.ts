@@ -18,7 +18,6 @@ function serializeUser(u: typeof users.$inferSelect): AdminUserRow {
     role: u.role,
     banned: Boolean(u.banned),
     bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
-    adultContent: Boolean(u.adultContent),
     createdAt: u.createdAt.toISOString(),
   };
 }
@@ -74,7 +73,6 @@ type PatchBody = {
   password?: string;
   banned?: boolean;
   role?: "admin" | "moderator" | "user";
-  adultContent?: boolean;
 };
 
 export async function PATCH(req: Request) {
@@ -170,15 +168,10 @@ export async function PATCH(req: Request) {
     updates.passwordHash = await hashPassword(body.password);
   }
 
-  if (typeof body.adultContent === "boolean") {
-    updates.adultContent = body.adultContent;
-  }
-
   const hasChange =
     "banned" in updates ||
     "role" in updates ||
-    "passwordHash" in updates ||
-    "adultContent" in updates;
+    "passwordHash" in updates;
   if (!hasChange) {
     return NextResponse.json({ error: "nothing_to_update" }, { status: 400 });
   }

@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { checkAnicliHealth } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import type { AdminHealth } from "@/lib/admin/types";
-import { checkHanimeHealth } from "@/lib/hanime/client";
 import { getSmtpConfig } from "@/lib/mail/smtp";
 import { getResolveMetricsSummary } from "@/lib/watch/resolve-guard";
 
@@ -56,7 +55,6 @@ export async function getAdminHealth(): Promise<AdminHealth> {
   const processUptime = formatUptime(process.uptime());
 
   let catalogTotal: number | null = null;
-  let hanimeOk: boolean | null = null;
   if (bridgeOk) {
     try {
       const { meta } = await fetchUnifiedCatalogCached({ page: 1, limit: 1 });
@@ -67,13 +65,6 @@ export async function getAdminHealth(): Promise<AdminHealth> {
     } catch {
       catalogTotal = null;
     }
-  }
-
-  // Port 5060 is blocked by undici fetch — use node:http via hanime client.
-  try {
-    hanimeOk = await checkHanimeHealth();
-  } catch {
-    hanimeOk = false;
   }
 
   const resolveMetrics = getResolveMetricsSummary();
@@ -88,7 +79,6 @@ export async function getAdminHealth(): Promise<AdminHealth> {
     ramTotalMb: mem.ramTotalMb,
     swapUsedMb: mem.swapUsedMb,
     swapTotalMb: mem.swapTotalMb,
-    hanimeOk,
     resolveP95Ms: resolveMetrics.resolveP95Ms,
     resolve502Count: resolveMetrics.resolve502Count,
     gateway502Total: resolveMetrics.gateway502Total,

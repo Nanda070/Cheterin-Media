@@ -18,7 +18,6 @@ function toRow(u: typeof users.$inferSelect): AdminUserRow {
     role: u.role,
     banned: Boolean(u.banned),
     bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
-    adultContent: Boolean(u.adultContent),
     createdAt: u.createdAt.toISOString(),
   };
 }

@@ -60,13 +60,6 @@ export default async function AdminHealthPage() {
           ok={health.bridgeOk}
         />
         <Status
-          label="Hanime bridge"
-          value={
-            health.hanimeOk === null ? "—" : health.hanimeOk ? "ok" : "down"
-          }
-          ok={health.hanimeOk}
-        />
-        <Status
           label="Catalog total"
           value={
             health.catalogTotal === null

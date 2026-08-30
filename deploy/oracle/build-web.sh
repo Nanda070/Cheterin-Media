@@ -47,7 +47,7 @@ fi
 WEB_DIR="$APP_ROOT/apps/web"
 NGINX_SRC="$APP_ROOT/deploy/oracle/nginx/chetmedia.conf"
 NGINX_DST="/etc/nginx/sites-available/chetmedia.conf"
-SERVICES=(chetmedia-web chetmedia-bridge chetmedia-hanime chetmedia-discord-presence)
+SERVICES=(chetmedia-web chetmedia-bridge chetmedia-discord-presence)
 
 run_as_app() {
   sudo -u "$APP_USER" bash -c "$1"
@@ -66,6 +66,11 @@ echo "==> APP_ROOT=$APP_ROOT APP_USER=$APP_USER"
 
 echo "==> git pull"
 run_as_app "set -euo pipefail; cd '$APP_ROOT' && git pull"
+
+echo "==> stop leftover hanime unit if present"
+systemctl disable --now chetmedia-hanime 2>/dev/null || true
+rm -f /etc/systemd/system/chetmedia-hanime.service
+systemctl daemon-reload || true
 
 echo "==> stop ${SERVICES[*]}"
 systemctl stop "${SERVICES[@]}" || true
@@ -92,7 +97,7 @@ echo "==> restart ${SERVICES[*]}"
 systemctl restart "${SERVICES[@]}"
 
 echo "==> status"
-systemctl status chetmedia-web chetmedia-bridge chetmedia-hanime chetmedia-discord-presence --no-pager || true
+systemctl status chetmedia-web chetmedia-bridge chetmedia-discord-presence --no-pager || true
 
 echo "==> nginx site"
 if [[ ! -f "$NGINX_SRC" ]]; then
