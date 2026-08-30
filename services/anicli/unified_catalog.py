@@ -46,7 +46,7 @@ from fallbacks import (
 )
 
 CACHE_TTL_SEC = 45 * 60
-CACHE_SCHEMA = 3  # season-normalized title keys + yearless index for Kodik merge
+CACHE_SCHEMA = 4  # KP-franchise-safe dedupe (try all keys, not first collision)
 PAGE_SIZE_DEFAULT = 36
 ANILIBRIA_PAGE_LIMIT = 50
 ANILIBRIA_MAX_PAGES = 80  # safety; API reports ~38 for 1853 titles
@@ -592,35 +592,62 @@ import logging as _logging
 _merge_log = _logging.getLogger("unified_catalog.merge")
 
 
+def _match_key_priority(key: str) -> int:
+    """Prefer unique IDs / titles over Kinopoisk (often one id per franchise)."""
+    if key.startswith("shiki:") or key.startswith("mal:"):
+        return 0
+    if key.startswith("title:"):
+        return 1
+    if key.startswith("kp:"):
+        return 2
+    return 3
+
+
 def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Stable dedupe: first occurrence kept as seed, later matches merge in."""
     by_key: dict[str, int] = {}
     out: list[dict[str, Any]] = []
 
     for card in cards:
+        # Collect all colliding keys; try mergeable ones in priority order.
+        # Kinopoisk often reuses one id for a whole franchise (OPM S1+S2), so a
+        # kp: hit must not short-circuit a later title:/shiki: merge into the
+        # correct season card.
+        collisions: list[tuple[str, int]] = []
+        seen_idx: set[int] = set()
+        for key in _index_keys(card):
+            if key not in by_key:
+                continue
+            idx = by_key[key]
+            if idx in seen_idx:
+                continue
+            seen_idx.add(idx)
+            collisions.append((key, idx))
+
         matched_idx: Optional[int] = None
         matched_key: Optional[str] = None
-        for key in _index_keys(card):
-            if key in by_key:
-                matched_idx = by_key[key]
-                matched_key = key
-                break
+        if collisions:
+            collisions.sort(key=lambda row: (_match_key_priority(row[0]), row[1]))
+            for key, idx in collisions:
+                if _should_merge(out[idx], card, key):
+                    matched_idx = idx
+                    matched_key = key
+                    break
 
-        if matched_idx is None:
+        if matched_idx is None and not collisions:
             idx = len(out)
             out.append(card)
             for key in _index_keys(card):
                 by_key[key] = idx
             continue
 
-        if not _should_merge(out[matched_idx], card, matched_key or ""):
+        if matched_idx is None:
+            # Had index collisions but none were safe to merge (e.g. KP franchise).
             _merge_log.debug(
-                "Rejected merge: %s (%s) ← %s (%s) on key=%s",
-                out[matched_idx].get("title"),
-                out[matched_idx].get("id"),
+                "Rejected all merges for %s (%s); collisions=%s",
                 card.get("title"),
                 card.get("id"),
-                matched_key,
+                [k for k, _ in collisions],
             )
             idx = len(out)
             out.append(card)
