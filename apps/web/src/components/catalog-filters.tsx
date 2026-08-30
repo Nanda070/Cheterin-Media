@@ -10,6 +10,10 @@ import {
   useTransition,
 } from "react";
 import {
+  CatalogGenrePicker,
+  formatGenreLabel,
+} from "@/components/catalog-genre-picker";
+import {
   buildCatalogHref,
   CATALOG_SORT_OPTIONS,
   type CatalogGenreMeta,
@@ -18,17 +22,8 @@ import {
 const CHIP_LIMIT = 18;
 /** Top genres by catalog count — shown as «Избранные жанры» above the full chip row. */
 const PINNED_LIMIT = 5;
-const PINNED_EXCLUDE = new Set(["мультфильм"]);
-
-/** Display label: «мультфильм» → «Мультфильм». URL values stay raw. */
-function formatGenreLabel(name: string): string {
-  return name
-    .trim()
-    .toLocaleLowerCase("ru-RU")
-    .replace(/(^|[\s\-‑/])(\S)/gu, (_, sep: string, ch: string) =>
-      sep + ch.toLocaleUpperCase("ru-RU"),
-    );
-}
+/** Hidden from genre selection UI only — titles with this tag stay in the catalog. */
+const HIDDEN_SELECTION_GENRES = new Set(["мультфильм"]);
 
 function toggleGenre(selected: string[], name: string) {
   const key = name.toLowerCase();
@@ -58,15 +53,25 @@ export function CatalogFilters({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const list = genres ?? [];
+  const list = (genres ?? []).filter(
+    (g) => !HIDDEN_SELECTION_GENRES.has(g.name.toLowerCase()),
+  );
+  const selected = selectedGenres.filter(
+    (g) => !HIDDEN_SELECTION_GENRES.has(g.toLowerCase()),
+  );
   // meta.genres is already sorted by count desc from the bridge.
-  const pinned = list
-    .filter((g) => !PINNED_EXCLUDE.has(g.name.toLowerCase()))
-    .slice(0, PINNED_LIMIT);
+  const pinned = list.slice(0, PINNED_LIMIT);
   const pinnedKeys = new Set(pinned.map((g) => g.name.toLowerCase()));
-  const visible = list
-    .filter((g) => !pinnedKeys.has(g.name.toLowerCase()))
-    .slice(0, CHIP_LIMIT);
+  const selectedKeys = new Set(selected.map((g) => g.toLowerCase()));
+  const chipPool = list.filter((g) => !pinnedKeys.has(g.name.toLowerCase()));
+  // Keep active genres visible even when they fall outside the popular chip window.
+  const selectedOutside = chipPool.filter((g) =>
+    selectedKeys.has(g.name.toLowerCase()),
+  );
+  const popular = chipPool
+    .filter((g) => !selectedKeys.has(g.name.toLowerCase()))
+    .slice(0, Math.max(0, CHIP_LIMIT - selectedOutside.length));
+  const visible = [...selectedOutside, ...popular];
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -101,7 +106,7 @@ export function CatalogFilters({
 
   const baseParams = {
     q,
-    genre: selectedGenres,
+    genre: selected,
     sort,
     order,
     status,
@@ -110,7 +115,7 @@ export function CatalogFilters({
   };
 
   const genreHref = (name: string) => {
-    const next = toggleGenre(selectedGenres, name);
+    const next = toggleGenre(selected, name);
     return buildCatalogHref({
       ...baseParams,
       genre: next,
@@ -121,8 +126,8 @@ export function CatalogFilters({
   return (
     <div className={`mt-5 space-y-3 ${pending ? "opacity-70" : ""}`}>
       <form className="max-w-xl" action="/catalog" method="get">
-        {selectedGenres.length ? (
-          <input type="hidden" name="genre" value={selectedGenres.join(",")} />
+        {selected.length ? (
+          <input type="hidden" name="genre" value={selected.join(",")} />
         ) : null}
         {sort ? <input type="hidden" name="sort" value={sort} /> : null}
         {order && sort ? <input type="hidden" name="order" value={order} /> : null}
@@ -211,7 +216,7 @@ export function CatalogFilters({
         <p className="catalog-pinned-label">Избранные жанры</p>
         <div className="catalog-pinned-row">
           {pinned.map((g) => {
-            const active = selectedGenres.some(
+            const active = selected.some(
               (s) => s.toLowerCase() === g.name.toLowerCase(),
             );
             return (
@@ -232,52 +237,59 @@ export function CatalogFilters({
       </div>
 
       <div className="catalog-filters-bar">
-        <div
-          className={`catalog-genre-wrap ${canLeft ? "has-left" : ""} ${canRight ? "has-right" : ""}`}
-        >
-          {canLeft ? (
-            <button
-              type="button"
-              className="catalog-genre-nav catalog-genre-nav--left"
-              aria-label="Прокрутить жанры влево"
-              onClick={() => scrollByDir(-1)}
-            >
-              ‹
-            </button>
-          ) : null}
-          <div ref={scrollerRef} className="catalog-genre-row">
+        <div className="catalog-genre-wrap">
+          <div className="catalog-genre-lead">
             <Link
               href={buildCatalogHref({ ...baseParams, genre: [], page: 1 })}
-              className={`catalog-chip ${selectedGenres.length === 0 ? "is-active" : ""}`}
+              className={`catalog-chip ${selected.length === 0 ? "is-active" : ""}`}
             >
               Все
             </Link>
-            {visible.map((g) => {
-              const active = selectedGenres.some(
-                (s) => s.toLowerCase() === g.name.toLowerCase(),
-              );
-              return (
-                <Link
-                  key={g.name}
-                  href={genreHref(g.name)}
-                  className={`catalog-chip ${active ? "is-active" : ""}`}
-                  title={`${g.count}`}
-                >
-                  {formatGenreLabel(g.name)}
-                </Link>
-              );
-            })}
+            <CatalogGenrePicker
+              genres={list}
+              selectedGenres={selected}
+              genreHref={genreHref}
+            />
           </div>
-          {canRight ? (
-            <button
-              type="button"
-              className="catalog-genre-nav catalog-genre-nav--right"
-              aria-label="Прокрутить жанры вправо"
-              onClick={() => scrollByDir(1)}
-            >
-              ›
-            </button>
-          ) : null}
+          <div
+            className={`catalog-genre-scroll ${canLeft ? "has-left" : ""} ${canRight ? "has-right" : ""}`}
+          >
+            {canLeft ? (
+              <button
+                type="button"
+                className="catalog-genre-nav catalog-genre-nav--left"
+                aria-label="Прокрутить жанры влево"
+                onClick={() => scrollByDir(-1)}
+              >
+                ‹
+              </button>
+            ) : null}
+            <div ref={scrollerRef} className="catalog-genre-row">
+              {visible.map((g) => {
+                const active = selectedKeys.has(g.name.toLowerCase());
+                return (
+                  <Link
+                    key={g.name}
+                    href={genreHref(g.name)}
+                    className={`catalog-chip ${active ? "is-active" : ""}`}
+                    title={`${g.count}`}
+                  >
+                    {formatGenreLabel(g.name)}
+                  </Link>
+                );
+              })}
+            </div>
+            {canRight ? (
+              <button
+                type="button"
+                className="catalog-genre-nav catalog-genre-nav--right"
+                aria-label="Прокрутить жанры вправо"
+                onClick={() => scrollByDir(1)}
+              >
+                ›
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <label className="catalog-sort">

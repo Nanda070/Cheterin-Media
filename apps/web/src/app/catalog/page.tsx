@@ -26,6 +26,7 @@ function parseGenres(raw?: string | string[]): string[] {
       const name = piece.trim();
       if (!name) continue;
       const key = name.toLowerCase();
+      if (key === "мультфильм") continue;
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(name);
