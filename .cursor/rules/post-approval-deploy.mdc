@@ -1,0 +1,26 @@
+---
+description: After every user-approved ChetMedia task, push to GitHub and deploy production
+alwaysApply: true
+---
+
+# Post-approval: push + deploy
+
+ChetMedia ongoing work: improvements, bugfixes, and similar product changes.
+
+After **every** user-approved / completed task (approval of the work is go-ahead to ship — even if they did not say “push”):
+
+1. **Push** all relevant commits to GitHub (`git push` / `-u` as needed). Commit only when the user asked to commit; if approved work is still uncommitted, commit first then push.
+2. **Deploy** production:
+   - Host: `ubuntu@16.16.78.165`
+   - Key: `C:\Users\adnan\Documents\Keys\chetmediaws.ppk` (PuTTY — use `plink` or convert for OpenSSH)
+   - SSH in, `git pull` on the app root if needed, then run the project build/deploy script, e.g. `sudo bash …/deploy/oracle/build-web.sh` (resolve real `APP_ROOT`, often `/opt/chetmedia`).
+
+```powershell
+plink -i "C:\Users\adnan\Documents\Keys\chetmediaws.ppk" ubuntu@16.16.78.165
+# then on server: cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
+```
+
+## Safety
+
+- Never commit the `.ppk` / OpenSSH key export; never paste `.env.local` secrets into repo, chat, or commits.
+- Do not invent a different host/key; use production-access facts if details differ.

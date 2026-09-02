@@ -47,6 +47,10 @@
 | Сообщество | [threads](https://chetmedia.com/threads) · [community](https://chetmedia.com/community) · [authors](https://chetmedia.com/authors) |
 | Сервис · Правовое | [status](https://chetmedia.com/status) · [terms](https://chetmedia.com/legal/terms) · [privacy](https://chetmedia.com/legal/privacy) · [DMCA](https://chetmedia.com/legal/dmca) |
 
+## Техническая документация
+
+Для разработчиков с доступом к репозиторию: [`docs/TECHNICAL.md`](docs/TECHNICAL.md) (не публикуется на сайте).
+
 ## Инфраструктура
 
 Монорепозиторий содержит Next.js веб-приложение, AniLibria bridge и необязательный Hanime bridge. Production использует SQLite, systemd, nginx и Cloudflare; публичны только HTTP/HTTPS, внутренние bridge-сервисы доступны только через loopback.
