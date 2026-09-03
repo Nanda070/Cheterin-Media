@@ -185,7 +185,7 @@ export function SettingsMegaPanel({ sections }: Props) {
       ) : null}
 
       {show("privacy") ? (
-        <SettingsCard tall className={sections.length === 1 ? "h-full" : ""} title="Профили и рейтинг">
+        <SettingsCard title="Профили и рейтинг">
           <div className="flex flex-1 flex-col gap-4">
             <SettingsRow label="Участвовать в сезонном рейтинге зрителей">
               <input

@@ -131,7 +131,7 @@ export function SettingsChoice({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-[4.25rem] w-full flex-col justify-center rounded-xl border px-3 py-3 text-left transition ${
+      className={`flex min-h-[4.5rem] w-full flex-col justify-center rounded-xl border px-4 py-3.5 text-left transition ${
         active
           ? "border-[var(--accent)] bg-[var(--accent)]/15 text-white"
           : "border-white/[.08] bg-white/[.03] text-[var(--muted-2)] hover:border-white/[.14] hover:bg-white/[.05]"
@@ -146,7 +146,7 @@ export function SettingsChoice({
 }
 
 export function SettingsChoiceGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">{children}</div>;
+  return <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">{children}</div>;
 }
 
 /** Full-width select matching card language (not catalog pill). */

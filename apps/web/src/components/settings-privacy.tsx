@@ -66,7 +66,6 @@ export function PrivacySettings({
 
   return (
     <SettingsCard
-      tall
       title="Приватность активности"
       description="Кто видит «смотрит сейчас» и ленту друзей"
     >

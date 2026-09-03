@@ -996,7 +996,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "privacy" ? (
           <section>
             <SectionHead title="Приватность">Кто видит активность и дополнительные профили.</SectionHead>
-            <div className="grid items-stretch gap-5 lg:grid-cols-2 lg:gap-6">
+            <div className="grid gap-5">
               <PrivacySettings initial={user.activityVisible} onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsMegaPanel sections={["privacy"]} />
             </div>
