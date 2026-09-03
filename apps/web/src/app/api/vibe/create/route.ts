@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getDb } from "@/lib/db";
+import { vibeSessionMembers, vibeSessions } from "@/lib/db/schema";
+
+function makeCode() {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  let body: { displayLabel?: string; mood?: string };
+  try {
+    body = (await req.json()) as typeof body;
+  } catch {
+    body = {};
+  }
+  const db = getDb();
+  const now = new Date();
+  const code = makeCode();
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  db.insert(vibeSessions)
+    .values({
+      id,
+      code,
+      hostUserId: user?.id || null,
+      mood: body.mood || null,
+      payloadJson: null,
+      resultSlug: null,
+      resultTitle: null,
+      expiresAt,
+      createdAt: now,
+    })
+    .run();
+  const label = body.displayLabel?.trim() || user?.username || "Гость";
+  db.insert(vibeSessionMembers)
+    .values({
+      id: crypto.randomUUID(),
+      sessionId: id,
+      userId: user?.id || null,
+      displayLabel: label.slice(0, 40),
+      moodVote: body.mood || null,
+      joinedAt: now,
+    })
+    .run();
+  return NextResponse.json({ ok: true, code });
+}

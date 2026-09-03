@@ -79,6 +79,37 @@ export const users = sqliteTable("users", {
   uiDensity: text("ui_density").notNull().default("comfort"),
   /** JSON array of badge ids. */
   showcaseBadges: text("showcase_badges"),
+  /** Profile grid skin: poster | compact. Viewers see owner's choice. */
+  profileCardSkin: text("profile_card_skin").notNull().default("poster"),
+  /** Pinned watch party / drop: room | drop. */
+  profilePinnedPartyKind: text("profile_pinned_party_kind"),
+  /** Room code or drop publicId. */
+  profilePinnedPartyRef: text("profile_pinned_party_ref"),
+  /** JSON map of player action → key binding. */
+  playerKeybinds: text("player_keybinds"),
+  /** JSON string[] of genre names to hide from catalog/random. */
+  blacklistGenres: text("blacklist_genres"),
+  /** JSON string[] of slugs/ids to hide. */
+  blacklistTitles: text("blacklist_titles"),
+  /** Auto-add to Watching after N minutes of watch; null = off. */
+  autoWatchMinutes: integer("auto_watch_minutes"),
+  /** Optional backup email for login alerts. */
+  backupEmail: text("backup_email"),
+  loginAlertsEnabled: integer("login_alerts_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  /** Opt-in daily Shikimori list sync job. */
+  shikimoriDailySync: integer("shikimori_daily_sync", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** Temporary upload ban / throttle for avatar/banner abuse. */
+  uploadBanUntil: integer("upload_ban_until", { mode: "timestamp" }),
+  uploadThrottleUntil: integer("upload_throttle_until", { mode: "timestamp" }),
+  /**
+   * Who may see list activity feed (added/finished):
+   * private | friends | followers | public. Default mirrors activityVisible intent.
+   */
+  listActivityVisible: text("list_activity_visible").notNull().default("friends"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -299,6 +330,13 @@ export const rooms = sqliteTable("rooms", {
   cinemaMode: integer("cinema_mode", { mode: "boolean" }).notNull().default(false),
   lastViewerCount: integer("last_viewer_count").notNull().default(0),
   killReason: text("kill_reason"),
+  /** Official franchise club room. */
+  isClub: integer("is_club", { mode: "boolean" }).notNull().default(false),
+  clubFranchise: text("club_franchise"),
+  /** Free-text schedule (e.g. «Пт 20:00 МСК») or ISO. */
+  clubSchedule: text("club_schedule"),
+  /** Listed on public club rooms page when true. */
+  clubListed: integer("club_listed", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
@@ -821,6 +859,118 @@ export const franchiseVoicePrefs = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   },
   (t) => [uniqueIndex("franchise_voice_user").on(t.userId, t.franchiseId)],
+);
+
+/** Canned reply phrases for support tickets (admin/mod). */
+export const supportReplyTemplates = sqliteTable("support_reply_templates", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  createdBy: text("created_by"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Avatar/banner upload attempts for abuse quotas. */
+export const uploadAbuseEvents = sqliteTable("upload_abuse_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // avatar | banner
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/**
+ * Anonymous hourly aggregates of room online counts (no PII).
+ * bucketHour = floor(unix/3600)*3600 as timestamp.
+ */
+export const roomOnlineHourly = sqliteTable("room_online_hourly", {
+  bucketHour: integer("bucket_hour", { mode: "timestamp" }).primaryKey(),
+  totalViewers: integer("total_viewers").notNull().default(0),
+  roomCount: integer("room_count").notNull().default(0),
+  sampleCount: integer("sample_count").notNull().default(0),
+});
+
+/** List mutations for profile activity feed. */
+export const listActivityEvents = sqliteTable("list_activity_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  action: text("action").notNull(), // added | finished | status
+  status: text("status"),
+  shikimoriId: integer("shikimori_id").notNull(),
+  slug: text("slug").notNull(),
+  title: text("title").notNull(),
+  poster: text("poster"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Seasonal battle-pass style progress for watching ongoings. */
+export const seasonPassProgress = sqliteTable(
+  "season_pass_progress",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seasonId: text("season_id").notNull(),
+    xp: integer("xp").notNull().default(0),
+    /** JSON string[] of earned badge ids. */
+    badgesJson: text("badges_json"),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("season_pass_user_season").on(t.userId, t.seasonId)],
+);
+
+/** Shared vibe-random mood quiz session (two+ users, one link). */
+export const vibeSessions = sqliteTable("vibe_sessions", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  hostUserId: text("host_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  mood: text("mood"),
+  /** JSON answers / picks. */
+  payloadJson: text("payload_json"),
+  resultSlug: text("result_slug"),
+  resultTitle: text("result_title"),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const vibeSessionMembers = sqliteTable(
+  "vibe_session_members",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => vibeSessions.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    displayLabel: text("display_label").notNull(),
+    moodVote: text("mood_vote"),
+    joinedAt: integer("joined_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("vibe_members_session_user").on(t.sessionId, t.userId)],
+);
+
+/** Soft history of rooms/drops a user joined (for profile pin picker). */
+export const userPartyHistory = sqliteTable(
+  "user_party_history",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // room | drop
+    ref: text("ref").notNull(),
+    title: text("title").notNull(),
+    slug: text("slug"),
+    isPublic: integer("is_public", { mode: "boolean" }).notNull().default(true),
+    joinedAt: integer("joined_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("user_party_history_unique").on(t.userId, t.kind, t.ref)],
 );
 
 export type User = typeof users.$inferSelect;

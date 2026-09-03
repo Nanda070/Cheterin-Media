@@ -5,6 +5,8 @@ import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snap
 import { getDb } from "@/lib/db";
 import { backgroundJobs, catalogRefreshDiffs, users } from "@/lib/db/schema";
 import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
+import { sampleRoomOnline } from "@/lib/rooms/online-graph";
+import { importShikimoriListsForUser } from "@/lib/shikimori/lists-sync";
 import { sendTelegramMessage } from "@/lib/notifications/external";
 import { userBlocksImmediateNotify } from "@/lib/notify/quiet-hours";
 import { invalidateResolveCache } from "@/lib/watch/resolve-guard";
@@ -16,7 +18,9 @@ export type JobType =
   | "resolve_warmup"
   | "notify_new_episodes"
   | "db_vacuum"
-  | "notify_digest";
+  | "notify_digest"
+  | "shikimori_daily_sync"
+  | "sample_room_online";
 
 const MAX_ATTEMPTS = 3;
 
@@ -144,6 +148,25 @@ async function runJob(type: string): Promise<void> {
       db.exec("VACUUM");
     } finally {
       db.close();
+    }
+    return;
+  }
+  if (type === "sample_room_online") {
+    sampleRoomOnline();
+    return;
+  }
+  if (type === "shikimori_daily_sync") {
+    const opted = getDb()
+      .select()
+      .from(users)
+      .all()
+      .filter((u) => u.shikimoriDailySync && u.shikimoriUsername?.trim());
+    for (const u of opted) {
+      try {
+        await importShikimoriListsForUser(u.id, u.shikimoriUsername!.trim());
+      } catch {
+        /* skip user */
+      }
     }
     return;
   }

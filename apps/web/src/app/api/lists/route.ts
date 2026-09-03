@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { userLists } from "@/lib/db/schema";
 import { syncListEntryToShikimori, removeListEntryFromShikimori } from "@/lib/shikimori/lists-sync";
 import { DEFAULT_LIST_STATUS_SET } from "@/lib/lists/defaults";
+import { recordListActivity } from "@/lib/lists/activity";
 
 const STATUSES = DEFAULT_LIST_STATUS_SET
 
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
   }
 
   if (existing) {
+    const prevStatus = existing.status;
     db.update(userLists)
       .set({
         status: body.status,
@@ -88,6 +90,17 @@ export async function POST(req: Request) {
       })
       .where(eq(userLists.id, existing.id))
       .run();
+    if (prevStatus !== body.status) {
+      recordListActivity({
+        userId: user.id,
+        action: body.status === "completed" ? "finished" : "status",
+        status: body.status,
+        shikimoriId: body.shikimoriId,
+        slug: body.slug,
+        title: body.title,
+        poster: body.poster || existing.poster,
+      });
+    }
   } else {
     db.insert(userLists)
       .values({
@@ -105,6 +118,15 @@ export async function POST(req: Request) {
         updatedAt: now,
       })
       .run();
+    recordListActivity({
+      userId: user.id,
+      action: "added",
+      status: body.status,
+      shikimoriId: body.shikimoriId,
+      slug: body.slug,
+      title: body.title,
+      poster: body.poster || null,
+    });
   }
 
   void syncListEntryToShikimori(user.id, {

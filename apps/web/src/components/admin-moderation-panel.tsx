@@ -33,6 +33,9 @@ export function AdminModerationPanel({
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const load = useCallback(async (status: typeof filter) => {
     setError(null);
@@ -44,11 +47,43 @@ export function AdminModerationPanel({
     }
     const data = (await res.json()) as { reports: AdminUnifiedReport[] };
     setReports(data.reports || []);
+    setSelected(new Set());
   }, []);
 
   useEffect(() => {
     void load(filter);
   }, [filter, load]);
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function bulkClose(action: "dismiss" | "resolve") {
+    const ids = [...selected];
+    if (!ids.length) return;
+    setBulkBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/reports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, action, reason: bulkReason.trim() || undefined }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Ошибка");
+      setBulkReason("");
+      await load(filter);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   async function act(
     reportId: string,
@@ -109,6 +144,36 @@ export function AdminModerationPanel({
 
       {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
 
+      {filter === "open" && selected.size > 0 ? (
+        <div className="flex flex-wrap items-end gap-2 rounded-xl border border-white/[.08] bg-white/[.02] p-3">
+          <label className="block min-w-[12rem] flex-1 space-y-1 text-sm">
+            <span className="text-[var(--muted)]">Причина (опционально)</span>
+            <input
+              className="input"
+              value={bulkReason}
+              onChange={(e) => setBulkReason(e.target.value)}
+              placeholder="Комментарий модератора…"
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary !rounded-lg !px-3 !py-1.5 text-xs"
+            disabled={bulkBusy}
+            onClick={() => void bulkClose("resolve")}
+          >
+            Закрыть выбранные ({selected.size})
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost !rounded-lg !px-3 !py-1.5 text-xs"
+            disabled={bulkBusy}
+            onClick={() => void bulkClose("dismiss")}
+          >
+            Отклонить выбранные
+          </button>
+        </div>
+      ) : null}
+
       {reports.length === 0 ? (
         <p className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] px-5 py-8 text-center text-sm text-[var(--muted)]">
           Жалоб нет.
@@ -123,6 +188,17 @@ export function AdminModerationPanel({
                 className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
+                  {r.status === "open" ? (
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                      aria-label="Выбрать"
+                    />
+                  ) : (
+                    <span className="w-4 shrink-0" />
+                  )}
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                       <span>{formatDate(r.createdAt)}</span>

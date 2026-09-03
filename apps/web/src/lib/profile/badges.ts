@@ -1,5 +1,7 @@
 import { isTeam404Member } from "@/lib/auth/team";
 
+import { seasonBadgeMeta } from "@/lib/season-pass";
+
 export type ProfileBadge = {
   id: string;
   label: string;
@@ -21,6 +23,8 @@ export type BadgeStatsInput = {
   /** Multi-title franchise groups (groupedCount >= 2). */
   completedFranchiseCount: number;
   hasDropNightCreated: boolean;
+  /** Season pass badge ids earned this season. */
+  seasonBadgeIds?: string[];
 };
 
 const CAP = 8;
@@ -116,6 +120,19 @@ export function computeProfileBadges(
   if (stats.completedFranchiseCount >= 3) out.push(DEFS.franchise_collector);
 
   if (stats.hasDropNightCreated) out.push(DEFS.drop_fan);
+
+  const seasonMeta = new Map(seasonBadgeMeta().map((b) => [b.id, b]));
+  for (const id of stats.seasonBadgeIds || []) {
+    const meta = seasonMeta.get(id);
+    if (meta && !out.some((b) => b.id === id)) {
+      out.push({
+        id,
+        label: meta.label,
+        rare: id === "season_legend",
+        description: `Сезонный пропуск · ${meta.label}`,
+      });
+    }
+  }
 
   return out;
 }

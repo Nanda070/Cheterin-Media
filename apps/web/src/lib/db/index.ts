@@ -873,6 +873,126 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "resolve_cache", "slug", "slug TEXT");
   addColumnIfMissing(sqlite, "resolve_cache", "shikimori_id", "shikimori_id INTEGER");
 
+  // 2026-09-04 feature pack — additive only.
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "profile_card_skin",
+    "profile_card_skin TEXT NOT NULL DEFAULT 'poster'",
+  );
+  addColumnIfMissing(sqlite, "users", "profile_pinned_party_kind", "profile_pinned_party_kind TEXT");
+  addColumnIfMissing(sqlite, "users", "profile_pinned_party_ref", "profile_pinned_party_ref TEXT");
+  addColumnIfMissing(sqlite, "users", "player_keybinds", "player_keybinds TEXT");
+  addColumnIfMissing(sqlite, "users", "blacklist_genres", "blacklist_genres TEXT");
+  addColumnIfMissing(sqlite, "users", "blacklist_titles", "blacklist_titles TEXT");
+  addColumnIfMissing(sqlite, "users", "auto_watch_minutes", "auto_watch_minutes INTEGER");
+  addColumnIfMissing(sqlite, "users", "backup_email", "backup_email TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "login_alerts_enabled",
+    "login_alerts_enabled INTEGER NOT NULL DEFAULT 1",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "shikimori_daily_sync",
+    "shikimori_daily_sync INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "users", "upload_ban_until", "upload_ban_until INTEGER");
+  addColumnIfMissing(sqlite, "users", "upload_throttle_until", "upload_throttle_until INTEGER");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "list_activity_visible",
+    "list_activity_visible TEXT NOT NULL DEFAULT 'friends'",
+  );
+  addColumnIfMissing(sqlite, "rooms", "is_club", "is_club INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "rooms", "club_franchise", "club_franchise TEXT");
+  addColumnIfMissing(sqlite, "rooms", "club_schedule", "club_schedule TEXT");
+  addColumnIfMissing(sqlite, "rooms", "club_listed", "club_listed INTEGER NOT NULL DEFAULT 0");
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS support_reply_templates (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS upload_abuse_events (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_upload_abuse_user_time
+      ON upload_abuse_events(user_id, created_at);
+    CREATE TABLE IF NOT EXISTS room_online_hourly (
+      bucket_hour INTEGER PRIMARY KEY NOT NULL,
+      total_viewers INTEGER NOT NULL DEFAULT 0,
+      room_count INTEGER NOT NULL DEFAULT 0,
+      sample_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS list_activity_events (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      action TEXT NOT NULL,
+      status TEXT,
+      shikimori_id INTEGER NOT NULL,
+      slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      poster TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_list_activity_user_time
+      ON list_activity_events(user_id, created_at);
+    CREATE TABLE IF NOT EXISTS season_pass_progress (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      season_id TEXT NOT NULL,
+      xp INTEGER NOT NULL DEFAULT 0,
+      badges_json TEXT,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS season_pass_user_season
+      ON season_pass_progress(user_id, season_id);
+    CREATE TABLE IF NOT EXISTS vibe_sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      code TEXT NOT NULL UNIQUE,
+      host_user_id TEXT,
+      mood TEXT,
+      payload_json TEXT,
+      result_slug TEXT,
+      result_title TEXT,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS vibe_session_members (
+      id TEXT PRIMARY KEY NOT NULL,
+      session_id TEXT NOT NULL REFERENCES vibe_sessions(id) ON DELETE CASCADE,
+      user_id TEXT,
+      display_label TEXT NOT NULL,
+      mood_vote TEXT,
+      joined_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS vibe_members_session_user
+      ON vibe_session_members(session_id, user_id);
+    CREATE TABLE IF NOT EXISTS user_party_history (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      ref TEXT NOT NULL,
+      title TEXT NOT NULL,
+      slug TEXT,
+      is_public INTEGER NOT NULL DEFAULT 1,
+      joined_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS user_party_history_unique
+      ON user_party_history(user_id, kind, ref);
+  `);
+
   // Copy legacy comment_reports into unified reports without deleting old rows.
   sqlite.exec(`
     INSERT OR IGNORE INTO reports (

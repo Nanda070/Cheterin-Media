@@ -101,6 +101,12 @@ import {
   getResolveClientCached,
   setResolveClientCached,
 } from "@/lib/watch/resolve-client-cache";
+import {
+  DEFAULT_PLAYER_KEYBINDS,
+  keybindMatches,
+  parsePlayerKeybinds,
+  type PlayerKeybinds,
+} from "@/lib/player/keybinds";
 
 export type { WatchSource };
 
@@ -460,6 +466,31 @@ export function WatchPlayer({
   const autoSkipDoneRef = useRef(false);
   const autoSkipEdDoneRef = useRef(false);
   const deepLinkSeekRef = useRef<number | null>(null);
+  const keybindsRef = useRef<PlayerKeybinds>(DEFAULT_PLAYER_KEYBINDS);
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem("chm_player_keybinds");
+      if (cached) {
+        keybindsRef.current = parsePlayerKeybinds(cached);
+      }
+    } catch {
+      /* ignore */
+    }
+    void fetch("/api/settings/player-keybinds")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { keybinds?: PlayerKeybinds } | null) => {
+        if (data?.keybinds) {
+          keybindsRef.current = data.keybinds;
+          try {
+            localStorage.setItem("chm_player_keybinds", JSON.stringify(data.keybinds));
+          } catch {
+            /* ignore */
+          }
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
@@ -1937,27 +1968,29 @@ export function WatchPlayer({
         setHotkeysHelpOpen(false);
       }
 
-      if (e.code === "Space" || e.key === "k" || e.key === "K") {
+      const kb = keybindsRef.current;
+
+      if (keybindMatches(e, kb.play_pause)) {
         e.preventDefault();
         e.stopPropagation();
         togglePauseRef.current();
-      } else if (e.key === "j" || e.key === "J" || e.key === "ArrowLeft") {
+      } else if (keybindMatches(e, kb.seek_back)) {
         e.preventDefault();
         video.currentTime = Math.max(0, video.currentTime - (e.key.startsWith("Arrow") ? 5 : 10));
         reportRoomSyncRef.current(!video.paused, video.currentTime);
         revealUiRef.current();
-      } else if (e.key === "l" || e.key === "L" || e.key === "ArrowRight") {
+      } else if (keybindMatches(e, kb.seek_forward)) {
         e.preventDefault();
         video.currentTime = video.currentTime + (e.key.startsWith("Arrow") ? 5 : 10);
         reportRoomSyncRef.current(!video.paused, video.currentTime);
         revealUiRef.current();
-      } else if (e.key === "f" || e.key === "F") {
+      } else if (keybindMatches(e, kb.fullscreen)) {
         e.preventDefault();
         toggleFsRef.current();
-      } else if (e.key === "m" || e.key === "M") {
+      } else if (keybindMatches(e, kb.mute)) {
         e.preventDefault();
         toggleMuteRef.current();
-      } else if (e.key === "n" || e.key === "N") {
+      } else if (keybindMatches(e, kb.next_episode)) {
         const ep = episodeRef.current;
         const total = episodesTotalRef.current;
         if (ep < total) {
@@ -1965,23 +1998,23 @@ export function WatchPlayer({
           const q = room ? `?room=${encodeURIComponent(room)}` : "";
           window.location.assign(`/watch/${slugRef.current}/${ep + 1}${q}`);
         }
-      } else if (e.key === "p" || e.key === "P") {
+      } else if (keybindMatches(e, kb.prev_episode)) {
         const ep = episodeRef.current;
         if (ep > 1) {
           const room = roomCodeRef.current;
           const q = room ? `?room=${encodeURIComponent(room)}` : "";
           window.location.assign(`/watch/${slugRef.current}/${ep - 1}${q}`);
         }
-      } else if (e.key === "s" || e.key === "S") {
+      } else if (keybindMatches(e, kb.skip_opening)) {
         skipOpeningRef.current();
-      } else if (e.key === "ArrowUp") {
+      } else if (keybindMatches(e, kb.volume_up)) {
         e.preventDefault();
         video.volume = Math.min(1, video.volume + 0.05);
         video.muted = false;
-      } else if (e.key === "ArrowDown") {
+      } else if (keybindMatches(e, kb.volume_down)) {
         e.preventDefault();
         video.volume = Math.max(0, video.volume - 0.05);
-      } else if (e.key === "<" || e.key === ",") {
+      } else if (keybindMatches(e, kb.rate_down)) {
         const rates = PLAYBACK_RATES;
         const cur = playbackRateRef.current;
         const idx = rates.indexOf(cur);
@@ -1994,7 +2027,7 @@ export function WatchPlayer({
           setPlaybackRatePref(next);
           revealUiRef.current();
         }
-      } else if (e.key === ">" || e.key === ".") {
+      } else if (keybindMatches(e, kb.rate_up)) {
         const rates = PLAYBACK_RATES;
         const cur = playbackRateRef.current;
         const idx = rates.indexOf(cur);

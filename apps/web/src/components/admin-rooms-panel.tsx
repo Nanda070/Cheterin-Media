@@ -72,6 +72,18 @@ export function AdminRoomsPanel({
   const [detailBusy, setDetailBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<AdminRoomRow | null>(null);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
+  const [onlinePoints, setOnlinePoints] = useState<
+    Array<{ hour: string; viewers: number; rooms: number }>
+  >([]);
+
+  const loadOnline = useCallback(async () => {
+    const res = await fetch("/api/admin/rooms/online");
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      points?: Array<{ hour: string; viewers: number; rooms: number }>;
+    };
+    setOnlinePoints(data.points || []);
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -100,6 +112,10 @@ export function AdminRoomsPanel({
     if (initialRooms.length > 0) return;
     void refreshList();
   }, [initialRooms.length, refreshList]);
+
+  useEffect(() => {
+    void loadOnline();
+  }, [loadOnline]);
 
   const openDetail = useCallback(async (roomId: string) => {
     setBusyId(roomId);
@@ -223,6 +239,14 @@ export function AdminRoomsPanel({
 
   return (
     <div className="mt-6 space-y-6">
+      {onlinePoints.length ? (
+        <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-4">
+          <p className="text-sm font-semibold text-[var(--muted-2)]">
+            Онлайн комнат · 24 ч
+          </p>
+          <RoomOnlineSparkline points={onlinePoints} />
+        </div>
+      ) : null}
       <ConfirmDialog
         open={Boolean(confirmDelete)}
         title="Удалить комнату?"
@@ -431,6 +455,7 @@ export function AdminRoomsPanel({
           </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
+            <ClubFieldsPanel detail={detail} onUpdated={(room) => setDetail(room)} />
             <section className="space-y-3">
               <h3 className="text-xs uppercase tracking-wider text-[var(--muted)]">
                 Мьюты ({detail.mutes.length})
@@ -513,5 +538,110 @@ export function AdminRoomsPanel({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function RoomOnlineSparkline({
+  points,
+}: {
+  points: Array<{ hour: string; viewers: number; rooms: number }>;
+}) {
+  const w = 320;
+  const h = 48;
+  const max = Math.max(1, ...points.map((p) => p.viewers));
+  const barW = Math.max(2, w / Math.max(points.length, 1) - 1);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-12 w-full max-w-md" aria-hidden>
+      {points.map((p, i) => {
+        const bh = Math.max(2, (p.viewers / max) * (h - 4));
+        return (
+          <rect
+            key={p.hour}
+            x={i * (barW + 1)}
+            y={h - bh}
+            width={barW}
+            height={bh}
+            className="fill-[var(--accent)] opacity-80"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+function ClubFieldsPanel({
+  detail,
+  onUpdated,
+}: {
+  detail: AdminRoomDetail;
+  onUpdated: (room: AdminRoomDetail) => void;
+}) {
+  const [franchise, setFranchise] = useState(detail.clubFranchise || "");
+  const [schedule, setSchedule] = useState(detail.clubSchedule || "");
+  const [isClub, setIsClub] = useState(Boolean(detail.isClub));
+  const [listed, setListed] = useState(Boolean(detail.clubListed));
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setFranchise(detail.clubFranchise || "");
+    setSchedule(detail.clubSchedule || "");
+    setIsClub(Boolean(detail.isClub));
+    setListed(Boolean(detail.clubListed));
+  }, [detail]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/rooms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          roomId: detail.id,
+          action: "set_club",
+          isClub,
+          clubFranchise: franchise || null,
+          clubSchedule: schedule || null,
+          clubListed: listed,
+        }),
+      });
+      const data = (await res.json()) as { room?: AdminRoomDetail };
+      if (data.room) onUpdated(data.room);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-xl border border-white/[.06] p-3">
+      <h3 className="text-xs uppercase tracking-wider text-[var(--muted)]">Клуб</h3>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={isClub} onChange={(e) => setIsClub(e.target.checked)} />
+        Клубная комната
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} />
+        Показывать на /clubs
+      </label>
+      <input
+        className="input text-sm"
+        placeholder="Франшиза"
+        value={franchise}
+        onChange={(e) => setFranchise(e.target.value)}
+      />
+      <input
+        className="input text-sm"
+        placeholder="Расписание"
+        value={schedule}
+        onChange={(e) => setSchedule(e.target.value)}
+      />
+      <button
+        type="button"
+        className="btn btn-ghost text-xs"
+        disabled={busy}
+        onClick={() => void save()}
+      >
+        Сохранить клуб
+      </button>
+    </section>
   );
 }

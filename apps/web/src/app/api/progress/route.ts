@@ -1,12 +1,77 @@
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
+import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
-import { episodeProgress } from "@/lib/db/schema";
+import { episodeProgress, userLists, users } from "@/lib/db/schema";
+import { bumpSeasonPassXp } from "@/lib/season-pass";
 import {
   isMeaningfulWatchProgress,
   recordWatchStreak,
 } from "@/lib/streaks/record";
+
+function isOngoingAnime(shikimoriId: number, slug: string): boolean {
+  const snap = readCatalogSnapshot();
+  for (const card of snap?.results || []) {
+    const sid = Number((card as { shikimori_id?: number }).shikimori_id || card.id);
+    const cardSlug = String(card.slug || "").toLowerCase();
+    if (
+      (Number.isFinite(sid) && sid === shikimoriId) ||
+      (cardSlug && cardSlug === slug.toLowerCase())
+    ) {
+      return Boolean(card.is_ongoing);
+    }
+  }
+  return false;
+}
+
+async function maybeAutoWatch(userId: string, body: {
+  shikimoriId: number;
+  slug: string;
+  title: string;
+  poster?: string | null;
+  seconds: number;
+}) {
+  const row = getDb()
+    .select({ autoWatchMinutes: users.autoWatchMinutes })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
+  const mins = row?.autoWatchMinutes;
+  if (!mins || mins <= 0) return;
+  if (body.seconds < mins * 60) return;
+
+  const db = getDb();
+  const existing = db
+    .select()
+    .from(userLists)
+    .where(and(eq(userLists.userId, userId), eq(userLists.shikimoriId, body.shikimoriId)))
+    .get();
+  if (existing?.status === "watching") return;
+
+  const now = new Date();
+  if (existing) {
+    db.update(userLists)
+      .set({ status: "watching", updatedAt: now })
+      .where(eq(userLists.id, existing.id))
+      .run();
+  } else {
+    db.insert(userLists)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        shikimoriId: body.shikimoriId,
+        slug: body.slug,
+        title: body.title,
+        poster: body.poster || null,
+        status: "watching",
+        episodesWatched: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+  }
+}
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -95,6 +160,18 @@ export async function POST(req: Request) {
   if (isMeaningfulWatchProgress({ seconds, episodeAdvanced })) {
     recordWatchStreak(user.id);
   }
+
+  if (isOngoingAnime(body.shikimoriId, body.slug)) {
+    bumpSeasonPassXp(user.id);
+  }
+
+  void maybeAutoWatch(user.id, {
+    shikimoriId: body.shikimoriId,
+    slug: body.slug,
+    title: body.title,
+    poster: body.poster,
+    seconds,
+  }).catch(() => undefined);
 
   return NextResponse.json({ ok: true });
 }

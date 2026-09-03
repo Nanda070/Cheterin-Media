@@ -6,12 +6,22 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb, getUploadsDir } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 
+import { checkUploadGate, recordUploadAttempt } from "@/lib/uploads/quota";
+
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+
+  const gate = checkUploadGate(user.id);
+  if (!gate.ok) {
+    return NextResponse.json(
+      { error: gate.error, until: gate.until.toISOString() },
+      { status: 429 },
+    );
+  }
 
   const form = await req.formData();
   const file = form.get("banner");
@@ -58,6 +68,8 @@ export async function POST(req: Request) {
     .set({ profileBannerUrl, updatedAt: new Date() })
     .where(eq(users.id, user.id))
     .run();
+
+  recordUploadAttempt(user.id, "banner");
 
   return NextResponse.json({ ok: true, profileBannerUrl });
 }

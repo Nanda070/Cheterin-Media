@@ -46,13 +46,13 @@ function isFollowerOf(viewerId: string, targetId: string): boolean {
   );
 }
 
-/** Whether viewer may see target's watch activity. */
-export function canSeeActivity(
+function canSeeByField(
   viewerId: string | null,
-  target: { id: string; activityVisible?: string | null },
+  target: { id: string },
+  visibilityRaw: string | null | undefined,
 ): boolean {
   if (viewerId && viewerId === target.id) return true;
-  const vis = normalizeVisibility(target.activityVisible);
+  const vis = normalizeVisibility(visibilityRaw);
   if (vis === "public") return true;
   if (!viewerId) return false;
   if (vis === "private") return false;
@@ -61,6 +61,23 @@ export function canSeeActivity(
     return areFriends(viewerId, target.id) || isFollowerOf(viewerId, target.id);
   }
   return false;
+}
+
+/** Whether viewer may see target's watch activity. */
+export function canSeeActivity(
+  viewerId: string | null,
+  target: { id: string; activityVisible?: string | null },
+): boolean {
+  return canSeeByField(viewerId, target, target.activityVisible);
+}
+
+/** Whether viewer may see target's list activity feed. */
+export function canSeeListActivity(
+  viewerId: string | null,
+  target: { id: string; listActivityVisible?: string | null; activityVisible?: string | null },
+): boolean {
+  const field = target.listActivityVisible ?? target.activityVisible;
+  return canSeeByField(viewerId, target, field);
 }
 
 export type FriendWatchItem = {

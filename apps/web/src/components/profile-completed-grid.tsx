@@ -15,13 +15,16 @@ const PAGE = 24;
 export function ProfileCompletedGrid({
   items,
   username,
+  skin = "poster",
 }: {
   items: ProfileListCard[];
   username: string;
+  skin?: "poster" | "compact";
 }) {
   const [visible, setVisible] = useState(PAGE);
   const shown = useMemo(() => items.slice(0, visible), [items, visible]);
   const more = items.length > visible;
+  const compact = skin === "compact";
 
   if (!items.length) return null;
 
@@ -36,6 +39,7 @@ export function ProfileCompletedGrid({
           <p className="section-sub">
             {items.length} в списке
             {items.length > PAGE ? " · листай ниже" : ""}
+            {compact ? " · компактная сетка" : ""}
           </p>
         </div>
         <Link
@@ -45,14 +49,22 @@ export function ProfileCompletedGrid({
           Весь список
         </Link>
       </div>
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+      <div
+        className={
+          compact
+            ? "grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10"
+            : "grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6"
+        }
+      >
         {shown.map((item) => (
           <Link
             key={item.id}
             href={`/anime/${item.slug}`}
-            className="group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40"
+            className={`group block overflow-hidden rounded-xl bg-[var(--background-second)] transition hover:ring-1 hover:ring-[var(--accent)]/40 ${
+              compact ? "!rounded-lg" : ""
+            }`}
           >
-            <div className="aspect-[2/3] overflow-hidden">
+            <div className={compact ? "aspect-square overflow-hidden" : "aspect-[2/3] overflow-hidden"}>
               {item.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -66,7 +78,11 @@ export function ProfileCompletedGrid({
                 </div>
               )}
             </div>
-            <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
+            {!compact ? (
+              <p className="line-clamp-2 px-2 py-2 text-xs font-medium">{item.title}</p>
+            ) : (
+              <p className="line-clamp-1 px-1 py-1 text-[10px] font-medium">{item.title}</p>
+            )}
           </Link>
         ))}
       </div>

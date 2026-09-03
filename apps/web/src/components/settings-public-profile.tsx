@@ -10,6 +10,10 @@ type Props = {
     profilePinnedSlug: string | null;
     profileAccent: string | null;
     profileBannerUrl: string | null;
+    profileCardSkin?: string;
+    listActivityVisible?: string;
+    profilePinnedPartyKind?: string | null;
+    profilePinnedPartyRef?: string | null;
   };
   onFeedback?: (message: string, error?: boolean) => void;
 };
@@ -22,6 +26,12 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
   const [slug, setSlug] = useState(initial.profilePinnedSlug || "");
   const [accent, setAccent] = useState(initial.profileAccent || "");
   const [bannerUrl, setBannerUrl] = useState(initial.profileBannerUrl);
+  const [cardSkin, setCardSkin] = useState(initial.profileCardSkin || "poster");
+  const [listActivityVisible, setListActivityVisible] = useState(
+    initial.listActivityVisible || "friends",
+  );
+  const [partyKind, setPartyKind] = useState(initial.profilePinnedPartyKind || "");
+  const [partyRef, setPartyRef] = useState(initial.profilePinnedPartyRef || "");
   const [busy, setBusy] = useState(false);
   const [bannerBusy, setBannerBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -60,6 +70,20 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
                 : "Не удалось сохранить";
         setError(err);
         onFeedback?.(err, true);
+        return;
+      }
+      const sec = await fetch("/api/settings/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profileCardSkin: cardSkin,
+          listActivityVisible,
+          profilePinnedPartyKind: partyKind || null,
+          profilePinnedPartyRef: partyRef || null,
+        }),
+      });
+      if (!sec.ok) {
+        setError("Не удалось сохранить расширенные настройки");
         return;
       }
       setMsg("Сохранено");
@@ -238,6 +262,65 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               <img src={bannerUrl} alt="" className="h-full w-full object-cover" />
             </div>
           ) : null}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+              Сетка «Просмотрено»
+            </span>
+            <select
+              className="input"
+              value={cardSkin}
+              onChange={(e) => setCardSkin(e.target.value)}
+            >
+              <option value="poster">Постеры</option>
+              <option value="compact">Компактная</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+              Активность списков
+            </span>
+            <select
+              className="input"
+              value={listActivityVisible}
+              onChange={(e) => setListActivityVisible(e.target.value)}
+            >
+              <option value="private">Только я</option>
+              <option value="friends">Друзья</option>
+              <option value="followers">Друзья и подписчики</option>
+              <option value="public">Все</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+              Закрепить party
+            </span>
+            <select
+              className="input"
+              value={partyKind}
+              onChange={(e) => setPartyKind(e.target.value)}
+            >
+              <option value="">—</option>
+              <option value="room">Комната</option>
+              <option value="drop">Drop Night</option>
+            </select>
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+              Код / publicId
+            </span>
+            <input
+              className="input font-mono"
+              value={partyRef}
+              onChange={(e) => setPartyRef(e.target.value)}
+              placeholder="ABC123 или drop-id"
+            />
+          </label>
         </div>
 
         <button

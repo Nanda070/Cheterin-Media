@@ -9,19 +9,24 @@ import { getDb } from "@/lib/db";
 import {
   dropNights,
   episodeProgress,
+  rooms,
   userCategories,
   userCategoryItems,
   userLists,
   users,
 } from "@/lib/db/schema";
 import { ProfileCompletedGrid } from "@/components/profile-completed-grid";
+import { ProfileQrCode } from "@/components/profile-qr-code";
 import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
+import { getListActivity } from "@/lib/lists/activity";
 import {
   computeProfileBadges,
   resolveShowcaseBadges,
   type ProfileBadge,
 } from "@/lib/profile/badges";
-import { canSeeActivity } from "@/lib/social/activity";
+import { computeTopGenres } from "@/lib/profile/top-genres";
+import { getSeasonPass } from "@/lib/season-pass";
+import { canSeeActivity, canSeeListActivity } from "@/lib/social/activity";
 import { getUserStreak } from "@/lib/streaks/record";
 
 const WATCH_HISTORY_LIMIT = 18;
@@ -67,6 +72,9 @@ export default async function ProfilePage({
   const me = await getCurrentUser();
   const isOwner = me?.id === user.id;
   const activityVisible = canSeeActivity(me?.id ?? null, user);
+  const listActivityVisible = canSeeListActivity(me?.id ?? null, user);
+  const topGenres = computeTopGenres(user.id);
+  const seasonPass = getSeasonPass(user.id);
 
   const lists = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
   const summary = {
@@ -135,6 +143,7 @@ export default async function ProfilePage({
       watchingCount: summary.watching,
       completedFranchiseCount,
       hasDropNightCreated,
+      seasonBadgeIds: seasonPass.badges,
     },
   );
   const displayBadges = resolveShowcaseBadges(earnedBadges, user.showcaseBadges);
@@ -147,6 +156,42 @@ export default async function ProfilePage({
   const pinHref = user.profilePinnedSlug
     ? `/anime/${encodeURIComponent(user.profilePinnedSlug)}`
     : null;
+
+  const cardSkin = user.profileCardSkin === "compact" ? "compact" : "poster";
+  const profileUrl = `https://chetmedia.com/u/${encodeURIComponent(user.username)}`;
+
+  let pinnedParty: { href: string; label: string; sub?: string } | null = null;
+  if (user.profilePinnedPartyKind && user.profilePinnedPartyRef) {
+    if (user.profilePinnedPartyKind === "room") {
+      const room = getDb()
+        .select()
+        .from(rooms)
+        .where(eq(rooms.code, user.profilePinnedPartyRef))
+        .get();
+      if (room && (!room.isClub || room.clubListed || isOwner)) {
+        pinnedParty = {
+          href: `/room/${room.code}`,
+          label: room.title,
+          sub: `Watch party · ${room.code}`,
+        };
+      }
+    } else if (user.profilePinnedPartyKind === "drop") {
+      const drop = db
+        .select()
+        .from(dropNights)
+        .where(eq(dropNights.publicId, user.profilePinnedPartyRef))
+        .get();
+      if (drop) {
+        pinnedParty = {
+          href: `/drop/${drop.publicId}`,
+          label: drop.title,
+          sub: "Drop Night",
+        };
+      }
+    }
+  }
+
+  const listActivity = listActivityVisible ? getListActivity(user.id, 20) : [];
 
   return (
     <div className="relative overflow-hidden" style={rootStyle}>
@@ -219,25 +264,59 @@ export default async function ProfilePage({
                   ) : null}
                 </div>
               ) : null}
+              {pinnedParty ? (
+                <Link
+                  href={pinnedParty.href}
+                  className="mt-4 inline-flex max-w-xl flex-col rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3.5 py-3 transition hover:border-[var(--accent)]/50"
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    {pinnedParty.sub || "Watch party"}
+                  </span>
+                  <span className="text-sm font-semibold">{pinnedParty.label}</span>
+                </Link>
+              ) : null}
             </div>
           </div>
 
-          {isOwner ? (
-            <Link href="/settings" className="btn btn-primary !rounded-xl self-start">
-              Редактировать
-            </Link>
-          ) : (
-            <div className="flex flex-col items-start gap-2 self-start">
-              <FollowButton username={user.username} viewerLoggedIn={Boolean(me)} />
-              {user.activityVisible === "friends" || user.activityVisible === "private" ? (
-                <p className="max-w-xs text-xs text-[var(--muted)]">
-                  Активность видна только друзьям
-                  {user.activityVisible === "private" ? " (или скрыта)" : ""}.
-                </p>
-              ) : null}
-            </div>
-          )}
+          <div className="flex flex-col items-start gap-3 self-start">
+            <ProfileQrCode url={profileUrl} />
+            {isOwner ? (
+              <Link href="/settings" className="btn btn-primary !rounded-xl">
+                Редактировать
+              </Link>
+            ) : (
+              <>
+                <FollowButton username={user.username} viewerLoggedIn={Boolean(me)} />
+                {user.activityVisible === "friends" || user.activityVisible === "private" ? (
+                  <p className="max-w-xs text-xs text-[var(--muted)]">
+                    Активность видна только друзьям
+                    {user.activityVisible === "private" ? " (или скрыта)" : ""}.
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
         </div>
+
+        {topGenres.length ? (
+          <p className="mt-4 text-sm text-[var(--muted)]">
+            Топ жанров:{" "}
+            {topGenres.map((g, i) => (
+              <span key={g}>
+                {i > 0 ? " · " : ""}
+                <span className="font-medium text-[var(--muted-2)]">{g}</span>
+              </span>
+            ))}
+          </p>
+        ) : null}
+
+        {seasonPass.xp > 0 ? (
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Сезонный пропуск:{" "}
+            <span className="font-semibold text-[var(--accent)]">{seasonPass.xp} XP</span>
+            {seasonPass.nextAt ? ` · до следующего бейджа ${seasonPass.nextAt} XP` : ""}
+          </p>
+        ) : null}
 
         <div className="mt-10 flex flex-wrap gap-6 border-y border-white/[.06] py-5 text-sm">
           <Stat label="Всего в списках" value={summary.total} />
@@ -359,8 +438,60 @@ export default async function ProfilePage({
               </section>
             ) : null}
 
+        {listActivity.length ? (
+          <section className="mt-12 space-y-4">
+            <div>
+              <h2 className="section-title">
+                <span className="section-bar" />
+                Активность списков
+              </h2>
+              <p className="section-sub">Добавления и завершения</p>
+            </div>
+            <ul className="space-y-2">
+              {listActivity.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[.06] px-3 py-2 text-sm"
+                >
+                  <span className="text-[var(--muted)]">
+                    {ev.createdAt.toLocaleDateString("ru-RU", {
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </span>
+                  <span className="text-[var(--muted-2)]">
+                    {ev.action === "finished"
+                      ? "завершил"
+                      : ev.action === "added"
+                        ? "добавил"
+                        : "обновил"}
+                  </span>
+                  <Link
+                    href={`/anime/${ev.slug}`}
+                    className="font-medium text-[var(--accent)] hover:underline"
+                  >
+                    {ev.title}
+                  </Link>
+                  {ev.status ? (
+                    <span className="text-xs text-[var(--muted)]">({ev.status})</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : !listActivityVisible && !isOwner ? (
+          <section className="mt-12">
+            <h2 className="section-title">
+              <span className="section-bar" />
+              Активность списков
+            </h2>
+            <p className="mt-2 text-sm text-[var(--muted)]">скрыто</p>
+          </section>
+        ) : null}
+
         <ProfileCompletedGrid
           username={user.username}
+          skin={cardSkin}
           items={franchiseGroups.map((item) => ({
             id: item.id,
             slug: item.slug,

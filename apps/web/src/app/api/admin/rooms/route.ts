@@ -49,6 +49,10 @@ function serializeRoom(
     status: roomStatus(Boolean(room.playing), room.updatedAt),
     createdAt: room.createdAt.toISOString(),
     updatedAt: room.updatedAt.toISOString(),
+    isClub: Boolean(room.isClub),
+    clubFranchise: room.clubFranchise,
+    clubSchedule: room.clubSchedule,
+    clubListed: Boolean(room.clubListed),
   };
 }
 
@@ -177,7 +181,11 @@ export async function DELETE(req: Request) {
 
 type PatchBody = {
   roomId?: string;
-  action?: "clear_messages";
+  action?: "clear_messages" | "set_club";
+  isClub?: boolean;
+  clubFranchise?: string | null;
+  clubSchedule?: string | null;
+  clubListed?: boolean;
 };
 
 export async function PATCH(req: Request) {
@@ -192,7 +200,7 @@ export async function PATCH(req: Request) {
   }
 
   const roomId = typeof body.roomId === "string" ? body.roomId.trim() : "";
-  if (!roomId || body.action !== "clear_messages") {
+  if (!roomId) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
@@ -200,6 +208,27 @@ export async function PATCH(req: Request) {
   const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get();
   if (!room) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
+  if (body.action === "set_club" || body.isClub !== undefined) {
+    const patch: Partial<typeof rooms.$inferInsert> = { updatedAt: new Date() };
+    if (typeof body.isClub === "boolean") patch.isClub = body.isClub;
+    if ("clubFranchise" in body) {
+      patch.clubFranchise =
+        body.clubFranchise === null ? null : String(body.clubFranchise || "").slice(0, 120) || null;
+    }
+    if ("clubSchedule" in body) {
+      patch.clubSchedule =
+        body.clubSchedule === null ? null : String(body.clubSchedule || "").slice(0, 200) || null;
+    }
+    if (typeof body.clubListed === "boolean") patch.clubListed = body.clubListed;
+    db.update(rooms).set(patch).where(eq(rooms.id, room.id)).run();
+    const fresh = db.select().from(rooms).where(eq(rooms.id, room.id)).get()!;
+    return NextResponse.json({ ok: true, room: loadDetail(fresh) });
+  }
+
+  if (body.action !== "clear_messages") {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
   db.delete(roomMessages).where(eq(roomMessages.roomId, room.id)).run();

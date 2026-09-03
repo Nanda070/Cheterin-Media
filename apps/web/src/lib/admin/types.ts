@@ -94,6 +94,10 @@ export type AdminRoomRow = {
   status: AdminRoomStatus;
   createdAt: string;
   updatedAt: string;
+  isClub?: boolean;
+  clubFranchise?: string | null;
+  clubSchedule?: string | null;
+  clubListed?: boolean;
 };
 
 export type AdminRoomMessage = {

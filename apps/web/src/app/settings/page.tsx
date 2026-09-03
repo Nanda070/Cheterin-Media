@@ -57,6 +57,14 @@ export default async function SettingsPage({
           profilePinnedSlug: user.profilePinnedSlug,
           profileAccent: user.profileAccent,
           profileBannerUrl: user.profileBannerUrl,
+          profileCardSkin: user.profileCardSkin || "poster",
+          listActivityVisible: user.listActivityVisible || "friends",
+          profilePinnedPartyKind: user.profilePinnedPartyKind,
+          profilePinnedPartyRef: user.profilePinnedPartyRef,
+          backupEmail: user.backupEmail,
+          loginAlertsEnabled: Boolean(user.loginAlertsEnabled),
+          autoWatchMinutes: user.autoWatchMinutes,
+          shikimoriDailySync: Boolean(user.shikimoriDailySync),
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

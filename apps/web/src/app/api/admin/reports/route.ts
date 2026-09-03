@@ -150,37 +150,19 @@ export async function GET(req: Request) {
 
 type PatchBody = {
   reportId?: string;
+  ids?: string[];
   action?: "dismiss" | "resolve" | "hide_content" | "delete_comment";
+  reason?: string;
 };
 
-export async function PATCH(req: Request) {
-  const gate = await requireModeratorApi();
-  if ("error" in gate) return gate.error;
-  const admin = gate.user;
-
-  let body: PatchBody;
-  try {
-    body = (await req.json()) as PatchBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const reportId = typeof body.reportId === "string" ? body.reportId.trim() : "";
-  const action = body.action;
-  if (
-    !reportId ||
-    (action !== "dismiss" &&
-      action !== "resolve" &&
-      action !== "hide_content" &&
-      action !== "delete_comment")
-  ) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
+function applyReportAction(
+  reportId: string,
+  action: NonNullable<PatchBody["action"]>,
+  adminId: string,
+): { ok: true; status?: string; deleted?: boolean; resolved?: boolean; hidden?: boolean; dismissed?: boolean } | { error: "not_found" } {
   const db = getDb();
   const now = new Date();
 
-  // Legacy comment report path
   if (reportId.startsWith("legacy:")) {
     const legacyId = reportId.slice("legacy:".length);
     const report = db
@@ -188,26 +170,26 @@ export async function PATCH(req: Request) {
       .from(commentReports)
       .where(eq(commentReports.id, legacyId))
       .get();
-    if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (!report) return { error: "not_found" };
 
     if (action === "delete_comment" || action === "hide_content") {
       db.delete(comments).where(eq(comments.id, report.commentId)).run();
-      return NextResponse.json({ ok: true, deleted: true });
+      return { ok: true, deleted: true };
     }
 
     db.update(commentReports)
       .set({
         status: "dismissed",
         resolvedAt: now,
-        resolvedBy: admin.id,
+        resolvedBy: adminId,
       })
       .where(eq(commentReports.id, legacyId))
       .run();
-    return NextResponse.json({ ok: true, dismissed: true });
+    return { ok: true, dismissed: true };
   }
 
   const report = db.select().from(reports).where(eq(reports.id, reportId)).get();
-  if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (!report) return { error: "not_found" };
 
   if (action === "hide_content" || action === "delete_comment") {
     if (report.targetType === "comment") {
@@ -223,18 +205,17 @@ export async function PATCH(req: Request) {
       .set({
         status: "resolved",
         resolvedAt: now,
-        resolvedBy: admin.id,
+        resolvedBy: adminId,
       })
       .where(eq(reports.id, reportId))
       .run();
 
-    // Keep legacy comment_reports in sync when present
     if (report.targetType === "comment" && report.reporterId) {
       db.update(commentReports)
         .set({
           status: "dismissed",
           resolvedAt: now,
-          resolvedBy: admin.id,
+          resolvedBy: adminId,
         })
         .where(
           and(
@@ -245,7 +226,7 @@ export async function PATCH(req: Request) {
         .run();
     }
 
-    return NextResponse.json({ ok: true, resolved: true, hidden: true });
+    return { ok: true, resolved: true, hidden: true };
   }
 
   const nextStatus = action === "resolve" ? "resolved" : "dismissed";
@@ -253,10 +234,58 @@ export async function PATCH(req: Request) {
     .set({
       status: nextStatus,
       resolvedAt: now,
-      resolvedBy: admin.id,
+      resolvedBy: adminId,
     })
     .where(eq(reports.id, reportId))
     .run();
 
-  return NextResponse.json({ ok: true, status: nextStatus });
+  return { ok: true, status: nextStatus };
+}
+
+export async function PATCH(req: Request) {
+  const gate = await requireModeratorApi();
+  if ("error" in gate) return gate.error;
+  const admin = gate.user;
+
+  let body: PatchBody;
+  try {
+    body = (await req.json()) as PatchBody;
+  } catch {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const action = body.action;
+  if (
+    action !== "dismiss" &&
+    action !== "resolve" &&
+    action !== "hide_content" &&
+    action !== "delete_comment"
+  ) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const bulkIds = Array.isArray(body.ids)
+    ? body.ids.map((x) => String(x).trim()).filter(Boolean)
+    : [];
+  if (bulkIds.length > 0) {
+    let done = 0;
+    let failed = 0;
+    for (const id of bulkIds.slice(0, 100)) {
+      const result = applyReportAction(id, action, admin.id);
+      if ("error" in result) failed += 1;
+      else done += 1;
+    }
+    return NextResponse.json({ ok: true, done, failed, reason: body.reason || null });
+  }
+
+  const reportId = typeof body.reportId === "string" ? body.reportId.trim() : "";
+  if (!reportId) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const result = applyReportAction(reportId, action, admin.id);
+  if ("error" in result) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+  return NextResponse.json(result);
 }

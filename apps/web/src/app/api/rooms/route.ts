@@ -1,6 +1,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
+import { recordPartyHistory } from "@/lib/party/history";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, roomQueue, roomReactions, rooms } from "@/lib/db/schema";
 import { normalizeRoomNickname } from "@/lib/room/mute";
@@ -113,6 +114,17 @@ export async function GET(req: Request) {
 
   const isHost = isRoomHost(room, user, null);
   const canModerate = Boolean(user && (user.isAdmin || isHost));
+
+  if (user) {
+    recordPartyHistory({
+      userId: user.id,
+      kind: "room",
+      ref: room.code,
+      title: room.title,
+      slug: room.slug,
+      isPublic: !room.isClub || room.clubListed,
+    });
+  }
 
   return NextResponse.json({
     room,

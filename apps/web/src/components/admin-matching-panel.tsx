@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AdminResolveSandbox } from "@/components/admin-resolve-sandbox";
 
 type MatchResult = {
   shikimoriId: number;
@@ -234,6 +235,7 @@ export function AdminMatchingPanel() {
           </table>
         </div>
       </section>
+      <AdminResolveSandbox />
     </div>
   );
 }

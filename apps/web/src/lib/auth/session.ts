@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { IMPERSONATE_COOKIE } from "@/lib/auth/impersonation";
+import { notifyNewDeviceLogin } from "@/lib/auth/login-alerts";
 import { getDb } from "@/lib/db";
 import { sessions, users, type User } from "@/lib/db/schema";
 
@@ -86,6 +87,12 @@ export async function createSession(
     path: "/",
     expires: expiresAt,
   });
+
+  void notifyNewDeviceLogin({
+    userId,
+    userAgent: client.userAgent,
+    ip: client.ip,
+  }).catch(() => undefined);
 
   return id;
 }

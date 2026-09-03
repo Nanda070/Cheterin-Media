@@ -29,6 +29,11 @@ import { SettingsDensityToggle } from "@/components/settings-density-toggle";
 import { SettingsDigestTile } from "@/components/settings-digest-tile";
 import { PrivacySettings, ShikimoriImport } from "@/components/settings-privacy";
 import { PublicProfileSettings } from "@/components/settings-public-profile";
+import {
+  SettingsBlacklist,
+  SettingsPlayerKeybinds,
+  SettingsSecurityExtras,
+} from "@/components/settings-extras";
 import { SettingsSessions } from "@/components/settings-sessions";
 import { SeasonRecapCard } from "@/components/season-recap-card";
 import { SupportTicketForm } from "@/components/support-ticket-form";
@@ -73,6 +78,14 @@ type Props = {
     profilePinnedSlug?: string | null;
     profileAccent?: string | null;
     profileBannerUrl?: string | null;
+    profileCardSkin?: string;
+    listActivityVisible?: string;
+    profilePinnedPartyKind?: string | null;
+    profilePinnedPartyRef?: string | null;
+    backupEmail?: string | null;
+    loginAlertsEnabled?: boolean;
+    autoWatchMinutes?: number | null;
+    shikimoriDailySync?: boolean;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;
@@ -477,9 +490,19 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 profilePinnedSlug: user.profilePinnedSlug ?? null,
                 profileAccent: user.profileAccent ?? null,
                 profileBannerUrl: user.profileBannerUrl ?? null,
+                profileCardSkin: user.profileCardSkin || "poster",
+                listActivityVisible: user.listActivityVisible || "friends",
+                profilePinnedPartyKind: user.profilePinnedPartyKind ?? null,
+                profilePinnedPartyRef: user.profilePinnedPartyRef ?? null,
               }}
               onFeedback={(message, error) => setFeedback({ message, error })}
             />
+
+            <div className="mt-8">
+              <SettingsPlayerKeybinds
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+            </div>
 
             <div className="mt-8">
               <SettingsDensityToggle
@@ -750,6 +773,16 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               <SettingsSessions
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
+
+              <SettingsSecurityExtras
+                initial={{
+                  backupEmail: user.backupEmail ?? null,
+                  loginAlertsEnabled: user.loginAlertsEnabled !== false,
+                  autoWatchMinutes: user.autoWatchMinutes ?? null,
+                  shikimoriDailySync: Boolean(user.shikimoriDailySync),
+                }}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
             </div>
           </section>
         ) : null}
@@ -777,6 +810,9 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               initialUsername={user.shikimoriUsername}
               oauthConfigured={user.shikimoriOAuthConfigured}
               oauthLinked={user.shikimoriOAuthLinked}
+              onFeedback={(message, error) => setFeedback({ message, error })}
+            />
+            <SettingsBlacklist
               onFeedback={(message, error) => setFeedback({ message, error })}
             />
             <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
