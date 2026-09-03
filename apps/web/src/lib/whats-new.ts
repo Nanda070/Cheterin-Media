@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-08-30-hentai-removed",
+  id: "2026-09-03-upgrade",
   title: "Что нового",
-  publishedAt: "2026-08-30",
+  publishedAt: "2026-09-03",
   items: [
-    "Хентай полностью удалён — отдельного раздела и каталога больше нет",
-    "Исправлены «лишние» серии в плеере и загрузка тайтлов из РФ (PWA)",
+    "Плеер умнее: failover, пропуск ED, data saver и без «призрачных» серий на онгоингах",
+    "Комнаты live, Telegram с тихими часами, экспорт/удаление аккаунта — подробности в Devblog",
   ],
 };
 

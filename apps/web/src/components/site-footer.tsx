@@ -27,9 +27,6 @@ export function SiteFooter() {
           <a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" className="hover:text-white">
             Discord
           </a>
-          <Link href="/status" className="hover:text-white">
-            Статус
-          </Link>
         </div>
         <div className="flex flex-col gap-2 text-sm text-[var(--muted)]">
           <Link href="/authors" className="hover:text-white">
@@ -38,20 +35,11 @@ export function SiteFooter() {
           <Link href="/devblog" className="hover:text-white">
             Devblog
           </Link>
+          <Link href="/status" className="hover:text-white">
+            Статус
+          </Link>
           <Link href="/legal/terms" className="hover:text-white">
             Условия
-          </Link>
-          <Link href="/legal/privacy" className="hover:text-white">
-            Конфиденциальность
-          </Link>
-          <Link href="/legal/community" className="hover:text-white">
-            Правила
-          </Link>
-          <Link href="/legal/attribution" className="hover:text-white">
-            Источники
-          </Link>
-          <Link href="/legal/dmca" className="hover:text-white">
-            DMCA
           </Link>
         </div>
       </div>

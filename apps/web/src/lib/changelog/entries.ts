@@ -12,6 +12,22 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-03-upgrade",
+    date: "2026-09-03",
+    title: "Плеер, комнаты, боты и кабинет",
+    items: [
+      "Плеер: авто-failover источника, пропуск ED, data saver, сдвиг субтитров, память озвучки по франшизе, seek двойным тапом",
+      "Онгоинги без «призрачных» серий: селектор и next-ep жёстче опираются на вышедшие эпизоды",
+      "Комнаты: живой SSE-стрим синхронизации; короткий reaction burst в полноэкране",
+      "Watch stamp story и mood-рандом («что посмотреть под настроение»)",
+      "Telegram: команды и кнопки, тихие часы и дайджест; отдельный webhook Drop Night в Discord",
+      "Shikimori OAuth: обновление токена; A/B sticky cookie через middleware",
+      "Админка: фикс бэкапа БД, диск/heatmaps/отчёты/inbox, overrides матчинга",
+      "Юридическое: правила сообщества, источники, retention в privacy, экспорт и удаление аккаунта; в футере одна ссылка «Условия»",
+      "UI: reduced motion, пустые состояния, рельс «сегодня» в расписании",
+    ],
+  },
+  {
     id: "2026-08-30-hentai-removed",
     date: "2026-08-30",
     title: "Каталог и плеер",
