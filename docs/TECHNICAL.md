@@ -86,7 +86,7 @@ Cheterin-Media/
 | Валидация | **zod** |
 | Auth crypto | **bcryptjs**, **jose**, **otplib** (TOTP), cookie-сессии |
 | Почта | **nodemailer** (SMTP OTP / reset) |
-| Discord bot presence | **discord.js** (`scripts/discord-presence.mjs`) |
+| Discord bot presence + slash | **discord.js** (`scripts/discord-presence.mjs`; register: `register-discord-commands.mjs`) |
 | Bridge | **Python 3**, **FastAPI**, **uvicorn**, пакет **anicli-api** |
 | Edge / reverse proxy | **Cloudflare** → **nginx** :80/:443 → Next :3000 |
 | Process manager | **systemd**: `chetmedia-web`, `chetmedia-bridge`, `chetmedia-jobs.timer`, `chetmedia-discord-presence` |
@@ -581,7 +581,7 @@ Pipeline: `git pull` → stop web/bridge → clear `.next/cache` → `npm run bu
 | `chetmedia-web.service` | `next start` :3000, `EnvironmentFile` → `.env.local` |
 | `chetmedia-bridge.service` | `server.py` :5055 |
 | `chetmedia-jobs.service` + `.timer` | каждые 10 мин → `/api/jobs/cron` |
-| `chetmedia-discord-presence.service` | Gateway status бота |
+| `chetmedia-discord-presence.service` | Gateway: статус бота + slash `/info` `/schedule` `/search` `/room` |
 
 ### 13.4 Nginx / Cloudflare
 

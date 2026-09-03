@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-discord-slash",
+    date: "2026-09-04",
+    title: "Discord: slash-команды бота",
+    items: [
+      "Бот отвечает на /info, /schedule, /search и /room без таймаута Discord",
+      "/info — сайт chetmedia.com, краткое описание и полезные ссылки",
+    ],
+  },
+  {
     id: "2026-09-04-cabinet-admin-pack",
     date: "2026-09-04",
     title: "Кабинет, админка и пакет фич",

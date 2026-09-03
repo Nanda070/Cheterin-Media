@@ -83,8 +83,13 @@ Discord Rich Presence из браузерного сайта не поддерж
 
 Отдельный systemd-процесс `chetmedia-discord-presence` поддерживает статус самого бота через
 Discord Gateway. Он циклично показывает названия аниме и варианты ChetMedia каждые 2–5 минут,
-например **Watching «Наруто» · chetmedia.com**. Он использует только `DISCORD_BOT_TOKEN` из
-production `.env.local`; это не пользовательский Rich Presence.
+например **Watching «Наруто» · chetmedia.com**. Тот же процесс обрабатывает slash-команды
+(`/info`, `/schedule`, `/search`, `/room`) через `InteractionCreate` и отвечает в пределах
+лимита Discord (~3 с). Регистрация команд (один раз / после изменений):
+`cd apps/web && node scripts/register-discord-commands.mjs` с `DISCORD_BOT_TOKEN` и
+`DISCORD_CLIENT_ID`. В Developer Portal поле **Interactions Endpoint URL** должно быть
+пустым (отвечает Gateway-бот, не HTTP webhook). Токен только из production `.env.local`;
+это не пользовательский Rich Presence.
 
 ## Сообщество и возраст
 

@@ -1,10 +1,29 @@
-import { ActivityType, Client, GatewayIntentBits } from "discord.js";
+import {
+  ActivityType,
+  Client,
+  GatewayIntentBits,
+  MessageFlags,
+} from "discord.js";
 
 const token = process.env.DISCORD_BOT_TOKEN?.trim();
 if (!token) {
   console.error("DISCORD_BOT_TOKEN is required for Discord bot presence.");
   process.exit(1);
 }
+
+/** Public site origin for slash-command links (never localhost). */
+function siteOrigin() {
+  const raw =
+    process.env.SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "";
+  if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/i.test(raw)) {
+    return raw.replace(/\/$/, "");
+  }
+  return "https://chetmedia.com";
+}
+
+const SITE = siteOrigin();
 
 const ROTATION_MIN_MS = 2 * 60 * 1_000;
 const ROTATION_MAX_MS = 5 * 60 * 1_000;
@@ -580,7 +599,105 @@ function rotatePresence() {
 
 client.once("clientReady", () => {
   console.log(`Discord presence active as ${client.user.tag}`);
+  console.log(`Slash commands enabled (site: ${SITE})`);
   rotatePresence();
+});
+
+/**
+ * Slash commands must reply or defer within ~3s or Discord shows
+ * «The application did not respond». Presence rotation is unchanged.
+ *
+ * Register/update commands once with:
+ *   node scripts/register-discord-commands.mjs
+ * (needs DISCORD_BOT_TOKEN + DISCORD_CLIENT_ID). Leave Interactions Endpoint URL
+ * empty in the Developer Portal when using this Gateway listener.
+ */
+client.on("interactionCreate", async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  const ephemeral = { flags: MessageFlags.Ephemeral };
+
+  try {
+    switch (interaction.commandName) {
+      case "info": {
+        await interaction.reply({
+          content: [
+            "**ChetMedia** — аниме: каталог, плеер, списки и комнаты совместного просмотра.",
+            "",
+            `🌐 Сайт: ${SITE}`,
+            `📅 Расписание: ${SITE}/schedule`,
+            `🔍 Поиск: ${SITE}/search`,
+            `👥 Watch Party: ${SITE}/room/join`,
+            `💬 Сообщество: https://discord.gg/cheterin`,
+            "",
+            "Команды бота: `/info` · `/schedule` · `/search` · `/room`",
+          ].join("\n"),
+        });
+        break;
+      }
+      case "schedule": {
+        await interaction.reply({
+          content: `📅 Расписание онгоингов: ${SITE}/schedule`,
+          ...ephemeral,
+        });
+        break;
+      }
+      case "search": {
+        const query = interaction.options.getString("query")?.trim();
+        const url = query
+          ? `${SITE}/search?q=${encodeURIComponent(query)}`
+          : `${SITE}/search`;
+        await interaction.reply({
+          content: query
+            ? `🔍 Поиск «${query}»: ${url}`
+            : `🔍 Поиск аниме: ${url}`,
+          ...ephemeral,
+        });
+        break;
+      }
+      case "room": {
+        const code = interaction.options.getString("code")?.trim();
+        if (code) {
+          await interaction.reply({
+            content: `👥 Комната: ${SITE}/room/${encodeURIComponent(code)}`,
+            ...ephemeral,
+          });
+        } else {
+          await interaction.reply({
+            content: [
+              `👥 Watch Party — войти по коду: ${SITE}/room/join`,
+              `Создать комнату: ${SITE}/room/new`,
+            ].join("\n"),
+            ...ephemeral,
+          });
+        }
+        break;
+      }
+      default: {
+        await interaction.reply({
+          content: "Неизвестная команда. Попробуй `/info`.",
+          ...ephemeral,
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Discord interaction error:", error);
+    try {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp({
+          content: "Не удалось обработать команду. Попробуй ещё раз.",
+          ...ephemeral,
+        });
+      } else {
+        await interaction.reply({
+          content: "Не удалось обработать команду. Попробуй ещё раз.",
+          ...ephemeral,
+        });
+      }
+    } catch {
+      /* interaction may already be timed out */
+    }
+  }
 });
 
 client.on("error", (error) => console.error("Discord client error:", error));
