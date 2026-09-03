@@ -34,6 +34,7 @@ import {
   SettingsPlayerKeybinds,
   SettingsSecurityExtras,
 } from "@/components/settings-extras";
+import { SettingsMegaPanel } from "@/components/settings-mega-panel";
 import { SettingsSessions } from "@/components/settings-sessions";
 import { SeasonRecapCard } from "@/components/season-recap-card";
 import { SupportTicketForm } from "@/components/support-ticket-form";
@@ -783,6 +784,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 }}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
+              <SettingsMegaPanel />
             </div>
           </section>
         ) : null}

@@ -12,6 +12,21 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-mega-pack",
+    date: "2026-09-04",
+    title: "Mega pack: каталог, плеер, комнаты, админ",
+    items: [
+      "Каталог: полка «потому что закончили», фильтр AniLibria/Kodik, карта франшизы, вечерний хронометраж, hide completed, подборки, similar shorter/longer, подписка на день расписания",
+      "Плеер: закладки с заметкой, RU+EN флаг, quiet ED / lecture / prefetch / corner gestures (MVP), rebuffer stats, ?t= в буфер, «почему match», bad episode",
+      "Комнаты: голоса в очереди, роли/видимость, highlight реакций, timecode-чат, catch-up, турниры Drop, friends/followers rooms",
+      "Профиль: leaderboard, титулы, штампы, clan, yearly wrapped, weekly goal, finish sparks, cover by time",
+      "Кабинет: parental PIN, multi-profile, guest mode, MAL/AniList export, passkey stub, traffic cap, CDN policy",
+      "Админ: canary уже %, auto-quarantine spike, SLA 7д, slug counters, cron dry-run, snapshot rollback, abuse score, maintenance splash",
+      "Рост: TG digest job hook, referral, Discord forum widget stub, poll недели, Drop→Threads, abandoned reminder job, Discord deep link",
+      "Монетизация без paywall: patron badge, Drop boost stub, white-label config, fan API key; trust: changelog/status API, A/B report",
+    ],
+  },
+  {
     id: "2026-09-04-feature-pack",
     date: "2026-09-04",
     title: "Админ, профиль, кабинет и сезон",

@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-04-feature-pack",
+  id: "2026-09-04-mega-pack",
   title: "Что нового",
   publishedAt: "2026-09-04",
   items: [
-    "Профиль: QR, топ-жанры, лента активности, скин сетки и сезонный pass",
-    "Кабинет: хоткеи плеера, чёрный список, backup email; vibe по ссылке и club-комнаты",
+    "Mega: подборки и «за вечер», карта франшизы, закладки плеера, club/турниры, wrapped года",
+    "Кабинет и админ: PIN, export MAL, maintenance, SLA, fan API — без paywall контента",
   ],
 };
 

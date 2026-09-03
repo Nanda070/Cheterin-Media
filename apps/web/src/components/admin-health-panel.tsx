@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AdminHealth } from "@/lib/admin/types";
 import { AdminCachePanel } from "@/components/admin-cache-panel";
 import { AdminDbPanel } from "@/components/admin-db-panel";
+import { AdminMegaPanel } from "@/components/admin-mega-panel";
 
 function Status({
   label,
@@ -136,6 +137,7 @@ export function AdminHealthPanel() {
       </div>
       <AdminCachePanel />
       <AdminDbPanel />
+      <AdminMegaPanel />
     </div>
   );
 }

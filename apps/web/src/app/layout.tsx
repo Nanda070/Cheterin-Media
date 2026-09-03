@@ -8,6 +8,7 @@ import { LegalAckBanner } from "@/components/legal-ack-banner";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsNewBanner } from "@/components/whats-new-banner";
+import { MaintenanceGate } from "@/components/maintenance-gate";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import "./globals.css";
@@ -125,7 +126,7 @@ export default async function RootLayout({
         ) : null}
         <SiteHeader threadsEnabled={threadsEnabled} />
         <main id="main-content" className="relative z-10 flex-1">
-          {children}
+          <MaintenanceGate>{children}</MaintenanceGate>
         </main>
         <SiteFooter />
         <MobileTabbar threadsEnabled={threadsEnabled} />

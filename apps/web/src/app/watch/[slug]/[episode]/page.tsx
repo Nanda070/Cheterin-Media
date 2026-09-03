@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { EpisodeComments } from "@/components/episode-comments";
+import { PlayerMegaExtras } from "@/components/player-mega-extras";
 import { WatchPlayer } from "@/components/watch-player";
 import {
   anicliToAnime,
@@ -141,6 +142,7 @@ function WatchShell({
         resolveQuery={resolveQuery}
         providerOrderV2={providerOrderV2}
       />
+      <PlayerMegaExtras slug={slug} episode={episode} />
       <div className="page-wrap pb-10">
         <EpisodeComments
           shikimoriId={shikimoriId}

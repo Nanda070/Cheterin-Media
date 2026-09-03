@@ -1,41 +1,67 @@
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { buildListsExport, listsExportToCsv } from "@/lib/lists/export";
+import { getDb } from "@/lib/db";
+import { userLists } from "@/lib/db/schema";
 
+export const dynamic = "force-dynamic";
+
+/** Export lists as MAL-ish or AniList-ish JSON (no external upload). */
 export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const format = (new URL(req.url).searchParams.get("format") || "mal").toLowerCase();
+  const rows = getDb().select().from(userLists).where(eq(userLists.userId, user.id)).all();
 
-  const format = new URL(req.url).searchParams.get("format") || "json";
-  const payload = buildListsExport(user.id);
-  if (!payload) return NextResponse.json({ error: "not_found" }, { status: 404 });
-
-  const stamp = payload.exportedAt.slice(0, 10);
-  const base = `chetmedia-lists-${payload.username}-${stamp}`;
-
-  if (format === "csv") {
-    const csv = listsExportToCsv(payload);
-    return new NextResponse(csv, {
-      status: 200,
+  if (format === "anilist") {
+    const payload = {
+      user: { name: user.username },
+      lists: rows.map((r) => ({
+        mediaId: r.shikimoriId,
+        status: mapAni(r.status),
+        score: r.score,
+        progress: r.episodesWatched,
+        media: { title: { romaji: r.title }, idMal: r.shikimoriId },
+      })),
+    };
+    return NextResponse.json(payload, {
       headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${base}.csv"`,
-        "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename="chetmedia-anilist.json"`,
       },
     });
   }
 
-  if (format !== "json") {
-    return NextResponse.json({ error: "bad_format" }, { status: 400 });
-  }
-
-  const body = JSON.stringify(payload, null, 2);
-  return new NextResponse(body, {
-    status: 200,
+  const payload = {
+    user: { name: user.username },
+    myanimelist: rows.map((r) => ({
+      series_animedb_id: r.shikimoriId,
+      series_title: r.title,
+      my_status: mapMal(r.status),
+      my_score: r.score || 0,
+      my_watched_episodes: r.episodesWatched,
+    })),
+  };
+  return NextResponse.json(payload, {
     headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${base}.json"`,
-      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="chetmedia-mal.json"`,
     },
   });
+}
+
+function mapMal(s: string) {
+  if (s === "watching") return "Watching";
+  if (s === "completed") return "Completed";
+  if (s === "planned") return "Plan to Watch";
+  if (s === "dropped") return "Dropped";
+  if (s === "rewatching") return "Watching";
+  return s;
+}
+
+function mapAni(s: string) {
+  if (s === "watching") return "CURRENT";
+  if (s === "completed") return "COMPLETED";
+  if (s === "planned") return "PLANNING";
+  if (s === "dropped") return "DROPPED";
+  if (s === "rewatching") return "REPEATING";
+  return "CURRENT";
 }

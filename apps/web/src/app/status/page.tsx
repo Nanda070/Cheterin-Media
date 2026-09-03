@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { desc } from "drizzle-orm";
 import { getPublicStatus, type PublicStatusLevel } from "@/lib/status/public";
+import { getDb } from "@/lib/db";
+import { statusIncidents } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Статус" };
@@ -28,6 +31,12 @@ function formatAge(sec: number | null) {
 
 export default async function StatusPage() {
   const s = await getPublicStatus();
+  const incidents = getDb()
+    .select()
+    .from(statusIncidents)
+    .orderBy(desc(statusIncidents.startedAt))
+    .limit(15)
+    .all();
 
   const rows: { label: string; value: string; level: PublicStatusLevel }[] = [
     { label: "Сайт", value: s.siteOk ? "отвечает" : "нет", level: s.siteOk ? "green" : "red" },
@@ -104,6 +113,34 @@ export default async function StatusPage() {
           </li>
         ))}
       </ul>
+
+      <section className="mt-10 space-y-3">
+        <h2 className="text-lg font-semibold">История инцидентов</h2>
+        <ul className="space-y-2 text-sm">
+          {incidents.map((i) => (
+            <li
+              key={i.id}
+              className="rounded-xl border border-white/[.07] bg-[var(--card)] px-4 py-3"
+            >
+              <div className="font-medium">{i.title}</div>
+              <div className="text-[var(--muted)]">
+                {i.severity} · {i.status} ·{" "}
+                {i.startedAt.toLocaleString("ru-RU")}
+                {i.resolvedAt
+                  ? ` → ${i.resolvedAt.toLocaleString("ru-RU")}`
+                  : ""}
+              </div>
+            </li>
+          ))}
+          {!incidents.length ? (
+            <li className="text-[var(--muted)]">Инцидентов не зафиксировано.</li>
+          ) : null}
+        </ul>
+        <p className="text-xs text-[var(--muted)]">
+          JSON: <code>/api/public?resource=status</code> · changelog:{" "}
+          <code>/api/public?resource=changelog</code>
+        </p>
+      </section>
 
       <p className="mt-8 text-sm text-[var(--muted)]">
         <Link href="/" className="text-[var(--accent)] hover:underline">

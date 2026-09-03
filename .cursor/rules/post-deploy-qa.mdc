@@ -1,0 +1,29 @@
+---
+description: After every big ChetMedia update/deploy — verify live site before done or Discord notify
+alwaysApply: true
+---
+
+# Post-deploy: live site QA
+
+After **any** big update / production deploy (see `post-approval-deploy.mdc`), **always** verify the live site **before** declaring the task done and **before** Discord notify (`post-update-notify.mdc`).
+
+Live URL: **https://chetmedia.com**
+
+## Checklist (all required)
+
+1. **Site opens** — https://chetmedia.com loads (no downtime / blank / hard fail).
+2. **Everything loads** — shell, assets, nav, and main UI render correctly.
+3. **Anime catalog / titles resolve** — catalog and title pages show real data (not empty/error/stuck).
+4. **Stable + fast** — page feels stable; loads very fast (no long hangs or repeated failures).
+5. **No build errors** — deploy/build finished cleanly with no errors.
+6. **No build warnings** — fix warnings, or explicitly confirm the build is clean / warnings are accepted.
+
+## When
+
+- Run this QA after deploy succeeds, **before** Devblog/Discord steps in `post-update-notify.mdc`.
+- Do not claim “done” or send the Discord “сайт работает корректно” DM until the checklist passes.
+
+## If QA fails
+
+- Do not notify Discord as success.
+- Fix or redeploy, then re-run this checklist.

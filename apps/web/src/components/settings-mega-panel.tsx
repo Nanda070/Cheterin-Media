@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type Prefs = {
+  hideCompletedCatalog?: boolean;
+  guestMode?: boolean;
+  trafficCapGb?: number | null;
+  cdnPolicy?: string;
+  weeklyEpGoal?: number | null;
+  weeklyEpProgress?: number;
+  leaderboardOptIn?: boolean;
+  hasParentalPin?: boolean;
+  referralCode?: string | null;
+  isPatron?: boolean;
+  earnedTitles?: string[];
+};
+
+export function SettingsMegaPanel() {
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pin, setPin] = useState("");
+  const [goal, setGoal] = useState("");
+  const [cap, setCap] = useState("");
+  const [apiKey, setApiKey] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/mega?kind=me");
+    if (!res.ok) return;
+    const data = (await res.json()) as { prefs?: Prefs };
+    setPrefs(data.prefs || {});
+    setGoal(data.prefs?.weeklyEpGoal ? String(data.prefs.weeklyEpGoal) : "");
+    setCap(data.prefs?.trafficCapGb != null ? String(data.prefs.trafficCapGb) : "");
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function save(patch: Record<string, unknown>) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/mega", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save_prefs", ...patch }),
+      });
+      if (!res.ok) throw new Error("fail");
+      setMsg("Сохранено");
+      await load();
+    } catch {
+      setMsg("Ошибка");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!prefs) {
+    return <p className="text-sm text-[var(--muted)]">Загрузка расширенных настроек…</p>;
+  }
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+      <h3 className="font-semibold">Расширенные настройки</h3>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={Boolean(prefs.hideCompletedCatalog)}
+          onChange={(e) => void save({ hideCompletedCatalog: e.target.checked })}
+        />
+        Скрывать завершённое в каталоге
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={Boolean(prefs.guestMode)}
+          onChange={(e) => void save({ guestMode: e.target.checked })}
+        />
+        Гостевой режим (скрыть историю на чужом ПК)
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={Boolean(prefs.leaderboardOptIn)}
+          onChange={(e) => void save({ leaderboardOptIn: e.target.checked })}
+        />
+        Участвовать в сезонном рейтинге зрителей
+      </label>
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-sm">
+          Цель эпизодов / неделя
+          <input
+            className="mt-1 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy}
+          className="rounded-lg bg-[var(--accent-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--accent)]"
+          onClick={() =>
+            void save({ weeklyEpGoal: goal.trim() ? Number(goal) : null })
+          }
+        >
+          OK
+        </button>
+        {prefs.weeklyEpGoal ? (
+          <span className="text-xs text-[var(--muted)]">
+            Прогресс: {prefs.weeklyEpProgress || 0}/{prefs.weeklyEpGoal}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-sm">
+          Лимит трафика ГБ/день
+          <input
+            className="mt-1 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+            value={cap}
+            onChange={(e) => setCap(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy}
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          onClick={() =>
+            void save({ trafficCapGb: cap.trim() ? Number(cap) : null })
+          }
+        >
+          OK
+        </button>
+      </div>
+      <div className="flex gap-2 text-sm">
+        <span>CDN:</span>
+        <button
+          type="button"
+          className={prefs.cdnPolicy === "save" ? "font-semibold text-[var(--accent)]" : ""}
+          onClick={() => void save({ cdnPolicy: "save" })}
+        >
+          экономия
+        </button>
+        <button
+          type="button"
+          className={prefs.cdnPolicy !== "save" ? "font-semibold text-[var(--accent)]" : ""}
+          onClick={() => void save({ cdnPolicy: "quality" })}
+        >
+          качество
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-sm">
+          Parental PIN (4–8 цифр, пусто = выкл)
+          <input
+            className="mt-1 block w-40 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            inputMode="numeric"
+          />
+        </label>
+        <button
+          type="button"
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          onClick={() => void save({ parentalPin: pin })}
+        >
+          Сохранить PIN
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          onClick={async () => {
+            await fetch("/api/mega", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "add_profile", name: "Семья", kind: "family" }),
+            });
+            setMsg("Профиль добавлен");
+          }}
+        >
+          + Профиль семьи
+        </button>
+        <button
+          type="button"
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          onClick={async () => {
+            await fetch("/api/mega", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "register_passkey_stub", deviceName: "Это устройство" }),
+            });
+            setMsg("Passkey-заготовка создана");
+          }}
+        >
+          Passkey (MVP)
+        </button>
+        <a
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          href="/api/lists/export?format=mal"
+        >
+          Export MAL JSON
+        </a>
+        <a
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          href="/api/lists/export?format=anilist"
+        >
+          Export AniList JSON
+        </a>
+        <button
+          type="button"
+          className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+          onClick={async () => {
+            const res = await fetch("/api/mega", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "fan_api_key", label: "fan-bot" }),
+            });
+            const data = (await res.json()) as { apiKey?: string };
+            if (data.apiKey) setApiKey(data.apiKey);
+          }}
+        >
+          Fan API key
+        </button>
+      </div>
+      {prefs.referralCode ? (
+        <p className="text-xs text-[var(--muted)]">Реферал: {prefs.referralCode}</p>
+      ) : null}
+      {prefs.isPatron ? (
+        <p className="text-sm text-[var(--accent)]">Patron badge активен (без paywall контента)</p>
+      ) : null}
+      {apiKey ? (
+        <p className="break-all text-xs text-[var(--muted)]">Ключ (один раз): {apiKey}</p>
+      ) : null}
+      {msg ? <p className="text-sm text-[var(--accent)]">{msg}</p> : null}
+    </section>
+  );
+}

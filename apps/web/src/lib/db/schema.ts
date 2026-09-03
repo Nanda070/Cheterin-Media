@@ -110,6 +110,40 @@ export const users = sqliteTable("users", {
    * private | friends | followers | public. Default mirrors activityVisible intent.
    */
   listActivityVisible: text("list_activity_visible").notNull().default("friends"),
+  /** Hide completed titles from catalog/home when true. */
+  hideCompletedCatalog: integer("hide_completed_catalog", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** Parental PIN hash for 18+ genres; null = off. */
+  parentalPinHash: text("parental_pin_hash"),
+  /** Guest mode — hide local history on shared PC. */
+  guestMode: integer("guest_mode", { mode: "boolean" }).notNull().default(false),
+  /** Player traffic cap GB/day; null = unlimited. */
+  trafficCapGb: real("traffic_cap_gb"),
+  /** save | quality CDN preference. */
+  cdnPolicy: text("cdn_policy").notNull().default("quality"),
+  /** Weekly episode goal. */
+  weeklyEpGoal: integer("weekly_ep_goal"),
+  weeklyEpProgress: integer("weekly_ep_progress").notNull().default(0),
+  weeklyEpWeekKey: text("weekly_ep_week_key"),
+  /** Patron / donor without content paywall. */
+  isPatron: integer("is_patron", { mode: "boolean" }).notNull().default(false),
+  patronBadge: text("patron_badge"),
+  /** Active sub-profile id within account. */
+  activeProfileId: text("active_profile_id"),
+  /** Clan / pair shared profile id. */
+  clanId: text("clan_id"),
+  /** Earned title ids JSON. */
+  earnedTitles: text("earned_titles"),
+  /** Leaderboard opt-in for viewer rating seasons. */
+  leaderboardOptIn: integer("leaderboard_opt_in", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** Abuse score from reports (admin). */
+  abuseScore: integer("abuse_score").notNull().default(0),
+  /** Referral code for room invites. */
+  referralCode: text("referral_code"),
+  referredBy: text("referred_by"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -337,6 +371,10 @@ export const rooms = sqliteTable("rooms", {
   clubSchedule: text("club_schedule"),
   /** Listed on public club rooms page when true. */
   clubListed: integer("club_listed", { mode: "boolean" }).notNull().default(false),
+  /** public | friends | followers */
+  visibility: text("visibility").notNull().default("public"),
+  /** JSON map nickname → role: host|cohost|dj|muted */
+  rolesJson: text("roles_json"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
@@ -972,6 +1010,303 @@ export const userPartyHistory = sqliteTable(
   },
   (t) => [uniqueIndex("user_party_history_unique").on(t.userId, t.kind, t.ref)],
 );
+
+/** Editorial curated collections. */
+export const curatedCollections = sqliteTable("curated_collections", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description"),
+  coverUrl: text("cover_url"),
+  /** JSON array of {slug,title,shikimoriId,poster}. */
+  itemsJson: text("items_json").notNull().default("[]"),
+  published: integer("published", { mode: "boolean" }).notNull().default(false),
+  createdBy: text("created_by"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** In-episode bookmarks with optional note. */
+export const episodeBookmarks = sqliteTable(
+  "episode_bookmarks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    shikimoriId: integer("shikimori_id"),
+    episode: integer("episode").notNull(),
+    seconds: integer("seconds").notNull(),
+    note: text("note"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("episode_bookmarks_unique").on(t.userId, t.slug, t.episode, t.seconds)],
+);
+
+/** Per-episode rebuffer stats for support. */
+export const rebufferStats = sqliteTable("rebuffer_stats", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  slug: text("slug").notNull(),
+  episode: integer("episode").notNull(),
+  provider: text("provider"),
+  rebufferCount: integer("rebuffer_count").notNull().default(0),
+  rebufferMs: integer("rebuffer_ms").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Room queue votes. */
+export const roomQueueVotes = sqliteTable(
+  "room_queue_votes",
+  {
+    id: text("id").primaryKey(),
+    queueItemId: text("queue_item_id")
+      .notNull()
+      .references(() => roomQueue.id, { onDelete: "cascade" }),
+    voterKey: text("voter_key").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("room_queue_votes_unique").on(t.queueItemId, t.voterKey)],
+);
+
+/** Compact reaction highlight reel (JSON events, ~30s). */
+export const roomHighlights = sqliteTable("room_highlights", {
+  id: text("id").primaryKey(),
+  roomId: text("room_id")
+    .notNull()
+    .references(() => rooms.id, { onDelete: "cascade" }),
+  eventsJson: text("events_json").notNull().default("[]"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Tournament Drop Night brackets (MVP JSON). */
+export const dropTournaments = sqliteTable("drop_tournaments", {
+  id: text("id").primaryKey(),
+  publicId: text("public_id").notNull().unique(),
+  title: text("title").notNull(),
+  /** JSON bracket tree. */
+  bracketJson: text("bracket_json").notNull().default("{}"),
+  status: text("status").notNull().default("open"), // open | live | done
+  dropNightId: text("drop_night_id"),
+  createdBy: text("created_by"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Multi-profile on one account. */
+export const accountProfiles = sqliteTable("account_profiles", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().default("me"), // me | family | kids
+  avatarUrl: text("avatar_url"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Pair / clan shared profile. */
+export const clans = sqliteTable("clans", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  bio: text("bio"),
+  memberIdsJson: text("member_ids_json").notNull().default("[]"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** WebAuthn / passkey credentials. */
+export const webauthnCredentials = sqliteTable("webauthn_credentials", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  credentialId: text("credential_id").notNull().unique(),
+  publicKey: text("public_key").notNull(),
+  counter: integer("counter").notNull().default(0),
+  deviceName: text("device_name"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Schedule day-of-week subscriptions. */
+export const scheduleDaySubs = sqliteTable(
+  "schedule_day_subs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 0=Sun … 6=Sat (MSK). */
+    weekday: integer("weekday").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("schedule_day_subs_unique").on(t.userId, t.weekday)],
+);
+
+/** Anonymous slug watch counters. */
+export const slugWatchCounters = sqliteTable("slug_watch_counters", {
+  slug: text("slug").primaryKey(),
+  watchCount: integer("watch_count").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Provider SLA samples. */
+export const providerSlaSamples = sqliteTable("provider_sla_samples", {
+  id: text("id").primaryKey(),
+  provider: text("provider").notNull(),
+  ok: integer("ok", { mode: "boolean" }).notNull(),
+  latencyMs: integer("latency_ms"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Site incidents for status page. */
+export const statusIncidents = sqliteTable("status_incidents", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body"),
+  severity: text("severity").notNull().default("minor"), // minor | major | critical
+  status: text("status").notNull().default("investigating"), // investigating | identified | monitoring | resolved
+  startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
+  resolvedAt: integer("resolved_at", { mode: "timestamp" }),
+  createdBy: text("created_by"),
+});
+
+/** Maintenance mode singleton. */
+export const siteMaintenance = sqliteTable("site_maintenance", {
+  id: text("id").primaryKey(), // "default"
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  message: text("message"),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  updatedBy: text("updated_by"),
+});
+
+/** Crowdsourced bad episode marks. */
+export const badEpisodeMarks = sqliteTable(
+  "bad_episode_marks",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    episode: integer("episode").notNull(),
+    userId: text("user_id"),
+    reason: text("reason"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("bad_episode_marks_unique").on(t.slug, t.episode, t.userId)],
+);
+
+/** Finish sparks from friends. */
+export const finishSparks = sqliteTable(
+  "finish_sparks",
+  {
+    id: text("id").primaryKey(),
+    toUserId: text("to_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    fromUserId: text("from_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("finish_sparks_unique").on(t.toUserId, t.fromUserId, t.slug)],
+);
+
+/** Weekly community poll. */
+export const communityPolls = sqliteTable("community_polls", {
+  id: text("id").primaryKey(),
+  weekKey: text("week_key").notNull().unique(),
+  title: text("title").notNull(),
+  /** JSON [{slug,title,votes}]. */
+  optionsJson: text("options_json").notNull().default("[]"),
+  status: text("status").notNull().default("open"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const communityPollVotes = sqliteTable(
+  "community_poll_votes",
+  {
+    id: text("id").primaryKey(),
+    pollId: text("poll_id")
+      .notNull()
+      .references(() => communityPolls.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    optionSlug: text("option_slug").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("community_poll_votes_unique").on(t.pollId, t.userId)],
+);
+
+/** Fan bot API keys (read-only). */
+export const fanApiKeys = sqliteTable("fan_api_keys", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  keyHash: text("key_hash").notNull().unique(),
+  label: text("label"),
+  rateLimitPerMin: integer("rate_limit_per_min").notNull().default(60),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
+});
+
+/** White-label club config stub. */
+export const whiteLabelConfigs = sqliteTable("white_label_configs", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  primaryColor: text("primary_color"),
+  logoUrl: text("logo_url"),
+  domainHint: text("domain_hint"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** A/B play conversion counters. */
+export const abPlayStats = sqliteTable("ab_play_stats", {
+  id: text("id").primaryKey(), // variant key
+  impressions: integer("impressions").notNull().default(0),
+  plays: integer("plays").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Catalog snapshot rollback pointers. */
+export const catalogSnapshotMeta = sqliteTable("catalog_snapshot_meta", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  path: text("path").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Stamp cards showcase (rare collectibles). */
+export const stampCards = sqliteTable(
+  "stamp_cards",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    stampId: text("stamp_id").notNull(),
+    rarity: text("rarity").notNull().default("common"),
+    earnedAt: integer("earned_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("stamp_cards_unique").on(t.userId, t.stampId)],
+);
+
+/** Viewer rating season leaderboard rows. */
+export const ratingSeasons = sqliteTable("rating_seasons", {
+  id: text("id").primaryKey(),
+  seasonId: text("season_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  points: integer("points").notNull().default(0),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
 
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;

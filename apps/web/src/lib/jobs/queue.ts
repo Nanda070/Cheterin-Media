@@ -20,7 +20,9 @@ export type JobType =
   | "db_vacuum"
   | "notify_digest"
   | "shikimori_daily_sync"
-  | "sample_room_online";
+  | "sample_room_online"
+  | "abandoned_title_reminders"
+  | "tg_channel_digest";
 
 const MAX_ATTEMPTS = 3;
 
@@ -168,6 +170,48 @@ async function runJob(type: string): Promise<void> {
         /* skip user */
       }
     }
+    return;
+  }
+  if (type === "abandoned_title_reminders") {
+    const { userLists, notifications } = await import("@/lib/db/schema");
+    const cutoff = new Date(Date.now() - 14 * 86400_000);
+    const watching = getDb()
+      .select()
+      .from(userLists)
+      .all()
+      .filter((r) => r.status === "watching" && r.updatedAt < cutoff);
+    for (const row of watching.slice(0, 200)) {
+      try {
+        getDb()
+          .insert(notifications)
+          .values({
+            id: crypto.randomUUID(),
+            userId: row.userId,
+            type: "system",
+            title: "Вы давно не смотрели",
+            body: row.title,
+            href: `/anime/${row.slug}`,
+            dedupeKey: `abandoned:${row.userId}:${row.slug}`,
+            readAt: null,
+            createdAt: new Date(),
+          })
+          .run();
+      } catch {
+        /* dedupe */
+      }
+    }
+    return;
+  }
+  if (type === "tg_channel_digest") {
+    // MVP: channel digest uses TELEGRAM_CHANNEL_ID if set; otherwise no-op.
+    const channel = process.env.TELEGRAM_CHANNEL_ID?.trim();
+    if (!channel) return;
+    const snap = readCatalogSnapshot();
+    const top = (snap?.results || []).slice(0, 5);
+    const text =
+      "Онгоинги ChetMedia:\n" +
+      top.map((c, i) => `${i + 1}. ${c.title || c.title_en || c.slug}`).join("\n");
+    await sendTelegramMessage(channel, text);
     return;
   }
   throw new Error(`unknown_job:${type}`);

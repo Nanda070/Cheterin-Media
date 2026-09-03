@@ -993,6 +993,251 @@ function ensureSchema(sqlite: Database.Database) {
       ON user_party_history(user_id, kind, ref);
   `);
 
+  // 2026-09-04 mega pack — additive columns + tables.
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "hide_completed_catalog",
+    "hide_completed_catalog INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "users", "parental_pin_hash", "parental_pin_hash TEXT");
+  addColumnIfMissing(sqlite, "users", "guest_mode", "guest_mode INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "traffic_cap_gb", "traffic_cap_gb REAL");
+  addColumnIfMissing(sqlite, "users", "cdn_policy", "cdn_policy TEXT NOT NULL DEFAULT 'quality'");
+  addColumnIfMissing(sqlite, "users", "weekly_ep_goal", "weekly_ep_goal INTEGER");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "weekly_ep_progress",
+    "weekly_ep_progress INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "users", "weekly_ep_week_key", "weekly_ep_week_key TEXT");
+  addColumnIfMissing(sqlite, "users", "is_patron", "is_patron INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "patron_badge", "patron_badge TEXT");
+  addColumnIfMissing(sqlite, "users", "active_profile_id", "active_profile_id TEXT");
+  addColumnIfMissing(sqlite, "users", "clan_id", "clan_id TEXT");
+  addColumnIfMissing(sqlite, "users", "earned_titles", "earned_titles TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "leaderboard_opt_in",
+    "leaderboard_opt_in INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "users", "abuse_score", "abuse_score INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "referral_code", "referral_code TEXT");
+  addColumnIfMissing(sqlite, "users", "referred_by", "referred_by TEXT");
+  addColumnIfMissing(sqlite, "rooms", "visibility", "visibility TEXT NOT NULL DEFAULT 'public'");
+  addColumnIfMissing(sqlite, "rooms", "roles_json", "roles_json TEXT");
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS curated_collections (
+      id TEXT PRIMARY KEY NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT,
+      cover_url TEXT,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      published INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS episode_bookmarks (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      shikimori_id INTEGER,
+      episode INTEGER NOT NULL,
+      seconds INTEGER NOT NULL,
+      note TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS episode_bookmarks_unique
+      ON episode_bookmarks(user_id, slug, episode, seconds);
+    CREATE TABLE IF NOT EXISTS rebuffer_stats (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT,
+      slug TEXT NOT NULL,
+      episode INTEGER NOT NULL,
+      provider TEXT,
+      rebuffer_count INTEGER NOT NULL DEFAULT 0,
+      rebuffer_ms INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS room_queue_votes (
+      id TEXT PRIMARY KEY NOT NULL,
+      queue_item_id TEXT NOT NULL REFERENCES room_queue(id) ON DELETE CASCADE,
+      voter_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS room_queue_votes_unique
+      ON room_queue_votes(queue_item_id, voter_key);
+    CREATE TABLE IF NOT EXISTS room_highlights (
+      id TEXT PRIMARY KEY NOT NULL,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      events_json TEXT NOT NULL DEFAULT '[]',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS drop_tournaments (
+      id TEXT PRIMARY KEY NOT NULL,
+      public_id TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      bracket_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open',
+      drop_night_id TEXT,
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS account_profiles (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'me',
+      avatar_url TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS clans (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      bio TEXT,
+      member_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS webauthn_credentials (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      credential_id TEXT NOT NULL UNIQUE,
+      public_key TEXT NOT NULL,
+      counter INTEGER NOT NULL DEFAULT 0,
+      device_name TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS schedule_day_subs (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      weekday INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS schedule_day_subs_unique
+      ON schedule_day_subs(user_id, weekday);
+    CREATE TABLE IF NOT EXISTS slug_watch_counters (
+      slug TEXT PRIMARY KEY NOT NULL,
+      watch_count INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS provider_sla_samples (
+      id TEXT PRIMARY KEY NOT NULL,
+      provider TEXT NOT NULL,
+      ok INTEGER NOT NULL,
+      latency_ms INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS status_incidents (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT,
+      severity TEXT NOT NULL DEFAULT 'minor',
+      status TEXT NOT NULL DEFAULT 'investigating',
+      started_at INTEGER NOT NULL,
+      resolved_at INTEGER,
+      created_by TEXT
+    );
+    CREATE TABLE IF NOT EXISTS site_maintenance (
+      id TEXT PRIMARY KEY NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      message TEXT,
+      updated_at INTEGER NOT NULL,
+      updated_by TEXT
+    );
+    CREATE TABLE IF NOT EXISTS bad_episode_marks (
+      id TEXT PRIMARY KEY NOT NULL,
+      slug TEXT NOT NULL,
+      episode INTEGER NOT NULL,
+      user_id TEXT,
+      reason TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS bad_episode_marks_unique
+      ON bad_episode_marks(slug, episode, user_id);
+    CREATE TABLE IF NOT EXISTS finish_sparks (
+      id TEXT PRIMARY KEY NOT NULL,
+      to_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      title TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS finish_sparks_unique
+      ON finish_sparks(to_user_id, from_user_id, slug);
+    CREATE TABLE IF NOT EXISTS community_polls (
+      id TEXT PRIMARY KEY NOT NULL,
+      week_key TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      options_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS community_poll_votes (
+      id TEXT PRIMARY KEY NOT NULL,
+      poll_id TEXT NOT NULL REFERENCES community_polls(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      option_slug TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS community_poll_votes_unique
+      ON community_poll_votes(poll_id, user_id);
+    CREATE TABLE IF NOT EXISTS fan_api_keys (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      key_hash TEXT NOT NULL UNIQUE,
+      label TEXT,
+      rate_limit_per_min INTEGER NOT NULL DEFAULT 60,
+      created_at INTEGER NOT NULL,
+      last_used_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS white_label_configs (
+      id TEXT PRIMARY KEY NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      primary_color TEXT,
+      logo_url TEXT,
+      domain_hint TEXT,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ab_play_stats (
+      id TEXT PRIMARY KEY NOT NULL,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      plays INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS catalog_snapshot_meta (
+      id TEXT PRIMARY KEY NOT NULL,
+      label TEXT NOT NULL,
+      path TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS stamp_cards (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      stamp_id TEXT NOT NULL,
+      rarity TEXT NOT NULL DEFAULT 'common',
+      earned_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS stamp_cards_unique
+      ON stamp_cards(user_id, stamp_id);
+    CREATE TABLE IF NOT EXISTS rating_seasons (
+      id TEXT PRIMARY KEY NOT NULL,
+      season_id TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      points INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
   // Copy legacy comment_reports into unified reports without deleting old rows.
   sqlite.exec(`
     INSERT OR IGNORE INTO reports (

@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Post-update: Devblog + Discord notify
 
-Runs **after** a user-approved task that ships (see `post-approval-deploy.mdc`: push + deploy). Do these steps once deploy succeeds.
+Runs **after** a user-approved task that ships (see `post-approval-deploy.mdc`: push + deploy) **and** after live QA passes (`post-deploy-qa.mdc`). Do these steps only once deploy succeeds **and** the live site checklist is green — never Discord-notify success before QA.
 
 ## 1. Devblog + What’s new
 
@@ -30,18 +30,23 @@ Use Discord API: open DM via `POST /users/@me/channels` with `recipient_id`, the
 
 **Token:** read `DISCORD_BOT_TOKEN` from production env (SSH into the app host, e.g. `.env.local` under `APP_ROOT`) or set it ephemerally in the shell for one send. **Never** commit the token, paste it into chat/diffs/commits, or put it in this rule file.
 
-## 3. Ask about Mark & Bes (do not auto-send)
+## 3. Mark & Bes
 
-After the DM above, **in the Cursor chat** ask whether to also notify Mark & Bes. Send to them **only** if the user says yes:
+**Default:** After the Nanda DM (step 2), **in the Cursor chat** ask whether to also notify Mark & Bes. Send to them **only** if the user says yes.
 
 | Who | Discord user ID |
 |-----|-----------------|
+| Nanda | `1219803151180370021` |
 | Mark | `623445249917714464` |
 | Bes | `695304403548373053` |
 
-Same message style as step 2.
+**Exception — notify all three:** If the user says to notify all three / Nanda + Mark + Bes for this release, DM **all three** with the same message style as step 2 — **without asking**:
+
+- `1219803151180370021` (Nanda)
+- `623445249917714464` (Mark)
+- `695304403548373053` (Bes)
 
 ## Safety
 
 - Never store or write `DISCORD_BOT_TOKEN` into the repo or rule files.
-- Do not DM Mark/Bes unless the user explicitly agrees in chat.
+- Do not DM Mark/Bes unless the user explicitly agrees in chat **or** they already requested the all-three exception above.

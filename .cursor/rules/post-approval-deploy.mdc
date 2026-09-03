@@ -20,7 +20,8 @@ plink -i "C:\Users\adnan\Documents\Keys\chetmediaws.ppk" ubuntu@16.16.78.165
 # then on server: cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
 ```
 
-3. After a successful deploy, follow **`post-update-notify.mdc`**: update Devblog + `whats-new.ts`, Discord-DM the primary user, then ask in chat about Mark & Bes.
+3. After a successful deploy, run **`post-deploy-qa.mdc`** (live site checklist on https://chetmedia.com). Do not declare done until QA passes.
+4. Only after QA passes, follow **`post-update-notify.mdc`**: update Devblog + `whats-new.ts`, Discord-DM the primary user, then ask in chat about Mark & Bes.
 
 ## Safety
 
