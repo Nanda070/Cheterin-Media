@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatAnimeSeason } from "@/lib/anime/season-label";
 import {
   animePoster,
   animeSlug,
@@ -88,11 +89,14 @@ export function AnimeCard({
                   {st.text}
                 </span>
               ) : null,
-              anime.season ? (
-                <span key="season" className="anime-card-info-item">
-                  {anime.season}
-                </span>
-              ) : null,
+              (() => {
+                const seasonLabel = formatAnimeSeason(anime.season);
+                return seasonLabel ? (
+                  <span key="season" className="anime-card-info-item">
+                    {seasonLabel}
+                  </span>
+                ) : null;
+              })(),
             ]
               .filter(Boolean)
               .flatMap((node, i) => (i === 0 ? [node] : [" · ", node]))}
