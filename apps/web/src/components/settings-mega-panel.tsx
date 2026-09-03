@@ -70,13 +70,13 @@ export function SettingsMegaPanel({ sections }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {show("player") ? (
-        <section className="space-y-3 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+        <section className="space-y-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
           <h3 className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Каталог и трафик
           </h3>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-3 text-sm">
             <input
               type="checkbox"
               checked={Boolean(prefs.hideCompletedCatalog)}
@@ -84,11 +84,11 @@ export function SettingsMegaPanel({ sections }: Props) {
             />
             Скрывать завершённое в каталоге
           </label>
-          <div className="flex flex-wrap gap-2 items-end">
+          <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               Лимит трафика ГБ/день
               <input
-                className="mt-1 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+                className="mt-2 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1.5"
                 value={cap}
                 onChange={(e) => setCap(e.target.value)}
               />
@@ -96,13 +96,13 @@ export function SettingsMegaPanel({ sections }: Props) {
             <button
               type="button"
               disabled={busy}
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm"
               onClick={() => void save({ trafficCapGb: cap.trim() ? Number(cap) : null })}
             >
               OK
             </button>
           </div>
-          <div className="flex gap-2 text-sm">
+          <div className="flex gap-3 text-sm">
             <span>CDN:</span>
             <button
               type="button"
@@ -123,11 +123,11 @@ export function SettingsMegaPanel({ sections }: Props) {
       ) : null}
 
       {show("security") ? (
-        <section className="space-y-3 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+        <section className="space-y-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
           <h3 className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Гостевой режим и PIN
           </h3>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-3 text-sm">
             <input
               type="checkbox"
               checked={Boolean(prefs.guestMode)}
@@ -135,11 +135,11 @@ export function SettingsMegaPanel({ sections }: Props) {
             />
             Гостевой режим (скрыть историю на чужом ПК)
           </label>
-          <div className="flex flex-wrap gap-2 items-end">
+          <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               Parental PIN (4–8 цифр, пусто = выкл)
               <input
-                className="mt-1 block w-40 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+                className="mt-2 block w-40 rounded-lg border border-white/10 bg-transparent px-2 py-1.5"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 inputMode="numeric"
@@ -148,7 +148,7 @@ export function SettingsMegaPanel({ sections }: Props) {
             </label>
             <button
               type="button"
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm"
               onClick={() => void save({ parentalPin: pin })}
             >
               Сохранить PIN
@@ -156,7 +156,7 @@ export function SettingsMegaPanel({ sections }: Props) {
           </div>
           <button
             type="button"
-            className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+            className="rounded-lg border border-white/10 px-3 py-2 text-sm"
             onClick={async () => {
               await fetch("/api/mega", {
                 method: "POST",
@@ -175,11 +175,11 @@ export function SettingsMegaPanel({ sections }: Props) {
       ) : null}
 
       {show("privacy") ? (
-        <section className="space-y-3 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+        <section className="flex h-full flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
           <h3 className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Профили и рейтинг
           </h3>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-3 text-sm leading-relaxed">
             <input
               type="checkbox"
               checked={Boolean(prefs.leaderboardOptIn)}
@@ -189,7 +189,7 @@ export function SettingsMegaPanel({ sections }: Props) {
           </label>
           <button
             type="button"
-            className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+            className="w-fit rounded-lg border border-white/10 px-4 py-2.5 text-sm"
             onClick={async () => {
               await fetch("/api/mega", {
                 method: "POST",
@@ -211,15 +211,15 @@ export function SettingsMegaPanel({ sections }: Props) {
       ) : null}
 
       {show("lists") ? (
-        <section className="space-y-3 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+        <section className="space-y-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
           <h3 className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Цель и экспорт
           </h3>
-          <div className="flex flex-wrap gap-2 items-end">
+          <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               Цель эпизодов / неделя
               <input
-                className="mt-1 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1"
+                className="mt-2 block w-24 rounded-lg border border-white/10 bg-transparent px-2 py-1.5"
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
               />
@@ -227,7 +227,7 @@ export function SettingsMegaPanel({ sections }: Props) {
             <button
               type="button"
               disabled={busy}
-              className="rounded-lg bg-[var(--accent-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--accent)]"
+              className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm font-semibold text-[var(--accent)]"
               onClick={() => void save({ weeklyEpGoal: goal.trim() ? Number(goal) : null })}
             >
               OK
@@ -238,15 +238,15 @@ export function SettingsMegaPanel({ sections }: Props) {
               </span>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-3">
             <a
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm"
               href="/api/lists/export?format=mal"
             >
               Export MAL JSON
             </a>
             <a
-              className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-white/10 px-3 py-2 text-sm"
               href="/api/lists/export?format=anilist"
             >
               Export AniList JSON
@@ -256,11 +256,11 @@ export function SettingsMegaPanel({ sections }: Props) {
       ) : null}
 
       {show("extras") ? (
-        <section className="space-y-3 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+        <section className="space-y-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
           <h3 className="text-[13px] font-medium tracking-wide text-[var(--muted)]">Fan API</h3>
           <button
             type="button"
-            className="rounded-lg border border-white/10 px-3 py-1.5 text-sm"
+            className="rounded-lg border border-white/10 px-3 py-2 text-sm"
             onClick={async () => {
               const res = await fetch("/api/mega", {
                 method: "POST",

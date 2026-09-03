@@ -114,15 +114,15 @@ export function SettingsSessions({ onFeedback }: Props) {
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
           <p className="font-logo text-lg font-bold text-[var(--muted-2)]">Устройства</p>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
             Активные сессии входа. Можно завершить чужие или выйти везде.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             className="btn btn-ghost !rounded-xl !px-4 !py-2 text-sm"
@@ -144,15 +144,15 @@ export function SettingsSessions({ onFeedback }: Props) {
       </div>
 
       {loading ? (
-        <p className="mt-4 text-sm text-[var(--muted)]">Загрузка…</p>
+        <p className="mt-6 text-sm text-[var(--muted)]">Загрузка…</p>
       ) : rows.length === 0 ? (
-        <p className="mt-4 text-sm text-[var(--muted)]">Нет активных сессий</p>
+        <p className="mt-6 text-sm text-[var(--muted)]">Нет активных сессий</p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-6 space-y-3">
           {rows.map((row) => (
             <li
               key={row.id}
-              className="flex flex-col gap-2 rounded-xl bg-white/[.03] px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-xl bg-white/[.03] px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="truncate text-sm text-[var(--muted-2)]">
@@ -163,7 +163,7 @@ export function SettingsSessions({ onFeedback }: Props) {
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   {row.ip || "IP неизвестен"} · вход {formatWhen(row.createdAt)} · активность{" "}
                   {formatWhen(row.lastSeenAt)}
                 </p>

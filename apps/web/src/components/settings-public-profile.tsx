@@ -153,14 +153,16 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
   }
 
   return (
-    <div className="mt-8 rounded-2xl border border-white/[.07] bg-white/[.02] p-4 sm:p-5">
-      <p className="font-logo text-lg font-bold text-[var(--muted-2)]">Профиль публичный</p>
-      <p className="mt-1 mb-4 text-sm text-[var(--muted)]">
-        Закреплённый тайтл, цитата, акцент и баннер на странице профиля.
-      </p>
+    <div className="mt-10 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="font-logo text-lg font-bold text-[var(--muted-2)]">Профиль публичный</p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Закреплённый тайтл, цитата, акцент и баннер на странице профиля.
+        </p>
+      </div>
 
-      <div className="space-y-3.5">
-        <label className="block space-y-1.5 text-sm">
+      <div className="mt-6 space-y-5">
+        <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Закреплённая цитата
           </span>
@@ -173,8 +175,8 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
           />
         </label>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Закреплённый тайтл
             </span>
@@ -186,7 +188,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               placeholder="Название аниме"
             />
           </label>
-          <label className="block space-y-1.5 text-sm">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Slug тайтла
             </span>
@@ -200,11 +202,11 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
           </label>
         </div>
 
-        <label className="block space-y-1.5 text-sm">
+        <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Акцент (#RRGGBB)
           </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <input
               className="input max-w-[9rem] font-mono"
               value={accent}
@@ -222,7 +224,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
           </div>
         </label>
 
-        <div className="space-y-2">
+        <div className="space-y-3">
           <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">Баннер</p>
           <p className="text-xs text-[var(--muted)]">JPG, PNG, WEBP или GIF · до 2 МБ</p>
           <input
@@ -236,7 +238,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               e.target.value = "";
             }}
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               className="btn btn-ghost !rounded-xl !px-4 !py-2.5 text-sm"
@@ -257,15 +259,15 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
             ) : null}
           </div>
           {bannerUrl ? (
-            <div className="mt-2 h-16 max-w-md overflow-hidden rounded-xl border border-white/[.08]">
+            <div className="mt-1 h-16 max-w-md overflow-hidden rounded-xl border border-white/[.08]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={bannerUrl} alt="" className="h-full w-full object-cover" />
             </div>
           ) : null}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Сетка «Просмотрено»
             </span>
@@ -278,7 +280,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               <option value="compact">Компактная</option>
             </select>
           </label>
-          <label className="block space-y-1.5 text-sm">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Активность списков
             </span>
@@ -295,8 +297,8 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
           </label>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Закрепить party
             </span>
@@ -310,7 +312,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               <option value="drop">Drop Night</option>
             </select>
           </label>
-          <label className="block space-y-1.5 text-sm">
+          <label className="block space-y-2 text-sm">
             <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
               Код / publicId
             </span>

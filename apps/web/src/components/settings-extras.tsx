@@ -50,16 +50,18 @@ export function SettingsPlayerKeybinds({
   const actions = Object.keys(KEYBIND_LABELS) as PlayerKeyAction[];
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Горячие клавиши плеера
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Через запятую: Space, k, ArrowLeft…
-      </p>
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
       <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Горячие клавиши плеера
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Через запятую: Space, k, ArrowLeft…
+        </p>
+      </div>
+      <div className="space-y-3">
         {actions.map((action) => (
-          <label key={action} className="flex flex-wrap items-center gap-2 text-sm">
+          <label key={action} className="flex flex-wrap items-center gap-3 text-sm">
             <span className="min-w-[9rem] text-[var(--muted-2)]">{KEYBIND_LABELS[action]}</span>
             <input
               className="input flex-1 font-mono text-xs"
@@ -71,7 +73,7 @@ export function SettingsPlayerKeybinds({
       </div>
       <button
         type="button"
-        className="btn btn-primary mt-4 !rounded-xl text-sm"
+        className="btn btn-primary !rounded-xl text-sm"
         disabled={busy}
         onClick={() => void save()}
       >
@@ -123,18 +125,20 @@ export function SettingsBlacklist({
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Чёрный список
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Скрывает жанры и тайтлы из «Случайное» и mood.
-      </p>
-      <label className="mb-3 block space-y-1 text-sm">
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Чёрный список
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Скрывает жанры и тайтлы из «Случайное» и mood.
+        </p>
+      </div>
+      <label className="block space-y-2 text-sm">
         <span className="text-[var(--muted)]">Жанры (через запятую)</span>
         <input className="input" value={genres} onChange={(e) => setGenres(e.target.value)} />
       </label>
-      <label className="mb-3 block space-y-1 text-sm">
+      <label className="block space-y-2 text-sm">
         <span className="text-[var(--muted)]">Тайтлы / slug / id</span>
         <input className="input" value={titles} onChange={(e) => setTitles(e.target.value)} />
       </label>
@@ -201,14 +205,14 @@ export function SettingsSecurityExtras({
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
       {show("backup") || show("loginAlerts") ? (
-        <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
           Уведомления о входе
         </p>
       ) : null}
       {show("backup") ? (
-        <label className="mb-3 block space-y-1 text-sm">
+        <label className="block space-y-2 text-sm">
           <span className="text-[var(--muted)]">Резервный email</span>
           <input
             className="input"
@@ -220,7 +224,7 @@ export function SettingsSecurityExtras({
         </label>
       ) : null}
       {show("loginAlerts") ? (
-        <label className="mb-4 flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-3 text-sm">
           <input
             type="checkbox"
             checked={loginAlerts}
@@ -230,11 +234,11 @@ export function SettingsSecurityExtras({
         </label>
       ) : null}
       {show("autoWatch") ? (
-        <>
-          <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+        <div className="space-y-4">
+          <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Авто «Смотрю»
           </p>
-          <label className="mb-4 block space-y-1 text-sm">
+          <label className="block space-y-2 text-sm">
             <span className="text-[var(--muted)]">Минут просмотра (пусто = выкл.)</span>
             <input
               className="input max-w-[8rem]"
@@ -245,10 +249,10 @@ export function SettingsSecurityExtras({
               onChange={(e) => setAutoWatch(e.target.value)}
             />
           </label>
-        </>
+        </div>
       ) : null}
       {show("shikimoriSync") ? (
-        <label className="mb-4 flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-3 text-sm">
           <input
             type="checkbox"
             checked={dailySync}

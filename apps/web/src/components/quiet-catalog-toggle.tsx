@@ -35,21 +35,23 @@ export function QuietCatalogToggle({
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Тихий каталог
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Скрывает онгоинги и смещает акцент на завершённые тайтлы.
-      </p>
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Тихий каталог
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Скрывает онгоинги и смещает акцент на завершённые тайтлы.
+        </p>
+      </div>
       <button
         type="button"
         disabled={busy}
         onClick={() => void save(!on)}
-        className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${
+        className={`min-h-14 w-fit rounded-xl border px-5 py-4 text-sm font-semibold transition ${
           on
-            ? "border-[var(--accent)]/50 bg-[var(--accent)]/15 text-white"
-            : "border-white/[.08] bg-white/[.03] text-[var(--muted)] hover:bg-white/[.06]"
+            ? "border-[var(--accent)] bg-[var(--accent)]/18 text-white shadow-[inset_0_0_0_1px_rgba(225,29,72,0.35)]"
+            : "border-white/[.08] bg-white/[.03] text-[var(--muted)] hover:border-white/[.14] hover:bg-white/[.06]"
         }`}
       >
         {on ? "Включён" : "Выключен"}

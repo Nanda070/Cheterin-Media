@@ -78,15 +78,15 @@ export function SettingsDigestTile({
   ];
 
   return (
-    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
           <p className="text-sm font-medium text-[var(--muted-2)]">Дайджест уведомлений</p>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
             Вместо мгновенных пушей — сводка. Тихие часы по МСК.
           </p>
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--muted)]">
+        <label className="inline-flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
           <input
             type="checkbox"
             role="switch"
@@ -103,8 +103,8 @@ export function SettingsDigestTile({
         </label>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="block space-y-1.5 text-sm">
+      <div className="mt-6 grid gap-5 sm:grid-cols-2">
+        <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Тихие часы · начало
           </span>
@@ -125,7 +125,7 @@ export function SettingsDigestTile({
             }}
           />
         </label>
-        <label className="block space-y-1.5 text-sm">
+        <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Тихие часы · конец
           </span>
@@ -148,12 +148,12 @@ export function SettingsDigestTile({
         </label>
       </div>
 
-      <p className="mt-4 text-[13px] font-medium tracking-wide text-[var(--muted)]">Каналы</p>
-      <ul className="mt-2 flex flex-wrap gap-2">
+      <p className="mt-6 text-[13px] font-medium tracking-wide text-[var(--muted)]">Каналы</p>
+      <ul className="mt-3 flex flex-wrap gap-3">
         {channels.map((ch) => (
           <li
             key={ch.label}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+            className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
               ch.on
                 ? "bg-white/[.06] text-[var(--muted-2)]"
                 : "bg-white/[.02] text-[var(--muted)]/70"

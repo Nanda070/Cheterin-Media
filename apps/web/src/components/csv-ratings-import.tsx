@@ -32,14 +32,16 @@ export function CsvRatingsImport({
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Импорт оценок CSV
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Колонки: <code className="text-xs">shikimori_id,score</code> или{" "}
-        <code className="text-xs">slug,score</code> (1–10).
-      </p>
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Импорт оценок CSV
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Колонки: <code className="text-xs">shikimori_id,score</code> или{" "}
+          <code className="text-xs">slug,score</code> (1–10).
+        </p>
+      </div>
       <label className="btn btn-primary inline-flex !rounded-xl text-sm">
         {busy ? "…" : "Выбрать CSV"}
         <input

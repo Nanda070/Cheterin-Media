@@ -72,14 +72,16 @@ export function SupportTicketForm() {
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-1 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Обращение в поддержку
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Опишите проблему — попадёт в очередь админки как тикет.
-      </p>
-      <label className="mb-2 block space-y-1 text-sm">
+    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Обращение в поддержку
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Опишите проблему — попадёт в очередь админки как тикет.
+        </p>
+      </div>
+      <label className="block space-y-2 text-sm">
         <span className="text-[var(--muted)]">Тема</span>
         <input
           className="input"
@@ -88,7 +90,7 @@ export function SupportTicketForm() {
           onChange={(e) => setSubject(e.target.value)}
         />
       </label>
-      <label className="block space-y-1 text-sm">
+      <label className="block space-y-2 text-sm">
         <span className="text-[var(--muted)]">Сообщение</span>
         <textarea
           className="input min-h-[100px]"
@@ -97,18 +99,18 @@ export function SupportTicketForm() {
           onChange={(e) => setBody(e.target.value)}
         />
       </label>
-      {msg ? <p className="mt-2 text-sm text-[var(--success)]">{msg}</p> : null}
-      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+      {msg ? <p className="text-sm text-[var(--success)]">{msg}</p> : null}
+      {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
       <button
         type="button"
-        className="btn btn-primary mt-3"
+        className="btn btn-primary"
         disabled={busy}
         onClick={() => void submit()}
       >
         {busy ? "…" : "Отправить"}
       </button>
       {tickets.length > 0 ? (
-        <ul className="mt-4 space-y-2 border-t border-white/[.06] pt-3">
+        <ul className="space-y-3 border-t border-white/[.06] pt-5">
           {tickets.slice(0, 5).map((t) => (
             <li key={t.id} className="text-sm">
               <span className="font-medium">{t.subject}</span>

@@ -58,14 +58,16 @@ export function PrivacySettings({
   }
 
   return (
-    <div className="h-full rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Приватность активности
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Кто видит «смотрит сейчас» и ленту друзей
-      </p>
-      <div className="mb-4 grid gap-2 sm:grid-cols-3">
+    <div className="flex h-full flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Приватность активности
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Кто видит «смотрит сейчас» и ленту друзей
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         {PRESETS.map((preset) => {
           const active = presetActive(value, preset.value);
           return (
@@ -74,35 +76,37 @@ export function PrivacySettings({
               type="button"
               disabled={busy}
               onClick={() => void save(preset.value)}
-              className={`rounded-2xl border px-3 py-4 text-left transition ${
+              className={`min-h-[4.75rem] rounded-2xl border px-4 py-5 text-left transition ${
                 active
-                  ? "border-[var(--accent)]/55 bg-[var(--accent)]/15 text-white"
-                  : "border-white/[.08] bg-white/[.03] text-[var(--muted-2)] hover:bg-white/[.06]"
+                  ? "border-[var(--accent)] bg-[var(--accent)]/18 text-white shadow-[inset_0_0_0_1px_rgba(225,29,72,0.35)]"
+                  : "border-white/[.08] bg-white/[.03] text-[var(--muted-2)] hover:border-white/[.14] hover:bg-white/[.06]"
               }`}
             >
               <span className="block text-base font-bold tracking-wide">{preset.label}</span>
-              <span className="mt-1 block text-xs text-[var(--muted)]">{preset.hint}</span>
+              <span className="mt-1.5 block text-xs leading-snug text-[var(--muted)]">{preset.hint}</span>
             </button>
           );
         })}
       </div>
-      <p className="mb-1.5 text-[12px] font-medium tracking-wide text-[var(--muted)]">
-        Подробнее
-      </p>
-      <select
-        className="catalog-sort-select w-full max-w-sm"
-        value={value}
-        disabled={busy}
-        onChange={(e) => void save(e.target.value)}
-      >
-        {OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-      {msg ? <p className="mt-2 text-sm text-[var(--success)]">{msg}</p> : null}
-      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+      <div className="space-y-2">
+        <p className="text-[12px] font-medium tracking-wide text-[var(--muted)]">
+          Подробнее
+        </p>
+        <select
+          className="catalog-sort-select w-full max-w-sm"
+          value={value}
+          disabled={busy}
+          onChange={(e) => void save(e.target.value)}
+        >
+          {OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {msg ? <p className="text-sm text-[var(--success)]">{msg}</p> : null}
+      {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
     </div>
   );
 }
@@ -161,16 +165,18 @@ export function ShikimoriImport({
   }
 
   return (
-    <div className="h-full rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Shikimori
-      </p>
-      <p className="mb-3 text-sm text-[var(--muted)]">
-        Импорт списков по публичному юзернейму
-        {oauthConfigured ? " · OAuth для синхронизации изменений" : ""}
-      </p>
+    <div className="flex h-full flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Shikimori
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted)]">
+          Импорт списков по публичному юзернейму
+          {oauthConfigured ? " · OAuth для синхронизации изменений" : ""}
+        </p>
+      </div>
       {oauthConfigured ? (
-        <div className="mb-3">
+        <div>
           {oauthLinked ? (
             <p className="text-sm text-[var(--success)]">Shikimori привязан — изменения списков синхронизируются</p>
           ) : (
@@ -180,7 +186,7 @@ export function ShikimoriImport({
           )}
         </div>
       ) : null}
-      <div className="flex max-w-md flex-wrap gap-2">
+      <div className="flex max-w-md flex-wrap gap-3">
         <input
           className="input min-w-[10rem] flex-1"
           placeholder="username"
@@ -196,8 +202,8 @@ export function ShikimoriImport({
           {busy ? "…" : "Импорт"}
         </button>
       </div>
-      {msg ? <p className="mt-2 text-sm text-[var(--success)]">{msg}</p> : null}
-      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+      {msg ? <p className="text-sm text-[var(--success)]">{msg}</p> : null}
+      {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
     </div>
   );
 }

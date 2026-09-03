@@ -99,9 +99,9 @@ type Props = {
 
 function SectionHead({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <header className="mb-6">
+    <header className="mb-8">
       <h2 className="font-logo text-xl font-bold tracking-tight text-[var(--muted-2)] md:text-2xl">{title}</h2>
-      <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[var(--muted)]">{children}</p>
+      <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[var(--muted)]">{children}</p>
     </header>
   );
 }
@@ -171,11 +171,11 @@ function Toggle({
 
 function BackupCodesBox({ codes }: { codes: string[] }) {
   return (
-    <div className="rounded-2xl border border-dashed border-white/[.12] bg-white/[.02] p-4">
-      <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+    <div className="rounded-2xl border border-dashed border-white/[.12] bg-white/[.02] p-5 sm:p-6">
+      <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
         Резервные коды
       </p>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono text-[13px] text-[var(--muted-2)]">
+      <ul className="grid grid-cols-2 gap-x-5 gap-y-2 font-mono text-[13px] text-[var(--muted-2)]">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -203,10 +203,10 @@ function SettingsNavPills({
 }) {
   return (
     <nav
-      className="mb-5 overflow-x-auto overscroll-x-contain pb-1 lg:hidden [-webkit-overflow-scrolling:touch]"
+      className="mb-6 overflow-x-auto overscroll-x-contain pb-1 lg:hidden [-webkit-overflow-scrolling:touch]"
       aria-label="Разделы настроек"
     >
-      <ul className="flex w-max gap-1.5">
+      <ul className="flex w-max gap-2">
         {SETTINGS_TABS.map((tab) => {
           const active = tab.id === activeTab;
           return (
@@ -242,7 +242,7 @@ function SettingsNavSide({
   return (
     <aside className="hidden w-44 shrink-0 lg:block xl:w-48">
       <nav className="sticky top-24" aria-label="Разделы настроек">
-        <ul className="space-y-0.5">
+        <ul className="space-y-1">
           {SETTINGS_TABS.map((tab) => {
             const active = tab.id === activeTab;
             return (
@@ -394,8 +394,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
           {visibleFeedback.message}
         </div>
       ) : null}
-      <header className="mb-7 rounded-2xl border border-white/[.07] bg-white/[.02] p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
-        <div className="flex min-w-0 items-center gap-3.5">
+      <header className="mb-8 rounded-2xl border border-white/[.07] bg-white/[.02] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-6">
+        <div className="flex min-w-0 items-center gap-4">
           <UserAvatar
             username={user.username}
             avatarUrl={localAvatar}
@@ -490,16 +490,16 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 {avatarErr ? <p className="text-sm text-[var(--danger)]">{avatarErr}</p> : null}
               </div>
             </div>
-            <form action={profileAction} className="space-y-4">
-              <label className="block space-y-1.5 text-sm">
+            <form action={profileAction} className="space-y-6">
+              <label className="block space-y-2 text-sm">
                 <FieldLabel>Отображаемое имя</FieldLabel>
                 <input className="input" name="displayName" defaultValue={user.displayName || user.username} maxLength={48} />
               </label>
-              <label className="block space-y-1.5 text-sm">
+              <label className="block space-y-2 text-sm">
                 <FieldLabel>О себе</FieldLabel>
                 <textarea className="input min-h-28 resize-y" name="bio" defaultValue={user.bio || ""} maxLength={500} placeholder="Коротко о вкусах в аниме…" />
               </label>
-              <label className="block space-y-1.5 text-sm">
+              <label className="block space-y-2 text-sm">
                 <FieldLabel>Аватар по URL (опционально)</FieldLabel>
                 <input className="input" name="avatarUrl" defaultValue={localAvatar?.startsWith("http") ? localAvatar : ""} placeholder="https://…" />
               </label>
@@ -521,8 +521,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               }}
               onFeedback={(message, error) => setFeedback({ message, error })}
             />
-            <div className="mt-8">
-              <p className="mb-3 text-[13px] font-medium tracking-wide text-[var(--muted)]">QR профиля</p>
+            <div className="mt-10">
+              <p className="mb-4 text-[13px] font-medium tracking-wide text-[var(--muted)]">QR профиля</p>
               <ProfileQrCode url={`https://chetmedia.com/u/${encodeURIComponent(user.username)}`} />
             </div>
           </section>
@@ -531,22 +531,22 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "security" ? (
           <section>
             <SectionHead title="Безопасность">Пароль, email, 2FA, сессии и гостевой режим.</SectionHead>
-            <div className="space-y-3">
+            <div className="space-y-5">
               <details open className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
-                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-5 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden sm:px-6">
                   Пароль <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-                <form action={passAction} className="space-y-4 border-t border-white/[.06] p-4">
-                  <label className="block space-y-1.5 text-sm">
+                <form action={passAction} className="space-y-5 border-t border-white/[.06] p-5 sm:p-6">
+                  <label className="block space-y-2 text-sm">
                     <FieldLabel>Текущий пароль</FieldLabel>
                     <input className="input" type="password" name="currentPassword" required autoComplete="current-password" />
                   </label>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="block space-y-1.5 text-sm">
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <label className="block space-y-2 text-sm">
                       <FieldLabel>Новый пароль</FieldLabel>
                       <input className="input" type="password" name="newPassword" required autoComplete="new-password" />
                     </label>
-                    <label className="block space-y-1.5 text-sm">
+                    <label className="block space-y-2 text-sm">
                       <FieldLabel>Повтор нового</FieldLabel>
                       <input className="input" type="password" name="newPasswordConfirm" required autoComplete="new-password" />
                     </label>
@@ -557,21 +557,21 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 </form>
               </details>
               <details className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
-                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-5 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden sm:px-6">
                   Email <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-                <form action={emailAction} className="space-y-4 border-t border-white/[.06] p-4">
-                  <p className="mt-1.5 text-sm text-[var(--muted)]">
+                <form action={emailAction} className="space-y-5 border-t border-white/[.06] p-5 sm:p-6">
+                  <p className="text-sm text-[var(--muted)]">
                     Сейчас: <span className="text-[var(--muted-2)]">{user.email}</span>
                     {user.emailPending ? (
                       <> · ожидает: <span className="text-[var(--accent)]">{user.emailPending}</span></>
                     ) : null}
                   </p>
-                  <label className="block space-y-1.5 text-sm">
+                  <label className="block space-y-2 text-sm">
                     <FieldLabel>Новый email</FieldLabel>
                     <input className="input" type="email" name="email" required />
                   </label>
-                  <label className="block space-y-1.5 text-sm">
+                  <label className="block space-y-2 text-sm">
                     <FieldLabel>Пароль для подтверждения</FieldLabel>
                     <input className="input" type="password" name="password" required autoComplete="current-password" />
                   </label>
@@ -586,11 +586,11 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 </form>
               </details>
               <details className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
-                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-5 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden sm:px-6">
                   Двухфакторная аутентификация <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-                <div className="space-y-4 border-t border-white/[.06] p-4">
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
+                <div className="space-y-5 border-t border-white/[.06] p-5 sm:p-6">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
                     <span className="inline-flex items-center gap-2">
                       <StatusDot on={user.totpEnabled} />
                       {user.totpEnabled ? <span className="text-[var(--success)]">включена</span> : <span>выключена</span>}
@@ -603,14 +603,14 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                         {totpBusy ? "…" : "Включить 2FA"}
                       </button>
                     ) : (
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <div className="inline-block overflow-hidden rounded-2xl border border-white/[.08] bg-white p-2">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={totpSetup.qrDataUrl} alt="QR для 2FA" width={200} height={200} className="block" />
                         </div>
                         <p className="break-all font-mono text-xs leading-relaxed text-[var(--muted)]">Секрет: {totpSetup.secret}</p>
-                        <form action={totpConfirmAction} className="space-y-3">
-                          <label className="block max-w-[12rem] space-y-1.5 text-sm">
+                        <form action={totpConfirmAction} className="space-y-4">
+                          <label className="block max-w-[12rem] space-y-2 text-sm">
                             <FieldLabel>Код из приложения</FieldLabel>
                             <input className="input text-center tracking-[0.2em]" name="code" inputMode="numeric" required placeholder="000000" />
                           </label>
@@ -624,21 +624,21 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   ) : (
                     <div className="space-y-6">
                       {shownBackupCodes ? <BackupCodesBox codes={shownBackupCodes} /> : null}
-                      <form action={disableAction} className="space-y-3">
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <label className="block space-y-1.5 text-sm">
+                      <form action={disableAction} className="space-y-4">
+                        <div className="grid gap-5 sm:grid-cols-2">
+                          <label className="block space-y-2 text-sm">
                             <FieldLabel>Пароль</FieldLabel>
                             <input className="input" type="password" name="password" required />
                           </label>
-                          <label className="block space-y-1.5 text-sm">
+                          <label className="block space-y-2 text-sm">
                             <FieldLabel>Код 2FA</FieldLabel>
                             <input className="input" name="code" inputMode="numeric" required />
                           </label>
                         </div>
                         <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm" disabled={disablePending}>Отключить 2FA</button>
                       </form>
-                      <form action={regenAction} className="space-y-3">
-                        <label className="block max-w-sm space-y-1.5 text-sm">
+                      <form action={regenAction} className="space-y-4">
+                        <label className="block max-w-sm space-y-2 text-sm">
                           <FieldLabel>Пароль для новых резервных кодов</FieldLabel>
                           <input className="input" type="password" name="password" required />
                         </label>
@@ -646,18 +646,18 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                       </form>
                     </div>
                   )}
-                  <details className="group border-t border-white/[.06] pt-4">
+                  <details className="group border-t border-white/[.06] pt-5">
                     <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold marker:hidden">
                       Telegram <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                     </summary>
-                    <div className="pt-3">
+                    <div className="pt-4">
                       <h4 className="text-sm font-medium text-[var(--muted-2)]">По коду Telegram</h4>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                      <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
                         При каждом входе код придёт в личные сообщения бота. Перед включением привяжи Telegram и нажми Start у бота.
                       </p>
-                      <form action={telegram2faAction} className="mt-3 flex max-w-md flex-col gap-3 sm:flex-row sm:items-end">
+                      <form action={telegram2faAction} className="mt-4 flex max-w-md flex-col gap-4 sm:flex-row sm:items-end">
                         <input type="hidden" name="enabled" value={user.telegram2faEnabled ? "false" : "true"} />
-                        <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
+                        <label className="block min-w-0 flex-1 space-y-2 text-sm">
                           <FieldLabel>Пароль для подтверждения</FieldLabel>
                           <input className="input" type="password" name="password" required />
                         </label>
@@ -694,13 +694,13 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "lists" ? (
           <section>
             <SectionHead title="Списки">Категории, Shikimori, экспорт и импорт оценок.</SectionHead>
-            <div className="mb-4">
+            <div className="mb-6">
               <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
-              <p className="mt-2 text-center text-xs text-[var(--muted)]">
+              <p className="mt-3 text-center text-xs text-[var(--muted)]">
                 Полный JSON: профиль, прогресс, списки, комментарии, уведомления
               </p>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
               <ShikimoriImport
                 initialUsername={user.shikimoriUsername}
                 oauthConfigured={user.shikimoriOAuthConfigured}
@@ -717,12 +717,12 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 blocks={["shikimoriSync"]}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
-              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-                <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">Экспорт списков</p>
+              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
+                <p className="mb-4 text-[13px] font-medium tracking-wide text-[var(--muted)]">Экспорт списков</p>
                 <ListExportButtons />
               </div>
               <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
-              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-4">
+              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
                 <CategoriesManager showDefaults showCategories />
               </div>
               <SettingsMegaPanel sections={["lists"]} />
@@ -734,16 +734,16 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "links" ? (
           <section>
             <SectionHead title="Привязки">Внешние аккаунты и каналы серий.</SectionHead>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
+                <p className="flex items-center gap-3 text-sm text-[var(--muted)]">
                   <ServiceMark service="discord" />
                   <span>
                     Discord:{" "}
                     {user.discordId ? <span className="text-[var(--success)]">привязан</span> : <span className="text-[var(--muted-2)]">не привязан</span>}
                   </span>
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <a href="/api/auth/discord" className="btn btn-primary !rounded-xl !px-5 text-sm">
                     {user.discordId ? "Перепривязать" : "Привязать Discord"}
                   </a>
@@ -754,8 +754,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   ) : null}
                 </div>
               </div>
-              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
+                <p className="flex items-center gap-3 text-sm text-[var(--muted)]">
                   <ServiceMark service="telegram" />
                   <span>
                     Telegram:{" "}
@@ -766,7 +766,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                     )}
                   </span>
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     className="btn btn-primary !rounded-xl !px-5 text-sm"
@@ -789,7 +789,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   ) : null}
                 </div>
               </div>
-              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
                 <p className="text-sm text-[var(--muted)]">
                   Shikimori:{" "}
                   {user.shikimoriOAuthLinked || user.shikimoriUsername ? (
@@ -810,13 +810,13 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 )}
               </div>
             </div>
-            <div className="mt-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+            <div className="mt-6 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
               <p className="text-sm font-medium">Уведомления о новых сериях</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">
+              <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
                 Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В планах».
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+              <div className="mt-5 grid gap-3 sm:grid-cols-3 sm:gap-4">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
                   <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
                   <Toggle
                     checked={user.discordEpisodeNotifications}
@@ -829,7 +829,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   />
                   Discord
                 </label>
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
                   <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
                   <Toggle
                     checked={user.telegramEpisodeNotifications}
@@ -842,7 +842,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   />
                   Telegram
                 </label>
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
                   <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
                   <Toggle
                     checked={user.browserEpisodeNotifications}
@@ -869,7 +869,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "notifications" ? (
           <section>
             <SectionHead title="Уведомления">Дайджест, тихие часы и каналы серий.</SectionHead>
-            <div className="space-y-4">
+            <div className="space-y-6">
               <SettingsDigestTile
                 notifyDigestEnabled={Boolean(user.notifyDigestEnabled)}
                 notifyQuietStartMin={user.notifyQuietStartMin ?? null}
@@ -879,12 +879,12 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 browserOn={user.browserEpisodeNotifications}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
-              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
                 <p className="text-sm font-medium">Напоминания о брошенных</p>
-                <p className="mt-1 text-sm text-[var(--muted)]">
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
                   Сервер периодически напоминает о тайтлах без прогресса. Каналы — во вкладке «Привязки».
                 </p>
-                <Link href="/settings?tab=links" className="mt-3 inline-flex text-sm font-semibold text-[var(--accent)] hover:underline">
+                <Link href="/settings?tab=links" className="mt-4 inline-flex text-sm font-semibold text-[var(--accent)] hover:underline">
                   Каналы серий →
                 </Link>
               </div>
@@ -896,7 +896,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "player" ? (
           <section>
             <SectionHead title="Плеер">Клавиши, трафик, авто-список и чёрный список.</SectionHead>
-            <div className="space-y-4">
+            <div className="space-y-6">
               <SettingsPlayerKeybinds onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsSecurityExtras
                 initial={{
@@ -917,7 +917,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "privacy" ? (
           <section>
             <SectionHead title="Приватность">Кто видит активность и дополнительные профили.</SectionHead>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
               <PrivacySettings initial={user.activityVisible} onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsMegaPanel sections={["privacy"]} />
             </div>
@@ -927,7 +927,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "appearance" ? (
           <section>
             <SectionHead title="Оформление">Плотность интерфейса и тихий каталог.</SectionHead>
-            <div className="space-y-4">
+            <div className="space-y-6">
               <SettingsDensityToggle
                 initial={user.uiDensity || "comfort"}
                 onFeedback={(message, error) => setFeedback({ message, error })}
