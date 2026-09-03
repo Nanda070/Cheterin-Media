@@ -150,9 +150,12 @@ export function SettingsBlacklist({
   );
 }
 
+export type SecurityExtraBlock = "backup" | "loginAlerts" | "autoWatch" | "shikimoriSync";
+
 export function SettingsSecurityExtras({
   initial,
   onFeedback,
+  blocks = ["backup", "loginAlerts", "autoWatch", "shikimoriSync"],
 }: {
   initial: {
     backupEmail: string | null;
@@ -161,6 +164,7 @@ export function SettingsSecurityExtras({
     shikimoriDailySync: boolean;
   };
   onFeedback?: (message: string, error?: boolean) => void;
+  blocks?: SecurityExtraBlock[];
 }) {
   const [backupEmail, setBackupEmail] = useState(initial.backupEmail || "");
   const [loginAlerts, setLoginAlerts] = useState(initial.loginAlertsEnabled);
@@ -170,21 +174,25 @@ export function SettingsSecurityExtras({
   const [dailySync, setDailySync] = useState(initial.shikimoriDailySync);
   const [busy, setBusy] = useState(false);
 
+  const show = (b: SecurityExtraBlock) => blocks.includes(b);
+
   async function save() {
     setBusy(true);
     try {
+      const body: Record<string, unknown> = {};
+      if (show("backup")) body.backupEmail = backupEmail.trim() || null;
+      if (show("loginAlerts")) body.loginAlertsEnabled = loginAlerts;
+      if (show("autoWatch")) {
+        body.autoWatchMinutes = autoWatch.trim() ? Number(autoWatch) : null;
+      }
+      if (show("shikimoriSync")) body.shikimoriDailySync = dailySync;
       const res = await fetch("/api/settings/security", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          backupEmail: backupEmail.trim() || null,
-          loginAlertsEnabled: loginAlerts,
-          autoWatchMinutes: autoWatch.trim() ? Number(autoWatch) : null,
-          shikimoriDailySync: dailySync,
-        }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error("fail");
-      onFeedback?.("Настройки безопасности сохранены");
+      onFeedback?.("Настройки сохранены");
     } catch {
       onFeedback?.("Ошибка сохранения", true);
     } finally {
@@ -194,49 +202,61 @@ export function SettingsSecurityExtras({
 
   return (
     <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Уведомления о входе
-      </p>
-      <label className="mb-3 block space-y-1 text-sm">
-        <span className="text-[var(--muted)]">Резервный email</span>
-        <input
-          className="input"
-          type="email"
-          value={backupEmail}
-          onChange={(e) => setBackupEmail(e.target.value)}
-          placeholder="backup@…"
-        />
-      </label>
-      <label className="mb-4 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={loginAlerts}
-          onChange={(e) => setLoginAlerts(e.target.checked)}
-        />
-        Алерты при входе с нового устройства
-      </label>
-      <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-        Авто «Смотрю»
-      </p>
-      <label className="mb-4 block space-y-1 text-sm">
-        <span className="text-[var(--muted)]">Минут просмотра (пусто = выкл.)</span>
-        <input
-          className="input max-w-[8rem]"
-          type="number"
-          min={1}
-          max={120}
-          value={autoWatch}
-          onChange={(e) => setAutoWatch(e.target.value)}
-        />
-      </label>
-      <label className="mb-4 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={dailySync}
-          onChange={(e) => setDailySync(e.target.checked)}
-        />
-        Ежедневная синхронизация Shikimori (нужен username)
-      </label>
+      {show("backup") || show("loginAlerts") ? (
+        <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+          Уведомления о входе
+        </p>
+      ) : null}
+      {show("backup") ? (
+        <label className="mb-3 block space-y-1 text-sm">
+          <span className="text-[var(--muted)]">Резервный email</span>
+          <input
+            className="input"
+            type="email"
+            value={backupEmail}
+            onChange={(e) => setBackupEmail(e.target.value)}
+            placeholder="backup@…"
+          />
+        </label>
+      ) : null}
+      {show("loginAlerts") ? (
+        <label className="mb-4 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={loginAlerts}
+            onChange={(e) => setLoginAlerts(e.target.checked)}
+          />
+          Алерты при входе с нового устройства
+        </label>
+      ) : null}
+      {show("autoWatch") ? (
+        <>
+          <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
+            Авто «Смотрю»
+          </p>
+          <label className="mb-4 block space-y-1 text-sm">
+            <span className="text-[var(--muted)]">Минут просмотра (пусто = выкл.)</span>
+            <input
+              className="input max-w-[8rem]"
+              type="number"
+              min={1}
+              max={120}
+              value={autoWatch}
+              onChange={(e) => setAutoWatch(e.target.value)}
+            />
+          </label>
+        </>
+      ) : null}
+      {show("shikimoriSync") ? (
+        <label className="mb-4 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={dailySync}
+            onChange={(e) => setDailySync(e.target.checked)}
+          />
+          Ежедневная синхронизация Shikimori (нужен username)
+        </label>
+      ) : null}
       <button
         type="button"
         className="btn btn-primary !rounded-xl text-sm"

@@ -38,6 +38,9 @@ import { SettingsMegaPanel } from "@/components/settings-mega-panel";
 import { SettingsSessions } from "@/components/settings-sessions";
 import { SeasonRecapCard } from "@/components/season-recap-card";
 import { SupportTicketForm } from "@/components/support-ticket-form";
+import { ProfileQrCode } from "@/components/profile-qr-code";
+import { CsvRatingsImport } from "@/components/csv-ratings-import";
+import { QuietCatalogToggle } from "@/components/quiet-catalog-toggle";
 import {
   SETTINGS_TABS,
   type SettingsTabId,
@@ -87,6 +90,7 @@ type Props = {
     loginAlertsEnabled?: boolean;
     autoWatchMinutes?: number | null;
     shikimoriDailySync?: boolean;
+    quietCatalog?: boolean;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;
@@ -188,7 +192,7 @@ function tabHref(id: SettingsTabId, emailFlash?: "ok" | "error" | null, emailMsg
   return `/settings?${params.toString()}`;
 }
 
-function SettingsNav({
+function SettingsNavPills({
   activeTab,
   emailFlash,
   emailMsg,
@@ -198,7 +202,10 @@ function SettingsNav({
   emailMsg?: string | null;
 }) {
   return (
-    <nav className="mb-7 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]" aria-label="Разделы настроек">
+    <nav
+      className="mb-5 overflow-x-auto overscroll-x-contain pb-1 lg:hidden [-webkit-overflow-scrolling:touch]"
+      aria-label="Разделы настроек"
+    >
       <ul className="flex w-max gap-1.5">
         {SETTINGS_TABS.map((tab) => {
           const active = tab.id === activeTab;
@@ -220,6 +227,50 @@ function SettingsNav({
         })}
       </ul>
     </nav>
+  );
+}
+
+function SettingsNavSide({
+  activeTab,
+  emailFlash,
+  emailMsg,
+}: {
+  activeTab: SettingsTabId;
+  emailFlash?: "ok" | "error" | null;
+  emailMsg?: string | null;
+}) {
+  return (
+    <aside className="hidden w-44 shrink-0 lg:block xl:w-48">
+      <nav className="sticky top-24" aria-label="Разделы настроек">
+        <ul className="space-y-0.5">
+          {SETTINGS_TABS.map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <li key={tab.id}>
+                <Link
+                  href={tabHref(tab.id, emailFlash, emailMsg)}
+                  scroll={false}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex min-h-10 items-center rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                    active
+                      ? "bg-[var(--accent)]/15 text-white"
+                      : "text-[var(--muted)] hover:bg-white/[.05] hover:text-white"
+                  }`}
+                >
+                  <span
+                    className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full transition ${
+                      active ? "bg-[var(--accent)]" : "bg-transparent"
+                    }`}
+                    aria-hidden
+                  />
+                  {tab.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </aside>
   );
 }
 
@@ -375,17 +426,17 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
           <Link href="/friends" className="text-[var(--muted)] transition hover:text-[var(--accent)]">Друзья</Link>
         </div>
       </header>
-      <SettingsNav activeTab={activeTab} emailFlash={emailFlash} emailMsg={emailMsg} />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+        <SettingsNavSide activeTab={activeTab} emailFlash={emailFlash} emailMsg={emailMsg} />
+        <div className="min-w-0 flex-1">
+          <SettingsNavPills activeTab={activeTab} emailFlash={emailFlash} emailMsg={emailMsg} />
 
-      <div className="min-w-0">
         {activeTab === "profile" ? (
           <section>
             <SectionHead title="Профиль">
-              Аватар, имя и описание — как тебя видят на публичной странице.
+              Аватар, имя, оформление публичной страницы и QR-ссылка.
             </SectionHead>
-
             <SeasonRecapCard />
-
             <div className="mb-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
               <div className="relative shrink-0">
                 <input
@@ -418,11 +469,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   </span>
                 </button>
               </div>
-
               <div className="min-w-0 space-y-2.5">
-                <p className="text-sm text-[var(--muted)]">
-                  JPG, PNG, WEBP или GIF · до 2 МБ
-                </p>
+                <p className="text-sm text-[var(--muted)]">JPG, PNG, WEBP или GIF · до 2 МБ</p>
                 <div className="flex flex-wrap items-center gap-2">
                   {localAvatar ? (
                     <form
@@ -433,10 +481,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                         router.refresh();
                       }}
                     >
-                      <button
-                        type="submit"
-                        className="btn btn-ghost !rounded-xl !px-4 !py-2.5 text-sm"
-                      >
+                      <button type="submit" className="btn btn-ghost !rounded-xl !px-4 !py-2.5 text-sm">
                         Убрать
                       </button>
                     </form>
@@ -445,45 +490,23 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 {avatarErr ? <p className="text-sm text-[var(--danger)]">{avatarErr}</p> : null}
               </div>
             </div>
-
             <form action={profileAction} className="space-y-4">
               <label className="block space-y-1.5 text-sm">
                 <FieldLabel>Отображаемое имя</FieldLabel>
-                <input
-                  className="input"
-                  name="displayName"
-                  defaultValue={user.displayName || user.username}
-                  maxLength={48}
-                />
+                <input className="input" name="displayName" defaultValue={user.displayName || user.username} maxLength={48} />
               </label>
               <label className="block space-y-1.5 text-sm">
                 <FieldLabel>О себе</FieldLabel>
-                <textarea
-                  className="input min-h-28 resize-y"
-                  name="bio"
-                  defaultValue={user.bio || ""}
-                  maxLength={500}
-                  placeholder="Коротко о вкусах в аниме…"
-                />
+                <textarea className="input min-h-28 resize-y" name="bio" defaultValue={user.bio || ""} maxLength={500} placeholder="Коротко о вкусах в аниме…" />
               </label>
               <label className="block space-y-1.5 text-sm">
                 <FieldLabel>Аватар по URL (опционально)</FieldLabel>
-                <input
-                  className="input"
-                  name="avatarUrl"
-                  defaultValue={localAvatar?.startsWith("http") ? localAvatar : ""}
-                  placeholder="https://…"
-                />
+                <input className="input" name="avatarUrl" defaultValue={localAvatar?.startsWith("http") ? localAvatar : ""} placeholder="https://…" />
               </label>
-              <button
-                type="submit"
-                className="btn btn-primary !rounded-xl !px-5"
-                disabled={profilePending}
-              >
+              <button type="submit" className="btn btn-primary !rounded-xl !px-5" disabled={profilePending}>
                 {profilePending ? "Сохранение…" : "Сохранить"}
               </button>
             </form>
-
             <PublicProfileSettings
               initial={{
                 profilePinnedQuote: user.profilePinnedQuote ?? null,
@@ -498,283 +521,161 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               }}
               onFeedback={(message, error) => setFeedback({ message, error })}
             />
-
             <div className="mt-8">
-              <SettingsPlayerKeybinds
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
-            </div>
-
-            <div className="mt-8">
-              <SettingsDensityToggle
-                initial={user.uiDensity || "comfort"}
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
+              <p className="mb-3 text-[13px] font-medium tracking-wide text-[var(--muted)]">QR профиля</p>
+              <ProfileQrCode url={`https://chetmedia.com/u/${encodeURIComponent(user.username)}`} />
             </div>
           </section>
         ) : null}
 
         {activeTab === "security" ? (
           <section>
-            <SectionHead title="Безопасность">
-              Пароль, смена email и двухфакторная аутентификация.
-            </SectionHead>
-
+            <SectionHead title="Безопасность">Пароль, email, 2FA, сессии и гостевой режим.</SectionHead>
             <div className="space-y-3">
               <details open className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
                 <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
                   Пароль <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-              <form action={passAction} className="space-y-4 border-t border-white/[.06] p-4">
-                <label className="block space-y-1.5 text-sm">
-                  <FieldLabel>Текущий пароль</FieldLabel>
-                  <input
-                    className="input"
-                    type="password"
-                    name="currentPassword"
-                    required
-                    autoComplete="current-password"
-                  />
-                </label>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <form action={passAction} className="space-y-4 border-t border-white/[.06] p-4">
                   <label className="block space-y-1.5 text-sm">
-                    <FieldLabel>Новый пароль</FieldLabel>
-                    <input
-                      className="input"
-                      type="password"
-                      name="newPassword"
-                      required
-                      autoComplete="new-password"
-                    />
+                    <FieldLabel>Текущий пароль</FieldLabel>
+                    <input className="input" type="password" name="currentPassword" required autoComplete="current-password" />
                   </label>
-                  <label className="block space-y-1.5 text-sm">
-                    <FieldLabel>Повтор нового</FieldLabel>
-                    <input
-                      className="input"
-                      type="password"
-                      name="newPasswordConfirm"
-                      required
-                      autoComplete="new-password"
-                    />
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  className="btn btn-primary !rounded-xl !px-5"
-                  disabled={passPending}
-                >
-                  {passPending ? "…" : "Обновить пароль"}
-                </button>
-              </form>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block space-y-1.5 text-sm">
+                      <FieldLabel>Новый пароль</FieldLabel>
+                      <input className="input" type="password" name="newPassword" required autoComplete="new-password" />
+                    </label>
+                    <label className="block space-y-1.5 text-sm">
+                      <FieldLabel>Повтор нового</FieldLabel>
+                      <input className="input" type="password" name="newPasswordConfirm" required autoComplete="new-password" />
+                    </label>
+                  </div>
+                  <button type="submit" className="btn btn-primary !rounded-xl !px-5" disabled={passPending}>
+                    {passPending ? "…" : "Обновить пароль"}
+                  </button>
+                </form>
               </details>
-
               <details className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
                 <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
                   Email <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-              <form action={emailAction} className="space-y-4 border-t border-white/[.06] p-4">
-                <div>
+                <form action={emailAction} className="space-y-4 border-t border-white/[.06] p-4">
                   <p className="mt-1.5 text-sm text-[var(--muted)]">
                     Сейчас: <span className="text-[var(--muted-2)]">{user.email}</span>
                     {user.emailPending ? (
-                      <>
-                        {" "}
-                        · ожидает:{" "}
-                        <span className="text-[var(--accent)]">{user.emailPending}</span>
-                      </>
+                      <> · ожидает: <span className="text-[var(--accent)]">{user.emailPending}</span></>
                     ) : null}
                   </p>
-                </div>
-                <label className="block space-y-1.5 text-sm">
-                  <FieldLabel>Новый email</FieldLabel>
-                  <input className="input" type="email" name="email" required />
-                </label>
-                <label className="block space-y-1.5 text-sm">
-                  <FieldLabel>Пароль для подтверждения</FieldLabel>
-                  <input
-                    className="input"
-                    type="password"
-                    name="password"
-                    required
-                    autoComplete="current-password"
-                  />
-                </label>
-                {emailState.confirmUrl ? (
-                  <p className="break-all text-sm">
-                    <a href={emailState.confirmUrl} className="text-[var(--accent)] hover:underline">
-                      {emailState.confirmUrl}
-                    </a>
-                  </p>
-                ) : null}
-                <button
-                  type="submit"
-                  className="btn btn-primary !rounded-xl !px-5"
-                  disabled={emailPending}
-                >
-                  {emailPending ? "…" : "Запросить смену email"}
-                </button>
-              </form>
+                  <label className="block space-y-1.5 text-sm">
+                    <FieldLabel>Новый email</FieldLabel>
+                    <input className="input" type="email" name="email" required />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    <FieldLabel>Пароль для подтверждения</FieldLabel>
+                    <input className="input" type="password" name="password" required autoComplete="current-password" />
+                  </label>
+                  {emailState.confirmUrl ? (
+                    <p className="break-all text-sm">
+                      <a href={emailState.confirmUrl} className="text-[var(--accent)] hover:underline">{emailState.confirmUrl}</a>
+                    </p>
+                  ) : null}
+                  <button type="submit" className="btn btn-primary !rounded-xl !px-5" disabled={emailPending}>
+                    {emailPending ? "…" : "Запросить смену email"}
+                  </button>
+                </form>
               </details>
-
               <details className="group rounded-2xl border border-white/[.07] bg-white/[.02]">
                 <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 font-logo text-lg font-bold text-[var(--muted-2)] marker:hidden">
                   Двухфакторная аутентификация <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
                 </summary>
-              <div className="space-y-4 border-t border-white/[.06] p-4">
-                <div>
+                <div className="space-y-4 border-t border-white/[.06] p-4">
                   <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
                     <span className="inline-flex items-center gap-2">
                       <StatusDot on={user.totpEnabled} />
-                      {user.totpEnabled ? (
-                        <span className="text-[var(--success)]">включена</span>
-                      ) : (
-                        <span>выключена</span>
-                      )}
+                      {user.totpEnabled ? <span className="text-[var(--success)]">включена</span> : <span>выключена</span>}
                     </span>
-                    {user.totpEnabled ? (
-                      <span className="text-[var(--muted)]">
-                        · резервных кодов: {user.backupCodesCount}
-                      </span>
-                    ) : null}
+                    {user.totpEnabled ? <span>· резервных кодов: {user.backupCodesCount}</span> : null}
                   </p>
-                </div>
-
-                {!user.totpEnabled ? (
-                  <>
-                    {!totpSetup?.qrDataUrl ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary !rounded-xl !px-5"
-                        disabled={totpBusy}
-                        onClick={() => void start2fa()}
-                      >
+                  {!user.totpEnabled ? (
+                    !totpSetup?.qrDataUrl ? (
+                      <button type="button" className="btn btn-primary !rounded-xl !px-5" disabled={totpBusy} onClick={() => void start2fa()}>
                         {totpBusy ? "…" : "Включить 2FA"}
                       </button>
                     ) : (
                       <div className="space-y-4">
                         <div className="inline-block overflow-hidden rounded-2xl border border-white/[.08] bg-white p-2">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={totpSetup.qrDataUrl}
-                            alt="QR для 2FA"
-                            width={200}
-                            height={200}
-                            className="block"
-                          />
+                          <img src={totpSetup.qrDataUrl} alt="QR для 2FA" width={200} height={200} className="block" />
                         </div>
-                        <p className="break-all font-mono text-xs leading-relaxed text-[var(--muted)]">
-                          Секрет: {totpSetup.secret}
-                        </p>
+                        <p className="break-all font-mono text-xs leading-relaxed text-[var(--muted)]">Секрет: {totpSetup.secret}</p>
                         <form action={totpConfirmAction} className="space-y-3">
                           <label className="block max-w-[12rem] space-y-1.5 text-sm">
                             <FieldLabel>Код из приложения</FieldLabel>
-                            <input
-                              className="input text-center tracking-[0.2em]"
-                              name="code"
-                              inputMode="numeric"
-                              required
-                              placeholder="000000"
-                            />
+                            <input className="input text-center tracking-[0.2em]" name="code" inputMode="numeric" required placeholder="000000" />
                           </label>
-                          {totpConfirmState.backupCodes ? (
-                            <BackupCodesBox codes={totpConfirmState.backupCodes} />
-                          ) : null}
-                          <button
-                            type="submit"
-                            className="btn btn-primary !rounded-xl !px-5"
-                            disabled={totpConfirmPending}
-                          >
+                          {totpConfirmState.backupCodes ? <BackupCodesBox codes={totpConfirmState.backupCodes} /> : null}
+                          <button type="submit" className="btn btn-primary !rounded-xl !px-5" disabled={totpConfirmPending}>
                             {totpConfirmPending ? "…" : "Подтвердить и включить"}
                           </button>
                         </form>
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="space-y-6">
-                    {shownBackupCodes ? <BackupCodesBox codes={shownBackupCodes} /> : null}
-                    <form action={disableAction} className="space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block space-y-1.5 text-sm">
-                          <FieldLabel>Пароль</FieldLabel>
+                    )
+                  ) : (
+                    <div className="space-y-6">
+                      {shownBackupCodes ? <BackupCodesBox codes={shownBackupCodes} /> : null}
+                      <form action={disableAction} className="space-y-3">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="block space-y-1.5 text-sm">
+                            <FieldLabel>Пароль</FieldLabel>
+                            <input className="input" type="password" name="password" required />
+                          </label>
+                          <label className="block space-y-1.5 text-sm">
+                            <FieldLabel>Код 2FA</FieldLabel>
+                            <input className="input" name="code" inputMode="numeric" required />
+                          </label>
+                        </div>
+                        <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm" disabled={disablePending}>Отключить 2FA</button>
+                      </form>
+                      <form action={regenAction} className="space-y-3">
+                        <label className="block max-w-sm space-y-1.5 text-sm">
+                          <FieldLabel>Пароль для новых резервных кодов</FieldLabel>
                           <input className="input" type="password" name="password" required />
                         </label>
-                        <label className="block space-y-1.5 text-sm">
-                          <FieldLabel>Код 2FA</FieldLabel>
-                          <input
-                            className="input"
-                            name="code"
-                            inputMode="numeric"
-                            required
-                          />
+                        <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm" disabled={regenPending}>Сгенерировать новые коды</button>
+                      </form>
+                    </div>
+                  )}
+                  <details className="group border-t border-white/[.06] pt-4">
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold marker:hidden">
+                      Telegram <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
+                    </summary>
+                    <div className="pt-3">
+                      <h4 className="text-sm font-medium text-[var(--muted-2)]">По коду Telegram</h4>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                        При каждом входе код придёт в личные сообщения бота. Перед включением привяжи Telegram и нажми Start у бота.
+                      </p>
+                      <form action={telegram2faAction} className="mt-3 flex max-w-md flex-col gap-3 sm:flex-row sm:items-end">
+                        <input type="hidden" name="enabled" value={user.telegram2faEnabled ? "false" : "true"} />
+                        <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
+                          <FieldLabel>Пароль для подтверждения</FieldLabel>
+                          <input className="input" type="password" name="password" required />
                         </label>
-                      </div>
-                      <button
-                        type="submit"
-                        className="btn btn-ghost !rounded-xl !px-5 text-sm"
-                        disabled={disablePending}
-                      >
-                        Отключить 2FA
-                      </button>
-                    </form>
-                    <form action={regenAction} className="space-y-3">
-                      <label className="block max-w-sm space-y-1.5 text-sm">
-                        <FieldLabel>Пароль для новых резервных кодов</FieldLabel>
-                        <input className="input" type="password" name="password" required />
-                      </label>
-                      <button
-                        type="submit"
-                        className="btn btn-ghost !rounded-xl !px-5 text-sm"
-                        disabled={regenPending}
-                      >
-                        Сгенерировать новые коды
-                      </button>
-                    </form>
-                  </div>
-                )}
-                <details className="group border-t border-white/[.06] pt-4">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold marker:hidden">
-                    Telegram <span className="text-[var(--muted)] transition group-open:rotate-45">+</span>
-                  </summary>
-                  <div className="pt-3">
-                  <h4 className="text-sm font-medium text-[var(--muted-2)]">По коду Telegram</h4>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
-                    При каждом входе код придёт в личные сообщения бота. Перед включением привяжи
-                    Telegram и нажми Start у бота.
-                  </p>
-                  <form action={telegram2faAction} className="mt-3 flex max-w-md flex-col gap-3 sm:flex-row sm:items-end">
-                    <input type="hidden" name="enabled" value={user.telegram2faEnabled ? "false" : "true"} />
-                    <label className="block min-w-0 flex-1 space-y-1.5 text-sm">
-                      <FieldLabel>Пароль для подтверждения</FieldLabel>
-                      <input className="input" type="password" name="password" required />
-                    </label>
-                    <button
-                      type="submit"
-                      className="btn btn-ghost shrink-0 !rounded-xl !px-5 text-sm"
-                      disabled={telegram2faPending}
-                    >
-                      {telegram2faPending
-                        ? "…"
-                        : user.telegram2faEnabled
-                          ? "Отключить"
-                          : "Включить"}
-                    </button>
-                  </form>
-                  <p className="mt-2 text-xs text-[var(--muted)]">
-                    Статус:{" "}
-                    <span className={user.telegram2faEnabled ? "text-[var(--success)]" : undefined}>
-                      {user.telegram2faEnabled ? "включена" : "выключена"}
-                    </span>
-                  </p>
-                  </div>
-                </details>
-              </div>
+                        <button type="submit" className="btn btn-ghost shrink-0 !rounded-xl !px-5 text-sm" disabled={telegram2faPending}>
+                          {telegram2faPending ? "…" : user.telegram2faEnabled ? "Отключить" : "Включить"}
+                        </button>
+                      </form>
+                      <p className="mt-2 text-xs text-[var(--muted)]">
+                        Статус:{" "}
+                        <span className={user.telegram2faEnabled ? "text-[var(--success)]" : undefined}>
+                          {user.telegram2faEnabled ? "включена" : "выключена"}
+                        </span>
+                      </p>
+                    </div>
+                  </details>
+                </div>
               </details>
-
-              <SettingsSessions
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
-
+              <SettingsSessions onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsSecurityExtras
                 initial={{
                   backupEmail: user.backupEmail ?? null,
@@ -782,153 +683,139 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   autoWatchMinutes: user.autoWatchMinutes ?? null,
                   shikimoriDailySync: Boolean(user.shikimoriDailySync),
                 }}
+                blocks={["backup", "loginAlerts"]}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
-              <SettingsMegaPanel />
+              <SettingsMegaPanel sections={["security"]} />
             </div>
           </section>
         ) : null}
 
         {activeTab === "lists" ? (
           <section>
-            <SectionHead title="Списки">
-              Стандартные статусы и свои списки — одно и то же. На тайтле: «В список».
-            </SectionHead>
+            <SectionHead title="Списки">Категории, Shikimori, экспорт и импорт оценок.</SectionHead>
             <div className="mb-4">
-              <AccountExportButton
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
+              <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
               <p className="mt-2 text-center text-xs text-[var(--muted)]">
                 Полный JSON: профиль, прогресс, списки, комментарии, уведомления
               </p>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-            <PrivacySettings
-              initial={user.activityVisible}
-              onFeedback={(message, error) => setFeedback({ message, error })}
-            />
-            <SupportTicketForm />
-            <ShikimoriImport
-              initialUsername={user.shikimoriUsername}
-              oauthConfigured={user.shikimoriOAuthConfigured}
-              oauthLinked={user.shikimoriOAuthLinked}
-              onFeedback={(message, error) => setFeedback({ message, error })}
-            />
-            <SettingsBlacklist
-              onFeedback={(message, error) => setFeedback({ message, error })}
-            />
-            <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
-              <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-                Экспорт списков
-              </p>
-              <ListExportButtons />
-            </div>
-            <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-4">
-              <CategoriesManager showDefaults showCategories />
-            </div>
+              <ShikimoriImport
+                initialUsername={user.shikimoriUsername}
+                oauthConfigured={user.shikimoriOAuthConfigured}
+                oauthLinked={user.shikimoriOAuthLinked}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <SettingsSecurityExtras
+                initial={{
+                  backupEmail: user.backupEmail ?? null,
+                  loginAlertsEnabled: user.loginAlertsEnabled !== false,
+                  autoWatchMinutes: user.autoWatchMinutes ?? null,
+                  shikimoriDailySync: Boolean(user.shikimoriDailySync),
+                }}
+                blocks={["shikimoriSync"]}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+                <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">Экспорт списков</p>
+                <ListExportButtons />
+              </div>
+              <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
+              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-4">
+                <CategoriesManager showDefaults showCategories />
+              </div>
+              <SettingsMegaPanel sections={["lists"]} />
+              <SupportTicketForm />
             </div>
           </section>
         ) : null}
 
         {activeTab === "links" ? (
           <section>
-            <SectionHead title="Привязки">Внешние аккаунты для входа.</SectionHead>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-              <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
-                <ServiceMark service="discord" />
-                <span>
-                  Discord:{" "}
+            <SectionHead title="Привязки">Внешние аккаунты и каналы серий.</SectionHead>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+                  <ServiceMark service="discord" />
+                  <span>
+                    Discord:{" "}
+                    {user.discordId ? <span className="text-[var(--success)]">привязан</span> : <span className="text-[var(--muted-2)]">не привязан</span>}
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href="/api/auth/discord" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                    {user.discordId ? "Перепривязать" : "Привязать Discord"}
+                  </a>
                   {user.discordId ? (
-                    <span className="text-[var(--success)]">привязан</span>
-                  ) : (
-                    <span className="text-[var(--muted-2)]">не привязан</span>
-                  )}
-                </span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <a href="/api/auth/discord" className="btn btn-primary !rounded-xl !px-5 text-sm">
-                  {user.discordId ? "Перепривязать" : "Привязать Discord"}
-                </a>
-                {user.discordId ? (
-                  <form
-                    action={async () => {
-                      await unlinkDiscordAction();
-                      router.refresh();
+                    <form action={async () => { await unlinkDiscordAction(); router.refresh(); }}>
+                      <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">Отвязать</button>
+                    </form>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+                <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
+                  <ServiceMark service="telegram" />
+                  <span>
+                    Telegram:{" "}
+                    {user.telegramId ? (
+                      <span className="text-[var(--success)]">привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}</span>
+                    ) : (
+                      <span className="text-[var(--muted-2)]">не привязан</span>
+                    )}
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary !rounded-xl !px-5 text-sm"
+                    onClick={async () => {
+                      const result = await createTelegramLinkAction();
+                      if (result.deepLink) {
+                        window.open(result.deepLink, "_blank", "noopener,noreferrer");
+                        router.refresh();
+                        return;
+                      }
+                      setFeedback({ message: result.error || "Не удалось создать ссылку", error: true });
                     }}
                   >
-                    <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">
-                      Отвязать
-                    </button>
-                  </form>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-              <p className="flex items-center gap-2.5 text-sm text-[var(--muted)]">
-                <ServiceMark service="telegram" />
-                <span>
-                  Telegram:{" "}
+                    {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
+                  </button>
                   {user.telegramId ? (
+                    <form action={async () => { await unlinkTelegramAction(); router.refresh(); }}>
+                      <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">Отвязать</button>
+                    </form>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+                <p className="text-sm text-[var(--muted)]">
+                  Shikimori:{" "}
+                  {user.shikimoriOAuthLinked || user.shikimoriUsername ? (
                     <span className="text-[var(--success)]">
-                      привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}
+                      {user.shikimoriOAuthLinked ? "OAuth" : user.shikimoriUsername ? `@${user.shikimoriUsername}` : "указан"}
                     </span>
                   ) : (
                     <span className="text-[var(--muted-2)]">не привязан</span>
                   )}
-                </span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className="btn btn-primary !rounded-xl !px-5 text-sm"
-                  onClick={async () => {
-                    const result = await createTelegramLinkAction();
-                    if (result.deepLink) {
-                      window.open(result.deepLink, "_blank", "noopener,noreferrer");
-                      router.refresh();
-                      return;
-                    }
-                    setFeedback({ message: result.error || "Не удалось создать ссылку", error: true });
-                  }}
-                >
-                  {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
-                </button>
-                {user.telegramId ? (
-                  <form
-                    action={async () => {
-                      await unlinkTelegramAction();
-                      router.refresh();
-                    }}
-                  >
-                    <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">
-                      Отвязать
-                    </button>
-                  </form>
-                ) : null}
+                </p>
+                <p className="text-xs text-[var(--muted)]">Импорт и расписание sync — во вкладке «Списки».</p>
+                {user.shikimoriOAuthConfigured ? (
+                  <a href="/api/auth/shikimori" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                    {user.shikimoriOAuthLinked ? "Перепривязать" : "Привязать Shikimori"}
+                  </a>
+                ) : (
+                  <Link href="/settings?tab=lists" className="btn btn-ghost !rounded-xl !px-5 text-sm">Указать username</Link>
+                )}
               </div>
             </div>
-            </div>
-            <div className="mt-4 space-y-4">
-              <SettingsDigestTile
-                notifyDigestEnabled={Boolean(user.notifyDigestEnabled)}
-                notifyQuietStartMin={user.notifyQuietStartMin ?? null}
-                notifyQuietEndMin={user.notifyQuietEndMin ?? null}
-                telegramOn={user.telegramEpisodeNotifications}
-                discordOn={user.discordEpisodeNotifications}
-                browserOn={user.browserEpisodeNotifications}
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
-              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-                <div>
-                  <p className="text-sm font-medium">Уведомления о новых сериях</p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В
-                    планах».
-                  </p>
-                </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <div className="mt-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+              <p className="text-sm font-medium">Уведомления о новых сериях</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В планах».
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
                   <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
                   <Toggle
@@ -972,13 +859,91 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                       router.refresh();
                     }}
                   />
-                  Браузер (всплывающие)
+                  Браузер
                 </label>
-                </div>
               </div>
             </div>
           </section>
         ) : null}
+
+        {activeTab === "notifications" ? (
+          <section>
+            <SectionHead title="Уведомления">Дайджест, тихие часы и каналы серий.</SectionHead>
+            <div className="space-y-4">
+              <SettingsDigestTile
+                notifyDigestEnabled={Boolean(user.notifyDigestEnabled)}
+                notifyQuietStartMin={user.notifyQuietStartMin ?? null}
+                notifyQuietEndMin={user.notifyQuietEndMin ?? null}
+                telegramOn={user.telegramEpisodeNotifications}
+                discordOn={user.discordEpisodeNotifications}
+                browserOn={user.browserEpisodeNotifications}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+                <p className="text-sm font-medium">Напоминания о брошенных</p>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  Сервер периодически напоминает о тайтлах без прогресса. Каналы — во вкладке «Привязки».
+                </p>
+                <Link href="/settings?tab=links" className="mt-3 inline-flex text-sm font-semibold text-[var(--accent)] hover:underline">
+                  Каналы серий →
+                </Link>
+              </div>
+              <SettingsMegaPanel sections={["extras"]} />
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === "player" ? (
+          <section>
+            <SectionHead title="Плеер">Клавиши, трафик, авто-список и чёрный список.</SectionHead>
+            <div className="space-y-4">
+              <SettingsPlayerKeybinds onFeedback={(message, error) => setFeedback({ message, error })} />
+              <SettingsSecurityExtras
+                initial={{
+                  backupEmail: user.backupEmail ?? null,
+                  loginAlertsEnabled: user.loginAlertsEnabled !== false,
+                  autoWatchMinutes: user.autoWatchMinutes ?? null,
+                  shikimoriDailySync: Boolean(user.shikimoriDailySync),
+                }}
+                blocks={["autoWatch"]}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <SettingsBlacklist onFeedback={(message, error) => setFeedback({ message, error })} />
+              <SettingsMegaPanel sections={["player"]} />
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === "privacy" ? (
+          <section>
+            <SectionHead title="Приватность">Кто видит активность и дополнительные профили.</SectionHead>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <PrivacySettings initial={user.activityVisible} onFeedback={(message, error) => setFeedback({ message, error })} />
+              <SettingsMegaPanel sections={["privacy"]} />
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === "appearance" ? (
+          <section>
+            <SectionHead title="Оформление">Плотность интерфейса и тихий каталог.</SectionHead>
+            <div className="space-y-4">
+              <SettingsDensityToggle
+                initial={user.uiDensity || "comfort"}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <QuietCatalogToggle
+                initial={Boolean(user.quietCatalog)}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <p className="text-sm text-[var(--muted)]">
+                Баннер и акцент профиля — в{" "}
+                <Link href="/settings?tab=profile" className="font-semibold text-[var(--accent)] hover:underline">Профиле</Link>.
+              </p>
+            </div>
+          </section>
+        ) : null}
+        </div>
       </div>
     </div>
   );

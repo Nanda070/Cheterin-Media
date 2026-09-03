@@ -344,6 +344,21 @@ export function AdminUsersPanel({
                               >
                                 {u.banned ? "Разблокировать" : "Заблокировать"}
                               </button>
+                              <button
+                                type="button"
+                                className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/[.06]"
+                                disabled={busyId === u.id}
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  void patchUser(u.id, {
+                                    commentsShadowBanned: !u.commentsShadowBanned,
+                                  });
+                                }}
+                              >
+                                {u.commentsShadowBanned
+                                  ? "Снять shadow-ban комментов"
+                                  : "Shadow-ban комментариев"}
+                              </button>
                               {canManageRoles ? (
                                 <>
                                   <button

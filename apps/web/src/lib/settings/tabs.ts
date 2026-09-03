@@ -3,13 +3,24 @@ export const SETTINGS_TABS = [
   { id: "security", label: "Безопасность" },
   { id: "lists", label: "Списки" },
   { id: "links", label: "Привязки" },
+  { id: "notifications", label: "Уведомления" },
+  { id: "player", label: "Плеер" },
+  { id: "privacy", label: "Приватность" },
+  { id: "appearance", label: "Оформление" },
 ] as const;
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]["id"];
 
-/** Old `?tab=categories` redirects into the unified lists tab. */
+/** Old `?tab=` values redirect into the current IA. */
 const TAB_ALIASES: Record<string, SettingsTabId> = {
   categories: "lists",
+  notify: "notifications",
+  digest: "notifications",
+  mega: "player",
+  features: "player",
+  density: "appearance",
+  ui: "appearance",
+  theme: "appearance",
 };
 
 export function parseSettingsTab(raw: string | null | undefined): SettingsTabId | null {

@@ -24,6 +24,7 @@ function serializeUser(u: typeof users.$inferSelect): AdminUserRow {
     avatarUrl: u.avatarUrl,
     role: u.role,
     banned: Boolean(u.banned),
+    commentsShadowBanned: Boolean(u.commentsShadowBanned),
     bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
     createdAt: u.createdAt.toISOString(),
   };
@@ -112,6 +113,7 @@ type PatchBody = {
   userId?: string;
   password?: string;
   banned?: boolean;
+  commentsShadowBanned?: boolean;
   role?: "admin" | "moderator" | "user";
 };
 
@@ -168,6 +170,10 @@ export async function PATCH(req: Request) {
     }
     updates.banned = body.banned;
     updates.bannedAt = body.banned ? now : null;
+  }
+
+  if (typeof body.commentsShadowBanned === "boolean") {
+    updates.commentsShadowBanned = body.commentsShadowBanned;
   }
 
   if (body.role === "admin" || body.role === "moderator" || body.role === "user") {

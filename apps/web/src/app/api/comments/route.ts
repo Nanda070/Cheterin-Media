@@ -9,6 +9,7 @@ export async function GET(req: Request) {
   const shikimoriId = Number(params.get("shikimoriId"));
   if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
 
+  const me = await getCurrentUser();
   const episodeRaw = params.get("episode");
   const hasEpisodeFilter = episodeRaw != null && episodeRaw !== "";
   const episode = hasEpisodeFilter ? Number(episodeRaw) : null;
@@ -27,9 +28,12 @@ export async function GET(req: Request) {
       episode: comments.episode,
       timestampSeconds: comments.timestampSeconds,
       slug: comments.slug,
+      isSpoiler: comments.isSpoiler,
       createdAt: comments.createdAt,
       username: users.username,
       displayName: users.displayName,
+      userId: comments.userId,
+      shadowBanned: users.commentsShadowBanned,
     })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
@@ -37,7 +41,18 @@ export async function GET(req: Request) {
     .orderBy(desc(comments.createdAt))
     .all();
 
-  return NextResponse.json({ items: rows });
+  const items = rows
+    .filter((r) => {
+      if (!r.shadowBanned) return true;
+      if (me && (me.id === r.userId || me.canModerate)) return true;
+      return false;
+    })
+    .map(({ shadowBanned: _s, userId: _u, ...rest }) => ({
+      ...rest,
+      isSpoiler: Boolean(rest.isSpoiler),
+    }));
+
+  return NextResponse.json({ items });
 }
 
 export async function POST(req: Request) {
@@ -50,6 +65,7 @@ export async function POST(req: Request) {
     episode?: number | null;
     timestampSeconds?: number | null;
     slug?: string | null;
+    isSpoiler?: boolean;
   };
   const text = (body.body || "").trim();
   if (!body.shikimoriId || text.length < 2 || text.length > 2000) {
@@ -74,6 +90,7 @@ export async function POST(req: Request) {
       episode,
       timestampSeconds,
       slug,
+      isSpoiler: Boolean(body.isSpoiler),
       createdAt: new Date(),
     })
     .run();

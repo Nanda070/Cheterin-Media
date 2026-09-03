@@ -93,7 +93,20 @@ export async function GET(req: Request) {
     .where(filterByAnime)
     .all()
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-  return NextResponse.json({ items });
+
+  const listRows = getDb()
+    .select({ shikimoriId: userLists.shikimoriId, status: userLists.status })
+    .from(userLists)
+    .where(eq(userLists.userId, user.id))
+    .all();
+  const statusById = new Map(listRows.map((r) => [r.shikimoriId, r.status]));
+
+  return NextResponse.json({
+    items: items.map((row) => ({
+      ...row,
+      listStatus: statusById.get(row.shikimoriId) ?? null,
+    })),
+  });
 }
 
 export async function POST(req: Request) {

@@ -13,23 +13,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
   }
 
-  let body: { uiDensity?: string };
+  let body: { uiDensity?: string; quietCatalog?: boolean };
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const density = (body.uiDensity || "").trim();
-  if (!VALID.has(density)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const patch: Record<string, unknown> = { updatedAt: new Date() };
+
+  if (typeof body.uiDensity === "string") {
+    const density = body.uiDensity.trim();
+    if (!VALID.has(density)) {
+      return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    }
+    patch.uiDensity = density;
+  }
+  if (typeof body.quietCatalog === "boolean") {
+    patch.quietCatalog = body.quietCatalog;
   }
 
-  getDb()
-    .update(users)
-    .set({ uiDensity: density, updatedAt: new Date() })
-    .where(eq(users.id, user.id))
-    .run();
+  if (Object.keys(patch).length <= 1) {
+    return NextResponse.json({ error: "nothing_to_update" }, { status: 400 });
+  }
 
-  return NextResponse.json({ ok: true, uiDensity: density });
+  getDb().update(users).set(patch).where(eq(users.id, user.id)).run();
+
+  return NextResponse.json({ ok: true, ...patch });
 }

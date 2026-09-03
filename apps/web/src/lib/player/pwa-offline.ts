@@ -297,3 +297,49 @@ export async function removeEpisodeOffline(
     /* ignore */
   }
 }
+
+const OFFLINE_META_PREFIX = "chetmedia-offline-meta:";
+/** Auto-expire offline episodes after 14 days. */
+const OFFLINE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_OFFLINE_EPISODES = 8;
+
+export function listOfflineMetas(): OfflineEpisodeMeta[] {
+  if (typeof window === "undefined") return [];
+  const out: OfflineEpisodeMeta[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(OFFLINE_META_PREFIX)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as OfflineEpisodeMeta;
+      if (parsed?.slug && parsed.episode) out.push(parsed);
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+/** Drop expired / excess offline episodes (oldest first). */
+export async function cleanupOfflineQueue(): Promise<number> {
+  if (typeof window === "undefined") return 0;
+  const now = Date.now();
+  const all = listOfflineMetas().sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+  let removed = 0;
+  for (const meta of all) {
+    const expired = !meta.savedAt || now - meta.savedAt > OFFLINE_TTL_MS;
+    if (expired) {
+      await removeEpisodeOffline(meta.slug, meta.episode);
+      removed += 1;
+    }
+  }
+  const remaining = listOfflineMetas().sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+  while (remaining.length > MAX_OFFLINE_EPISODES) {
+    const oldest = remaining.shift();
+    if (!oldest) break;
+    await removeEpisodeOffline(oldest.slug, oldest.episode);
+    removed += 1;
+  }
+  return removed;
+}

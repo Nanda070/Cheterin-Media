@@ -28,7 +28,7 @@ export async function GET(req: Request) {
 
   const user = await getCurrentUser();
   const completed = new Set<string>();
-  if (user && (hideCompleted || user.hideCompletedCatalog)) {
+  if (user && (hideCompleted || user.hideCompletedCatalog || user.quietCatalog)) {
     for (const row of getDb()
       .select({ slug: userLists.slug, status: userLists.status })
       .from(userLists)
@@ -36,9 +36,20 @@ export async function GET(req: Request) {
       .all()) {
       if (row.status === "completed") completed.add(row.slug);
     }
+  }
+  if (user && (hideCompleted || user.hideCompletedCatalog)) {
     cards = cards.filter((c) => {
       const slug = typeof c.slug === "string" ? c.slug : "";
       return !(slug && completed.has(slug));
+    });
+  }
+
+  if (user?.quietCatalog) {
+    cards = cards.filter((c) => !Boolean(c.is_ongoing));
+    cards.sort((a, b) => {
+      const aDone = completed.has(String(a.slug || "")) ? 0 : 1;
+      const bDone = completed.has(String(b.slug || "")) ? 0 : 1;
+      return aDone - bDone;
     });
   }
 

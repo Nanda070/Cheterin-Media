@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-04-mega-pack",
+  id: "2026-09-04-cabinet-admin-pack",
   title: "Что нового",
   publishedAt: "2026-09-04",
   items: [
-    "Mega: подборки и «за вечер», карта франшизы, закладки плеера, club/турниры, wrapped года",
-    "Кабинет и админ: PIN, export MAL, maintenance, SLA, fan API — без paywall контента",
+    "Кабинет: 8 коротких вкладок — профиль, безопасность, списки, привязки, уведомления, плеер, приватность, оформление",
+    "Админка с группами, смарт «Продолжить», спойлеры, челлендж недели, тихий каталог и маркеры OP/ED",
   ],
 };
 

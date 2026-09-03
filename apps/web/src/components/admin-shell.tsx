@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AdminAlertStrip } from "@/lib/admin/alerts";
-import { ADMIN_TABS, type AdminTabId } from "@/lib/admin/tabs";
+import {
+  ADMIN_TAB_GROUPS,
+  ADMIN_TABS,
+  type AdminTabId,
+} from "@/lib/admin/tabs";
 
 export type AdminNavKey = AdminTabId;
 
@@ -33,11 +37,7 @@ function AlertChip({
   );
   if (onClick) {
     return (
-      <button
-        type="button"
-        className={`${className} hover:border-white/20`}
-        onClick={onClick}
-      >
+      <button type="button" className={`${className} hover:border-white/20`} onClick={onClick}>
         {inner}
       </button>
     );
@@ -50,6 +50,62 @@ function AlertChip({
     );
   }
   return <span className={className}>{inner}</span>;
+}
+
+function TabButton({
+  tab,
+  active,
+  onSelect,
+  compact,
+}: {
+  tab: (typeof ADMIN_TABS)[number];
+  active: boolean;
+  onSelect?: (id: AdminTabId) => void;
+  compact?: boolean;
+}) {
+  const className = compact
+    ? `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+        active
+          ? "bg-[var(--accent)] text-white shadow-[0_0_0_1px_color-mix(in_oklab,var(--accent)_55%,transparent)]"
+          : "bg-white/[.04] text-[var(--muted)] hover:bg-white/[.07] hover:text-white"
+      }`
+    : `group relative flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+        active
+          ? "bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]/35"
+          : "text-[var(--muted)] hover:bg-white/[.04] hover:text-white"
+      }`;
+  const bar = !compact ? (
+    <span
+      className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full transition ${
+        active ? "bg-[var(--accent)]" : "bg-transparent group-hover:bg-white/15"
+      }`}
+      aria-hidden
+    />
+  ) : null;
+
+  if (onSelect) {
+    return (
+      <button
+        type="button"
+        className={className}
+        aria-current={active ? "page" : undefined}
+        onClick={() => onSelect(tab.id)}
+      >
+        {bar}
+        {tab.label}
+      </button>
+    );
+  }
+  return (
+    <Link
+      href={`/admin?tab=${tab.id}`}
+      className={className}
+      aria-current={active ? "page" : undefined}
+    >
+      {bar}
+      {tab.label}
+    </Link>
+  );
 }
 
 export function AdminShell({
@@ -68,7 +124,6 @@ export function AdminShell({
   title: string;
   description?: string;
   alerts?: AdminAlertStrip | null;
-  /** When set, nav uses buttons (instant client tabs) instead of Link hrefs. */
   onSelect?: (tab: AdminTabId) => void;
   children: ReactNode;
 }) {
@@ -76,7 +131,17 @@ export function AdminShell({
   const panelId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const links = ADMIN_TABS.filter((l) => role === "admin" || !l.adminOnly);
+  const links = useMemo(
+    () => ADMIN_TABS.filter((l) => role === "admin" || !l.adminOnly),
+    [role],
+  );
+
+  const grouped = useMemo(() => {
+    return ADMIN_TAB_GROUPS.map((g) => ({
+      ...g,
+      tabs: links.filter((t) => t.group === g.id),
+    })).filter((g) => g.tabs.length > 0);
+  }, [links]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,71 +153,69 @@ export function AdminShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const navList = (
-    <ul className="space-y-0.5">
-      {links.map((tab) => {
-        const on = tab.id === active;
-        const className = `group relative flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-          on
-            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-            : "text-[var(--muted)] hover:bg-white/[.04] hover:text-white"
-        }`;
-        const bar = (
-          <span
-            className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full transition ${
-              on ? "bg-[var(--accent)]" : "bg-transparent group-hover:bg-white/15"
-            }`}
-            aria-hidden
-          />
-        );
-        return (
-          <li key={tab.id}>
-            {onSelect ? (
-              <button
-                type="button"
-                className={className}
-                aria-current={on ? "page" : undefined}
-                onClick={() => {
-                  onSelect(tab.id);
-                  setOpen(false);
-                }}
-              >
-                {bar}
-                {tab.label}
-              </button>
-            ) : (
-              <Link
-                href={`/admin?tab=${tab.id}`}
-                className={className}
-                onClick={() => setOpen(false)}
-              >
-                {bar}
-                {tab.label}
-              </Link>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+  useEffect(() => {
+    if (!onSelect) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const idx = links.findIndex((t) => t.id === active);
+      if (idx < 0) return;
+      const next =
+        e.key === "ArrowDown"
+          ? links[(idx + 1) % links.length]
+          : links[(idx - 1 + links.length) % links.length];
+      onSelect(next.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, links, onSelect]);
+
+  const sideNav = (
+    <nav aria-label="Разделы админки" className="space-y-4">
+      {grouped.map((g) => (
+        <div key={g.id}>
+          <p className="sticky top-0 z-[1] mb-1 bg-[var(--background)]/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35 backdrop-blur">
+            {g.label}
+          </p>
+          <ul className="space-y-0.5">
+            {g.tabs.map((tab) => (
+              <li key={tab.id}>
+                <TabButton
+                  tab={tab}
+                  active={tab.id === active}
+                  onSelect={
+                    onSelect
+                      ? (id) => {
+                          onSelect(id);
+                          setOpen(false);
+                        }
+                      : undefined
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
   );
 
   return (
     <div className="page-wrap py-8 md:py-10">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
-        {/* Desktop sidebar */}
         <aside className="hidden w-48 shrink-0 lg:block xl:w-52">
           <div className="sticky top-24 space-y-4">
             <div>
               <p className="font-logo text-lg font-extrabold tracking-tight">Админ</p>
               <p className="mt-0.5 text-xs text-[var(--muted)]">@{username}</p>
             </div>
-            <nav aria-label="Разделы админки">{navList}</nav>
+            {sideNav}
           </div>
         </aside>
 
         <div className="min-w-0 flex-1">
-          {/* Mobile top bar */}
-          <div className="mb-4 flex items-center justify-between gap-3 lg:hidden">
+          <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
             <div className="min-w-0">
               <p className="font-logo text-lg font-extrabold">Админ</p>
               <p className="truncate text-xs text-[var(--muted)]">@{username}</p>
@@ -168,7 +231,24 @@ export function AdminShell({
             </button>
           </div>
 
-          {/* Mobile drawer */}
+          <nav
+            className="mb-4 overflow-x-auto overscroll-x-contain pb-1 lg:hidden [-webkit-overflow-scrolling:touch]"
+            aria-label="Разделы админки"
+          >
+            <ul className="flex w-max gap-1.5">
+              {links.map((tab) => (
+                <li key={tab.id}>
+                  <TabButton
+                    tab={tab}
+                    active={tab.id === active}
+                    compact
+                    onSelect={onSelect}
+                  />
+                </li>
+              ))}
+            </ul>
+          </nav>
+
           {open ? (
             <div className="fixed inset-0 z-[800] lg:hidden" role="dialog" aria-modal="true">
               <button
@@ -192,7 +272,7 @@ export function AdminShell({
                     Закрыть
                   </button>
                 </div>
-                <nav aria-label="Разделы админки">{navList}</nav>
+                {sideNav}
               </div>
             </div>
           ) : null}

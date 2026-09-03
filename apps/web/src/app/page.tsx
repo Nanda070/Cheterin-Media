@@ -1,6 +1,7 @@
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { CarouselRail } from "@/components/carousel-rail";
 import { ContinueWatching } from "@/components/continue-watching";
+import { WeeklyChallengeCard } from "@/components/weekly-challenge-card";
 import { FriendsWatchingRail } from "@/components/friends-watching-rail";
 import { GuestMerge } from "@/components/guest-merge";
 import { HeroCarousel } from "@/components/hero-carousel";
@@ -59,6 +60,7 @@ export default async function HomePage() {
     <>
       <GuestMerge enabled={Boolean(user)} />
       <HeroCarousel items={heroItems} />
+      <WeeklyChallengeCard />
       <ContinueWatching />
       {user && streak && streak.currentStreak > 0 ? (
         <section className="page-wrap mt-6">

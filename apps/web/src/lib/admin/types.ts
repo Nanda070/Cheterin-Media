@@ -6,6 +6,7 @@ export type AdminUserRow = {
   avatarUrl: string | null;
   role: string;
   banned: boolean;
+  commentsShadowBanned?: boolean;
   bannedAt: string | null;
   createdAt: string;
 };

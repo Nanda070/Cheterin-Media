@@ -58,6 +58,7 @@ import {
   subscribeAirPlayAvailability,
 } from "@/lib/player/cast";
 import {
+  cleanupOfflineQueue,
   downloadEpisodeOffline,
   isInstalledPwa,
   isMobileViewport,
@@ -736,6 +737,10 @@ export function WatchPlayer({
       .catch(() => undefined);
     return () => ac.abort();
   }, [shikimoriId, episode]);
+
+  useEffect(() => {
+    void cleanupOfflineQueue().catch(() => undefined);
+  }, []);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
   // Also re-runs from the empty-state player switcher (resolveNonce / preferProvider).
@@ -1653,6 +1658,7 @@ export function WatchPlayer({
       if (result.ok) {
         setOfflineSaved(true);
         setDownloadHint("Серия сохранена для офлайн-просмотра.");
+        void cleanupOfflineQueue().catch(() => undefined);
       } else {
         setDownloadHint(result.reason);
       }
@@ -2942,6 +2948,33 @@ export function WatchPlayer({
           <div className="cm-seek" onPointerDown={onSeekPointerDown}>
             <div className="cm-seek-buf" style={{ width: `${bufferedPct}%` }} />
             <div className="cm-seek-fill" style={{ width: `${progressPct}%` }} />
+            {duration > 0 && hasOpeningMeta
+              ? (() => {
+                  const opEnd =
+                    openingStopOf(source?.opening) ??
+                    (crowdOpeningEnd && crowdOpeningEnd > 0 ? crowdOpeningEnd : null);
+                  if (opEnd == null || opEnd <= 0) return null;
+                  const left = Math.min(100, Math.max(0, (opEnd / duration) * 100));
+                  return (
+                    <span
+                      className="cm-seek-mark cm-seek-mark-op"
+                      style={{ left: `${left}%` }}
+                      title="Конец OP"
+                    />
+                  );
+                })()
+              : null}
+            {duration > 0 && endingStartMeta
+              ? (
+                  <span
+                    className="cm-seek-mark cm-seek-mark-ed"
+                    style={{
+                      left: `${Math.min(100, Math.max(0, (endingStartMeta / duration) * 100))}%`,
+                    }}
+                    title="Начало ED"
+                  />
+                )
+              : null}
             <div className="cm-seek-thumb" style={{ left: `${progressPct}%` }} />
           </div>
 

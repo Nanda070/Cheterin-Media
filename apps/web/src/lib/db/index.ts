@@ -1026,8 +1026,36 @@ function ensureSchema(sqlite: Database.Database) {
   addColumnIfMissing(sqlite, "users", "abuse_score", "abuse_score INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "users", "referral_code", "referral_code TEXT");
   addColumnIfMissing(sqlite, "users", "referred_by", "referred_by TEXT");
+  addColumnIfMissing(sqlite, "users", "quiet_catalog", "quiet_catalog INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "comments_shadow_banned",
+    "comments_shadow_banned INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "comments", "is_spoiler", "is_spoiler INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing(sqlite, "rooms", "visibility", "visibility TEXT NOT NULL DEFAULT 'public'");
   addColumnIfMissing(sqlite, "rooms", "roles_json", "roles_json TEXT");
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS editorial_challenges (
+      id TEXT PRIMARY KEY NOT NULL,
+      week_key TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT,
+      target_slug TEXT,
+      badge_label TEXT NOT NULL DEFAULT 'Челлендж недели',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS challenge_completions (
+      id TEXT PRIMARY KEY NOT NULL,
+      challenge_id TEXT NOT NULL REFERENCES editorial_challenges(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      UNIQUE(challenge_id, user_id)
+    );
+  `);
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS curated_collections (

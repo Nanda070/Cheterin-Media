@@ -11,6 +11,7 @@ type CommentRow = {
   username: string;
   displayName: string | null;
   timestampSeconds?: number | null;
+  isSpoiler?: boolean;
 };
 
 function formatTime(sec: number) {
@@ -18,6 +19,27 @@ function formatTime(sec: number) {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function SpoilerBody({ body }: { body: string }) {
+  const [open, setOpen] = useState(false);
+  if (open) {
+    return <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{body}</p>;
+  }
+  return (
+    <button
+      type="button"
+      className="mt-1 w-full rounded-xl border border-white/[.08] bg-white/[.03] px-3 py-3 text-left"
+      onClick={() => setOpen(true)}
+    >
+      <span className="block blur-sm select-none whitespace-pre-wrap text-sm text-[var(--muted-2)]">
+        {body}
+      </span>
+      <span className="mt-2 block text-xs font-semibold text-[var(--accent)]">
+        Спойлер — нажми, чтобы показать
+      </span>
+    </button>
+  );
 }
 
 export function EpisodeComments({
@@ -34,6 +56,7 @@ export function EpisodeComments({
   const [items, setItems] = useState<CommentRow[]>([]);
   const [body, setBody] = useState("");
   const [atTime, setAtTime] = useState(true);
+  const [spoiler, setSpoiler] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,6 +98,7 @@ export function EpisodeComments({
           slug,
           body: text,
           timestampSeconds,
+          isSpoiler: spoiler,
         }),
       });
       if (res.status === 401) {
@@ -86,6 +110,7 @@ export function EpisodeComments({
         return;
       }
       setBody("");
+      setSpoiler(false);
       await reload();
     } finally {
       setBusy(false);
@@ -118,14 +143,24 @@ export function EpisodeComments({
             maxLength={2000}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
-              <input
-                type="checkbox"
-                checked={atTime}
-                onChange={(e) => setAtTime(e.target.checked)}
-              />
-              Прикрепить текущее время
-            </label>
+            <div className="flex flex-wrap gap-4 text-sm text-[var(--muted)]">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={atTime}
+                  onChange={(e) => setAtTime(e.target.checked)}
+                />
+                Прикрепить текущее время
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={spoiler}
+                  onChange={(e) => setSpoiler(e.target.checked)}
+                />
+                Спойлер
+              </label>
+            </div>
             <button type="submit" className="btn btn-primary text-sm" disabled={busy}>
               {busy ? "…" : "Отправить"}
             </button>
@@ -147,6 +182,11 @@ export function EpisodeComments({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2">
                 <span className="font-semibold">@{c.username}</span>
+                {c.isSpoiler ? (
+                  <span className="rounded-md bg-white/[.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                    спойлер
+                  </span>
+                ) : null}
                 {typeof c.timestampSeconds === "number" && c.timestampSeconds >= 0 ? (
                   <button
                     type="button"
@@ -161,7 +201,11 @@ export function EpisodeComments({
                 <ReportButton targetType="comment" targetId={c.id} compact />
               ) : null}
             </div>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{c.body}</p>
+            {c.isSpoiler ? (
+              <SpoilerBody body={c.body} />
+            ) : (
+              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{c.body}</p>
+            )}
           </div>
         ))}
         {!items.length ? (

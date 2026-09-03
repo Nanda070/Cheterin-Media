@@ -65,6 +65,7 @@ export default async function SettingsPage({
           loginAlertsEnabled: Boolean(user.loginAlertsEnabled),
           autoWatchMinutes: user.autoWatchMinutes,
           shikimoriDailySync: Boolean(user.shikimoriDailySync),
+          quietCatalog: Boolean(user.quietCatalog),
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

@@ -1657,6 +1657,22 @@ a {
 .cm-seek:hover .cm-seek-thumb {
   transform: translate(-50%, -50%) scale(1);
 }
+.cm-seek-mark {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 2;
+}
+.cm-seek-mark-op {
+  background: color-mix(in oklab, var(--accent) 80%, white);
+}
+.cm-seek-mark-ed {
+  background: #fbbf24;
+}
 
 .cm-bar {
   display: flex;

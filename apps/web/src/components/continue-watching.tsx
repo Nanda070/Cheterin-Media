@@ -18,6 +18,7 @@ type ContinueItem = {
   episode: number;
   poster?: string | null;
   updatedAt: number;
+  listStatus?: string | null;
 };
 
 function guestToItem(g: GuestProgress): ContinueItem {
@@ -29,6 +30,22 @@ function guestToItem(g: GuestProgress): ContinueItem {
     poster: g.poster,
     updatedAt: g.updatedAt || 0,
   };
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Boost abandoned / stopped titles touched in the last 7 days. */
+function smartScore(item: ContinueItem, now: number): number {
+  const age = now - item.updatedAt;
+  const recent = age >= 0 && age < WEEK_MS;
+  const abandoned =
+    item.listStatus === "dropped" ||
+    item.listStatus === "on_hold" ||
+    item.listStatus === "paused";
+  let score = item.updatedAt;
+  if (recent && abandoned) score += WEEK_MS * 2;
+  else if (recent) score += WEEK_MS * 0.35;
+  return score;
 }
 
 /** Last 3–5 watched titles — open watch page at the saved episode. */
@@ -54,6 +71,7 @@ export function ContinueWatching() {
               episode: number;
               poster?: string | null;
               updatedAt?: string | number | Date;
+              listStatus?: string | null;
             }>;
           };
           account = (data.items || []).map((row) => ({
@@ -65,6 +83,7 @@ export function ContinueWatching() {
             updatedAt: row.updatedAt
               ? new Date(row.updatedAt).getTime() || 0
               : 0,
+            listStatus: row.listStatus ?? null,
           }));
         }
       } catch {
@@ -77,8 +96,9 @@ export function ContinueWatching() {
         if (!prev || row.updatedAt >= prev.updatedAt) byId.set(row.shikimoriId, row);
       }
 
+      const now = Date.now();
       const ranked = [...byId.values()]
-        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .sort((a, b) => smartScore(b, now) - smartScore(a, now))
         .slice(0, MAX_ITEMS);
 
       if (!cancelled) setItems(ranked);

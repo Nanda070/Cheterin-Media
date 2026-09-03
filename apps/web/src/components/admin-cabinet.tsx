@@ -16,8 +16,14 @@ import {
   type AdminThreadRow,
 } from "@/components/admin-threads-panel";
 import { AdminUsersSection } from "@/components/admin-users-section";
+import { AdminChallengePanel } from "@/components/admin-challenge-panel";
 import type { AdminAlertStrip } from "@/lib/admin/alerts";
-import { adminTabMeta, type AdminTabId } from "@/lib/admin/tabs";
+import {
+  ADMIN_LAST_TAB_KEY,
+  adminTabMeta,
+  parseAdminTab,
+  type AdminTabId,
+} from "@/lib/admin/tabs";
 
 function AdminThreadsSection() {
   const [items, setItems] = useState<AdminThreadRow[] | null>(null);
@@ -55,6 +61,7 @@ function AdminThreadsSection() {
 
 export function AdminCabinet({
   initialTab,
+  hasExplicitTab = false,
   role,
   username,
   alerts,
@@ -62,6 +69,7 @@ export function AdminCabinet({
   canManageRoles,
 }: {
   initialTab: AdminTabId;
+  hasExplicitTab?: boolean;
   role: "admin" | "moderator";
   username: string;
   alerts: AdminAlertStrip | null;
@@ -75,9 +83,30 @@ export function AdminCabinet({
     setActive(initialTab);
   }, [initialTab]);
 
+  useEffect(() => {
+    if (hasExplicitTab) return;
+    try {
+      const raw = localStorage.getItem(ADMIN_LAST_TAB_KEY);
+      if (!raw) return;
+      const remembered = parseAdminTab(raw, role === "admin");
+      if (remembered !== initialTab) {
+        setActive(remembered);
+        router.replace(`/admin?tab=${remembered}`, { scroll: false });
+      }
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const selectTab = useCallback(
     (id: AdminTabId) => {
       setActive(id);
+      try {
+        localStorage.setItem(ADMIN_LAST_TAB_KEY, id);
+      } catch {
+        /* ignore */
+      }
       router.replace(`/admin?tab=${id}`, { scroll: false });
     },
     [router],
@@ -107,6 +136,7 @@ export function AdminCabinet({
       {active === "health" ? <AdminHealthPanel /> : null}
       {active === "flags" ? <AdminFlagsPanel /> : null}
       {active === "audit" ? <AdminAuditPanel /> : null}
+      {active === "challenge" ? <AdminChallengePanel /> : null}
     </AdminShell>
   );
 }

@@ -114,6 +114,12 @@ export const users = sqliteTable("users", {
   hideCompletedCatalog: integer("hide_completed_catalog", { mode: "boolean" })
     .notNull()
     .default(false),
+  /** Quiet catalog: hide ongoings, prefer completed-leaning browse. */
+  quietCatalog: integer("quiet_catalog", { mode: "boolean" }).notNull().default(false),
+  /** Soft-mute comments: user can post, others don't see them. */
+  commentsShadowBanned: integer("comments_shadow_banned", { mode: "boolean" })
+    .notNull()
+    .default(false),
   /** Parental PIN hash for 18+ genres; null = off. */
   parentalPinHash: text("parental_pin_hash"),
   /** Guest mode — hide local history on shared PC. */
@@ -277,6 +283,8 @@ export const comments = sqliteTable("comments", {
   /** Timecode in seconds; click seeks player. */
   timestampSeconds: integer("timestamp_seconds"),
   slug: text("slug"),
+  /** Spoiler: blur until click. */
+  isSpoiler: integer("is_spoiler", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -1307,6 +1315,33 @@ export const ratingSeasons = sqliteTable("rating_seasons", {
   points: integer("points").notNull().default(0),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
+
+
+export const editorialChallenges = sqliteTable("editorial_challenges", {
+  id: text("id").primaryKey(),
+  weekKey: text("week_key").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description"),
+  targetSlug: text("target_slug"),
+  badgeLabel: text("badge_label").notNull().default("Челлендж недели"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+export const challengeCompletions = sqliteTable(
+  "challenge_completions",
+  {
+    id: text("id").primaryKey(),
+    challengeId: text("challenge_id")
+      .notNull()
+      .references(() => editorialChallenges.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("challenge_completions_unique").on(t.challengeId, t.userId)],
+);
 
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
