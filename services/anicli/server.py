@@ -217,6 +217,9 @@ def _run_fallbacks(
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
     allowed_providers: Optional[list[str]] = None,
+    year: Optional[int] = None,
+    kind: Optional[str] = None,
+    kodik_id: Optional[str] = None,
 ) -> dict[str, Any]:
     return try_fallbacks(
         title,
@@ -225,6 +228,9 @@ def _run_fallbacks(
         shikimori_id=shikimori_id,
         kinopoisk_id=kinopoisk_id,
         allowed_providers=allowed_providers,
+        year=year,
+        kind=kind,
+        kodik_id=kodik_id,
     )
 
 
@@ -448,6 +454,10 @@ def resolve(
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
     anilibria_id: Optional[int] = Query(None, ge=1),
+    kodik_id: Optional[str] = Query(
+        None,
+        description="Admin pin: Kodik id / serial id when fuzzy title search fails.",
+    ),
     kind: Optional[str] = Query(
         None,
         description="Shikimori/media kind (tv, movie, ova, …) — rejects franchise film↔TV swaps.",
@@ -663,15 +673,24 @@ def resolve(
             else pool.submit(_anilibria_episode_payload)
         )
         fb_fut = pool.submit(
-            _run_fallbacks, title, episode, title_en, shikimori_id, kinopoisk_id,
+            _run_fallbacks,
+            title,
+            episode,
+            title_en,
+            shikimori_id,
+            kinopoisk_id,
             allowed_providers,
+            year,
+            kind,
+            (kodik_id or "").strip() or None,
         )
         al = al_fut.result()
-        # First valid AniLibria HLS is enough to return; secondaries may still
-        # finish within a short window without blocking matching.
-        if al.get("sources"):
+        # Give Kodik/Alloha/Collaps real headroom even when AniLibria HLS is ready.
+        # Client resolve budget is ~15s; 2.5s previously starved Kodik on many titles.
+        fb_wait = 9.0 if al.get("sources") else None
+        if fb_wait is not None:
             try:
-                fb = fb_fut.result(timeout=2.5)
+                fb = fb_fut.result(timeout=fb_wait)
             except FuturesTimeout:
                 fb = {}
         else:
@@ -770,19 +789,20 @@ def resolve(
     if sources:
         merged = merge_provider_sources(sources, fb_sources)
         providers = ["anilibria", *[p for p in fb_providers if p != "anilibria"]]
-        return _with_episode_meta(
-            {
-                "found": True,
-                "provider": "anilibria",
-                "providers": providers,
-                "release": release_card,
-                "episode": episode,
-                "episode_title": ep_title,
-                "sources": merged,
-                "episodes_available": al_ordinals,
-                "episodes_total": episodes_total,
-            }
-        )
+        out = {
+            "found": True,
+            "provider": "anilibria",
+            "providers": providers,
+            "release": release_card,
+            "episode": episode,
+            "episode_title": ep_title,
+            "sources": merged,
+            "episodes_available": al_ordinals,
+            "episodes_total": episodes_total,
+        }
+        if isinstance(fb.get("providers_status"), dict):
+            out["providers_status"] = fb["providers_status"]
+        return _with_episode_meta(out)
 
     if fb_sources or fb.get("release"):
         out = dict(fb)

@@ -268,7 +268,10 @@ def _title_queries(*titles: Optional[str]) -> list[str]:
 
 
 # Reject weak fuzzy hits (e.g. «Адский рай» → «Адский босс» / Helluva Boss).
+# AniLibria stays strict; Kodik uses a lower floor so decent title-only hits
+# still surface as alternate players (year/kind are soft ranking, not hard reject).
 MIN_TITLE_MATCH_SCORE = 8
+KODIK_MIN_TITLE_MATCH_SCORE = int(os.getenv("KODIK_MIN_TITLE_MATCH_SCORE", "5"))
 
 _TITLE_STOPWORDS = frozenset(
     {
@@ -714,6 +717,7 @@ def _source(
     quality: int = 720,
     media_type: Optional[str] = None,
     voice: Optional[str] = None,
+    confidence: Optional[float] = None,
 ) -> dict[str, Any]:
     abs_url = _abs_url(url) or url
     kind = media_type or _media_type(abs_url)
@@ -728,6 +732,8 @@ def _source(
     if voice_label:
         out["voiceLabel"] = voice_label
         out["translation"] = voice_label
+    if confidence is not None:
+        out["confidence"] = float(confidence)
     return out
 
 
@@ -737,6 +743,7 @@ def _iframe_source(
     url: str,
     *,
     voice: Optional[str] = None,
+    confidence: Optional[float] = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "provider": provider,
@@ -749,6 +756,8 @@ def _iframe_source(
     if voice_label:
         out["voiceLabel"] = voice_label
         out["translation"] = voice_label
+    if confidence is not None:
+        out["confidence"] = float(confidence)
     return out
 
 
@@ -1475,14 +1484,67 @@ def _kodik_voice_label(item: dict[str, Any]) -> str:
     return name
 
 
-def _kodik_title_match(item: dict[str, Any], title: str, title_en: Optional[str]) -> bool:
+def _kodik_title_match(
+    item: dict[str, Any],
+    title: str,
+    title_en: Optional[str],
+    *,
+    min_score: int = KODIK_MIN_TITLE_MATCH_SCORE,
+) -> bool:
     if not (title or "").strip() and not (title_en or "").strip():
         return True
     return title_match_ok(
         [item.get("title"), item.get("title_orig")],
         title,
         title_en,
+        min_score=min_score,
     )
+
+
+def _kodik_item_year(item: dict[str, Any]) -> Optional[int]:
+    md = item.get("material_data")
+    if isinstance(md, dict):
+        for key in ("year", "anime_year", "aired_at", "released_at"):
+            raw = md.get(key)
+            if raw is None:
+                continue
+            if isinstance(raw, (int, float)):
+                y = int(raw)
+                return y if 1900 <= y <= 2100 else None
+            m = re.search(r"(19|20)\d{2}", str(raw))
+            if m:
+                return int(m.group(0))
+    for key in ("year", "anime_year"):
+        n = _int_positive(item.get(key))
+        if n and 1900 <= n <= 2100:
+            return n
+    return None
+
+
+def _kodik_item_kind(item: dict[str, Any]) -> Optional[str]:
+    raw = str(item.get("type") or item.get("content_type") or "").strip().lower()
+    if "serial" in raw or raw in {"anime-serial", "foreign-serial"}:
+        return "tv"
+    if raw in {"anime", "foreign-movie", "movie", "film"}:
+        return "movie"
+    md = item.get("material_data")
+    if isinstance(md, dict):
+        animetype = str(md.get("anime_kind") or md.get("kind") or "").strip().lower()
+        return normalize_media_kind(animetype)
+    return None
+
+
+def _kodik_match_confidence(score: int) -> float:
+    """Map title score → 0–1 confidence for player ranking (never omit on medium)."""
+    if score >= 20:
+        return 0.85
+    if score >= 14:
+        return 0.72
+    if score >= 10:
+        return 0.62
+    if score >= KODIK_MIN_TITLE_MATCH_SCORE:
+        return 0.52
+    return 0.35
 
 
 def _kodik_normalize_player_link(player_link: str) -> Optional[str]:
@@ -1678,14 +1740,17 @@ def _kodik_episode_link(
 ) -> Optional[str]:
     seasons = item.get("seasons")
     if isinstance(seasons, dict) and seasons:
-        # Never steal episode N from another season of the franchise
+        # Prefer the matching season when the title encodes one (S3 / III).
+        # Never steal ep N from another cour when a season hint is present
         # (S3 ep 10 → S1 ep 10 looks like a different anime).
         if season_hint is not None:
             hinted = seasons.get(str(season_hint)) or (
                 seasons.get(season_hint) if season_hint in seasons else None
             )
             if isinstance(hinted, dict):
-                return _kodik_season_episode_link(hinted, episode)
+                link = _kodik_season_episode_link(hinted, episode)
+                if link:
+                    return link
             # Dedicated row for this cour: usually a single "1" season map.
             if len(seasons) == 1:
                 only = next(iter(seasons.values()))
@@ -1694,7 +1759,26 @@ def _kodik_episode_link(
             return None
         s1 = seasons.get("1") or seasons.get(1)
         if isinstance(s1, dict):
-            return _kodik_season_episode_link(s1, episode)
+            link = _kodik_season_episode_link(s1, episode)
+            if link:
+                return link
+        # No season in the title: still find the episode on other season maps
+        # (multi-cour franchise rows / continuous long-runners).
+        def _season_key(key: Any) -> tuple[int, str]:
+            try:
+                return (0, f"{int(key):04d}")
+            except (TypeError, ValueError):
+                return (1, str(key))
+
+        for sk in sorted(seasons.keys(), key=_season_key):
+            if str(sk) == "1":
+                continue
+            season = seasons.get(sk)
+            if not isinstance(season, dict):
+                continue
+            link = _kodik_season_episode_link(season, episode)
+            if link:
+                return link
         return None
     # Movies / single-file rows: only the top-level player link.
     if int(episode) == 1:
@@ -1799,14 +1883,52 @@ def resolve_kodik(
     episode: int,
     title_en: Optional[str] = None,
     shikimori_id: Optional[str] = None,
+    *,
+    year: Optional[int] = None,
+    kind: Optional[str] = None,
+    kodik_id: Optional[str] = None,
 ) -> dict[str, Any]:
     if not kodik_token():
         return _empty("kodik", error="missing_token")
 
     results: list[dict[str, Any]] = []
     by_shiki = False
+    by_pin = False
     season = _season_hint(title, title_en)
-    if shikimori_id:
+    expected_kind = normalize_media_kind(kind)
+
+    pin = (kodik_id or "").strip()
+    if pin:
+        # Admin override: try as Kodik id, then as shikimori_id.
+        data = _kodik_api_get(
+            "/search?"
+            + urllib.parse.urlencode(
+                {
+                    "id": pin,
+                    "with_episodes": "true",
+                    "with_material_data": "true",
+                    "limit": "20",
+                }
+            )
+        )
+        if data:
+            batch = [r for r in (data.get("results") or []) if isinstance(r, dict)]
+            if batch:
+                results.extend(batch)
+                by_pin = True
+        if not results and pin.isdigit():
+            data = _kodik_api_get(
+                f"/search?shikimori_id={urllib.parse.quote(pin)}"
+                f"&with_episodes=true&with_material_data=true&limit=50"
+            )
+            if data:
+                batch = [r for r in (data.get("results") or []) if isinstance(r, dict)]
+                if batch:
+                    results.extend(batch)
+                    by_pin = True
+                    by_shiki = True
+
+    if not results and shikimori_id:
         data = _kodik_api_get(
             f"/search?shikimori_id={urllib.parse.quote(str(shikimori_id))}"
             f"&with_episodes=true&with_material_data=true&limit=50"
@@ -1820,23 +1942,30 @@ def resolve_kodik(
                 by_shiki = True
 
     if not results:
+        # Prefer serials for TV; still allow anime movies when kind is movie.
+        type_sets: list[str] = ["anime-serial,anime"]
+        if expected_kind == "movie":
+            type_sets = ["anime,anime-serial"]
         for q in _title_queries(title_en, title):
-            data = _kodik_api_get(
-                "/search?"
-                + urllib.parse.urlencode(
-                    {
-                        "title": q,
-                        "types": "anime-serial,anime",
-                        "with_episodes": "true",
-                        "with_material_data": "true",
-                        "limit": "30",
-                    }
+            for types in type_sets:
+                data = _kodik_api_get(
+                    "/search?"
+                    + urllib.parse.urlencode(
+                        {
+                            "title": q,
+                            "types": types,
+                            "with_episodes": "true",
+                            "with_material_data": "true",
+                            "limit": "50",
+                        }
+                    )
                 )
-            )
-            if data:
-                results.extend(
-                    [r for r in (data.get("results") or []) if isinstance(r, dict)]
-                )
+                if data:
+                    results.extend(
+                        [r for r in (data.get("results") or []) if isinstance(r, dict)]
+                    )
+                if results:
+                    break
             if results:
                 break
 
@@ -1844,9 +1973,9 @@ def resolve_kodik(
         return _empty("kodik", error=_KODIK_LAST_ERROR or "not_found")
 
     # Prefer anime-serial / anime with matching title + season.
-    # Never fall back to results[0] on a weak fuzzy hit (Helluva Boss vs Hell's Paradise).
+    # Soft year/kind bonuses — never hard-reject a decent title hit.
     picked: Optional[dict[str, Any]] = None
-    best_key = (-1, 0, 0, 0)
+    best_key = (-1, 0, 0, 0, 0, 0)
     for item in results:
         t = item.get("title") or ""
         to = item.get("title_orig") or ""
@@ -1869,21 +1998,47 @@ def resolve_kodik(
         )
         has_ep = 1 if _kodik_item_has_episode(item, episode, season_hint=season) else 0
         span = kodik_item_episodes_total(item) or 0
-        ranked = (sc, season_fit, has_ep, span)
+        year_fit = 0
+        item_year = _kodik_item_year(item)
+        if year and item_year:
+            delta = abs(int(year) - item_year)
+            if delta == 0:
+                year_fit = 2
+            elif delta <= 1:
+                year_fit = 1
+            elif delta >= 5:
+                year_fit = -1
+        kind_fit = 0
+        item_kind = _kodik_item_kind(item)
+        if expected_kind and item_kind:
+            if expected_kind == item_kind:
+                kind_fit = 1
+            elif {expected_kind, item_kind} <= {"tv", "ova", "ona"}:
+                kind_fit = 0
+            else:
+                kind_fit = -1
+        ranked = (sc, season_fit, has_ep, year_fit, kind_fit, span)
         if ranked > best_key:
             best_key = ranked
             picked = item
 
-    if by_shiki:
-        # shikimori_id is authoritative — keep all translations, but still prefer
-        # title-scoring when multiple franchise rows share an id.
+    match_score = int(best_key[0]) if picked else -1
+    confidence = _kodik_match_confidence(match_score)
+
+    if by_shiki or by_pin:
+        # shikimori_id / admin pin are authoritative — keep translations.
         candidates = list(results)
         if picked is None:
             picked = results[0]
+        confidence = max(confidence, 0.8 if by_shiki else 0.9)
     else:
-        if not picked or best_key[0] < MIN_TITLE_MATCH_SCORE:
+        if not picked or match_score < KODIK_MIN_TITLE_MATCH_SCORE:
             return _empty("kodik", error="title_mismatch")
-        matched = [r for r in results if _kodik_title_match(r, title, title_en)]
+        matched = [
+            r
+            for r in results
+            if _kodik_title_match(r, title, title_en, min_score=KODIK_MIN_TITLE_MATCH_SCORE)
+        ]
         candidates = matched or [picked]
 
     # Episode-bearing dubs first, then JP+subs — long-runners often split ranges
@@ -1937,13 +2092,17 @@ def resolve_kodik(
                     f"Kodik {voice} (iframe)",
                     ep_link,
                     voice=voice,
+                    confidence=confidence,
                 )
             )
 
         def _extract_one(pair: tuple[str, str]) -> list[dict[str, Any]]:
             voice, ep_link = pair
             try:
-                return _kodik_extract_streams(ep_link, voice=voice) or []
+                streams = _kodik_extract_streams(ep_link, voice=voice) or []
+                for s in streams:
+                    s["confidence"] = confidence
+                return streams
             except Exception:
                 return []
 
@@ -1962,6 +2121,7 @@ def resolve_kodik(
             "episode": episode,
             "sources": [],
             "error": "episode_not_found",
+            "match_score": match_score,
         }
     return {
         "found": True,
@@ -1969,6 +2129,7 @@ def resolve_kodik(
         "release": release,
         "episode": episode,
         "sources": sources,
+        "match_score": match_score,
     }
 
 
@@ -1982,6 +2143,10 @@ def try_fallbacks(
     shikimori_id: Optional[str] = None,
     kinopoisk_id: Optional[int] = None,
     allowed_providers: Optional[list[str]] = None,
+    *,
+    year: Optional[int] = None,
+    kind: Optional[str] = None,
+    kodik_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Collect secondary providers (always, not only after AniLibria miss):
@@ -1997,13 +2162,26 @@ def try_fallbacks(
     iframe_only: list[dict[str, Any]] = []
     release: Optional[dict[str, Any]] = None
     providers_hit: list[str] = []
+    providers_tried: list[str] = []
+    providers_status: dict[str, str] = {}
     episodes_total: Optional[int] = None
 
     chain: list[tuple[str, Callable[[], dict[str, Any]]]] = []
     allowed = set(p.strip().lower() for p in (allowed_providers or [])) if allowed_providers else None
     if kodik_token() and (allowed is None or "kodik" in allowed):
         chain.append(
-            ("kodik", lambda: resolve_kodik(title, episode, title_en, shikimori_id))
+            (
+                "kodik",
+                lambda: resolve_kodik(
+                    title,
+                    episode,
+                    title_en,
+                    shikimori_id,
+                    year=year,
+                    kind=kind,
+                    kodik_id=kodik_id,
+                ),
+            )
         )
     if collaps_token() and (allowed is None or "collaps" in allowed):
         chain.append(
@@ -2024,6 +2202,9 @@ def try_fallbacks(
     if chain:
         # Give Kodik-only installs enough headroom; Alloha/Collaps usually finish sooner.
         timeout = max(4.0, FALLBACK_PROVIDER_TIMEOUT)
+        if any(name == "kodik" for name, _ in chain):
+            # Kodik API + iframe seed often needs >6s; don't starve it when AL is fast.
+            timeout = max(timeout, 10.0)
         if any(name == "kodik" for name, _ in chain) and len(chain) == 1:
             timeout = max(timeout, 12.0)
         pool = ThreadPoolExecutor(max_workers=len(chain))
@@ -2035,6 +2216,7 @@ def try_fallbacks(
                     try:
                         result = fut.result()
                     except Exception:
+                        providers_status[name] = "fail"
                         continue
                     if isinstance(result, dict):
                         results_by_name[name] = result
@@ -2050,21 +2232,19 @@ def try_fallbacks(
                     if isinstance(result, dict):
                         results_by_name[name] = result
                 # Last chance: if nothing playable yet, wait briefly on Kodik alone.
+                # Also wait for Kodik when other providers returned but Kodik is still
+                # running — AniLibria-primary pages need Kodik as an alternate.
                 kodik_fut = next(
                     (f for f, n in futures.items() if n == "kodik"),
                     None,
                 )
                 if kodik_fut is not None and "kodik" not in results_by_name:
-                    if not any(
-                        (results_by_name.get(n) or {}).get("sources")
-                        for n in results_by_name
-                    ):
-                        try:
-                            result = kodik_fut.result(timeout=4.0)
-                            if isinstance(result, dict):
-                                results_by_name["kodik"] = result
-                        except Exception:
-                            pass
+                    try:
+                        result = kodik_fut.result(timeout=5.0)
+                        if isinstance(result, dict):
+                            results_by_name["kodik"] = result
+                    except Exception:
+                        providers_status["kodik"] = "timeout"
         finally:
             # Don't block resolve on slow providers past the budget.
             pool.shutdown(wait=False, cancel_futures=True)
@@ -2084,19 +2264,29 @@ def try_fallbacks(
                 release["episodes_total"] = episodes_total
 
     for name, _fn in chain:
+        providers_tried.append(name)
         result = results_by_name.get(name)
         if not result:
+            providers_status.setdefault(name, "miss")
             continue
         # Always harvest episode totals — even when this episode has no sources yet.
         _absorb_release(result)
         sources = result.get("sources") or []
         if not sources:
+            err = str(result.get("error") or "no_sources")
+            providers_status[name] = f"fail:{err}"
             continue
         providers_hit.append(name)
+        providers_status[name] = "ok"
         if _has_direct(sources):
             collected.extend(prefer_direct(sources))
         else:
             iframe_only.extend(sources)
+
+    meta = {
+        "providers_tried": providers_tried,
+        "providers_status": providers_status,
+    }
 
     if collected:
         merged = _dedupe_sources(collected)
@@ -2109,6 +2299,7 @@ def try_fallbacks(
             "sources": merged,
             "episodes_total": episodes_total,
             "fallback_of": "anilibria",
+            **meta,
         }
 
     if iframe_only:
@@ -2122,6 +2313,7 @@ def try_fallbacks(
             "sources": merged,
             "episodes_total": episodes_total,
             "fallback_of": "anilibria",
+            **meta,
         }
 
     if release and episodes_total:
@@ -2135,6 +2327,7 @@ def try_fallbacks(
             "episodes_total": episodes_total,
             "error": "episode_not_found",
             "fallback_of": "anilibria",
+            **meta,
         }
 
     return {
@@ -2144,6 +2337,7 @@ def try_fallbacks(
         "provider": "none",
         "tried": [name for name, _ in chain],
         "episodes_total": episodes_total,
+        **meta,
     }
 
 

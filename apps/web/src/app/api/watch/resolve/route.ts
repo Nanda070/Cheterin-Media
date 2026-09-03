@@ -39,6 +39,7 @@ export async function GET(req: Request) {
       ? getProviderOverride(Number(shikimoriId))
       : null;
   const pinnedAl = override?.anilibriaId || anilibriaId;
+  const pinnedKodik = override?.kodikId || null;
 
   const cacheKey = resolveCacheKey({
     title,
@@ -46,6 +47,7 @@ export async function GET(req: Request) {
     episode,
     shikimori_id: shikimoriId || "",
     anilibria_id: pinnedAl || "",
+    kodik_id: pinnedKodik || "",
     kind: kind || "",
     year: year != null && Number.isFinite(year) ? year : "",
     skip_anilibria: skipAnilibria ? "true" : "",
@@ -81,6 +83,7 @@ export async function GET(req: Request) {
       episode,
       shikimoriId: shikimoriId || undefined,
       anilibriaId: pinnedAl || undefined,
+      kodikId: pinnedKodik || undefined,
       kind: kind || undefined,
       year: year != null && Number.isFinite(year) ? year : undefined,
       skipAnilibria,
@@ -94,6 +97,17 @@ export async function GET(req: Request) {
     payload = {
       found: resolved.found,
       sources: toWatchSources(resolved.sources || []).sort((a, b) => {
+        // Keep provider preference (AniLibria > Kodik > …) ahead of raw confidence
+        // so medium-confidence Kodik still appears as an alternate, not omitted.
+        const order: Record<string, number> = {
+          anilibria: 0,
+          kodik: 1,
+          collaps: 2,
+          alloha: 3,
+        };
+        const pa = order[a.provider] ?? 9;
+        const pb = order[b.provider] ?? 9;
+        if (pa !== pb) return pa - pb;
         const ac = a.confidence ?? 0.5;
         const bc = b.confidence ?? 0.5;
         if (Math.abs(bc - ac) > 0.05) return bc - ac;
@@ -105,6 +119,8 @@ export async function GET(req: Request) {
         resolved.episodes_total || 0,
       ),
       error: resolved.error || null,
+      providers: resolved.providers || undefined,
+      providers_status: resolved.providers_status || undefined,
     };
   } catch {
     metricStatus = 502;
@@ -118,12 +134,28 @@ export async function GET(req: Request) {
   }
 
   const sidNum = shikimoriId && Number(shikimoriId) > 0 ? Number(shikimoriId) : null;
-  const primaryProvider =
-    Array.isArray(payload.sources) && payload.sources[0]
-      ? (payload.sources[0] as { provider?: string }).provider
+  const sourceList = Array.isArray(payload.sources) ? payload.sources : [];
+  const hasKodik = sourceList.some(
+    (s) => (s as { provider?: string }).provider === "kodik",
+  );
+  const statusMap =
+    payload.providers_status && typeof payload.providers_status === "object"
+      ? (payload.providers_status as Record<string, string>)
       : null;
+  const kodikStatus = statusMap?.kodik;
+  const primaryProvider =
+    sourceList[0] != null
+      ? (sourceList[0] as { provider?: string }).provider
+      : null;
+  // Prefer recording kodik ok/fail when that provider was attempted.
+  const metricProvider =
+    kodikStatus === "ok" || hasKodik
+      ? "kodik"
+      : kodikStatus && kodikStatus !== "ok"
+        ? `kodik:${kodikStatus}`
+        : primaryProvider;
   recordResolveMetric(Date.now() - started, metricStatus, {
-    provider: primaryProvider,
+    provider: metricProvider,
     shikimoriId: sidNum,
   });
   try {

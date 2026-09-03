@@ -30,6 +30,8 @@ export type AnicliSource = {
 export type AnicliResolve = {
   found: boolean;
   provider?: StreamProvider | "none";
+  providers?: StreamProvider[];
+  providers_status?: Record<string, string>;
   fallback_of?: string;
   release?: {
     id: number;
@@ -286,6 +288,8 @@ export async function resolveEpisodeSources(params: {
   kinopoiskId?: string | number | null;
   /** Prefer strict AniLibria release id over fuzzy title search. */
   anilibriaId?: string | number | null;
+  /** Admin pin: Kodik title/serial id when fuzzy search fails. */
+  kodikId?: string | number | null;
   /** SSR already loaded AniLibria by id — only collect secondary providers. */
   skipAnilibria?: boolean;
   /** Shikimori/media kind — rejects franchise movie↔TV swaps on AniLibria. */
@@ -308,6 +312,9 @@ export async function resolveEpisodeSources(params: {
   }
   if (params.anilibriaId != null && String(params.anilibriaId)) {
     q.set("anilibria_id", String(params.anilibriaId));
+  }
+  if (params.kodikId != null && String(params.kodikId).trim()) {
+    q.set("kodik_id", String(params.kodikId).trim());
   }
   if (params.kind) q.set("kind", String(params.kind));
   if (params.year != null && Number.isFinite(Number(params.year))) {

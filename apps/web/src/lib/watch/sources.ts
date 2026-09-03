@@ -58,7 +58,7 @@ export function toWatchSources(list: AnicliSource[]): WatchSource[] {
         : s.provider === "anilibria"
           ? 0.9
           : s.provider === "kodik"
-            ? 0.45
+            ? 0.62
             : 0.7,
   }));
 }
