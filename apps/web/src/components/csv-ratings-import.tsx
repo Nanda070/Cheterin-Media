@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SettingsCard } from "@/components/settings-ui";
 
 export function CsvRatingsImport({
   onFeedback,
@@ -32,17 +33,16 @@ export function CsvRatingsImport({
   }
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Импорт оценок CSV
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
+    <SettingsCard
+      title="Импорт оценок CSV"
+      description={
+        <>
           Колонки: <code className="text-xs">shikimori_id,score</code> или{" "}
           <code className="text-xs">slug,score</code> (1–10).
-        </p>
-      </div>
-      <label className="btn btn-primary inline-flex !rounded-xl text-sm">
+        </>
+      }
+    >
+      <label className="btn btn-primary flex w-full !rounded-xl !px-4 !py-2.5 text-sm">
         {busy ? "…" : "Выбрать CSV"}
         <input
           type="file"
@@ -56,6 +56,6 @@ export function CsvRatingsImport({
           }}
         />
       </label>
-    </div>
+    </SettingsCard>
   );
 }

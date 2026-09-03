@@ -45,6 +45,14 @@ import {
   SETTINGS_TABS,
   type SettingsTabId,
 } from "@/lib/settings/tabs";
+import {
+  SettingsActionButton,
+  SettingsActionLink,
+  SettingsActionStack,
+  SettingsCard,
+  SettingsRow,
+  SETTINGS_CARD,
+} from "@/components/settings-ui";
 
 export { SETTINGS_TABS, parseSettingsTab, type SettingsTabId } from "@/lib/settings/tabs";
 
@@ -490,7 +498,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 {avatarErr ? <p className="text-sm text-[var(--danger)]">{avatarErr}</p> : null}
               </div>
             </div>
-            <form action={profileAction} className="space-y-6">
+            <form action={profileAction} className={`${SETTINGS_CARD} space-y-5`}>
               <label className="block space-y-2 text-sm">
                 <FieldLabel>Отображаемое имя</FieldLabel>
                 <input className="input" name="displayName" defaultValue={user.displayName || user.username} maxLength={48} />
@@ -503,7 +511,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 <FieldLabel>Аватар по URL (опционально)</FieldLabel>
                 <input className="input" name="avatarUrl" defaultValue={localAvatar?.startsWith("http") ? localAvatar : ""} placeholder="https://…" />
               </label>
-              <button type="submit" className="btn btn-primary !rounded-xl !px-5" disabled={profilePending}>
+              <button type="submit" className="btn btn-primary w-full !rounded-xl !px-5" disabled={profilePending}>
                 {profilePending ? "Сохранение…" : "Сохранить"}
               </button>
             </form>
@@ -694,37 +702,47 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "lists" ? (
           <section>
             <SectionHead title="Списки">Категории, Shikimori, экспорт и импорт оценок.</SectionHead>
-            <div className="mb-6">
-              <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
-              <p className="mt-3 text-center text-xs text-[var(--muted)]">
-                Полный JSON: профиль, прогресс, списки, комментарии, уведомления
-              </p>
-            </div>
-            <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
-              <ShikimoriImport
-                initialUsername={user.shikimoriUsername}
-                oauthConfigured={user.shikimoriOAuthConfigured}
-                oauthLinked={user.shikimoriOAuthLinked}
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
-              <SettingsSecurityExtras
-                initial={{
-                  backupEmail: user.backupEmail ?? null,
-                  loginAlertsEnabled: user.loginAlertsEnabled !== false,
-                  autoWatchMinutes: user.autoWatchMinutes ?? null,
-                  shikimoriDailySync: Boolean(user.shikimoriDailySync),
-                }}
-                blocks={["shikimoriSync"]}
-                onFeedback={(message, error) => setFeedback({ message, error })}
-              />
-              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-                <p className="mb-4 text-[13px] font-medium tracking-wide text-[var(--muted)]">Экспорт списков</p>
+            <div className="space-y-5">
+              <SettingsCard
+                title="Архив аккаунта"
+                description="Полный JSON: профиль, прогресс, списки, комментарии, уведомления"
+              >
+                <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
+              </SettingsCard>
+              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
+                <ShikimoriImport
+                  initialUsername={user.shikimoriUsername}
+                  oauthConfigured={user.shikimoriOAuthConfigured}
+                  oauthLinked={user.shikimoriOAuthLinked}
+                  onFeedback={(message, error) => setFeedback({ message, error })}
+                />
+                <SettingsSecurityExtras
+                  initial={{
+                    backupEmail: user.backupEmail ?? null,
+                    loginAlertsEnabled: user.loginAlertsEnabled !== false,
+                    autoWatchMinutes: user.autoWatchMinutes ?? null,
+                    shikimoriDailySync: Boolean(user.shikimoriDailySync),
+                  }}
+                  blocks={["shikimoriSync"]}
+                  onFeedback={(message, error) => setFeedback({ message, error })}
+                />
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
                 <ListExportButtons />
+                <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
               </div>
-              <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
-              <div className="rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-                <CategoriesManager showDefaults showCategories />
-              </div>
+              <SettingsCard
+                title="Стандартные списки"
+                description="Скрыть вкладки в «Мой список». Аниме в списках остаются — только навигация."
+              >
+                <CategoriesManager showDefaults showCategories={false} hideTitles />
+              </SettingsCard>
+              <SettingsCard
+                title="Мои списки"
+                description="Свои подборки аниме. Публичные видны на профиле."
+              >
+                <CategoriesManager showDefaults={false} showCategories hideTitles />
+              </SettingsCard>
               <SettingsMegaPanel sections={["lists"]} />
               <SupportTicketForm />
             </div>
@@ -734,42 +752,58 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "links" ? (
           <section>
             <SectionHead title="Привязки">Внешние аккаунты и каналы серий.</SectionHead>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
-                <p className="flex items-center gap-3 text-sm text-[var(--muted)]">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch lg:gap-6">
+              <div className={`${SETTINGS_CARD} flex h-full flex-col gap-5`}>
+                <div className="flex items-center gap-3">
                   <ServiceMark service="discord" />
-                  <span>
-                    Discord:{" "}
-                    {user.discordId ? <span className="text-[var(--success)]">привязан</span> : <span className="text-[var(--muted-2)]">не привязан</span>}
-                  </span>
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <a href="/api/auth/discord" className="btn btn-primary !rounded-xl !px-5 text-sm">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--muted-2)]">Discord</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {user.discordId ? (
+                        <span className="text-[var(--success)]">привязан</span>
+                      ) : (
+                        "не привязан"
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <SettingsActionStack>
+                  <SettingsActionLink href="/api/auth/discord">
                     {user.discordId ? "Перепривязать" : "Привязать Discord"}
-                  </a>
+                  </SettingsActionLink>
                   {user.discordId ? (
-                    <form action={async () => { await unlinkDiscordAction(); router.refresh(); }}>
-                      <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">Отвязать</button>
+                    <form
+                      className="w-full"
+                      action={async () => {
+                        await unlinkDiscordAction();
+                        router.refresh();
+                      }}
+                    >
+                      <SettingsActionButton variant="ghost" type="submit">
+                        Отвязать
+                      </SettingsActionButton>
                     </form>
                   ) : null}
-                </div>
+                </SettingsActionStack>
               </div>
-              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
-                <p className="flex items-center gap-3 text-sm text-[var(--muted)]">
+              <div className={`${SETTINGS_CARD} flex h-full flex-col gap-5`}>
+                <div className="flex items-center gap-3">
                   <ServiceMark service="telegram" />
-                  <span>
-                    Telegram:{" "}
-                    {user.telegramId ? (
-                      <span className="text-[var(--success)]">привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}</span>
-                    ) : (
-                      <span className="text-[var(--muted-2)]">не привязан</span>
-                    )}
-                  </span>
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className="btn btn-primary !rounded-xl !px-5 text-sm"
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--muted-2)]">Telegram</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {user.telegramId ? (
+                        <span className="text-[var(--success)]">
+                          привязан{user.telegramUsername ? ` · @${user.telegramUsername}` : ""}
+                        </span>
+                      ) : (
+                        "не привязан"
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <SettingsActionStack>
+                  <SettingsActionButton
                     onClick={async () => {
                       const result = await createTelegramLinkAction();
                       if (result.deepLink) {
@@ -777,99 +811,142 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                         router.refresh();
                         return;
                       }
-                      setFeedback({ message: result.error || "Не удалось создать ссылку", error: true });
+                      setFeedback({
+                        message: result.error || "Не удалось создать ссылку",
+                        error: true,
+                      });
                     }}
                   >
                     {user.telegramId ? "Перепривязать" : "Привязать Telegram"}
-                  </button>
+                  </SettingsActionButton>
                   {user.telegramId ? (
-                    <form action={async () => { await unlinkTelegramAction(); router.refresh(); }}>
-                      <button type="submit" className="btn btn-ghost !rounded-xl !px-5 text-sm">Отвязать</button>
+                    <form
+                      className="w-full"
+                      action={async () => {
+                        await unlinkTelegramAction();
+                        router.refresh();
+                      }}
+                    >
+                      <SettingsActionButton variant="ghost" type="submit">
+                        Отвязать
+                      </SettingsActionButton>
                     </form>
                   ) : null}
+                </SettingsActionStack>
+              </div>
+              <div className={`${SETTINGS_CARD} flex h-full flex-col gap-5 sm:col-span-2 lg:col-span-1`}>
+                <div className="flex items-center gap-3">
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/[.08] text-xs font-bold text-white"
+                    aria-hidden
+                  >
+                    S
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--muted-2)]">Shikimori</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {user.shikimoriOAuthLinked || user.shikimoriUsername ? (
+                        <span className="text-[var(--success)]">
+                          {user.shikimoriOAuthLinked
+                            ? "OAuth"
+                            : user.shikimoriUsername
+                              ? `@${user.shikimoriUsername}`
+                              : "указан"}
+                        </span>
+                      ) : (
+                        "не привязан"
+                      )}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-col gap-5 rounded-2xl border border-white/[.07] bg-white/[.02] p-6">
-                <p className="text-sm text-[var(--muted)]">
-                  Shikimori:{" "}
-                  {user.shikimoriOAuthLinked || user.shikimoriUsername ? (
-                    <span className="text-[var(--success)]">
-                      {user.shikimoriOAuthLinked ? "OAuth" : user.shikimoriUsername ? `@${user.shikimoriUsername}` : "указан"}
-                    </span>
-                  ) : (
-                    <span className="text-[var(--muted-2)]">не привязан</span>
-                  )}
+                <p className="text-xs leading-relaxed text-[var(--muted)]">
+                  Импорт и расписание sync — во вкладке «Списки».
                 </p>
-                <p className="text-xs text-[var(--muted)]">Импорт и расписание sync — во вкладке «Списки».</p>
-                {user.shikimoriOAuthConfigured ? (
-                  <a href="/api/auth/shikimori" className="btn btn-primary !rounded-xl !px-5 text-sm">
-                    {user.shikimoriOAuthLinked ? "Перепривязать" : "Привязать Shikimori"}
-                  </a>
-                ) : (
-                  <Link href="/settings?tab=lists" className="btn btn-ghost !rounded-xl !px-5 text-sm">Указать username</Link>
-                )}
+                <SettingsActionStack>
+                  {user.shikimoriOAuthConfigured ? (
+                    <SettingsActionLink href="/api/auth/shikimori">
+                      {user.shikimoriOAuthLinked ? "Перепривязать" : "Привязать Shikimori"}
+                    </SettingsActionLink>
+                  ) : (
+                    <Link
+                      href="/settings?tab=lists"
+                      className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
+                    >
+                      Указать username
+                    </Link>
+                  )}
+                </SettingsActionStack>
               </div>
             </div>
-            <div className="mt-6 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
-              <p className="text-sm font-medium">Уведомления о новых сериях</p>
-              <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
-                Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В планах».
-              </p>
-              <div className="mt-5 grid gap-3 sm:grid-cols-3 sm:gap-4">
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
-                  <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
-                  <Toggle
-                    checked={user.discordEpisodeNotifications}
-                    disabled={!user.discordId}
-                    onChange={async (checked) => {
-                      await updateDiscordEpisodeNotificationsAction(checked);
-                      setFeedback({ message: "Настройки Discord обновлены" });
-                      router.refresh();
-                    }}
-                  />
-                  Discord
-                </label>
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
-                  <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
-                  <Toggle
-                    checked={user.telegramEpisodeNotifications}
-                    disabled={!user.telegramId}
-                    onChange={async (checked) => {
-                      await updateTelegramEpisodeNotificationsAction(checked);
-                      setFeedback({ message: "Настройки Telegram обновлены" });
-                      router.refresh();
-                    }}
-                  />
-                  Telegram
-                </label>
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] px-4 py-4 text-sm text-[var(--muted)]">
-                  <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
-                  <Toggle
-                    checked={user.browserEpisodeNotifications}
-                    onChange={async (enabled) => {
-                      if (enabled && typeof window !== "undefined" && "Notification" in window) {
-                        const perm = await Notification.requestPermission();
-                        if (perm !== "granted") {
-                          router.refresh();
-                          return;
+            <SettingsCard
+              className="mt-6"
+              title="Уведомления о новых сериях"
+              description="Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В планах»."
+            >
+              <div className="space-y-2.5">
+                <SettingsRow
+                  label="Discord"
+                  hint={!user.discordId ? "Сначала привяжите аккаунт" : undefined}
+                >
+                  <div className="flex items-center gap-3">
+                    <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
+                    <Toggle
+                      checked={user.discordEpisodeNotifications}
+                      disabled={!user.discordId}
+                      onChange={async (checked) => {
+                        await updateDiscordEpisodeNotificationsAction(checked);
+                        setFeedback({ message: "Настройки Discord обновлены" });
+                        router.refresh();
+                      }}
+                    />
+                  </div>
+                </SettingsRow>
+                <SettingsRow
+                  label="Telegram"
+                  hint={!user.telegramId ? "Сначала привяжите аккаунт" : undefined}
+                >
+                  <div className="flex items-center gap-3">
+                    <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
+                    <Toggle
+                      checked={user.telegramEpisodeNotifications}
+                      disabled={!user.telegramId}
+                      onChange={async (checked) => {
+                        await updateTelegramEpisodeNotificationsAction(checked);
+                        setFeedback({ message: "Настройки Telegram обновлены" });
+                        router.refresh();
+                      }}
+                    />
+                  </div>
+                </SettingsRow>
+                <SettingsRow label="Браузер">
+                  <div className="flex items-center gap-3">
+                    <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
+                    <Toggle
+                      checked={user.browserEpisodeNotifications}
+                      onChange={async (enabled) => {
+                        if (enabled && typeof window !== "undefined" && "Notification" in window) {
+                          const perm = await Notification.requestPermission();
+                          if (perm !== "granted") {
+                            router.refresh();
+                            return;
+                          }
                         }
-                      }
-                      await updateBrowserEpisodeNotificationsAction(enabled);
-                      setFeedback({ message: "Настройки браузерных уведомлений обновлены" });
-                      router.refresh();
-                    }}
-                  />
-                  Браузер
-                </label>
+                        await updateBrowserEpisodeNotificationsAction(enabled);
+                        setFeedback({ message: "Настройки браузерных уведомлений обновлены" });
+                        router.refresh();
+                      }}
+                    />
+                  </div>
+                </SettingsRow>
               </div>
-            </div>
+            </SettingsCard>
           </section>
         ) : null}
 
         {activeTab === "notifications" ? (
           <section>
             <SectionHead title="Уведомления">Дайджест, тихие часы и каналы серий.</SectionHead>
-            <div className="space-y-6">
+            <div className="space-y-5">
               <SettingsDigestTile
                 notifyDigestEnabled={Boolean(user.notifyDigestEnabled)}
                 notifyQuietStartMin={user.notifyQuietStartMin ?? null}
@@ -879,15 +956,17 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 browserOn={user.browserEpisodeNotifications}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
-              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
-                <p className="text-sm font-medium">Напоминания о брошенных</p>
-                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-                  Сервер периодически напоминает о тайтлах без прогресса. Каналы — во вкладке «Привязки».
-                </p>
-                <Link href="/settings?tab=links" className="mt-4 inline-flex text-sm font-semibold text-[var(--accent)] hover:underline">
+              <SettingsCard
+                title="Напоминания о брошенных"
+                description="Сервер периодически напоминает о тайтлах без прогресса. Каналы — во вкладке «Привязки»."
+              >
+                <Link
+                  href="/settings?tab=links"
+                  className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
+                >
                   Каналы серий →
                 </Link>
-              </div>
+              </SettingsCard>
               <SettingsMegaPanel sections={["extras"]} />
             </div>
           </section>
@@ -917,7 +996,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
         {activeTab === "privacy" ? (
           <section>
             <SectionHead title="Приватность">Кто видит активность и дополнительные профили.</SectionHead>
-            <div className="grid gap-5 lg:grid-cols-2 lg:gap-6">
+            <div className="grid items-stretch gap-5 lg:grid-cols-2 lg:gap-6">
               <PrivacySettings initial={user.activityVisible} onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsMegaPanel sections={["privacy"]} />
             </div>

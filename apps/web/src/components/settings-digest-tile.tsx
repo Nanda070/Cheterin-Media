@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SettingsCard, SettingsRow } from "@/components/settings-ui";
 
 function minutesToTime(min: number | null | undefined): string {
   if (min == null || !Number.isFinite(min)) return "";
@@ -78,32 +79,26 @@ export function SettingsDigestTile({
   ];
 
   return (
-    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-[var(--muted-2)]">Дайджест уведомлений</p>
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
-            Вместо мгновенных пушей — сводка. Тихие часы по МСК.
-          </p>
-        </div>
-        <label className="inline-flex cursor-pointer items-center gap-3 text-sm text-[var(--muted)]">
-          <input
-            type="checkbox"
-            role="switch"
-            className="h-5 w-9 cursor-pointer appearance-none rounded-full bg-white/15 p-0.5 transition checked:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 after:block after:h-4 after:w-4 after:rounded-full after:bg-white after:transition checked:after:translate-x-4"
-            checked={digest}
-            disabled={busy}
-            onChange={async (e) => {
-              const next = e.target.checked;
-              const ok = await save({ notifyDigestEnabled: next });
-              if (ok) setDigest(next);
-            }}
-          />
-          {digest ? "Вкл" : "Выкл"}
-        </label>
-      </div>
+    <SettingsCard
+      title="Дайджест уведомлений"
+      description="Вместо мгновенных пушей — сводка. Тихие часы по МСК."
+    >
+      <SettingsRow label="Дайджест" hint={digest ? "Включён" : "Выключен"}>
+        <input
+          type="checkbox"
+          role="switch"
+          className="h-5 w-9 cursor-pointer appearance-none rounded-full bg-white/15 p-0.5 transition checked:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 after:block after:h-4 after:w-4 after:rounded-full after:bg-white after:transition checked:after:translate-x-4"
+          checked={digest}
+          disabled={busy}
+          onChange={async (e) => {
+            const next = e.target.checked;
+            const ok = await save({ notifyDigestEnabled: next });
+            if (ok) setDigest(next);
+          }}
+        />
+      </SettingsRow>
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2">
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Тихие часы · начало
@@ -148,21 +143,21 @@ export function SettingsDigestTile({
         </label>
       </div>
 
-      <p className="mt-6 text-[13px] font-medium tracking-wide text-[var(--muted)]">Каналы</p>
-      <ul className="mt-3 flex flex-wrap gap-3">
+      <p className="mt-5 text-[13px] font-medium tracking-wide text-[var(--muted)]">Каналы</p>
+      <ul className="mt-3 space-y-2">
         {channels.map((ch) => (
-          <li
-            key={ch.label}
-            className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
-              ch.on
-                ? "bg-white/[.06] text-[var(--muted-2)]"
-                : "bg-white/[.02] text-[var(--muted)]/70"
-            }`}
-          >
-            {ch.label}: {ch.on ? "вкл" : "выкл"}
+          <li key={ch.label}>
+            <SettingsRow label={ch.label} hint={ch.on ? "вкл" : "выкл"}>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  ch.on ? "bg-[var(--success)]" : "bg-white/25"
+                }`}
+                aria-hidden
+              />
+            </SettingsRow>
           </li>
         ))}
       </ul>
-    </div>
+    </SettingsCard>
   );
 }

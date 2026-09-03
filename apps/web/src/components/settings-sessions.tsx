@@ -114,18 +114,18 @@ export function SettingsSessions({ onFeedback }: Props) {
   }
 
   return (
-    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
+    <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <p className="font-logo text-lg font-bold text-[var(--muted-2)]">Устройства</p>
-          <p className="text-xs leading-relaxed text-[var(--muted)]">
+        <div className="space-y-1.5">
+          <p className="text-sm font-semibold tracking-wide text-[var(--muted-2)]">Устройства</p>
+          <p className="text-sm leading-relaxed text-[var(--muted)]">
             Активные сессии входа. Можно завершить чужие или выйти везде.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="grid w-full gap-2.5 sm:w-auto sm:min-w-[12rem] sm:grid-cols-1">
           <button
             type="button"
-            className="btn btn-ghost !rounded-xl !px-4 !py-2 text-sm"
+            className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
             disabled={busy || loading}
             onClick={() => void logoutEverywhere(false)}
           >
@@ -133,7 +133,7 @@ export function SettingsSessions({ onFeedback }: Props) {
           </button>
           <button
             type="button"
-            className="btn btn-ghost !rounded-xl !px-4 !py-2 text-sm text-[var(--danger)]"
+            className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm text-[var(--danger)]"
             disabled={busy || loading}
             onClick={() => void logoutEverywhere(true)}
             title="Завершить и эту сессию"

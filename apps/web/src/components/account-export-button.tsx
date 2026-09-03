@@ -46,7 +46,7 @@ export function AccountExportButton({ onFeedback }: Props) {
       type="button"
       disabled={busy}
       onClick={() => void downloadAll()}
-      className="btn btn-primary w-full !rounded-2xl !px-5 !py-4 text-base font-bold tracking-wide"
+      className="btn btn-primary w-full !rounded-xl !px-4 !py-2.5 text-sm"
     >
       {busy ? "Готовим файл…" : "Скачать всё обо мне"}
     </button>

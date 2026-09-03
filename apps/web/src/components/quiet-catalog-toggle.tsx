@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SettingsCard, SettingsChoice } from "@/components/settings-ui";
 
 export function QuietCatalogToggle({
   initial,
@@ -35,27 +36,24 @@ export function QuietCatalogToggle({
   }
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Тихий каталог
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Скрывает онгоинги и смещает акцент на завершённые тайтлы.
-        </p>
+    <SettingsCard
+      title="Тихий каталог"
+      description="Скрывает онгоинги и смещает акцент на завершённые тайтлы."
+    >
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+        <SettingsChoice
+          active={!on}
+          label="Выключен"
+          disabled={busy}
+          onClick={() => void save(false)}
+        />
+        <SettingsChoice
+          active={on}
+          label="Включён"
+          disabled={busy}
+          onClick={() => void save(true)}
+        />
       </div>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void save(!on)}
-        className={`min-h-14 w-fit rounded-xl border px-5 py-4 text-sm font-semibold transition ${
-          on
-            ? "border-[var(--accent)] bg-[var(--accent)]/18 text-white shadow-[inset_0_0_0_1px_rgba(225,29,72,0.35)]"
-            : "border-white/[.08] bg-white/[.03] text-[var(--muted)] hover:border-white/[.14] hover:bg-white/[.06]"
-        }`}
-      >
-        {on ? "Включён" : "Выключен"}
-      </button>
-    </div>
+    </SettingsCard>
   );
 }

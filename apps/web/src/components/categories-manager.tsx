@@ -214,7 +214,7 @@ export function CategoriesManager({
   const both = showDefaults && showCategories;
 
   return (
-    <section className="space-y-8">
+    <section className={hideTitles ? "space-y-5" : "space-y-8"}>
       <PromptDialog
         open={Boolean(renameTarget)}
         title="Переименовать категорию"
@@ -323,7 +323,7 @@ export function CategoriesManager({
         ) : null}
 
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[200px] flex-1 space-y-1.5 text-sm">
+          <label className="min-w-0 flex-1 space-y-2 text-sm">
             <span className="text-[var(--muted)]">Название</span>
             <input
               className="input"
@@ -333,7 +333,7 @@ export function CategoriesManager({
               placeholder="Например: Иссекай"
             />
           </label>
-          <label className="flex items-center gap-2 pb-2 text-sm text-[var(--muted)]">
+          <label className="flex items-center gap-2 pb-2.5 text-sm text-[var(--muted)]">
             <input
               type="checkbox"
               checked={isPublic}
@@ -344,7 +344,7 @@ export function CategoriesManager({
           </label>
           <button
             type="button"
-            className="btn btn-primary !rounded-xl"
+            className="btn btn-primary !rounded-xl !px-4 !py-2.5 text-sm"
             disabled={busy || !name.trim()}
             onClick={() => void createCategory()}
           >

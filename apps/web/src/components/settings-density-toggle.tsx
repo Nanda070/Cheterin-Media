@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SettingsCard, SettingsChoice } from "@/components/settings-ui";
 
 type Props = {
   initial: "compact" | "comfort" | string;
@@ -35,41 +36,24 @@ export function SettingsDensityToggle({ initial, onFeedback }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Плотность интерфейса
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Компактнее отступы или привычный комфорт
-        </p>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-        <button
-          type="button"
+    <SettingsCard
+      title="Плотность интерфейса"
+      description="Компактнее отступы или привычный комфорт"
+    >
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+        <SettingsChoice
+          active={value === "comfort"}
+          label="Комфорт"
           disabled={busy}
           onClick={() => void save("comfort")}
-          className={`min-h-14 rounded-xl border px-4 py-4 text-sm font-semibold transition ${
-            value === "comfort"
-              ? "border-[var(--accent)] bg-[var(--accent)]/18 text-white shadow-[inset_0_0_0_1px_rgba(225,29,72,0.35)]"
-              : "border-white/[.08] bg-white/[.03] text-[var(--muted)] hover:border-white/[.14] hover:bg-white/[.06]"
-          }`}
-        >
-          Комфорт
-        </button>
-        <button
-          type="button"
+        />
+        <SettingsChoice
+          active={value === "compact"}
+          label="Компакт"
           disabled={busy}
           onClick={() => void save("compact")}
-          className={`min-h-14 rounded-xl border px-4 py-4 text-sm font-semibold transition ${
-            value === "compact"
-              ? "border-[var(--accent)] bg-[var(--accent)]/18 text-white shadow-[inset_0_0_0_1px_rgba(225,29,72,0.35)]"
-              : "border-white/[.08] bg-white/[.03] text-[var(--muted)] hover:border-white/[.14] hover:bg-white/[.06]"
-          }`}
-        >
-          Компакт
-        </button>
+        />
       </div>
-    </div>
+    </SettingsCard>
   );
 }

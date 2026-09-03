@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SettingsActionButton, SettingsCard } from "@/components/settings-ui";
 
 type Props = {
   initial: {
@@ -153,15 +154,12 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
   }
 
   return (
-    <div className="mt-10 rounded-2xl border border-white/[.07] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="font-logo text-lg font-bold text-[var(--muted-2)]">Профиль публичный</p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Закреплённый тайтл, цитата, акцент и баннер на странице профиля.
-        </p>
-      </div>
-
-      <div className="mt-6 space-y-5">
+    <div className="mt-8">
+      <SettingsCard
+        title="Профиль публичный"
+        description="Закреплённый тайтл, цитата, акцент и баннер на странице профиля."
+      >
+        <div className="space-y-5">
         <label className="block space-y-2 text-sm">
           <span className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
             Закреплённая цитата
@@ -238,10 +236,10 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
               e.target.value = "";
             }}
           />
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <button
               type="button"
-              className="btn btn-ghost !rounded-xl !px-4 !py-2.5 text-sm"
+              className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
               disabled={bannerBusy}
               onClick={() => bannerRef.current?.click()}
             >
@@ -250,7 +248,7 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
             {bannerUrl ? (
               <button
                 type="button"
-                className="btn btn-ghost !rounded-xl !px-4 !py-2.5 text-sm"
+                className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
                 disabled={bannerBusy}
                 onClick={() => void clearBanner()}
               >
@@ -325,18 +323,14 @@ export function PublicProfileSettings({ initial, onFeedback }: Props) {
           </label>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary !rounded-xl !px-5"
-          disabled={busy}
-          onClick={() => void save()}
-        >
+        <SettingsActionButton disabled={busy} onClick={() => void save()}>
           {busy ? "Сохранение…" : "Сохранить публичный профиль"}
-        </button>
+        </SettingsActionButton>
 
         {msg ? <p className="text-sm text-[var(--success)]">{msg}</p> : null}
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-      </div>
+        </div>
+      </SettingsCard>
     </div>
   );
 }

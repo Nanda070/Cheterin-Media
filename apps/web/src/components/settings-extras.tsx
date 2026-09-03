@@ -7,6 +7,7 @@ import {
   type PlayerKeyAction,
   type PlayerKeybinds,
 } from "@/lib/player/keybinds";
+import { SettingsActionButton, SettingsCard } from "@/components/settings-ui";
 
 export function SettingsPlayerKeybinds({
   onFeedback,
@@ -50,18 +51,13 @@ export function SettingsPlayerKeybinds({
   const actions = Object.keys(KEYBIND_LABELS) as PlayerKeyAction[];
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Горячие клавиши плеера
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Через запятую: Space, k, ArrowLeft…
-        </p>
-      </div>
+    <SettingsCard
+      title="Горячие клавиши плеера"
+      description="Через запятую: Space, k, ArrowLeft…"
+    >
       <div className="space-y-3">
         {actions.map((action) => (
-          <label key={action} className="flex flex-wrap items-center gap-3 text-sm">
+          <label key={action} className="flex flex-col gap-2 text-sm sm:flex-row sm:items-center sm:gap-3">
             <span className="min-w-[9rem] text-[var(--muted-2)]">{KEYBIND_LABELS[action]}</span>
             <input
               className="input flex-1 font-mono text-xs"
@@ -71,15 +67,12 @@ export function SettingsPlayerKeybinds({
           </label>
         ))}
       </div>
-      <button
-        type="button"
-        className="btn btn-primary !rounded-xl text-sm"
-        disabled={busy}
-        onClick={() => void save()}
-      >
-        {busy ? "…" : "Сохранить клавиши"}
-      </button>
-    </div>
+      <div className="mt-5">
+        <SettingsActionButton disabled={busy} onClick={() => void save()}>
+          {busy ? "…" : "Сохранить клавиши"}
+        </SettingsActionButton>
+      </div>
+    </SettingsCard>
   );
 }
 
@@ -125,32 +118,24 @@ export function SettingsBlacklist({
   }
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      <div className="space-y-2">
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Чёрный список
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Скрывает жанры и тайтлы из «Случайное» и mood.
-        </p>
+    <SettingsCard
+      title="Чёрный список"
+      description="Скрывает жанры и тайтлы из «Случайное» и mood."
+    >
+      <div className="space-y-4">
+        <label className="block space-y-2 text-sm">
+          <span className="text-[var(--muted)]">Жанры (через запятую)</span>
+          <input className="input" value={genres} onChange={(e) => setGenres(e.target.value)} />
+        </label>
+        <label className="block space-y-2 text-sm">
+          <span className="text-[var(--muted)]">Тайтлы / slug / id</span>
+          <input className="input" value={titles} onChange={(e) => setTitles(e.target.value)} />
+        </label>
+        <SettingsActionButton disabled={busy} onClick={() => void save()}>
+          {busy ? "…" : "Сохранить"}
+        </SettingsActionButton>
       </div>
-      <label className="block space-y-2 text-sm">
-        <span className="text-[var(--muted)]">Жанры (через запятую)</span>
-        <input className="input" value={genres} onChange={(e) => setGenres(e.target.value)} />
-      </label>
-      <label className="block space-y-2 text-sm">
-        <span className="text-[var(--muted)]">Тайтлы / slug / id</span>
-        <input className="input" value={titles} onChange={(e) => setTitles(e.target.value)} />
-      </label>
-      <button
-        type="button"
-        className="btn btn-primary !rounded-xl text-sm"
-        disabled={busy}
-        onClick={() => void save()}
-      >
-        {busy ? "…" : "Сохранить"}
-      </button>
-    </div>
+    </SettingsCard>
   );
 }
 
@@ -204,44 +189,45 @@ export function SettingsSecurityExtras({
     }
   }
 
+  const title =
+    show("backup") || show("loginAlerts")
+      ? "Уведомления о входе"
+      : show("autoWatch")
+        ? "Авто «Смотрю»"
+        : show("shikimoriSync")
+          ? "Синхронизация Shikimori"
+          : "Дополнительно";
+
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-white/[.06] bg-white/[.02] p-6 sm:p-7">
-      {show("backup") || show("loginAlerts") ? (
-        <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-          Уведомления о входе
-        </p>
-      ) : null}
-      {show("backup") ? (
-        <label className="block space-y-2 text-sm">
-          <span className="text-[var(--muted)]">Резервный email</span>
-          <input
-            className="input"
-            type="email"
-            value={backupEmail}
-            onChange={(e) => setBackupEmail(e.target.value)}
-            placeholder="backup@…"
-          />
-        </label>
-      ) : null}
-      {show("loginAlerts") ? (
-        <label className="flex items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={loginAlerts}
-            onChange={(e) => setLoginAlerts(e.target.checked)}
-          />
-          Алерты при входе с нового устройства
-        </label>
-      ) : null}
-      {show("autoWatch") ? (
-        <div className="space-y-4">
-          <p className="text-[13px] font-medium tracking-wide text-[var(--muted)]">
-            Авто «Смотрю»
-          </p>
+    <SettingsCard title={title}>
+      <div className="space-y-4">
+        {show("backup") ? (
+          <label className="block space-y-2 text-sm">
+            <span className="text-[var(--muted)]">Резервный email</span>
+            <input
+              className="input"
+              type="email"
+              value={backupEmail}
+              onChange={(e) => setBackupEmail(e.target.value)}
+              placeholder="backup@…"
+            />
+          </label>
+        ) : null}
+        {show("loginAlerts") ? (
+          <label className="flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={loginAlerts}
+              onChange={(e) => setLoginAlerts(e.target.checked)}
+            />
+            Алерты при входе с нового устройства
+          </label>
+        ) : null}
+        {show("autoWatch") ? (
           <label className="block space-y-2 text-sm">
             <span className="text-[var(--muted)]">Минут просмотра (пусто = выкл.)</span>
             <input
-              className="input max-w-[8rem]"
+              className="input"
               type="number"
               min={1}
               max={120}
@@ -249,26 +235,21 @@ export function SettingsSecurityExtras({
               onChange={(e) => setAutoWatch(e.target.value)}
             />
           </label>
-        </div>
-      ) : null}
-      {show("shikimoriSync") ? (
-        <label className="flex items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={dailySync}
-            onChange={(e) => setDailySync(e.target.checked)}
-          />
-          Ежедневная синхронизация Shikimori (нужен username)
-        </label>
-      ) : null}
-      <button
-        type="button"
-        className="btn btn-primary !rounded-xl text-sm"
-        disabled={busy}
-        onClick={() => void save()}
-      >
-        {busy ? "…" : "Сохранить"}
-      </button>
-    </div>
+        ) : null}
+        {show("shikimoriSync") ? (
+          <label className="flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={dailySync}
+              onChange={(e) => setDailySync(e.target.checked)}
+            />
+            Ежедневная синхронизация Shikimori (нужен username)
+          </label>
+        ) : null}
+        <SettingsActionButton disabled={busy} onClick={() => void save()}>
+          {busy ? "…" : "Сохранить"}
+        </SettingsActionButton>
+      </div>
+    </SettingsCard>
   );
 }

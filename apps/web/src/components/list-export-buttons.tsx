@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SettingsActionButton, SettingsCard } from "@/components/settings-ui";
 
 type Props = {
   className?: string;
@@ -76,40 +77,70 @@ export function ListExportButtons({ className = "", compact = false }: Props) {
     }
   }
 
+  if (compact) {
+    return (
+      <div className={className}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+            disabled={busy !== null}
+            onClick={() => void download("json")}
+          >
+            {busy === "json" ? "…" : "JSON"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+            disabled={busy !== null}
+            onClick={() => void download("csv")}
+          >
+            {busy === "csv" ? "…" : "CSV"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+            disabled={busy !== null}
+            onClick={() => void downloadShikimori()}
+          >
+            {busy === "shiki" ? "…" : "Shikimori JSON"}
+          </button>
+        </div>
+        {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+      </div>
+    );
+  }
+
   return (
-    <div className={className}>
-      <div className={`flex flex-wrap items-center gap-2 ${compact ? "" : "mt-1"}`}>
-        {!compact ? (
-          <p className="mr-1 w-full text-sm text-[var(--muted)] sm:w-auto">
-            Скачать все статусы и свои списки
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+    <SettingsCard
+      className={className}
+      title="Экспорт списков"
+      description="Скачать все статусы и свои списки"
+    >
+      <div className="grid gap-2.5 sm:grid-cols-3">
+        <SettingsActionButton
+          variant="ghost"
           disabled={busy !== null}
           onClick={() => void download("json")}
         >
           {busy === "json" ? "…" : "JSON"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+        </SettingsActionButton>
+        <SettingsActionButton
+          variant="ghost"
           disabled={busy !== null}
           onClick={() => void download("csv")}
         >
           {busy === "csv" ? "…" : "CSV"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost !rounded-xl !px-3 !py-2 text-sm"
+        </SettingsActionButton>
+        <SettingsActionButton
+          variant="ghost"
           disabled={busy !== null}
           onClick={() => void downloadShikimori()}
         >
           {busy === "shiki" ? "…" : "Shikimori JSON"}
-        </button>
+        </SettingsActionButton>
       </div>
-      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
-    </div>
+      {error ? <p className="mt-4 text-sm text-[var(--danger)]">{error}</p> : null}
+    </SettingsCard>
   );
 }
