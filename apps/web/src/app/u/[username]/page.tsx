@@ -278,17 +278,17 @@ export default async function ProfilePage({
             </div>
           </div>
 
-          <div className="flex flex-col items-start gap-3 self-start">
+          <div className="flex w-[11.5rem] flex-col items-stretch gap-3 self-start">
             <ProfileQrCode url={profileUrl} />
             {isOwner ? (
-              <Link href="/settings" className="btn btn-primary !rounded-xl">
+              <Link href="/settings" className="btn btn-primary w-full !rounded-xl justify-center">
                 Редактировать
               </Link>
             ) : (
               <>
                 <FollowButton username={user.username} viewerLoggedIn={Boolean(me)} />
                 {user.activityVisible === "friends" || user.activityVisible === "private" ? (
-                  <p className="max-w-xs text-xs text-[var(--muted)]">
+                  <p className="text-xs text-[var(--muted)]">
                     Активность видна только друзьям
                     {user.activityVisible === "private" ? " (или скрыта)" : ""}.
                   </p>
