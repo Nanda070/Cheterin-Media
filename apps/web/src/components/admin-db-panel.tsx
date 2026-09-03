@@ -14,12 +14,25 @@ export function AdminDbPanel() {
     setError(null);
     startTransition(async () => {
       try {
-        const res = await fetch("/api/admin/db/backup");
-        if (!res.ok) {
-          setError("Не удалось скачать бэкап");
+        const res = await fetch("/api/admin/db/backup", {
+          credentials: "include",
+          cache: "no-store",
+        });
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (!res.ok || ct.includes("application/json")) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setError(
+            data.error === "forbidden"
+              ? "Нужны права админа"
+              : data.error || `Ошибка ${res.status}`,
+          );
           return;
         }
         const blob = await res.blob();
+        if (blob.size < 1024) {
+          setError("Файл бэкапа слишком маленький — попробуйте прямую ссылку ниже");
+          return;
+        }
         const cd = res.headers.get("Content-Disposition") || "";
         const match = cd.match(/filename="([^"]+)"/);
         const name = match?.[1] || "chetmedia-backup.db";
@@ -27,9 +40,11 @@ export function AdminDbPanel() {
         const a = document.createElement("a");
         a.href = href;
         a.download = name;
+        document.body.appendChild(a);
         a.click();
+        a.remove();
         URL.revokeObjectURL(href);
-        setMsg("Бэкап скачан");
+        setMsg(`Бэкап скачан (${Math.round(blob.size / 1024 / 1024)} МБ)`);
       } catch {
         setError("Сеть недоступна");
       }
@@ -56,6 +71,7 @@ export function AdminDbPanel() {
           method: "POST",
           headers: { "x-restore-confirm": "yes-restore-db" },
           body: form,
+          credentials: "include",
         });
         const data = (await res.json()) as { error?: string; message?: string };
         if (!res.ok) {
@@ -86,6 +102,9 @@ export function AdminDbPanel() {
         >
           Скачать бэкап
         </button>
+        <a href="/api/admin/db/backup" className="btn btn-ghost text-sm" download>
+          Прямая ссылка
+        </a>
       </div>
       <div className="mt-5 space-y-3 rounded-xl border border-white/[.06] bg-white/[.02] p-4">
         <p className="text-sm font-semibold">Восстановить из файла</p>

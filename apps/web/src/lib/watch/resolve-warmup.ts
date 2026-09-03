@@ -1,10 +1,13 @@
 import { resolveEpisodeSources } from "@/lib/anicli/client";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
+import { getDb } from "@/lib/db";
+import { episodeProgress } from "@/lib/db/schema";
 import { toWatchSources } from "@/lib/watch/sources";
 import {
   resolveCacheKey,
   setResolveCached,
 } from "@/lib/watch/resolve-guard";
+import { desc } from "drizzle-orm";
 
 function cardHasAnilibria(card: {
   id?: unknown;
@@ -122,4 +125,49 @@ export async function warmResolveCacheForTopTitles(limit = 400): Promise<{
   }
 
   return { attempted: titles.length, cached, errors };
+}
+
+/** Warm next episode for recent continue-watching rows. */
+export async function warmContinueWatching(limit = 40): Promise<number> {
+  const rows = getDb()
+    .select()
+    .from(episodeProgress)
+    .orderBy(desc(episodeProgress.updatedAt))
+    .limit(limit)
+    .all();
+  let n = 0;
+  for (const row of rows) {
+    for (const ep of [row.episode, row.episode + 1]) {
+      if (ep < 1) continue;
+      const cacheKey = resolveCacheKey({
+        title: row.title,
+        episode: ep,
+        shikimori_id: row.shikimoriId,
+      });
+      try {
+        const resolved = await resolveEpisodeSources({
+          title: row.title,
+          episode: ep,
+          shikimoriId: row.shikimoriId,
+        });
+        setResolveCached(
+          cacheKey,
+          JSON.stringify({
+            found: resolved.found,
+            sources: toWatchSources(resolved.sources || []),
+            episodes_available: resolved.episodes_available,
+            episodes_total: resolved.episodes_total,
+            error: resolved.error,
+          }),
+          resolved.error === "bridge_unavailable" ? 502 : 200,
+          { slug: row.slug, shikimoriId: row.shikimoriId },
+        );
+        n += 1;
+      } catch {
+        /* ignore */
+      }
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  }
+  return n;
 }

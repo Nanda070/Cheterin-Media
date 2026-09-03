@@ -349,11 +349,12 @@ SSR старается жёстко брать AniLibria по `anilibria_id`; к
 - `drop_nights`: scheduled → live → ended/cancelled.
 - Countdown на `/drop/[publicId]`; join создаёт/привязывает комнату, часто с `cinemaMode: true`.
 - Админ: `/admin/drops` + `/api/admin/drops`.
+- Discord-оповещение при live: `DISCORD_DROP_WEBHOOK_URL` (приоритет), иначе fallback на `DISCORD_THREADS_WEBHOOK_URL`.
 
 ### 8.5 Threads («Чредс»)
 
 - Посты админов/модераторов; upload картинок; pin/hide/delete.
-- Зеркало в Discord через `DISCORD_THREADS_WEBHOOK_URL`.
+- Зеркало в Discord через `DISCORD_THREADS_WEBHOOK_URL` (только Threads; Drop Night — отдельный ключ).
 - Реакции `content_reactions`; жалобы через `/api/reports`.
 - Flag `threads` (+ env `FEATURE_DISABLE_THREADS`).
 
@@ -521,6 +522,7 @@ Safe cleanup fetch-cache: stop app → удалить `.next/cache/fetch-cache` 
 - `DISCORD_CLIENT_SECRET`
 - `DISCORD_REDIRECT_URI`
 - `DISCORD_THREADS_WEBHOOK_URL`
+- `DISCORD_DROP_WEBHOOK_URL` (Drop Night; empty → fallback Threads webhook)
 - `DISCORD_BOT_TOKEN`
 
 ### Telegram

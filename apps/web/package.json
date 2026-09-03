@@ -19,7 +19,6 @@
     "discord.js": "^14.27.0",
     "drizzle-orm": "^0.45.2",
     "hls.js": "^1.6.16",
-    "jose": "^6.2.7",
     "next": "16.2.12",
     "nodemailer": "^9.0.3",
     "otplib": "^13.4.1",

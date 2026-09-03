@@ -15,7 +15,7 @@ loaded from process env or apps/web/.env.local (never commit real values).
 from __future__ import annotations
 
 import os
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Query
@@ -667,7 +667,15 @@ def resolve(
             allowed_providers,
         )
         al = al_fut.result()
-        fb = fb_fut.result()
+        # First valid AniLibria HLS is enough to return; secondaries may still
+        # finish within a short window without blocking matching.
+        if al.get("sources"):
+            try:
+                fb = fb_fut.result(timeout=2.5)
+            except FuturesTimeout:
+                fb = {}
+        else:
+            fb = fb_fut.result()
 
     fb_sources = fb.get("sources") or []
     fb_providers = list(fb.get("providers") or [])

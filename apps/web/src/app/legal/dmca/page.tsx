@@ -1,3 +1,4 @@
+import { DmcaTicketForm } from "@/components/dmca-ticket-form";
 import { LegalAdminBlock, LegalList, LegalPage } from "@/components/legal-page";
 
 export const metadata = {
@@ -100,6 +101,7 @@ export default function DmcaPage() {
                 </a>{" "}
                 — для оперативных вопросов, не для юридически значимых претензий.
               </p>
+              <DmcaTicketForm />
             </>
           ),
         },

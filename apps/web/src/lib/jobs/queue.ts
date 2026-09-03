@@ -1,17 +1,22 @@
 import { and, asc, eq, lte } from "drizzle-orm";
 import { fetchAnicliOngoing } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
-import { rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
+import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
-import { backgroundJobs } from "@/lib/db/schema";
+import { backgroundJobs, catalogRefreshDiffs, users } from "@/lib/db/schema";
 import { detectAndNotifyNewEpisodes } from "@/lib/notifications/new-episodes";
+import { sendTelegramMessage } from "@/lib/notifications/external";
+import { userBlocksImmediateNotify } from "@/lib/notify/quiet-hours";
+import { invalidateResolveCache } from "@/lib/watch/resolve-guard";
 import { warmResolveCacheForTopTitles } from "@/lib/watch/resolve-warmup";
 
 export type JobType =
   | "catalog_refresh"
   | "catalog_warmup"
   | "resolve_warmup"
-  | "notify_new_episodes";
+  | "notify_new_episodes"
+  | "db_vacuum"
+  | "notify_digest";
 
 const MAX_ATTEMPTS = 3;
 
@@ -42,13 +47,41 @@ export function enqueueJob(
 
 async function runJob(type: string): Promise<void> {
   if (type === "catalog_refresh") {
+    const before = new Set(
+      (readCatalogSnapshot()?.results || []).map((c) => String(c.id)),
+    );
     const { results, meta } = await fetchUnifiedCatalogCached({
       page: 1,
       limit: 48,
       refresh: true,
     });
     if (results.length) rememberCatalogSnapshot(results, meta);
-    // Idempotent episode notifications after catalog refresh (no Discord).
+    const after = new Set(results.map((c) => String(c.id)));
+    const added = results.filter((c) => !before.has(String(c.id))).slice(0, 12);
+    const removed = [...before].filter((id) => !after.has(id)).slice(0, 12);
+    try {
+      getDb()
+        .insert(catalogRefreshDiffs)
+        .values({
+          id: crypto.randomUUID(),
+          summary: `+${added.length} / −${removed.length}`,
+          addedJson: JSON.stringify(
+            added.map((c) => ({ id: c.id, title: c.title })),
+          ),
+          removedJson: JSON.stringify(removed),
+          createdAt: new Date(),
+        })
+        .run();
+    } catch {
+      /* ignore */
+    }
+    for (const card of results.slice(0, 80)) {
+      const sid = Number((card as { shikimori_id?: number }).shikimori_id);
+      invalidateResolveCache({
+        shikimoriId: Number.isFinite(sid) && sid > 0 ? sid : null,
+        slug: typeof card.slug === "string" ? card.slug : null,
+      });
+    }
     await detectAndNotifyNewEpisodes();
     return;
   }
@@ -58,14 +91,60 @@ async function runJob(type: string): Promise<void> {
     if (results.length) rememberCatalogSnapshot(results, meta);
     await detectAndNotifyNewEpisodes();
     await warmResolveCacheForTopTitles(400);
+    const { warmContinueWatching } = await import("@/lib/watch/resolve-warmup");
+    await warmContinueWatching(30);
     return;
   }
   if (type === "resolve_warmup") {
     await warmResolveCacheForTopTitles(400);
+    const { warmContinueWatching } = await import("@/lib/watch/resolve-warmup");
+    await warmContinueWatching(30);
     return;
   }
   if (type === "notify_new_episodes") {
     await detectAndNotifyNewEpisodes();
+    return;
+  }
+  if (type === "notify_digest") {
+    const digestUsers = getDb()
+      .select()
+      .from(users)
+      .all()
+      .filter((u) => u.notifyDigestEnabled && !u.notifyMuted && u.telegramId);
+    for (const u of digestUsers) {
+      const block = userBlocksImmediateNotify({
+        notifyMuted: u.notifyMuted,
+        notifyDigestEnabled: false,
+        notifyQuietStartMin: u.notifyQuietStartMin,
+        notifyQuietEndMin: u.notifyQuietEndMin,
+      });
+      if (block.skip) continue;
+      await sendTelegramMessage(
+        u.telegramId!,
+        "ChetMedia: проверьте уведомления о новых сериях на сайте — chetmedia.com/notifications",
+      );
+    }
+    return;
+  }
+  if (type === "db_vacuum") {
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/Moscow",
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date()),
+    );
+    if (hour < 3 || hour > 5) return;
+    const Database = (await import("better-sqlite3")).default;
+    const { getDbPath, closeDb } = await import("@/lib/db");
+    closeDb();
+    const db = new Database(getDbPath());
+    try {
+      db.pragma("wal_checkpoint(PASSIVE)");
+      db.exec("VACUUM");
+    } finally {
+      db.close();
+    }
     return;
   }
   throw new Error(`unknown_job:${type}`);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { AddToListMenu } from "@/components/add-to-list-menu";
+import { AgeConfirmGate } from "@/components/age-confirm-gate";
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { AnimeSocial } from "@/components/anime-social";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
@@ -262,8 +263,15 @@ export default async function AnimePage({
     .filter((item) => !related.some((r) => String(r.id) === String(item.id)))
     .slice(0, 18);
   const heroImage = preferFullSizePoster(shikimoriBackdrop || animeHeroImage(anime));
+  const needsAgeConfirm = Boolean(
+    anime.genres?.some((g) => {
+      const n = `${g.russian || ""} ${g.name || ""}`.toLowerCase();
+      return n.includes("хентай") || n.includes("hentai");
+    }),
+  );
 
   return (
+    <AgeConfirmGate needsConfirm={needsAgeConfirm}>
     <div>
       <section className="relative min-h-[48vh]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
@@ -410,5 +418,6 @@ export default async function AnimePage({
         currentUsername={user?.username ?? null}
       />
     </div>
+    </AgeConfirmGate>
   );
 }

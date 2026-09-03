@@ -573,6 +573,103 @@ function ensureSchema(sqlite: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_drop_nights_starts ON drop_nights(starts_at);
     CREATE INDEX IF NOT EXISTS idx_drop_nights_status ON drop_nights(status);
 
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id TEXT PRIMARY KEY NOT NULL,
+      actor_id TEXT NOT NULL,
+      actor_username TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target TEXT,
+      details TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at);
+
+    CREATE TABLE IF NOT EXISTS provider_overrides (
+      shikimori_id INTEGER PRIMARY KEY NOT NULL,
+      anilibria_id TEXT,
+      kodik_id TEXT,
+      alloha_id TEXT,
+      collaps_id TEXT,
+      notes TEXT,
+      updated_by TEXT,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS episode_ordinal_maps (
+      id TEXT PRIMARY KEY NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      provider_ordinal INTEGER NOT NULL,
+      canonical_episode INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS episode_ordinal_unique
+      ON episode_ordinal_maps(shikimori_id, provider, provider_ordinal);
+
+    CREATE TABLE IF NOT EXISTS dmca_tickets (
+      id TEXT PRIMARY KEY NOT NULL,
+      email TEXT NOT NULL,
+      claimant TEXT NOT NULL,
+      work_title TEXT NOT NULL,
+      urls TEXT NOT NULL,
+      details TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      resolved_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_dmca_status ON dmca_tickets(status, created_at);
+
+    CREATE TABLE IF NOT EXISTS skip_mark_votes (
+      id TEXT PRIMARY KEY NOT NULL,
+      shikimori_id INTEGER NOT NULL,
+      episode INTEGER,
+      kind TEXT NOT NULL,
+      seconds INTEGER NOT NULL,
+      user_id TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS skip_mark_votes_user
+      ON skip_mark_votes(shikimori_id, episode, kind, user_id);
+
+    CREATE TABLE IF NOT EXISTS notify_delivery_log (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT,
+      channel TEXT NOT NULL,
+      dedupe_key TEXT,
+      ok INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_notify_delivery_created ON notify_delivery_log(created_at);
+
+    CREATE TABLE IF NOT EXISTS catalog_refresh_diffs (
+      id TEXT PRIMARY KEY NOT NULL,
+      summary TEXT NOT NULL,
+      added_json TEXT,
+      removed_json TEXT,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS title_quarantine (
+      shikimori_id INTEGER PRIMARY KEY NOT NULL,
+      slug TEXT,
+      reason TEXT,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS franchise_voice_prefs (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      franchise_id TEXT NOT NULL,
+      voice TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS franchise_voice_user
+      ON franchise_voice_prefs(user_id, franchise_id);
+
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_comments_anime ON comments(shikimori_id);
@@ -714,6 +811,50 @@ function ensureSchema(sqlite: Database.Database) {
     "episode INTEGER NOT NULL DEFAULT 1",
   );
   addColumnIfMissing(sqlite, "anime_skip_marks", "episode", "episode INTEGER");
+  addColumnIfMissing(sqlite, "users", "notify_quiet_start_min", "notify_quiet_start_min INTEGER");
+  addColumnIfMissing(sqlite, "users", "notify_quiet_end_min", "notify_quiet_end_min INTEGER");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "notify_digest_enabled",
+    "notify_digest_enabled INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "users", "notify_muted", "notify_muted INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "users", "last_telegram_delivery", "last_telegram_delivery TEXT");
+  addColumnIfMissing(sqlite, "users", "last_discord_delivery", "last_discord_delivery TEXT");
+  addColumnIfMissing(sqlite, "users", "legal_ack_version", "legal_ack_version INTEGER");
+  addColumnIfMissing(
+    sqlite,
+    "rooms",
+    "last_viewer_count",
+    "last_viewer_count INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "rooms", "kill_reason", "kill_reason TEXT");
+  addColumnIfMissing(sqlite, "drop_nights", "trailer_url", "trailer_url TEXT");
+  addColumnIfMissing(sqlite, "resolve_metrics", "provider", "provider TEXT");
+  addColumnIfMissing(sqlite, "resolve_metrics", "slug", "slug TEXT");
+  addColumnIfMissing(sqlite, "resolve_metrics", "shikimori_id", "shikimori_id INTEGER");
+  addColumnIfMissing(sqlite, "resolve_cache", "slug", "slug TEXT");
+  addColumnIfMissing(sqlite, "resolve_cache", "shikimori_id", "shikimori_id INTEGER");
+
+  // Copy legacy comment_reports into unified reports without deleting old rows.
+  sqlite.exec(`
+    INSERT OR IGNORE INTO reports (
+      id, target_type, target_id, reporter_id, reason, details, status, created_at, resolved_at, resolved_by
+    )
+    SELECT
+      'migrated:' || id,
+      'comment',
+      comment_id,
+      reporter_id,
+      COALESCE(NULLIF(reason, ''), 'other'),
+      NULL,
+      CASE WHEN status = 'open' THEN 'open' ELSE 'dismissed' END,
+      created_at,
+      resolved_at,
+      resolved_by
+    FROM comment_reports
+  `);
 }
 
 export function getDb() {

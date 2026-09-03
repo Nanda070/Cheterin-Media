@@ -26,6 +26,7 @@ import {
 } from "@/lib/watch/resume";
 import {
   getAutoSkipOpening,
+  getAutoSkipEnding,
   getCinemaModePref,
   getPlaybackRate,
   getPlayerProvider,
@@ -35,6 +36,7 @@ import {
   getSubtitlesEnabled,
   PLAYBACK_RATES,
   setAutoSkipOpening,
+  setAutoSkipEnding,
   setCinemaModePref,
   setPlaybackRatePref,
   setPlayerProvider,
@@ -118,10 +120,10 @@ const PROVIDER_ORDER: StreamProvider[] = [
 ];
 
 const PROVIDER_ORDER_V2: StreamProvider[] = [
-  "kodik",
   "anilibria",
   "collaps",
   "alloha",
+  "kodik",
 ];
 
 /** Providers shown on the not-found empty state (never AnimeVost). */
@@ -382,30 +384,17 @@ function openingStopOf(opening?: WatchSource["opening"]): number | null {
   return typeof stop === "number" && stop > 0 ? stop : null;
 }
 
-/**
- * Soft fallback when opening.stop is missing (non-AniLibria / incomplete payload).
- * Jump target = min(90s, 12% of duration) — typical OP length, last resort only.
- */
-function fallbackOpeningStop(duration: number): number {
-  if (duration > 0 && Number.isFinite(duration)) {
-    return Math.min(90, duration * 0.12);
-  }
-  return 90;
-}
-
 function inOpeningRange(
   t: number,
   opening: WatchSource["opening"] | undefined,
-  duration: number,
+  _duration: number,
+  crowdOpeningEnd?: number | null,
 ): boolean {
-  const metaStop = openingStopOf(opening);
-  if (metaStop != null) {
-    const start =
-      typeof opening?.start === "number" && opening.start >= 0 ? opening.start : 0;
-    return t >= start && t < metaStop - 1;
-  }
-  const end = fallbackOpeningStop(duration || 0);
-  return t >= 0 && t < end - 1;
+  const metaStop = openingStopOf(opening) ?? (crowdOpeningEnd && crowdOpeningEnd > 0 ? crowdOpeningEnd : null);
+  if (metaStop == null) return false;
+  const start =
+    typeof opening?.start === "number" && opening.start >= 0 ? opening.start : 0;
+  return t >= start && t < metaStop - 1;
 }
 
 const ROOM_DRIFT_SEC = 2.5;
@@ -469,6 +458,7 @@ export function WatchPlayer({
   /** Fires once per episode when playback passes ~75%. */
   const nextEpPrefetchDoneRef = useRef(false);
   const autoSkipDoneRef = useRef(false);
+  const autoSkipEdDoneRef = useRef(false);
   const deepLinkSeekRef = useRef<number | null>(null);
 
   const [sources, setSources] = useState(sourcesProp);
@@ -497,6 +487,9 @@ export function WatchPlayer({
   const epMenuRef = useRef<HTMLDivElement | null>(null);
   const [showOp, setShowOp] = useState(false);
   const [showEd, setShowEd] = useState(false);
+  const [crowdOpeningEnd, setCrowdOpeningEnd] = useState<number | null>(null);
+  const [crowdEndingStart, setCrowdEndingStart] = useState<number | null>(null);
+  const [nextCountdown, setNextCountdown] = useState<number | null>(null);
   const [isFs, setIsFs] = useState(false);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
   const [subtitleTrack, setSubtitleTrack] = useState(-1);
@@ -677,10 +670,41 @@ export function WatchPlayer({
     setProvidersLoading(Boolean(resolveQuery && bridgeOk));
     nextEpPrefetchDoneRef.current = false;
     autoSkipDoneRef.current = false;
+    autoSkipEdDoneRef.current = false;
+    setNextCountdown(null);
     const deep = parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
   }, [sourcesProp, episodesTotalProp, episodeLimit, resolveQuery, bridgeOk, episode, slug]);
+
+  useEffect(() => {
+    if (!shikimoriId) {
+      setCrowdOpeningEnd(null);
+      setCrowdEndingStart(null);
+      return;
+    }
+    const ac = new AbortController();
+    void fetch(
+      `/api/skip-marks?shikimoriId=${shikimoriId}&episode=${episode}`,
+      { signal: ac.signal, cache: "no-store" },
+    )
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { openingEnd?: number | null; endingStart?: number | null } | null) => {
+        if (!data) return;
+        setCrowdOpeningEnd(
+          typeof data.openingEnd === "number" && data.openingEnd > 0
+            ? data.openingEnd
+            : null,
+        );
+        setCrowdEndingStart(
+          typeof data.endingStart === "number" && data.endingStart > 0
+            ? data.endingStart
+            : null,
+        );
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, [shikimoriId, episode]);
 
   // Background multi-provider enrich — AniLibria keeps playing; menus gain extras when ready.
   // Also re-runs from the empty-state player switcher (resolveNonce / preferProvider).
@@ -787,15 +811,13 @@ export function WatchPlayer({
       // When Shikimori aired (`episodeLimit`) is known, CAP to that — provider
       // ordinals must not inflate past aired (except the playable current ep).
       setEpisodesTotal((prev) => {
-        const ordinals = (data.episodes_available || []).filter(
-          (n) => Number.isFinite(n) && n > 0,
-        );
-        const maxOrd = ordinals.length ? Math.max(...ordinals) : 0;
         const playableBump = incoming.length > 0 ? episode : 0;
-        const next = Math.max(prev, maxOrd, playableBump);
+        // Never inflate from provider ordinal lists (ghost eps).
+        const next = Math.max(prev, playableBump);
         if (episodeLimit && episodeLimit > 0) {
-          // Hard ceiling: Shikimori aired, or the episode currently playing.
-          return Math.min(next, Math.max(episodeLimit, playableBump));
+          const bump =
+            playableBump === episodeLimit + 1 ? playableBump : Math.min(playableBump, episodeLimit);
+          return Math.min(next, Math.max(episodeLimit, bump));
         }
         return next;
       });
@@ -1220,22 +1242,28 @@ export function WatchPlayer({
     [roomCode, roomHostMeta],
   );
 
-  const hasOpeningMeta = openingStopOf(source?.opening) != null;
+  const hasOpeningMeta =
+    openingStopOf(source?.opening) != null ||
+    (crowdOpeningEnd != null && crowdOpeningEnd > 0);
+  const endingStartMeta =
+    (typeof source?.ending?.start === "number" && source.ending.start > 0
+      ? source.ending.start
+      : null) ?? (crowdEndingStart && crowdEndingStart > 0 ? crowdEndingStart : null);
 
   const skipOpening = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    const metaStop = openingStopOf(source?.opening);
-    const target =
-      metaStop != null
-        ? metaStop
-        : fallbackOpeningStop(video.duration || duration || 0);
-    if (!(target > 0) || video.currentTime >= target - 0.25) return;
-    video.currentTime = target;
+    const metaStop =
+      openingStopOf(source?.opening) ??
+      (crowdOpeningEnd && crowdOpeningEnd > 0 ? crowdOpeningEnd : null);
+    if (metaStop == null || !(metaStop > 0) || video.currentTime >= metaStop - 0.25) {
+      return;
+    }
+    video.currentTime = metaStop;
     setShowOp(false);
-    reportRoomSync(!video.paused, target);
+    reportRoomSync(!video.paused, metaStop);
     revealUi();
-  }, [source?.opening, duration, revealUi, reportRoomSync]);
+  }, [source?.opening, crowdOpeningEnd, revealUi, reportRoomSync]);
 
   const skipEnding = useCallback(() => {
     if (episode < episodesTotal) {
@@ -1736,31 +1764,51 @@ export function WatchPlayer({
     const onTime = () => {
       const t = video.currentTime || 0;
       setCurrent(t);
-      setShowOp(inOpeningRange(t, source.opening, video.duration || 0));
+      setShowOp(inOpeningRange(t, source.opening, video.duration || 0, crowdOpeningEnd));
 
       if (
         autoSkipOpening &&
         !autoSkipDoneRef.current &&
         hasOpeningMeta &&
-        inOpeningRange(t, source.opening, video.duration || 0)
+        inOpeningRange(t, source.opening, video.duration || 0, crowdOpeningEnd)
       ) {
         autoSkipDoneRef.current = true;
-        const metaStop = openingStopOf(source.opening);
+        const metaStop =
+          openingStopOf(source.opening) ??
+          (crowdOpeningEnd && crowdOpeningEnd > 0 ? crowdOpeningEnd : null);
         if (metaStop != null && t < metaStop - 0.25) {
           video.currentTime = metaStop;
           setShowOp(false);
         }
       }
 
-      const edStart = source.ending?.start;
-      if (typeof edStart === "number" && edStart > 0 && t >= edStart - 1) {
-        setShowEd(true);
-      }
-
-      // Prefetch next episode resolve + document when ~75% watched.
+      const edStart = endingStartMeta;
       const dur = video.duration || 0;
       const ep = episodeRef.current;
       const total = episodesTotalRef.current;
+      if (typeof edStart === "number" && edStart > 0 && t >= edStart - 1) {
+        setShowEd(true);
+        if (
+          getAutoSkipEnding() &&
+          !autoSkipEdDoneRef.current &&
+          ep < total
+        ) {
+          autoSkipEdDoneRef.current = true;
+          const room = roomCodeRef.current;
+          const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
+          window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
+          return;
+        }
+      } else {
+        setShowEd(false);
+      }
+
+      // Next-episode countdown in last 15s when another aired ep exists.
+      if (dur > 60 && ep < total && t >= dur - 15) {
+        setNextCountdown(Math.max(1, Math.ceil(dur - t)));
+      } else {
+        setNextCountdown(null);
+      }
       if (
         !nextEpPrefetchDoneRef.current &&
         dur > 45 &&
@@ -1993,7 +2041,16 @@ export function WatchPlayer({
     const onFatalExhausted = () => {
       if (generation !== mediaGenerationRef.current) return;
       if (video.currentTime > 0.5) seekResumeRef.current = video.currentTime;
-      // One cache-busted remount per underlying URL, then re-resolve.
+      // Try next HLS provider before remount/re-resolve.
+      const cur = activeRef.current;
+      const nextNative = sources.findIndex(
+        (s, i) => i > cur && !isIframe(s) && !isProgressiveMp4(s),
+      );
+      if (nextNative >= 0) {
+        setActive(nextNative);
+        setError("Источник оборвался — переключаю на следующий.");
+        return;
+      }
       if (hardReloadUrlRef.current !== source.hlsUrl) {
         hardReloadUrlRef.current = source.hlsUrl;
         setMediaReloadNonce((n) => n + 1);
@@ -2709,6 +2766,15 @@ export function WatchPlayer({
               onClick={() => goToEpisode(episode + 1)}
             >
               {episode + 1} →
+            </button>
+          ) : null}
+          {nextCountdown != null && episode < episodesTotal ? (
+            <button
+              type="button"
+              className="cm-chip cm-chip-accent"
+              onClick={() => goToEpisode(episode + 1)}
+            >
+              След. через {nextCountdown}с
             </button>
           ) : null}
           <Link

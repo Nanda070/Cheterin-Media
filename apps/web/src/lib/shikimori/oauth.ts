@@ -131,20 +131,70 @@ export function saveShikimoriOAuthForUser(
     .run();
 }
 
-export function getShikimoriAccessToken(userId: string): string | null {
+async function refreshShikimoriToken(userId: string, refreshToken: string): Promise<string | null> {
+  const clientId = getShikimoriOAuthClientId();
+  const clientSecret = (process.env.SHIKIMORI_OAUTH_CLIENT_SECRET || "").trim();
+  if (!clientId || !clientSecret) return null;
+  try {
+    const res = await fetch(`${SHIKIMORI_OAUTH}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+      }),
+    });
+    if (!res.ok) return null;
+    const tokens = (await res.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    if (!tokens.access_token) return null;
+    const now = new Date();
+    const expiresAt =
+      typeof tokens.expires_in === "number"
+        ? new Date(now.getTime() + tokens.expires_in * 1000)
+        : new Date(now.getTime() + 86_400_000);
+    const existing = getDb()
+      .select()
+      .from(shikimoriOauthTokens)
+      .where(eq(shikimoriOauthTokens.userId, userId))
+      .get();
+    getDb()
+      .update(shikimoriOauthTokens)
+      .set({
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token || existing?.refreshToken || refreshToken,
+        expiresAt,
+        updatedAt: now,
+      })
+      .where(eq(shikimoriOauthTokens.userId, userId))
+      .run();
+    return tokens.access_token;
+  } catch {
+    return null;
+  }
+}
+
+/** Valid access token, refreshing when expired. Returns null if unlink is required. */
+export async function getShikimoriAccessToken(userId: string): Promise<string | null> {
   const row = getDb()
     .select()
     .from(shikimoriOauthTokens)
     .where(eq(shikimoriOauthTokens.userId, userId))
     .get();
   if (!row?.accessToken) return null;
-  if (row.expiresAt && row.expiresAt.getTime() < Date.now()) {
-    // Refresh not implemented — user must re-link when expired.
-    return null;
+  const skewMs = 60_000;
+  if (row.expiresAt && row.expiresAt.getTime() < Date.now() + skewMs) {
+    if (!row.refreshToken) return null;
+    return refreshShikimoriToken(userId, row.refreshToken);
   }
   return row.accessToken;
 }
 
-export function isShikimoriLinked(userId: string): boolean {
-  return Boolean(getShikimoriAccessToken(userId));
+export async function isShikimoriLinked(userId: string): Promise<boolean> {
+  return Boolean(await getShikimoriAccessToken(userId));
 }

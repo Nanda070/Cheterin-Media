@@ -1,14 +1,19 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import Database from "better-sqlite3";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDbPath } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
-/** Admin-only: download safe SQLite snapshot (via backup API). */
+/**
+ * Admin-only SQLite snapshot download.
+ * Uses sqlite backup API (safe with WAL). Does not expose a public URL.
+ */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user?.isAdmin) {
@@ -24,28 +29,44 @@ export async function GET() {
   const backupPath = path.join(tmpDir, "chetmedia-backup.db");
 
   try {
-    const src = new Database(dbPath, { readonly: true });
-    src.pragma("wal_checkpoint(FULL)");
+    const src = new Database(dbPath);
+    try {
+      src.pragma("wal_checkpoint(PASSIVE)");
+    } catch {
+      /* readonly race / busy — backup() still copies a consistent snapshot */
+    }
     src.backup(backupPath);
     src.close();
 
-    const buf = fs.readFileSync(backupPath);
+    const stat = fs.statSync(backupPath);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    return new NextResponse(buf, {
+    const filename = `chetmedia-${stamp}.db`;
+    const nodeStream = fs.createReadStream(backupPath);
+    nodeStream.on("close", () => {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        /* ignore */
+      }
+    });
+    const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+
+    return new NextResponse(webStream, {
       status: 200,
       headers: {
-        "Content-Type": "application/x-sqlite3",
-        "Content-Disposition": `attachment; filename="chetmedia-${stamp}.db"`,
-        "Cache-Control": "no-store",
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        "Content-Length": String(stat.size),
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {
-    return NextResponse.json({ error: "backup_failed" }, { status: 500 });
-  } finally {
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } catch {
       /* ignore */
     }
+    return NextResponse.json({ error: "backup_failed" }, { status: 500 });
   }
 }

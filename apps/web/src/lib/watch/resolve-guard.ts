@@ -51,7 +51,12 @@ export function getResolveCached(cacheKey: string): { body: string; status: numb
   return row ? { body: row.body, status: row.status } : null;
 }
 
-export function setResolveCached(cacheKey: string, body: string, status = 200) {
+export function setResolveCached(
+  cacheKey: string,
+  body: string,
+  status = 200,
+  meta?: { slug?: string | null; shikimoriId?: number | null },
+) {
   const db = getDb();
   const expiresAt = new Date(Date.now() + RESOLVE_TTL_MS);
   const existing = db
@@ -59,21 +64,44 @@ export function setResolveCached(cacheKey: string, body: string, status = 200) {
     .from(resolveCache)
     .where(eq(resolveCache.cacheKey, cacheKey))
     .get();
+  const slug = meta?.slug || existing?.slug || null;
+  const shikimoriId =
+    meta?.shikimoriId != null && Number.isFinite(meta.shikimoriId)
+      ? Number(meta.shikimoriId)
+      : existing?.shikimoriId || null;
   if (existing) {
     db.update(resolveCache)
-      .set({ body, status, expiresAt })
+      .set({ body, status, expiresAt, slug, shikimoriId })
       .where(eq(resolveCache.cacheKey, cacheKey))
       .run();
   } else {
     db.insert(resolveCache)
-      .values({ cacheKey, body, status, expiresAt })
+      .values({ cacheKey, body, status, expiresAt, slug, shikimoriId })
       .run();
   }
-  // Opportunistic prune of expired rows (cheap, bounded).
   db.delete(resolveCache).where(lt(resolveCache.expiresAt, new Date())).run();
 }
 
-export function recordResolveMetric(latencyMs: number, status: number) {
+export function invalidateResolveCache(opts: {
+  slug?: string | null;
+  shikimoriId?: number | null;
+}) {
+  const db = getDb();
+  if (opts.shikimoriId && Number.isFinite(opts.shikimoriId)) {
+    db.delete(resolveCache)
+      .where(eq(resolveCache.shikimoriId, Number(opts.shikimoriId)))
+      .run();
+  }
+  if (opts.slug) {
+    db.delete(resolveCache).where(eq(resolveCache.slug, opts.slug)).run();
+  }
+}
+
+export function recordResolveMetric(
+  latencyMs: number,
+  status: number,
+  extra?: { provider?: string | null; slug?: string | null; shikimoriId?: number | null },
+) {
   const db = getDb();
   const now = new Date();
   db.insert(resolveMetrics)
@@ -82,6 +110,12 @@ export function recordResolveMetric(latencyMs: number, status: number) {
       latencyMs: Math.max(0, Math.round(latencyMs)),
       status,
       createdAt: now,
+      provider: extra?.provider || null,
+      slug: extra?.slug || null,
+      shikimoriId:
+        extra?.shikimoriId != null && Number.isFinite(extra.shikimoriId)
+          ? Number(extra.shikimoriId)
+          : null,
     })
     .run();
   if (status === 502) bumpGateway502();
@@ -173,4 +207,39 @@ export function getResolveMetricsSummary() {
     snapshotMisses: misses,
     snapshotHitRate: total > 0 ? Math.round((hits / total) * 1000) / 10 : null,
   };
+}
+
+export function getProviderHeatmap(hours = 24) {
+  const db = getDb();
+  const since = new Date(Date.now() - hours * 60 * 60 * 1000);
+  const rows = db
+    .select()
+    .from(resolveMetrics)
+    .where(gt(resolveMetrics.createdAt, since))
+    .all();
+  const by = new Map<
+    string,
+    { provider: string; count: number; fail: number; latencySum: number }
+  >();
+  for (const row of rows) {
+    const key = row.provider || "unknown";
+    const cur = by.get(key) || {
+      provider: key,
+      count: 0,
+      fail: 0,
+      latencySum: 0,
+    };
+    cur.count += 1;
+    if (row.status >= 400) cur.fail += 1;
+    cur.latencySum += row.latencyMs;
+    by.set(key, cur);
+  }
+  return Array.from(by.values())
+    .map((r) => ({
+      provider: r.provider,
+      count: r.count,
+      failRate: r.count ? Math.round((r.fail / r.count) * 1000) / 10 : 0,
+      avgMs: r.count ? Math.round(r.latencySum / r.count) : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
 }

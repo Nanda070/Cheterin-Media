@@ -22,6 +22,7 @@ export type WatchSource = {
   translation?: string | null;
   opening?: { start?: number | null; stop?: number | null } | null;
   ending?: { start?: number | null; stop?: number | null } | null;
+  confidence?: number | null;
 };
 
 export type WatchResolveQuery = {
@@ -51,6 +52,14 @@ export function toWatchSources(list: AnicliSource[]): WatchSource[] {
     translation: s.translation,
     opening: s.opening,
     ending: s.ending,
+    confidence:
+      typeof s.confidence === "number"
+        ? s.confidence
+        : s.provider === "anilibria"
+          ? 0.9
+          : s.provider === "kodik"
+            ? 0.45
+            : 0.7,
   }));
 }
 
@@ -66,10 +75,23 @@ export function episodeWithinShikimoriBounds(opts: {
   availableOrdinals?: number[];
 }): boolean {
   const aired = Number(opts.shikimoriAired) || 0;
-  if (aired <= 0 || opts.episode <= aired) return true;
-  if (!opts.isOngoing) return false;
+  if (opts.episode <= 0) return false;
+  if (aired > 0) {
+    if (opts.episode <= aired) return true;
+    if (!opts.isOngoing) return false;
+    // Shikimori can lag one episode. Never trust a provider list of planned
+    // ordinals (ghost 10–12 when aired is 9) — only the immediate next episode.
+    if (opts.episode !== aired + 1) return false;
+    const ordinals =
+      opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+    return ordinals.includes(opts.episode);
+  }
+  // No Shikimori aired count: still refuse episodes beyond what the provider
+  // actually listed for this release (avoids planned cour ghosts).
+  if (!opts.isOngoing) return true;
   const ordinals =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+  if (!ordinals.length) return opts.episode === 1;
   return ordinals.includes(opts.episode);
 }
 
@@ -116,7 +138,11 @@ export function selectableEpisodesTotal(opts: {
   // cross-season ordinals (MT S3: aired 9, list shows 10–12 ghosts).
   // Only bump past aired when THIS requested episode actually resolved.
   if (aired > 0) {
-    return Math.max(aired, playableBump);
+    // Selector ceiling = aired. Only the currently playing episode may bump
+    // by one when Shikimori has not caught up yet.
+    const bump =
+      playableBump === aired + 1 ? playableBump : Math.min(playableBump, aired);
+    return Math.max(aired, bump);
   }
 
   const maxAvailable = available.length ? Math.max(...available) : 0;

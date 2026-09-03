@@ -7,10 +7,15 @@ export default function RoomJoinPage() {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [ack, setAck] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function join() {
+    if (!ack) {
+      setError("Подтвердите правила комнаты");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -55,6 +60,20 @@ export default function RoomJoinPage() {
           Код приглашения от хоста — без Discord и регистрации. Код одноразовый или с лимитом
           использований и сроком жизни.
         </p>
+        <label className="flex items-start gap-2 text-sm text-[var(--muted)]">
+          <input
+            type="checkbox"
+            checked={ack}
+            onChange={(e) => setAck(e.target.checked)}
+            className="mt-1"
+          />
+          <span>
+            Понимаю правила комнаты: хост управляет синцией, чат может модерироваться.{" "}
+            <a href="/legal/community" className="text-[var(--accent)] hover:underline">
+              Правила
+            </a>
+          </span>
+        </label>
         <label className="block space-y-1.5 text-sm">
           <span className="text-[var(--muted)]">Код</span>
           <input
@@ -80,7 +99,7 @@ export default function RoomJoinPage() {
         <button
           type="button"
           className="btn btn-primary w-full"
-          disabled={pending || code.trim().length < 4}
+          disabled={pending || !ack || code.trim().length < 4}
           onClick={() => void join()}
         >
           {pending ? "Входим…" : "Войти"}

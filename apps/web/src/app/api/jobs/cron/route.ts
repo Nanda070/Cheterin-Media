@@ -11,6 +11,15 @@ function authorized(req: Request) {
 export async function GET(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   enqueueJob("notify_new_episodes");
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Moscow",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date()),
+  );
+  if (hour === 10) enqueueJob("notify_digest");
+  if (hour === 4) enqueueJob("db_vacuum");
   const result = await processJobQueue(3);
   return NextResponse.json({ ok: true, ...result });
 }

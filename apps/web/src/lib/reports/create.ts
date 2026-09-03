@@ -51,6 +51,11 @@ export function createReport(opts: {
     if (!thread || thread.status === "deleted") {
       return { ok: false, error: "not_found", status: 404 };
     }
+  } else if (opts.targetType === "title") {
+    // Player «неверная серия/тайтл» — targetId is slug or shikimori id.
+    if (targetId.length < 1) {
+      return { ok: false, error: "target_required", status: 400 };
+    }
   }
 
   if (opts.reporterId) {

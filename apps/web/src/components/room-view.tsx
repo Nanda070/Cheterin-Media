@@ -96,8 +96,58 @@ export function RoomView({
 
   useEffect(() => {
     void refresh();
-    const id = window.setInterval(() => void refresh(), 1500);
-    return () => window.clearInterval(id);
+    let pollId: number | null = null;
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(`/api/rooms/stream?code=${encodeURIComponent(code)}`);
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data) as {
+            error?: string;
+            room?: Room & { cinemaMode?: boolean; syncRevision?: number };
+            queue?: QueueItem[];
+            messages?: Message[];
+            reactions?: Reaction[];
+            isHost?: boolean;
+          };
+          if (data.error || !data.room) return;
+          setRoom((prev) => ({ ...prev, ...data.room! }));
+          if (data.queue) setQueue(data.queue);
+          if (data.messages) setMessages(data.messages);
+          if (data.reactions) {
+            setReactions(data.reactions);
+            const last = data.reactions[data.reactions.length - 1];
+            if (last && document.fullscreenElement) {
+              // Short fullscreen reaction burst
+              const burst = document.createElement("div");
+              burst.textContent = last.emoji;
+              burst.style.cssText =
+                "position:fixed;inset:0;display:grid;place-items:center;font-size:4rem;pointer-events:none;z-index:9999;animation:cm-burst .7s ease-out forwards";
+              document.body.appendChild(burst);
+              window.setTimeout(() => burst.remove(), 800);
+            }
+          }
+          if (typeof data.isHost === "boolean") setApiIsHost(data.isHost);
+          const rev = Number(data.room.syncRevision) || 0;
+          if (rev !== lastSyncRevision.current) lastSyncRevision.current = rev;
+        } catch {
+          /* ignore */
+        }
+      };
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        if (pollId == null) {
+          pollId = window.setInterval(() => void refresh(), 1500);
+        }
+      };
+    } catch {
+      pollId = window.setInterval(() => void refresh(), 1500);
+    }
+    return () => {
+      es?.close();
+      if (pollId != null) window.clearInterval(pollId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 

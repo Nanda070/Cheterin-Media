@@ -55,6 +55,10 @@ type Props = {
     shikimoriUsername: string | null;
     shikimoriOAuthConfigured?: boolean;
     shikimoriOAuthLinked?: boolean;
+    lastTelegramDelivery?: string | null;
+    lastDiscordDelivery?: string | null;
+    notifyMuted?: boolean;
+    notifyDigestEnabled?: boolean;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;

@@ -74,7 +74,11 @@ export default async function SettingsPage({
           activityVisible: user.activityVisible,
           shikimoriUsername: user.shikimoriUsername,
           shikimoriOAuthConfigured: shikimoriOAuthConfigured(),
-          shikimoriOAuthLinked: isShikimoriLinked(user.id),
+          shikimoriOAuthLinked: await isShikimoriLinked(user.id),
+          lastTelegramDelivery: user.lastTelegramDelivery,
+          lastDiscordDelivery: user.lastDiscordDelivery,
+          notifyMuted: Boolean(user.notifyMuted),
+          notifyDigestEnabled: Boolean(user.notifyDigestEnabled),
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

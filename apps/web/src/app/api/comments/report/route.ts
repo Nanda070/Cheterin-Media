@@ -1,8 +1,5 @@
-import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { commentReports, comments } from "@/lib/db/schema";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { createReport } from "@/lib/reports/create";
 import { isReportReason } from "@/lib/reports/reasons";
@@ -58,49 +55,6 @@ export async function POST(req: Request) {
       { error: unified.error, message: unified.message },
       { status: unified.status },
     );
-  }
-
-  // Dual-write legacy table for older admin tooling.
-  const db = getDb();
-  const comment = db.select().from(comments).where(eq(comments.id, commentId)).get();
-  if (comment) {
-    const existing = db
-      .select()
-      .from(commentReports)
-      .where(
-        and(
-          eq(commentReports.commentId, commentId),
-          eq(commentReports.reporterId, user.id),
-        ),
-      )
-      .get();
-    if (existing) {
-      if (existing.status !== "open") {
-        db.update(commentReports)
-          .set({
-            status: "open",
-            reason: details || reasonId,
-            createdAt: new Date(),
-            resolvedAt: null,
-            resolvedBy: null,
-          })
-          .where(eq(commentReports.id, existing.id))
-          .run();
-      }
-    } else {
-      db.insert(commentReports)
-        .values({
-          id: crypto.randomUUID(),
-          commentId,
-          reporterId: user.id,
-          reason: details || reasonId,
-          status: "open",
-          createdAt: new Date(),
-          resolvedAt: null,
-          resolvedBy: null,
-        })
-        .run();
-    }
   }
 
   return NextResponse.json({

@@ -34,7 +34,7 @@ export const users = sqliteTable("users", {
     .default(false),
   /**
    * @deprecated Prefer telegram/discord episode notification flags.
-   * Kept for migration of existing rows.
+   * Kept for existing rows — do not use in new code; do not drop.
    */
   externalEpisodeNotifications: integer("external_episode_notifications", {
     mode: "boolean",
@@ -42,8 +42,18 @@ export const users = sqliteTable("users", {
   role: text("role").notNull().default("user"),
   banned: integer("banned", { mode: "boolean" }).notNull().default(false),
   bannedAt: integer("banned_at", { mode: "timestamp" }),
-  /** Unused legacy column — dedicated adult catalog was removed. */
+  /** Unused legacy column — dedicated adult catalog was removed. Do not drop. */
   adultContent: integer("adult_content", { mode: "boolean" }).notNull().default(false),
+  /** Minutes from midnight (MSK) — quiet hours start; null = off. */
+  notifyQuietStartMin: integer("notify_quiet_start_min"),
+  notifyQuietEndMin: integer("notify_quiet_end_min"),
+  notifyDigestEnabled: integer("notify_digest_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  notifyMuted: integer("notify_muted", { mode: "boolean" }).notNull().default(false),
+  lastTelegramDelivery: text("last_telegram_delivery"),
+  lastDiscordDelivery: text("last_discord_delivery"),
+  legalAckVersion: integer("legal_ack_version"),
   emailVerifiedAt: integer("email_verified_at", { mode: "timestamp" }),
   emailPending: text("email_pending"),
   totpSecret: text("totp_secret"),
@@ -275,6 +285,8 @@ export const rooms = sqliteTable("rooms", {
   syncRevision: integer("sync_revision").notNull().default(0),
   /** Host-driven cinema / theater mode for room guests. */
   cinemaMode: integer("cinema_mode", { mode: "boolean" }).notNull().default(false),
+  lastViewerCount: integer("last_viewer_count").notNull().default(0),
+  killReason: text("kill_reason"),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
@@ -452,7 +464,7 @@ export const backgroundJobs = sqliteTable("background_jobs", {
 
 /** Runtime feature flags (admin toggles; env can force-disable). */
 export const featureFlags = sqliteTable("feature_flags", {
-  key: text("key").primaryKey(), // shorts | threads | new_player_ui
+  key: text("key").primaryKey(), // threads | new_player_ui
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   /** 0–100 rollout bucket; 100 = everyone when enabled. */
   rolloutPercent: integer("rollout_percent").notNull().default(100),
@@ -479,6 +491,8 @@ export const resolveCache = sqliteTable("resolve_cache", {
   body: text("body").notNull(),
   status: integer("status").notNull().default(200),
   expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  slug: text("slug"),
+  shikimoriId: integer("shikimori_id"),
 });
 
 /** Rolling window of resolve latencies / status codes for admin metrics. */
@@ -487,6 +501,9 @@ export const resolveMetrics = sqliteTable("resolve_metrics", {
   latencyMs: integer("latency_ms").notNull(),
   status: integer("status").notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  provider: text("provider"),
+  slug: text("slug"),
+  shikimoriId: integer("shikimori_id"),
 });
 
 /** Catalog snapshot hit/miss counters (in-process also mirrored here periodically). */
@@ -671,9 +688,113 @@ export const dropNights = sqliteTable("drop_nights", {
   roomCode: text("room_code"),
   status: text("status").notNull().default("scheduled"), // scheduled | live | ended | cancelled
   createdBy: text("created_by"),
+  trailerUrl: text("trailer_url"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
+
+/** Admin actions: flags, roles, restore, jobs. Additive audit trail. */
+export const adminAuditLog = sqliteTable("admin_audit_log", {
+  id: text("id").primaryKey(),
+  actorId: text("actor_id").notNull(),
+  actorUsername: text("actor_username").notNull(),
+  action: text("action").notNull(),
+  target: text("target"),
+  details: text("details"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Manual pin: shikimori_id → provider ids (admin merge/split). */
+export const providerOverrides = sqliteTable("provider_overrides", {
+  shikimoriId: integer("shikimori_id").primaryKey(),
+  anilibriaId: text("anilibria_id"),
+  kodikId: text("kodik_id"),
+  allohaId: text("alloha_id"),
+  collapsId: text("collaps_id"),
+  notes: text("notes"),
+  updatedBy: text("updated_by"),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Optional provider ordinal → canonical episode number. */
+export const episodeOrdinalMaps = sqliteTable(
+  "episode_ordinal_maps",
+  {
+    id: text("id").primaryKey(),
+    shikimoriId: integer("shikimori_id").notNull(),
+    provider: text("provider").notNull(),
+    providerOrdinal: integer("provider_ordinal").notNull(),
+    canonicalEpisode: integer("canonical_episode").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("episode_ordinal_unique").on(t.shikimoriId, t.provider, t.providerOrdinal)],
+);
+
+export const dmcaTickets = sqliteTable("dmca_tickets", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  claimant: text("claimant").notNull(),
+  workTitle: text("work_title").notNull(),
+  urls: text("urls").notNull(),
+  details: text("details"),
+  status: text("status").notNull().default("open"), // open | in_review | resolved | rejected
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  resolvedBy: text("resolved_by"),
+});
+
+export const skipMarkVotes = sqliteTable(
+  "skip_mark_votes",
+  {
+    id: text("id").primaryKey(),
+    shikimoriId: integer("shikimori_id").notNull(),
+    episode: integer("episode"),
+    kind: text("kind").notNull(), // opening_end | ending_start
+    seconds: integer("seconds").notNull(),
+    userId: text("user_id"),
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("skip_mark_votes_user").on(t.shikimoriId, t.episode, t.kind, t.userId)],
+);
+
+export const notifyDeliveryLog = sqliteTable("notify_delivery_log", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  channel: text("channel").notNull(),
+  dedupeKey: text("dedupe_key"),
+  ok: integer("ok", { mode: "boolean" }).notNull().default(false),
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const catalogRefreshDiffs = sqliteTable("catalog_refresh_diffs", {
+  id: text("id").primaryKey(),
+  summary: text("summary").notNull(),
+  addedJson: text("added_json"),
+  removedJson: text("removed_json"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const titleQuarantine = sqliteTable("title_quarantine", {
+  shikimoriId: integer("shikimori_id").primaryKey(),
+  slug: text("slug"),
+  reason: text("reason"),
+  failCount: integer("fail_count").notNull().default(0),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+export const franchiseVoicePrefs = sqliteTable(
+  "franchise_voice_prefs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    franchiseId: text("franchise_id").notNull(),
+    voice: text("voice").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("franchise_voice_user").on(t.userId, t.franchiseId)],
+);
 
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
@@ -696,3 +817,6 @@ export type Report = typeof reports.$inferSelect;
 export type UserStreak = typeof userStreaks.$inferSelect;
 export type RoomInvite = typeof roomInvites.$inferSelect;
 export type DropNight = typeof dropNights.$inferSelect;
+export type AdminAuditLog = typeof adminAuditLog.$inferSelect;
+export type ProviderOverride = typeof providerOverrides.$inferSelect;
+export type DmcaTicket = typeof dmcaTickets.$inferSelect;

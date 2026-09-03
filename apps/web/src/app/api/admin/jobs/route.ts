@@ -7,6 +7,8 @@ const VALID_TYPES = new Set<JobType>([
   "catalog_warmup",
   "resolve_warmup",
   "notify_new_episodes",
+  "db_vacuum",
+  "notify_digest",
 ]);
 
 async function requireAdmin() {

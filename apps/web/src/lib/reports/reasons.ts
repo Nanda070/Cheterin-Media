@@ -8,7 +8,7 @@ export const REPORT_REASONS = [
 ] as const;
 
 export type ReportReasonId = (typeof REPORT_REASONS)[number]["id"];
-export type ReportTargetType = "thread" | "comment";
+export type ReportTargetType = "thread" | "comment" | "title";
 
 export function isReportReason(v: string): v is ReportReasonId {
   return REPORT_REASONS.some((r) => r.id === v);

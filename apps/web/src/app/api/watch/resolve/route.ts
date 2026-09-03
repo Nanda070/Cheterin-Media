@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveEpisodeSources } from "@/lib/anicli/client";
+import { getProviderOverride } from "@/lib/matching/overrides";
 import { toWatchSources } from "@/lib/watch/sources";
 import {
   checkResolveRateLimit,
@@ -33,13 +34,18 @@ export async function GET(req: Request) {
   const year = yearRaw != null && yearRaw !== "" ? Number(yearRaw) : undefined;
   const skipAnilibria = url.searchParams.get("skip_anilibria") === "true";
   const providers = url.searchParams.get("providers");
+  const override =
+    shikimoriId && Number(shikimoriId) > 0
+      ? getProviderOverride(Number(shikimoriId))
+      : null;
+  const pinnedAl = override?.anilibriaId || anilibriaId;
 
   const cacheKey = resolveCacheKey({
     title,
     title_en: titleEn || "",
     episode,
     shikimori_id: shikimoriId || "",
-    anilibria_id: anilibriaId || "",
+    anilibria_id: pinnedAl || "",
     kind: kind || "",
     year: year != null && Number.isFinite(year) ? year : "",
     skip_anilibria: skipAnilibria ? "true" : "",
@@ -60,7 +66,13 @@ export async function GET(req: Request) {
 
   const started = Date.now();
   let metricStatus = 200;
-  let payload: Record<string, unknown>;
+  let payload: Record<string, unknown> = {
+    found: false,
+    sources: [],
+    episodes_available: [],
+    episodes_total: 0,
+    error: null,
+  };
 
   try {
     const resolved = await resolveEpisodeSources({
@@ -68,7 +80,7 @@ export async function GET(req: Request) {
       titleEn: titleEn || undefined,
       episode,
       shikimoriId: shikimoriId || undefined,
-      anilibriaId: anilibriaId || undefined,
+      anilibriaId: pinnedAl || undefined,
       kind: kind || undefined,
       year: year != null && Number.isFinite(year) ? year : undefined,
       skipAnilibria,
@@ -81,7 +93,12 @@ export async function GET(req: Request) {
 
     payload = {
       found: resolved.found,
-      sources: toWatchSources(resolved.sources || []),
+      sources: toWatchSources(resolved.sources || []).sort((a, b) => {
+        const ac = a.confidence ?? 0.5;
+        const bc = b.confidence ?? 0.5;
+        if (Math.abs(bc - ac) > 0.05) return bc - ac;
+        return 0;
+      }),
       episodes_available: resolved.episodes_available || [],
       episodes_total: Math.max(
         resolved.release?.episodes_total || 0,
@@ -100,12 +117,28 @@ export async function GET(req: Request) {
     };
   }
 
-  recordResolveMetric(Date.now() - started, metricStatus);
+  const sidNum = shikimoriId && Number(shikimoriId) > 0 ? Number(shikimoriId) : null;
+  const primaryProvider =
+    Array.isArray(payload.sources) && payload.sources[0]
+      ? (payload.sources[0] as { provider?: string }).provider
+      : null;
+  recordResolveMetric(Date.now() - started, metricStatus, {
+    provider: primaryProvider,
+    shikimoriId: sidNum,
+  });
+  try {
+    const { recordResolveOutcome } = await import("@/lib/matching/quarantine");
+    recordResolveOutcome({
+      shikimoriId: sidNum,
+      found: Boolean(payload.found) && metricStatus === 200,
+    });
+  } catch {
+    /* ignore */
+  }
 
   const body = JSON.stringify(payload);
-  // Cache successes and soft misses (found:false without bridge down).
   if (metricStatus === 200) {
-    setResolveCached(cacheKey, body, 200);
+    setResolveCached(cacheKey, body, 200, { shikimoriId: sidNum });
   }
 
   return new NextResponse(body, {

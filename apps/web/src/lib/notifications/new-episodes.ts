@@ -2,12 +2,14 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   anilibriaSlug,
   fetchAnicliOngoing,
+  resolveEpisodeSources,
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
 import { getDb } from "@/lib/db";
 import { animeEpisodeCursors, userLists, users } from "@/lib/db/schema";
 import { createNotification } from "@/lib/notifications/create";
 import { sendExternalEpisodeNotification } from "@/lib/notifications/external";
+import { userBlocksImmediateNotify } from "@/lib/notify/quiet-hours";
 import { absoluteUrl } from "@/lib/site-url";
 
 function cursorKey(card: AnicliReleaseCard): string {
@@ -114,6 +116,20 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
       continue;
     }
 
+    let playable = false;
+    try {
+      const probed = await resolveEpisodeSources({
+        title,
+        titleEn: card.title_en,
+        episode: episodes,
+        shikimoriId,
+      });
+      playable = Boolean(probed.found && (probed.sources || []).length);
+    } catch {
+      playable = false;
+    }
+    if (!playable) continue;
+
     advanced += 1;
     db.update(animeEpisodeCursors)
       .set({
@@ -137,6 +153,10 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         telegramEpisodeNotifications: users.telegramEpisodeNotifications,
         discordEpisodeNotifications: users.discordEpisodeNotifications,
         episodeNotifications: userLists.episodeNotifications,
+        notifyMuted: users.notifyMuted,
+        notifyDigestEnabled: users.notifyDigestEnabled,
+        notifyQuietStartMin: users.notifyQuietStartMin,
+        notifyQuietEndMin: users.notifyQuietEndMin,
       })
       .from(userLists)
       .innerJoin(users, eq(users.id, userLists.userId))
@@ -153,7 +173,7 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     const notifTitle = `Новая серия: ${title}`;
     const body = `Вышла серия ${episodes}`;
     const dedupeKey = `new_episode:${shikimoriId}:${episodes}`;
-    const message = `🎬 ${notifTitle}\n${body}\n${absoluteUrl(href)}`;
+    const message = `${notifTitle}\n${body}\n${absoluteUrl(href)}`;
 
     for (const w of watchers) {
       const id = createNotification({
@@ -165,6 +185,8 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         dedupeKey,
       });
       if (id) notified += 1;
+      const block = userBlocksImmediateNotify(w);
+      if (block.skip) continue;
       if (
         w.telegramEpisodeNotifications &&
         (await sendExternalEpisodeNotification({
@@ -173,6 +195,7 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
           recipientId: w.telegramId,
           dedupeKey,
           text: message,
+          href: absoluteUrl(href),
         }))
       ) {
         externalNotified += 1;
@@ -185,6 +208,7 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
           recipientId: w.discordId,
           dedupeKey,
           text: message,
+          href: absoluteUrl(href),
         }))
       ) {
         externalNotified += 1;

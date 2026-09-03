@@ -95,7 +95,7 @@ export async function syncListEntryToShikimori(
   },
 ): Promise<{ ok: boolean; reason?: string }> {
   if (!isShikimoriOAuthConfigured()) return { ok: false, reason: "oauth_not_configured" };
-  const accessToken = getShikimoriAccessToken(localUserId);
+  const accessToken = await getShikimoriAccessToken(localUserId);
   if (!accessToken) return { ok: false, reason: "not_linked" };
 
   const db = getDb();
@@ -141,7 +141,7 @@ export async function removeListEntryFromShikimori(
   shikimoriId: number,
 ): Promise<void> {
   if (!isShikimoriOAuthConfigured()) return;
-  const accessToken = getShikimoriAccessToken(localUserId);
+  const accessToken = await getShikimoriAccessToken(localUserId);
   if (!accessToken) return;
 
   const db = getDb();

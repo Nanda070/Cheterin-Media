@@ -44,6 +44,12 @@ export function SiteFooter() {
           <Link href="/legal/privacy" className="hover:text-white">
             Конфиденциальность
           </Link>
+          <Link href="/legal/community" className="hover:text-white">
+            Правила
+          </Link>
+          <Link href="/legal/attribution" className="hover:text-white">
+            Источники
+          </Link>
           <Link href="/legal/dmca" className="hover:text-white">
             DMCA
           </Link>

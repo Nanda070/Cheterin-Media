@@ -1,9 +1,38 @@
 import { and, asc, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { dropNights, rooms } from "@/lib/db/schema";
+import { absoluteUrl } from "@/lib/site-url";
 
 function makeRoomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+async function notifyDropDiscord(drop: {
+  publicId: string;
+  title: string;
+  startsAt: Date;
+  roomCode: string | null;
+}) {
+  // Prefer dedicated Drop Night webhook; fall back to Threads only if unset.
+  const url =
+    process.env.DISCORD_DROP_WEBHOOK_URL?.trim() ||
+    process.env.DISCORD_THREADS_WEBHOOK_URL?.trim() ||
+    "";
+  if (!url) return;
+  try {
+    const href = absoluteUrl(`/drop/${drop.publicId}`);
+    await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: `Drop Night: **${drop.title}** стартует сейчас\n${href}${
+          drop.roomCode ? `\nКомната: ${absoluteUrl(`/room/${drop.roomCode}`)}` : ""
+        }`,
+      }),
+    });
+  } catch {
+    /* no-op if webhook missing/fails */
+  }
 }
 
 /** Flip scheduled → live when startsAt passed; ensure a room exists. Soft, no bridge. */
@@ -30,6 +59,12 @@ export function syncDropLifecycle(now = new Date()) {
       })
       .where(eq(dropNights.id, drop.id))
       .run();
+    void notifyDropDiscord({
+      publicId: drop.publicId,
+      title: drop.title,
+      startsAt: drop.startsAt,
+      roomCode,
+    });
   }
 
   // Auto-end drops older than 6h after start.

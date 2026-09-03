@@ -113,6 +113,10 @@ export function setAutoSkipOpening(enabled: boolean) {
 
 const CINEMA_KEY = "chetmedia.player.cinema";
 const SPEED_KEY = "chetmedia.player.speed";
+const DATA_SAVER_KEY = "chetmedia.player.dataSaver";
+const SUB_OFFSET_PREFIX = "chetmedia.player.subOffset.";
+const FRANCHISE_VOICE_PREFIX = "chetmedia.player.franchiseVoice.";
+const AUTO_SKIP_ED_KEY = "chetmedia.player.autoSkipEd";
 
 export const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 1.75, 2] as const;
 export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
@@ -217,6 +221,95 @@ export function setSubtitleFontSize(size: SubtitleFontSize) {
   try {
     if (!isSubtitleFontSize(size)) return;
     localStorage.setItem(SUBS_FONT_KEY, size);
+  } catch {
+    /* ignore */
+  }
+}
+
+export type DataSaverMode = "off" | "720" | "480";
+
+export function getDataSaverMode(): DataSaverMode {
+  if (!canUseStorage()) return "off";
+  try {
+    const raw = localStorage.getItem(DATA_SAVER_KEY);
+    if (raw === "720" || raw === "480") return raw;
+    return "off";
+  } catch {
+    return "off";
+  }
+}
+
+export function setDataSaverMode(mode: DataSaverMode) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(DATA_SAVER_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function dataSaverQualityCap(mode: DataSaverMode): number | null {
+  if (mode === "480") return 480;
+  if (mode === "720") return 720;
+  return null;
+}
+
+export function getSubtitleOffset(provider: string): number {
+  if (!canUseStorage()) return 0;
+  try {
+    const raw = localStorage.getItem(`${SUB_OFFSET_PREFIX}${provider}`);
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(-15, Math.min(15, n)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setSubtitleOffset(provider: string, seconds: number) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(
+      `${SUB_OFFSET_PREFIX}${provider}`,
+      String(Math.max(-15, Math.min(15, Math.round(seconds)))),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getFranchiseVoice(franchiseId: string | null | undefined): string | null {
+  if (!franchiseId || !canUseStorage()) return getPlayerVoice();
+  try {
+    const raw = localStorage.getItem(`${FRANCHISE_VOICE_PREFIX}${franchiseId}`);
+    return raw?.trim() || getPlayerVoice();
+  } catch {
+    return getPlayerVoice();
+  }
+}
+
+export function setFranchiseVoice(franchiseId: string | null | undefined, voice: string) {
+  setPlayerVoice(voice);
+  if (!franchiseId || !canUseStorage()) return;
+  try {
+    localStorage.setItem(`${FRANCHISE_VOICE_PREFIX}${franchiseId}`, voice.trim());
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getAutoSkipEnding(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return localStorage.getItem(AUTO_SKIP_ED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAutoSkipEnding(enabled: boolean) {
+  if (!canUseStorage()) return;
+  try {
+    localStorage.setItem(AUTO_SKIP_ED_KEY, enabled ? "1" : "0");
   } catch {
     /* ignore */
   }

@@ -23,6 +23,8 @@ export type AnicliSource = {
   translation?: string | null;
   opening?: { start?: number | null; stop?: number | null } | null;
   ending?: { start?: number | null; stop?: number | null } | null;
+  /** 0–1 match confidence from bridge; weak Kodik hits should not win. */
+  confidence?: number | null;
 };
 
 export type AnicliResolve = {
@@ -140,7 +142,7 @@ async function anicliFetch<T>(path: string, opts?: AnicliFetchOpts): Promise<T> 
     signal,
     ...(opts?.fresh
       ? { cache: "no-store" as const }
-      : { next: { revalidate: opts?.revalidate ?? 120 } }),
+      : { cache: "no-store" as const }),
   });
   if (!res.ok) {
     throw new Error(`anicli bridge HTTP ${res.status}`);
