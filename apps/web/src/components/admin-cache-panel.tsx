@@ -10,6 +10,16 @@ type JobRow = {
   error?: string | null;
 };
 
+const JOB_LABELS: Record<string, string> = {
+  catalog_refresh: "Обновление каталога",
+  catalog_warmup: "Прогрев каталога",
+  resolve_warmup: "Прогрев источников",
+};
+
+function jobLabel(type: string) {
+  return JOB_LABELS[type] || type.replaceAll("_", " ");
+}
+
 export function AdminCachePanel() {
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -78,7 +88,7 @@ export function AdminCachePanel() {
           setError(data.error || "Не удалось поставить задачу");
           return;
         }
-        setMsg(`Задача ${type} поставлена в очередь`);
+        setMsg(`Задача «${jobLabel(type)}» поставлена в очередь`);
         loadJobs();
       } catch {
         setError("Сеть недоступна");
@@ -95,7 +105,7 @@ export function AdminCachePanel() {
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          className="btn btn-primary text-sm"
+          className="btn btn-primary !rounded-xl text-sm"
           disabled={pending}
           onClick={() => run("refresh_catalog")}
         >
@@ -103,7 +113,7 @@ export function AdminCachePanel() {
         </button>
         <button
           type="button"
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost !rounded-xl text-sm"
           disabled={pending}
           onClick={() => run("warm_ongoing")}
         >
@@ -111,27 +121,27 @@ export function AdminCachePanel() {
         </button>
         <button
           type="button"
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost !rounded-xl text-sm"
           disabled={pending}
           onClick={() => enqueue("catalog_refresh")}
         >
-          Job: catalog_refresh
+          Обновить каталог
         </button>
         <button
           type="button"
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost !rounded-xl text-sm"
           disabled={pending}
           onClick={() => enqueue("catalog_warmup")}
         >
-          Job: catalog_warmup
+          Прогреть каталог
         </button>
         <button
           type="button"
-          className="btn btn-ghost text-sm"
+          className="btn btn-ghost !rounded-xl text-sm"
           disabled={pending}
           onClick={() => enqueue("resolve_warmup")}
         >
-          Job: resolve_warmup
+          Прогреть источники
         </button>
       </div>
       {msg ? <p className="mt-3 text-sm text-[var(--success)]">{msg}</p> : null}
@@ -140,7 +150,7 @@ export function AdminCachePanel() {
       {jobs.length ? (
         <div className="mt-5 space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-            Недавние jobs
+            Последние задачи
           </p>
           {jobs.slice(0, 8).map((job) => (
             <div
@@ -148,7 +158,7 @@ export function AdminCachePanel() {
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[.03] px-3 py-2 text-sm"
             >
               <span>
-                {job.type} · <span className="text-[var(--muted)]">{job.status}</span>
+                {jobLabel(job.type)} · <span className="text-[var(--muted)]">{job.status}</span>
               </span>
               <span className="text-xs text-[var(--muted)]">
                 {new Date(job.createdAt).toLocaleString("ru-RU")}

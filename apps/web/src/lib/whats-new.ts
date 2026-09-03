@@ -16,12 +16,13 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-03-upgrade",
+  id: "2026-09-03-admin-ui",
   title: "Что нового",
   publishedAt: "2026-09-03",
   items: [
     "Плеер умнее: failover, пропуск ED, data saver и без «призрачных» серий на онгоингах",
     "Комнаты live, Telegram с тихими часами, экспорт/удаление аккаунта — подробности в Devblog",
+    "Обновили интерфейс кабинета и админки: единая навигация и более понятные действия",
   ],
 };
 

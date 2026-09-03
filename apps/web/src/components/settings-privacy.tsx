@@ -9,7 +9,13 @@ const OPTIONS = [
   { value: "public", label: "Все" },
 ] as const;
 
-export function PrivacySettings({ initial }: { initial: string }) {
+export function PrivacySettings({
+  initial,
+  onFeedback,
+}: {
+  initial: string;
+  onFeedback?: (message: string, error?: boolean) => void;
+}) {
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -31,15 +37,17 @@ export function PrivacySettings({ initial }: { initial: string }) {
       }
       setValue(next);
       setMsg("Сохранено");
+      onFeedback?.("Приватность активности сохранена");
     } catch {
       setError("Ошибка сети");
+      onFeedback?.("Ошибка сети", true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="mb-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+    <div className="h-full rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
       <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
         Приватность активности
       </p>
@@ -68,10 +76,12 @@ export function ShikimoriImport({
   initialUsername,
   oauthConfigured = false,
   oauthLinked = false,
+  onFeedback,
 }: {
   initialUsername?: string | null;
   oauthConfigured?: boolean;
   oauthLinked?: boolean;
+  onFeedback?: (message: string, error?: boolean) => void;
 }) {
   const [username, setUsername] = useState(initialUsername || "");
   const [busy, setBusy] = useState(false);
@@ -104,15 +114,19 @@ export function ShikimoriImport({
           ? `Импортировано записей: ${data.imported}`
           : "Импорт завершён",
       );
+      onFeedback?.(
+        typeof data.imported === "number" ? `Импортировано записей: ${data.imported}` : "Импорт завершён",
+      );
     } catch {
       setError("Ошибка сети");
+      onFeedback?.("Ошибка сети", true);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="mb-8 rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
+    <div className="h-full rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
       <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
         Shikimori
       </p>

@@ -1,11 +1,12 @@
 import { desc, sql } from "drizzle-orm";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminShell } from "@/components/admin-shell";
 import { AdminThreadsPanel } from "@/components/admin-threads-panel";
+import { getAdminAlertStrip } from "@/lib/admin/alerts";
 import { requireAdminOrModerator } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 
-export const metadata = { title: "Админ · Чредс" };
+export const metadata = { title: "Админ · Чреды" };
 
 export default async function AdminThreadsPage() {
   const me = await requireAdminOrModerator();
@@ -29,18 +30,18 @@ export default async function AdminThreadsPage() {
         ? row.publishedAt.toISOString()
         : new Date(row.publishedAt as unknown as number).toISOString(),
   }));
+  const alerts = getAdminAlertStrip();
 
   return (
-    <div className="page-wrap py-8 md:py-10">
-      <h1 className="section-title !text-3xl">
-        <span className="section-bar" />
-        Админ
-      </h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        Модерация чредсов · @{me.username}
-      </p>
-      <AdminNav active="threads" role={me.isAdmin ? "admin" : "moderator"} />
+    <AdminShell
+      active="threads"
+      role={me.isAdmin ? "admin" : "moderator"}
+      username={me.username}
+      title="Чреды"
+      description="Модерация чредов"
+      alerts={alerts}
+    >
       <AdminThreadsPanel initialItems={items} />
-    </div>
+    </AdminShell>
   );
 }

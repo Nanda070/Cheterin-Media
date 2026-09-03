@@ -50,6 +50,7 @@ export function AdminUsersPanel({
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordMsg, setPasswordMsg] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const adminCount = useMemo(
     () => users.filter((u) => u.role === "admin").length,
@@ -197,14 +198,14 @@ export function AdminUsersPanel({
                       <td className="px-4 py-3">
                         {isAdmin ? (
                           <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
-                            admin
+                            Админ
                           </span>
                         ) : isModerator ? (
                           <span className="rounded-md bg-white/[.08] px-2 py-0.5 text-xs font-semibold text-[var(--fg)]">
-                            mod
+                            Мод
                           </span>
                         ) : (
-                          <span className="text-[var(--muted)]">user</span>
+                          <span className="text-[var(--muted)]">Юзер</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-[var(--muted)]">{formatDate(u.createdAt)}</td>
@@ -216,74 +217,93 @@ export function AdminUsersPanel({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <div className="relative flex justify-end">
                           <button
                             type="button"
-                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-base leading-none"
+                            aria-label={`Действия для @${u.username}`}
+                            aria-expanded={openMenuId === u.id}
+                            aria-haspopup="menu"
                             disabled={busy}
                             onClick={() => {
-                              setPasswordTarget(u);
-                              setPassword("");
-                              setPasswordConfirm("");
-                              setPasswordMsg(null);
-                              setError(null);
+                              setOpenMenuId((current) => (current === u.id ? null : u.id));
                             }}
                           >
-                            Пароль
+                            ⋯
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                            disabled={
-                              busy ||
-                              isSelf ||
-                              (u.banned === false && lastAdmin) ||
-                              (!canManageRoles && isAdmin)
-                            }
-                            title={
-                              isSelf
-                                ? "Нельзя заблокировать себя"
-                                : !canManageRoles && isAdmin
-                                  ? "Нельзя заблокировать администратора"
-                                  : lastAdmin && !u.banned
-                                    ? "Последний админ"
-                                    : undefined
-                            }
-                            onClick={() => void patchUser(u.id, { banned: !u.banned })}
-                          >
-                            {u.banned ? "Разбан" : "Бан"}
-                          </button>
-                          {canManageRoles ? (
-                            <>
+                          {openMenuId === u.id ? (
+                            <div
+                              className="absolute right-0 top-full z-20 mt-1 w-44 rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
+                              role="menu"
+                            >
                               <button
                                 type="button"
-                                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                                disabled={busy || isAdmin || isSelf}
-                                title={isAdmin ? "Уже админ" : isSelf ? "Не себя" : undefined}
-                                onClick={() => void patchUser(u.id, { role: "moderator" })}
+                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                onClick={() => {
+                                  setPasswordTarget(u);
+                                  setPassword("");
+                                  setPasswordConfirm("");
+                                  setPasswordMsg(null);
+                                  setError(null);
+                                  setOpenMenuId(null);
+                                }}
                               >
-                                Мод
+                                Сменить пароль
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
-                                disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
+                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger)]/[.08]"
+                                disabled={
+                                  busy ||
+                                  isSelf ||
+                                  (u.banned === false && lastAdmin) ||
+                                  (!canManageRoles && isAdmin)
+                                }
                                 title={
-                                  isAdmin && isSelf
-                                    ? "Нельзя снять админку с себя"
-                                    : isAdmin && lastAdmin
+                                  isSelf
+                                    ? "Нельзя заблокировать себя"
+                                    : !canManageRoles && isAdmin
+                                      ? "Нельзя заблокировать администратора"
+                                      : lastAdmin && !u.banned
                                       ? "Последний админ"
                                       : undefined
                                 }
-                                onClick={() =>
-                                  void patchUser(u.id, {
-                                    role: isAdmin ? "user" : isModerator ? "user" : "admin",
-                                  })
-                                }
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  void patchUser(u.id, { banned: !u.banned });
+                                }}
                               >
-                                {isAdmin ? "Снять админ" : isModerator ? "Снять мод" : "Админ"}
+                                {u.banned ? "Разблокировать" : "Заблокировать"}
                               </button>
-                            </>
+                              {canManageRoles ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                    disabled={busy || isAdmin || isSelf}
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void patchUser(u.id, { role: "moderator" });
+                                    }}
+                                  >
+                                    Назначить модератором
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                    disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void patchUser(u.id, {
+                                        role: isAdmin ? "user" : isModerator ? "user" : "admin",
+                                      });
+                                    }}
+                                  >
+                                    {isAdmin ? "Снять администратора" : isModerator ? "Снять модератора" : "Назначить админом"}
+                                  </button>
+                                </>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
                       </td>

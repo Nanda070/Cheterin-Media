@@ -1,10 +1,11 @@
 import { AdminCachePanel } from "@/components/admin-cache-panel";
 import { AdminDbPanel } from "@/components/admin-db-panel";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminShell } from "@/components/admin-shell";
+import { getAdminAlertStrip } from "@/lib/admin/alerts";
 import { getAdminHealth } from "@/lib/admin/health";
 import { requireAdmin } from "@/lib/auth/session";
 
-export const metadata = { title: "Админ · Health" };
+export const metadata = { title: "Админ · Состояние" };
 
 function Status({
   label,
@@ -41,26 +42,24 @@ export default async function AdminHealthPage() {
     health.swapUsedMb != null && health.swapTotalMb != null
       ? `${health.swapUsedMb} / ${health.swapTotalMb} МБ`
       : "n/a";
+  const alerts = getAdminAlertStrip();
 
   return (
-    <div className="page-wrap py-8 md:py-10">
-      <h1 className="section-title !text-3xl">
-        <span className="section-bar" />
-        Админ
-      </h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        Состояние сервисов · @{me.username}
-      </p>
-      <AdminNav active="health" />
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <AdminShell
+      active="health"
+      username={me.username}
+      title="Состояние"
+      description="Состояние сервисов"
+      alerts={alerts}
+    >
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Status
-          label="Bridge ping"
-          value={health.bridgeOk ? "ok" : "unreachable"}
+          label="Связь с Bridge"
+          value={health.bridgeOk ? "доступен" : "недоступен"}
           ok={health.bridgeOk}
         />
         <Status
-          label="Catalog total"
+          label="Каталог"
           value={
             health.catalogTotal === null
               ? health.bridgeOk
@@ -70,10 +69,10 @@ export default async function AdminHealthPage() {
           }
           ok={health.catalogTotal !== null ? true : null}
         />
-        <Status label="Next RSS" value={`${health.processRssMb} МБ`} />
-        <Status label="Next uptime" value={health.processUptime} />
+        <Status label="Память процесса" value={`${health.processRssMb} МБ`} />
+        <Status label="Аптайм процесса" value={health.processUptime} />
         <Status
-          label="RAM (host)"
+          label="ОЗУ сервера"
           value={ramLabel}
           ok={
             health.ramUsedMb != null && health.ramTotalMb != null
@@ -82,7 +81,7 @@ export default async function AdminHealthPage() {
           }
         />
         <Status
-          label="Swap (host)"
+          label="Swap сервера"
           value={swapLabel}
           ok={
             health.swapUsedMb != null && health.swapTotalMb
@@ -91,31 +90,31 @@ export default async function AdminHealthPage() {
           }
         />
         <Status
-          label="SMTP configured"
-          value={health.smtpConfigured ? "yes" : "no"}
+          label="SMTP"
+          value={health.smtpConfigured ? "настроен" : "не настроен"}
           ok={health.smtpConfigured}
         />
         <Status
-          label="Resolve p95 (24h)"
+          label="Resolve p95 (24 ч)"
           value={
-            health.resolveP95Ms != null ? `${health.resolveP95Ms} ms` : "—"
+            health.resolveP95Ms != null ? `${health.resolveP95Ms} мс` : "—"
           }
           ok={
             health.resolveP95Ms != null ? health.resolveP95Ms < 4000 : null
           }
         />
         <Status
-          label="Resolve 502 (24h)"
+          label="Resolve 502 (24 ч)"
           value={String(health.resolve502Count)}
           ok={health.resolve502Count === 0}
         />
         <Status
-          label="Gateway 502 total"
+          label="Gateway 502 всего"
           value={String(health.gateway502Total)}
           ok={health.gateway502Total === 0}
         />
         <Status
-          label="Snapshot hit rate"
+          label="Попадания в snapshot"
           value={
             health.snapshotHitRate != null ? `${health.snapshotHitRate}%` : "—"
           }
@@ -127,6 +126,6 @@ export default async function AdminHealthPage() {
 
       <AdminCachePanel />
       <AdminDbPanel />
-    </div>
+    </AdminShell>
   );
 }

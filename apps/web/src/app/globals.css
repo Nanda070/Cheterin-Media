@@ -2479,3 +2479,89 @@ a {
   clip: auto;
   white-space: normal;
 }
+
+/* Admin controls */
+.admin-toggle {
+  position: relative;
+  width: 3.25rem;
+  height: 1.875rem;
+  flex: 0 0 auto;
+  border: 1px solid #ffffff22;
+  border-radius: 999px;
+  background: #ffffff12;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.admin-toggle::after {
+  content: "";
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: #ffffffaa;
+  box-shadow: 0 1px 5px #00000066;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.admin-toggle.is-on {
+  border-color: color-mix(in oklab, var(--accent) 75%, transparent);
+  background: var(--accent);
+}
+.admin-toggle.is-on::after {
+  transform: translateX(1.375rem);
+  background: #fff;
+}
+.admin-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.admin-range {
+  height: 0.4rem;
+  appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2)) left / var(--range-progress, 50%) 100% no-repeat, #ffffff18;
+  cursor: pointer;
+}
+.admin-range::-webkit-slider-thumb {
+  width: 1rem;
+  height: 1rem;
+  appearance: none;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+}
+.admin-range::-moz-range-thumb {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+}
+.admin-file {
+  width: 100%;
+  border: 1px dashed #ffffff2b;
+  border-radius: 0.75rem;
+  background: #ffffff05;
+  padding: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted-2);
+}
+.admin-file::file-selector-button {
+  margin-right: 0.65rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+  padding: 0.4rem 0.65rem;
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-danger-zone {
+  border: 1px solid color-mix(in oklab, var(--danger) 40%, var(--card-border));
+  border-radius: 1rem;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--danger) 8%, var(--card)), var(--card));
+  padding: 1.25rem;
+}

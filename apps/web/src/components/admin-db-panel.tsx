@@ -88,27 +88,28 @@ export function AdminDbPanel() {
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-white/[.08] bg-[#0e0e0e] p-5">
-      <h2 className="font-logo text-xl font-bold">SQLite backup / restore</h2>
+    <section className="admin-danger-zone mt-8">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--danger)]">Зона риска</p>
+      <h2 className="mt-1 font-logo text-xl font-bold">Резервная копия и восстановление БД</h2>
       <p className="mt-1 text-sm text-white/45">
         Только для админов. Восстановление заменяет chetmedia.db — нужен restart chetmedia-web.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
-          className="btn btn-primary text-sm"
+          className="btn btn-primary !rounded-xl text-sm"
           disabled={pending}
           onClick={() => downloadBackup()}
         >
           Скачать бэкап
         </button>
-        <a href="/api/admin/db/backup" className="btn btn-ghost text-sm" download>
+        <a href="/api/admin/db/backup" className="btn btn-ghost !rounded-xl text-sm" download>
           Прямая ссылка
         </a>
       </div>
-      <div className="mt-5 space-y-3 rounded-xl border border-white/[.06] bg-white/[.02] p-4">
+      <div className="mt-5 space-y-3 rounded-xl border border-[var(--danger)]/25 bg-[var(--danger)]/[.04] p-4">
         <p className="text-sm font-semibold">Восстановить из файла</p>
-        <input ref={fileRef} type="file" accept=".db,application/x-sqlite3" className="text-sm" />
+        <input ref={fileRef} type="file" accept=".db,application/x-sqlite3" className="admin-file" />
         <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
           <input
             type="checkbox"
@@ -119,7 +120,7 @@ export function AdminDbPanel() {
         </label>
         <button
           type="button"
-          className="btn btn-ghost text-sm text-[var(--danger)]"
+          className="btn btn-ghost !rounded-xl text-sm text-[var(--danger)]"
           disabled={pending || !confirm}
           onClick={() => restore()}
         >

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default async function ThreadsPage() {
   if (!isFeatureEnabled("threads")) {
-    return <FeatureDisabled label="Чредs" />;
+    return <FeatureDisabled label="Чреды" />;
   }
 
   const user = await getCurrentUser();

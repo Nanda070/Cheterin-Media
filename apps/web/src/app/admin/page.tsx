@@ -1,7 +1,8 @@
 import { desc, eq, sql } from "drizzle-orm";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminShell } from "@/components/admin-shell";
 import { AdminUsersPanel } from "@/components/admin-users-panel";
 import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
+import { getAdminAlertStrip } from "@/lib/admin/alerts";
 import { requireAdminOrModerator } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { banAuditLog, commentReports, comments, rooms, users } from "@/lib/db/schema";
@@ -62,7 +63,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] px-4 py-3">
       <p className="text-xs uppercase tracking-wider text-[var(--muted)]">{label}</p>
-      <p className="mt-1 font-logo text-2xl font-bold tabular-nums">{value}</p>
+      <p className="mt-1 font-logo text-3xl font-bold tabular-nums">{value}</p>
     </div>
   );
 }
@@ -78,19 +79,18 @@ export default async function AdminPage() {
     .limit(100)
     .all();
   const stats = loadStats();
+  const alerts = getAdminAlertStrip();
 
   return (
-    <div className="page-wrap py-8 md:py-10">
-      <h1 className="section-title !text-3xl">
-        <span className="section-bar" />
-        Админ
-      </h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        Управление пользователями · @{me.username}
-      </p>
-      <AdminNav active="users" role={me.isAdmin ? "admin" : "moderator"} />
-
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <AdminShell
+      active="users"
+      role={me.isAdmin ? "admin" : "moderator"}
+      username={me.username}
+      title="Пользователи"
+      description="Управление пользователями"
+      alerts={alerts}
+    >
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Stat label="Пользователи" value={stats.users} />
         <Stat label="Забанены" value={stats.banned} />
         <Stat label="Комнаты" value={stats.rooms} />
@@ -104,6 +104,6 @@ export default async function AdminPage() {
         meId={me.id}
         canManageRoles={me.isAdmin}
       />
-    </div>
+    </AdminShell>
   );
 }

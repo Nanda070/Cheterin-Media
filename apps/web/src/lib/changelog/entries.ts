@@ -24,6 +24,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Telegram: команды и кнопки, тихие часы и дайджест; отдельный webhook Drop Night в Discord",
       "Shikimori OAuth: обновление токена; A/B sticky cookie через middleware",
       "Админка: фикс бэкапа БД, диск/heatmaps/отчёты/inbox, overrides матчинга",
+      "Кабинет и админка: обновлённый интерфейс с единым меню, сводкой состояния и аккуратными зонами действий",
       "Юридическое: правила сообщества, источники, retention в privacy, экспорт и удаление аккаунта; в футере одна ссылка «Условия»",
       "UI: reduced motion, пустые состояния, рельс «сегодня» в расписании",
     ],

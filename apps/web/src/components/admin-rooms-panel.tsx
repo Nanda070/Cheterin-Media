@@ -258,7 +258,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
         </div>
         <button
           type="button"
-          className="btn btn-ghost !rounded-lg !px-3 !py-1.5 text-xs"
+          className="btn btn-ghost !rounded-xl !px-3 !py-1.5 text-xs"
           onClick={() => void refreshList()}
         >
           Обновить
@@ -335,7 +335,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                          className="btn btn-ghost !rounded-xl !px-2.5 !py-1 text-xs"
                           disabled={busy}
                           onClick={() => void openDetail(r.id)}
                         >
@@ -343,7 +343,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--danger)]"
+                          className="btn !rounded-xl border border-[var(--danger)]/35 bg-[var(--danger)]/[.08] !px-2.5 !py-1 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/[.16]"
                           disabled={busy}
                           onClick={() => setConfirmDelete(r)}
                         >
@@ -390,7 +390,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
-                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                className="btn btn-ghost !rounded-xl !px-2.5 !py-1 text-xs"
                 disabled={detailBusy}
                 onClick={() => setConfirmClearChat(true)}
               >
@@ -398,20 +398,27 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
               </button>
               <button
                 type="button"
-                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs text-[var(--danger)]"
-                disabled={detailBusy || busyId === detail.id}
-                onClick={() => setConfirmDelete(detail)}
-              >
-                Удалить комнату
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                className="btn btn-ghost !rounded-xl !px-2.5 !py-1 text-xs"
                 onClick={() => setDetail(null)}
               >
                 Закрыть
               </button>
             </div>
+          </div>
+
+          <div className="admin-danger-zone mt-5 flex flex-wrap items-center justify-between gap-3 !rounded-xl !p-4">
+            <div>
+              <p className="text-sm font-semibold text-[var(--danger)]">Удаление комнаты</p>
+              <p className="mt-0.5 text-xs text-white/45">Комната и её данные будут удалены без возможности восстановления.</p>
+            </div>
+            <button
+              type="button"
+              className="btn !rounded-xl border border-[var(--danger)]/35 bg-[var(--danger)]/[.08] text-sm text-[var(--danger)] hover:bg-[var(--danger)]/[.16]"
+              disabled={detailBusy || busyId === detail.id}
+              onClick={() => setConfirmDelete(detail)}
+            >
+              Удалить комнату
+            </button>
           </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
@@ -435,7 +442,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                 />
                 <button
                   type="submit"
-                  className="btn btn-ghost !rounded-lg !px-3 !py-1.5 text-xs"
+                  className="btn btn-ghost !rounded-xl !px-3 !py-1.5 text-xs"
                   disabled={detailBusy || !muteNick.trim()}
                 >
                   Замьютить
@@ -458,7 +465,7 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
                       </div>
                       <button
                         type="button"
-                        className="btn btn-ghost !rounded-lg !px-2.5 !py-1 text-xs"
+                        className="btn btn-ghost !rounded-xl !px-2.5 !py-1 text-xs"
                         disabled={detailBusy}
                         onClick={() => void setMute(m.nickname, true)}
                       >

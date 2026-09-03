@@ -12,7 +12,7 @@ type FlagRow = {
 
 const LABELS: Record<string, string> = {
   shorts: "Шортс",
-  threads: "Чредs",
+  threads: "Чреды",
   new_player_ui: "Новый порядок провайдеров (A/B)",
 };
 
@@ -40,7 +40,6 @@ export function AdminFlagsPanel() {
 
   useEffect(() => {
     reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function toggle(key: string, enabled: boolean) {
@@ -87,9 +86,9 @@ export function AdminFlagsPanel() {
 
   return (
     <section className="mt-8 rounded-2xl border border-white/[.08] bg-[#0e0e0e] p-5">
-      <h2 className="font-logo text-xl font-bold">Feature flags</h2>
+      <h2 className="font-logo text-xl font-bold">Флаги функций</h2>
       <p className="mt-1 text-sm text-white/45">
-        Переключатели разделов и A/B rollout (0–100%). Env FEATURE_DISABLE_* имеет приоритет.
+        Переключатели разделов и A/B раскатка (0–100%). Env FEATURE_DISABLE_* имеет приоритет.
       </p>
       <div className="mt-4 space-y-3">
         {flags.map((f) => (
@@ -106,7 +105,8 @@ export function AdminFlagsPanel() {
               </div>
               <button
                 type="button"
-                className={`btn text-sm ${f.enabled && !f.envForcedOff ? "btn-primary" : "btn-ghost"}`}
+                className={`admin-toggle ${f.enabled && !f.envForcedOff ? "is-on" : ""}`}
+                aria-pressed={f.enabled && !f.envForcedOff}
                 disabled={pending || f.envForcedOff}
                 onClick={() => toggle(f.key, !f.enabled)}
               >
@@ -116,7 +116,7 @@ export function AdminFlagsPanel() {
             {!f.envForcedOff ? (
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <label className="text-xs text-[var(--muted)]">
-                  Rollout: {f.rolloutPercent}%
+                  Раскатка: {f.rolloutPercent}%
                 </label>
                 <input
                   type="range"
@@ -125,7 +125,7 @@ export function AdminFlagsPanel() {
                   step={5}
                   value={f.rolloutPercent}
                   disabled={pending}
-                  className="max-w-xs flex-1"
+                  className="admin-range max-w-xs flex-1"
                   onChange={(e) =>
                     setRollout(f.key, Number(e.target.value))
                   }

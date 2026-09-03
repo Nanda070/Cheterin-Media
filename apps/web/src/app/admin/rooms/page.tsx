@@ -1,7 +1,8 @@
 import { desc, eq, sql } from "drizzle-orm";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminShell } from "@/components/admin-shell";
 import { AdminRoomsPanel } from "@/components/admin-rooms-panel";
 import type { AdminRoomRow, AdminRoomStatus } from "@/lib/admin/types";
+import { getAdminAlertStrip } from "@/lib/admin/alerts";
 import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, rooms } from "@/lib/db/schema";
@@ -67,18 +68,17 @@ function loadRooms(): AdminRoomRow[] {
 export default async function AdminRoomsPage() {
   const me = await requireAdmin();
   const roomRows = loadRooms();
+  const alerts = getAdminAlertStrip();
 
   return (
-    <div className="page-wrap py-8 md:py-10">
-      <h1 className="section-title !text-3xl">
-        <span className="section-bar" />
-        Админ
-      </h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        Управление комнатами · @{me.username}
-      </p>
-      <AdminNav active="rooms" />
+    <AdminShell
+      active="rooms"
+      username={me.username}
+      title="Комнаты"
+      description="Управление комнатами"
+      alerts={alerts}
+    >
       <AdminRoomsPanel initialRooms={roomRows} />
-    </div>
+    </AdminShell>
   );
 }

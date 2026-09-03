@@ -1,23 +1,23 @@
 import { AdminFlagsPanel } from "@/components/admin-flags-panel";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminShell } from "@/components/admin-shell";
+import { getAdminAlertStrip } from "@/lib/admin/alerts";
 import { requireAdmin } from "@/lib/auth/session";
 
-export const metadata = { title: "Админ · Flags" };
+export const metadata = { title: "Админ · Флаги" };
 
 export default async function AdminFlagsPage() {
   const me = await requireAdmin();
+  const alerts = getAdminAlertStrip();
 
   return (
-    <div className="page-wrap py-8 md:py-10">
-      <h1 className="section-title !text-3xl">
-        <span className="section-bar" />
-        Админ
-      </h1>
-      <p className="mt-2 text-sm text-[var(--muted)]">
-        Feature flags · @{me.username}
-      </p>
-      <AdminNav active="flags" />
+    <AdminShell
+      active="flags"
+      username={me.username}
+      title="Флаги"
+      description="Управление функциями и раскаткой"
+      alerts={alerts}
+    >
       <AdminFlagsPanel />
-    </div>
+    </AdminShell>
   );
 }
