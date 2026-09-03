@@ -1,10 +1,17 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import type { AdminUserRow, BanAuditRow } from "@/lib/admin/types";
+import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
 import { hashPassword, validatePassword } from "@/lib/auth/password";
 import { getCurrentUser, isAdminUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { banAuditLog, sessions, users } from "@/lib/db/schema";
+import {
+  banAuditLog,
+  commentReports,
+  comments,
+  rooms,
+  sessions,
+  users,
+} from "@/lib/db/schema";
 
 export type { AdminUserRow };
 
@@ -55,16 +62,49 @@ async function requireStaffApi() {
   return { user } as const;
 }
 
+function loadStats(): AdminStats {
+  const db = getDb();
+  const usersRow = db.select({ n: sql<number>`count(*)` }).from(users).get();
+  const bannedRow = db
+    .select({ n: sql<number>`count(*)` })
+    .from(users)
+    .where(eq(users.banned, true))
+    .get();
+  const roomsRow = db.select({ n: sql<number>`count(*)` }).from(rooms).get();
+  const commentsRow = db.select({ n: sql<number>`count(*)` }).from(comments).get();
+  const reportsRow = db
+    .select({ n: sql<number>`count(*)` })
+    .from(commentReports)
+    .where(eq(commentReports.status, "open"))
+    .get();
+  return {
+    users: Number(usersRow?.n ?? 0),
+    banned: Number(bannedRow?.n ?? 0),
+    rooms: Number(roomsRow?.n ?? 0),
+    comments: Number(commentsRow?.n ?? 0),
+    openReports: Number(reportsRow?.n ?? 0),
+  };
+}
+
 export async function GET() {
   const gate = await requireStaffApi();
   if ("error" in gate) return gate.error;
 
   const db = getDb();
   const rows = db.select().from(users).orderBy(desc(users.createdAt)).all();
+  const auditRows = db
+    .select()
+    .from(banAuditLog)
+    .orderBy(desc(banAuditLog.createdAt))
+    .limit(100)
+    .all();
 
   return NextResponse.json({
     users: rows.map(serializeUser),
+    banAudit: auditRows.map(serializeBanAudit),
+    stats: loadStats(),
     meId: gate.user.id,
+    canManageRoles: gate.user.isAdmin,
   });
 }
 

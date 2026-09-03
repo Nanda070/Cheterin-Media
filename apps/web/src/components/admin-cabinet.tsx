@@ -1,0 +1,112 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AdminAuditPanel } from "@/components/admin-audit-panel";
+import { AdminDropsPanel } from "@/components/admin-drops-panel";
+import { AdminFlagsPanel } from "@/components/admin-flags-panel";
+import { AdminHealthPanel } from "@/components/admin-health-panel";
+import { AdminMatchingPanel } from "@/components/admin-matching-panel";
+import { AdminModerationPanel } from "@/components/admin-moderation-panel";
+import { AdminRoomsPanel } from "@/components/admin-rooms-panel";
+import { AdminShell } from "@/components/admin-shell";
+import { AdminTicketsPanel } from "@/components/admin-tickets-panel";
+import {
+  AdminThreadsPanel,
+  type AdminThreadRow,
+} from "@/components/admin-threads-panel";
+import { AdminUsersSection } from "@/components/admin-users-section";
+import type { AdminAlertStrip } from "@/lib/admin/alerts";
+import { adminTabMeta, type AdminTabId } from "@/lib/admin/tabs";
+
+function AdminThreadsSection() {
+  const [items, setItems] = useState<AdminThreadRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/threads?all=1");
+        const data = (await res.json()) as {
+          items?: AdminThreadRow[];
+          error?: string;
+        };
+        if (!res.ok) throw new Error(data.error || "Ошибка");
+        if (!cancelled) setItems(data.items || []);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : "Ошибка");
+          setItems([]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
+  if (items === null) {
+    return <p className="text-sm text-[var(--muted)]">Загрузка…</p>;
+  }
+  return <AdminThreadsPanel initialItems={items} />;
+}
+
+export function AdminCabinet({
+  initialTab,
+  role,
+  username,
+  alerts,
+  meId,
+  canManageRoles,
+}: {
+  initialTab: AdminTabId;
+  role: "admin" | "moderator";
+  username: string;
+  alerts: AdminAlertStrip | null;
+  meId: string;
+  canManageRoles: boolean;
+}) {
+  const router = useRouter();
+  const [active, setActive] = useState<AdminTabId>(initialTab);
+
+  useEffect(() => {
+    setActive(initialTab);
+  }, [initialTab]);
+
+  const selectTab = useCallback(
+    (id: AdminTabId) => {
+      setActive(id);
+      router.replace(`/admin?tab=${id}`, { scroll: false });
+    },
+    [router],
+  );
+
+  const meta = adminTabMeta(active);
+
+  return (
+    <AdminShell
+      active={active}
+      role={role}
+      username={username}
+      title={meta.title}
+      description={meta.description}
+      alerts={alerts}
+      onSelect={selectTab}
+    >
+      {active === "users" ? (
+        <AdminUsersSection meId={meId} canManageRoles={canManageRoles} />
+      ) : null}
+      {active === "rooms" ? <AdminRoomsPanel /> : null}
+      {active === "threads" ? <AdminThreadsSection /> : null}
+      {active === "moderation" ? <AdminModerationPanel /> : null}
+      {active === "tickets" ? <AdminTicketsPanel /> : null}
+      {active === "drops" ? <AdminDropsPanel /> : null}
+      {active === "matching" ? <AdminMatchingPanel /> : null}
+      {active === "health" ? <AdminHealthPanel /> : null}
+      {active === "flags" ? <AdminFlagsPanel /> : null}
+      {active === "audit" ? <AdminAuditPanel /> : null}
+    </AdminShell>
+  );
+}

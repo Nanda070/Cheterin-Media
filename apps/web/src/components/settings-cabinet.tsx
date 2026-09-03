@@ -23,9 +23,15 @@ import {
 } from "@/lib/auth/settings-actions";
 import { UserAvatar } from "@/components/user-avatar";
 import { CategoriesManager } from "@/components/categories-manager";
+import { AccountExportButton } from "@/components/account-export-button";
 import { ListExportButtons } from "@/components/list-export-buttons";
+import { SettingsDensityToggle } from "@/components/settings-density-toggle";
+import { SettingsDigestTile } from "@/components/settings-digest-tile";
 import { PrivacySettings, ShikimoriImport } from "@/components/settings-privacy";
+import { PublicProfileSettings } from "@/components/settings-public-profile";
+import { SettingsSessions } from "@/components/settings-sessions";
 import { SeasonRecapCard } from "@/components/season-recap-card";
+import { SupportTicketForm } from "@/components/support-ticket-form";
 import {
   SETTINGS_TABS,
   type SettingsTabId,
@@ -59,6 +65,14 @@ type Props = {
     lastDiscordDelivery?: string | null;
     notifyMuted?: boolean;
     notifyDigestEnabled?: boolean;
+    notifyQuietStartMin?: number | null;
+    notifyQuietEndMin?: number | null;
+    uiDensity?: string;
+    profilePinnedQuote?: string | null;
+    profilePinnedTitle?: string | null;
+    profilePinnedSlug?: string | null;
+    profileAccent?: string | null;
+    profileBannerUrl?: string | null;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;
@@ -455,6 +469,24 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 {profilePending ? "Сохранение…" : "Сохранить"}
               </button>
             </form>
+
+            <PublicProfileSettings
+              initial={{
+                profilePinnedQuote: user.profilePinnedQuote ?? null,
+                profilePinnedTitle: user.profilePinnedTitle ?? null,
+                profilePinnedSlug: user.profilePinnedSlug ?? null,
+                profileAccent: user.profileAccent ?? null,
+                profileBannerUrl: user.profileBannerUrl ?? null,
+              }}
+              onFeedback={(message, error) => setFeedback({ message, error })}
+            />
+
+            <div className="mt-8">
+              <SettingsDensityToggle
+                initial={user.uiDensity || "comfort"}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+            </div>
           </section>
         ) : null}
 
@@ -714,6 +746,10 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 </details>
               </div>
               </details>
+
+              <SettingsSessions
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
             </div>
           </section>
         ) : null}
@@ -723,11 +759,20 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
             <SectionHead title="Списки">
               Стандартные статусы и свои списки — одно и то же. На тайтле: «В список».
             </SectionHead>
+            <div className="mb-4">
+              <AccountExportButton
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <p className="mt-2 text-center text-xs text-[var(--muted)]">
+                Полный JSON: профиль, прогресс, списки, комментарии, уведомления
+              </p>
+            </div>
             <div className="grid gap-4 lg:grid-cols-2">
             <PrivacySettings
               initial={user.activityVisible}
               onFeedback={(message, error) => setFeedback({ message, error })}
             />
+            <SupportTicketForm />
             <ShikimoriImport
               initialUsername={user.shikimoriUsername}
               oauthConfigured={user.shikimoriOAuthConfigured}
@@ -736,7 +781,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
             />
             <div className="rounded-2xl border border-white/[.06] bg-white/[.02] px-4 py-4">
               <p className="mb-2 text-[13px] font-medium tracking-wide text-[var(--muted)]">
-                Экспорт
+                Экспорт списков
               </p>
               <ListExportButtons />
             </div>
@@ -827,60 +872,71 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               </div>
             </div>
             </div>
-            <div className="mt-4 rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
-              <div>
-                <p className="text-sm font-medium">Уведомления о новых сериях</p>
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В
-                  планах».
-                </p>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
-                <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
-                <Toggle
-                  checked={user.discordEpisodeNotifications}
-                  disabled={!user.discordId}
-                  onChange={async (checked) => {
-                    await updateDiscordEpisodeNotificationsAction(checked);
-                    setFeedback({ message: "Настройки Discord обновлены" });
-                    router.refresh();
-                  }}
-                />
-                Discord
-              </label>
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
-                <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
-                <Toggle
-                  checked={user.telegramEpisodeNotifications}
-                  disabled={!user.telegramId}
-                  onChange={async (checked) => {
-                    await updateTelegramEpisodeNotificationsAction(checked);
-                    setFeedback({ message: "Настройки Telegram обновлены" });
-                    router.refresh();
-                  }}
-                />
-                Telegram
-              </label>
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
-                <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
-                <Toggle
-                  checked={user.browserEpisodeNotifications}
-                  onChange={async (enabled) => {
-                    if (enabled && typeof window !== "undefined" && "Notification" in window) {
-                      const perm = await Notification.requestPermission();
-                      if (perm !== "granted") {
-                        router.refresh();
-                        return;
+            <div className="mt-4 space-y-4">
+              <SettingsDigestTile
+                notifyDigestEnabled={Boolean(user.notifyDigestEnabled)}
+                notifyQuietStartMin={user.notifyQuietStartMin ?? null}
+                notifyQuietEndMin={user.notifyQuietEndMin ?? null}
+                telegramOn={user.telegramEpisodeNotifications}
+                discordOn={user.discordEpisodeNotifications}
+                browserOn={user.browserEpisodeNotifications}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <div className="rounded-2xl border border-white/[.07] bg-white/[.02] p-4">
+                <div>
+                  <p className="text-sm font-medium">Уведомления о новых сериях</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    Только для привязанных аккаунтов и тайтлов из «Смотрю», «Пересматриваю» или «В
+                    планах».
+                  </p>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+                  <StatusDot on={user.discordEpisodeNotifications} tone="discord" />
+                  <Toggle
+                    checked={user.discordEpisodeNotifications}
+                    disabled={!user.discordId}
+                    onChange={async (checked) => {
+                      await updateDiscordEpisodeNotificationsAction(checked);
+                      setFeedback({ message: "Настройки Discord обновлены" });
+                      router.refresh();
+                    }}
+                  />
+                  Discord
+                </label>
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+                  <StatusDot on={user.telegramEpisodeNotifications} tone="telegram" />
+                  <Toggle
+                    checked={user.telegramEpisodeNotifications}
+                    disabled={!user.telegramId}
+                    onChange={async (checked) => {
+                      await updateTelegramEpisodeNotificationsAction(checked);
+                      setFeedback({ message: "Настройки Telegram обновлены" });
+                      router.refresh();
+                    }}
+                  />
+                  Telegram
+                </label>
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3 text-sm text-[var(--muted)]">
+                  <StatusDot on={user.browserEpisodeNotifications} tone="browser" />
+                  <Toggle
+                    checked={user.browserEpisodeNotifications}
+                    onChange={async (enabled) => {
+                      if (enabled && typeof window !== "undefined" && "Notification" in window) {
+                        const perm = await Notification.requestPermission();
+                        if (perm !== "granted") {
+                          router.refresh();
+                          return;
+                        }
                       }
-                    }
-                    await updateBrowserEpisodeNotificationsAction(enabled);
-                    setFeedback({ message: "Настройки браузерных уведомлений обновлены" });
-                    router.refresh();
-                  }}
-                />
-                Браузер (всплывающие)
-              </label>
+                      await updateBrowserEpisodeNotificationsAction(enabled);
+                      setFeedback({ message: "Настройки браузерных уведомлений обновлены" });
+                      router.refresh();
+                    }}
+                  />
+                  Браузер (всплывающие)
+                </label>
+                </div>
               </div>
             </div>
           </section>

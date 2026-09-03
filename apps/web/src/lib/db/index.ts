@@ -620,6 +620,21 @@ function ensureSchema(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_dmca_status ON dmca_tickets(status, created_at);
 
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      id TEXT PRIMARY KEY NOT NULL,
+      public_id TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      admin_note TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      resolved_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_support_tickets_user ON support_tickets(user_id);
+
     CREATE TABLE IF NOT EXISTS skip_mark_votes (
       id TEXT PRIMARY KEY NOT NULL,
       shikimori_id INTEGER NOT NULL,
@@ -757,6 +772,27 @@ function ensureSchema(sqlite: Database.Database) {
   );
   addColumnIfMissing(sqlite, "users", "shikimori_username", "shikimori_username TEXT");
   addColumnIfMissing(sqlite, "users", "shikimori_user_id", "shikimori_user_id INTEGER");
+  addColumnIfMissing(sqlite, "users", "profile_pinned_quote", "profile_pinned_quote TEXT");
+  addColumnIfMissing(sqlite, "users", "profile_pinned_title", "profile_pinned_title TEXT");
+  addColumnIfMissing(sqlite, "users", "profile_pinned_slug", "profile_pinned_slug TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "profile_pinned_shikimori_id",
+    "profile_pinned_shikimori_id INTEGER",
+  );
+  addColumnIfMissing(sqlite, "users", "profile_banner_url", "profile_banner_url TEXT");
+  addColumnIfMissing(sqlite, "users", "profile_accent", "profile_accent TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "ui_density",
+    "ui_density TEXT NOT NULL DEFAULT 'comfort'",
+  );
+  addColumnIfMissing(sqlite, "users", "showcase_badges", "showcase_badges TEXT");
+  addColumnIfMissing(sqlite, "sessions", "user_agent", "user_agent TEXT");
+  addColumnIfMissing(sqlite, "sessions", "ip", "ip TEXT");
+  addColumnIfMissing(sqlite, "sessions", "last_seen_at", "last_seen_at INTEGER");
   addColumnIfMissing(
     sqlite,
     "feature_flags",

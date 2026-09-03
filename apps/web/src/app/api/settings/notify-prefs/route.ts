@@ -5,6 +5,9 @@ import { setNotifyPrefs } from "@/lib/notify/quiet-hours";
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  if (user.impersonating) {
+    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
+  }
   let body: {
     notifyMuted?: boolean;
     notifyDigestEnabled?: boolean;

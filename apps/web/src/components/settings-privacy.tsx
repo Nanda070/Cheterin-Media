@@ -9,6 +9,17 @@ const OPTIONS = [
   { value: "public", label: "Все" },
 ] as const;
 
+const PRESETS = [
+  { value: "private" as const, label: "Закрытый", hint: "Только ты" },
+  { value: "friends" as const, label: "Друзья", hint: "Круг друзей" },
+  { value: "public" as const, label: "Публичный", hint: "Открыто всем" },
+];
+
+function presetActive(current: string, preset: "private" | "friends" | "public") {
+  if (preset === "friends") return current === "friends" || current === "followers";
+  return current === preset;
+}
+
 export function PrivacySettings({
   initial,
   onFeedback,
@@ -53,6 +64,30 @@ export function PrivacySettings({
       </p>
       <p className="mb-3 text-sm text-[var(--muted)]">
         Кто видит «смотрит сейчас» и ленту друзей
+      </p>
+      <div className="mb-4 grid gap-2 sm:grid-cols-3">
+        {PRESETS.map((preset) => {
+          const active = presetActive(value, preset.value);
+          return (
+            <button
+              key={preset.value}
+              type="button"
+              disabled={busy}
+              onClick={() => void save(preset.value)}
+              className={`rounded-2xl border px-3 py-4 text-left transition ${
+                active
+                  ? "border-[var(--accent)]/55 bg-[var(--accent)]/15 text-white"
+                  : "border-white/[.08] bg-white/[.03] text-[var(--muted-2)] hover:bg-white/[.06]"
+              }`}
+            >
+              <span className="block text-base font-bold tracking-wide">{preset.label}</span>
+              <span className="mt-1 block text-xs text-[var(--muted)]">{preset.hint}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mb-1.5 text-[12px] font-medium tracking-wide text-[var(--muted)]">
+        Подробнее
       </p>
       <select
         className="catalog-sort-select w-full max-w-sm"

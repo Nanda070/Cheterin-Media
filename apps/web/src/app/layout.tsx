@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { MobileTabbar } from "@/components/mobile-tabbar";
 import { NavProgress } from "@/components/nav-progress";
 import { PwaRegister } from "@/components/pwa-register";
@@ -7,6 +8,7 @@ import { LegalAckBanner } from "@/components/legal-ack-banner";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsNewBanner } from "@/components/whats-new-banner";
+import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import "./globals.css";
 
@@ -96,13 +98,18 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const threadsEnabled = isFeatureEnabled("threads");
+  const user = await getCurrentUser();
+  const density = user?.uiDensity === "compact" ? "compact" : "comfort";
 
   return (
     <html
       lang="ru"
       className={`dark ${montserrat.variable} ${manrope.variable} h-full`}
     >
-      <body className="flex min-h-screen flex-col antialiased">
+      <body
+        className="flex min-h-screen flex-col antialiased"
+        data-density={density}
+      >
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-black"
@@ -110,6 +117,12 @@ export default async function RootLayout({
           К контенту
         </a>
         <NavProgress />
+        {user?.impersonating && user.realAdmin ? (
+          <ImpersonationBanner
+            username={user.username}
+            adminUsername={user.realAdmin.username}
+          />
+        ) : null}
         <SiteHeader threadsEnabled={threadsEnabled} />
         <main id="main-content" className="relative z-10 flex-1">
           {children}

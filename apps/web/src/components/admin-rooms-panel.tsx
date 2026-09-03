@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   AdminRoomDetail,
   AdminRoomRow,
@@ -58,7 +58,11 @@ function StatusBadge({ status }: { status: AdminRoomStatus }) {
   );
 }
 
-export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[] }) {
+export function AdminRoomsPanel({
+  initialRooms = [],
+}: {
+  initialRooms?: AdminRoomRow[];
+}) {
   const [rooms, setRooms] = useState(initialRooms);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -91,6 +95,11 @@ export function AdminRoomsPanel({ initialRooms }: { initialRooms: AdminRoomRow[]
     const data = (await res.json()) as { rooms: AdminRoomRow[] };
     setRooms(data.rooms || []);
   }, []);
+
+  useEffect(() => {
+    if (initialRooms.length > 0) return;
+    void refreshList();
+  }, [initialRooms.length, refreshList]);
 
   const openDetail = useCallback(async (roomId: string) => {
     setBusyId(roomId);

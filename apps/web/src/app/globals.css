@@ -761,6 +761,22 @@ a {
   transition: 0.15s ease;
 }
 
+/* Subtle density tweaks — stored on users.ui_density, applied via <body data-density> */
+[data-density="compact"] .page-wrap {
+  padding-inline: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  [data-density="compact"] .page-wrap {
+    padding-inline: 36px;
+  }
+}
+
+[data-density="compact"] .btn {
+  padding: 0.6rem 1.05rem;
+  gap: 0.4rem;
+}
+
 .btn-primary {
   background: var(--accent);
   color: #fff;

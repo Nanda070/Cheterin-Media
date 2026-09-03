@@ -23,9 +23,9 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 export function AdminModerationPanel({
-  initialReports,
+  initialReports = [],
 }: {
-  initialReports: AdminUnifiedReport[];
+  initialReports?: AdminUnifiedReport[];
 }) {
   const [reports, setReports] = useState(initialReports);
   const [filter, setFilter] = useState<"open" | "dismissed" | "resolved" | "all">(

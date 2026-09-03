@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 export type AdminThreadRow = {
   publicId: string;
@@ -14,12 +14,34 @@ export type AdminThreadRow = {
   publishedAt: string;
 };
 
-export function AdminThreadsPanel({ initialItems }: { initialItems: AdminThreadRow[] }) {
+export function AdminThreadsPanel({
+  initialItems = [],
+}: {
+  initialItems?: AdminThreadRow[];
+}) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialItems.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/threads?all=1");
+        const data = (await res.json()) as { items?: AdminThreadRow[] };
+        if (!res.ok || cancelled) return;
+        setItems(data.items || []);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialItems.length]);
 
   const allSelected = items.length > 0 && selected.size === items.length;
 

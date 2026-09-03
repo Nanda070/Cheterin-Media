@@ -49,6 +49,14 @@ export default async function SettingsPage({
           lastDiscordDelivery: user.lastDiscordDelivery,
           notifyMuted: Boolean(user.notifyMuted),
           notifyDigestEnabled: Boolean(user.notifyDigestEnabled),
+          notifyQuietStartMin: user.notifyQuietStartMin ?? null,
+          notifyQuietEndMin: user.notifyQuietEndMin ?? null,
+          uiDensity: user.uiDensity || "comfort",
+          profilePinnedQuote: user.profilePinnedQuote,
+          profilePinnedTitle: user.profilePinnedTitle,
+          profilePinnedSlug: user.profilePinnedSlug,
+          profileAccent: user.profileAccent,
+          profileBannerUrl: user.profileBannerUrl,
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

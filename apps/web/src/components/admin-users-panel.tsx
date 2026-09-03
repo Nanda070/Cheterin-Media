@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/user-avatar";
 import type { AdminUserRow, BanAuditRow } from "@/lib/admin/types";
 
@@ -31,13 +31,13 @@ function formatDateTime(iso: string) {
 }
 
 export function AdminUsersPanel({
-  initialUsers,
-  initialBanAudit,
+  initialUsers = [],
+  initialBanAudit = [],
   meId,
   canManageRoles,
 }: {
-  initialUsers: AdminUserRow[];
-  initialBanAudit: BanAuditRow[];
+  initialUsers?: AdminUserRow[];
+  initialBanAudit?: BanAuditRow[];
   meId: string;
   canManageRoles: boolean;
 }) {
@@ -51,6 +51,29 @@ export function AdminUsersPanel({
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordMsg, setPasswordMsg] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [impersonateMsg, setImpersonateMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialUsers.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/users");
+        const data = (await res.json()) as {
+          users?: AdminUserRow[];
+          banAudit?: BanAuditRow[];
+        };
+        if (!res.ok || cancelled) return;
+        setUsers(data.users || []);
+        setBanAudit(data.banAudit || []);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialUsers.length]);
 
   const adminCount = useMemo(
     () => users.filter((u) => u.role === "admin").length,
@@ -104,6 +127,37 @@ export function AdminUsersPanel({
     [],
   );
 
+  async function impersonate(username: string) {
+    setImpersonateMsg(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/impersonate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        note?: string;
+        href?: string;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Ошибка");
+      }
+      setImpersonateMsg(
+        `Режим «глазами юзера» для @${username} (только чтение). ${data.note || ""}`,
+      );
+      if (data.href) {
+        window.location.href = data.href;
+        return;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Ошибка");
+    }
+  }
+
   async function submitPassword() {
     if (!passwordTarget) return;
     setPasswordMsg(null);
@@ -140,6 +194,9 @@ export function AdminUsersPanel({
               {query.trim() ? ` из ${users.length}` : ""} пользователей · {adminCount} админ
               {adminCount === 1 ? "" : adminCount < 5 ? "а" : "ов"}
             </p>
+            {impersonateMsg ? (
+              <p className="text-sm text-[var(--accent)]">{impersonateMsg}</p>
+            ) : null}
           </div>
           {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
         </div>
@@ -233,7 +290,7 @@ export function AdminUsersPanel({
                           </button>
                           {openMenuId === u.id ? (
                             <div
-                              className="absolute right-0 top-full z-20 mt-1 w-44 rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
+                              className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
                               role="menu"
                             >
                               <button
@@ -250,6 +307,18 @@ export function AdminUsersPanel({
                               >
                                 Сменить пароль
                               </button>
+                              {canManageRoles && !isSelf ? (
+                                <button
+                                  type="button"
+                                  className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void impersonate(u.username);
+                                  }}
+                                >
+                                  Глазами юзера
+                                </button>
+                              ) : null}
                               <button
                                 type="button"
                                 className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger)]/[.08]"
@@ -265,8 +334,8 @@ export function AdminUsersPanel({
                                     : !canManageRoles && isAdmin
                                       ? "Нельзя заблокировать администратора"
                                       : lastAdmin && !u.banned
-                                      ? "Последний админ"
-                                      : undefined
+                                        ? "Последний админ"
+                                        : undefined
                                 }
                                 onClick={() => {
                                   setOpenMenuId(null);
@@ -299,7 +368,11 @@ export function AdminUsersPanel({
                                       });
                                     }}
                                   >
-                                    {isAdmin ? "Снять администратора" : isModerator ? "Снять модератора" : "Назначить админом"}
+                                    {isAdmin
+                                      ? "Снять администратора"
+                                      : isModerator
+                                        ? "Снять модератора"
+                                        : "Назначить админом"}
                                   </button>
                                 </>
                               ) : null}

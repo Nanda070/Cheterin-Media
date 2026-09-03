@@ -70,6 +70,15 @@ export const users = sqliteTable("users", {
   shikimoriUsername: text("shikimori_username"),
   /** Shikimori numeric user id when OAuth-linked. */
   shikimoriUserId: integer("shikimori_user_id"),
+  profilePinnedQuote: text("profile_pinned_quote"),
+  profilePinnedTitle: text("profile_pinned_title"),
+  profilePinnedSlug: text("profile_pinned_slug"),
+  profilePinnedShikimoriId: integer("profile_pinned_shikimori_id"),
+  profileBannerUrl: text("profile_banner_url"),
+  profileAccent: text("profile_accent"),
+  uiDensity: text("ui_density").notNull().default("comfort"),
+  /** JSON array of badge ids. */
+  showcaseBadges: text("showcase_badges"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -81,6 +90,9 @@ export const sessions = sqliteTable("sessions", {
     .references(() => users.id, { onDelete: "cascade" }),
   expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  userAgent: text("user_agent"),
+  ip: text("ip"),
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp" }),
 });
 
 export const passwordResetTokens = sqliteTable("password_reset_tokens", {
@@ -743,6 +755,21 @@ export const dmcaTickets = sqliteTable("dmca_tickets", {
   resolvedBy: text("resolved_by"),
 });
 
+export const supportTickets = sqliteTable("support_tickets", {
+  id: text("id").primaryKey(),
+  publicId: text("public_id").notNull().unique(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("open"), // open | in_progress | resolved | closed
+  adminNote: text("admin_note"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+  resolvedBy: text("resolved_by"),
+});
+
 export const skipMarkVotes = sqliteTable(
   "skip_mark_votes",
   {
@@ -820,3 +847,4 @@ export type DropNight = typeof dropNights.$inferSelect;
 export type AdminAuditLog = typeof adminAuditLog.$inferSelect;
 export type ProviderOverride = typeof providerOverrides.$inferSelect;
 export type DmcaTicket = typeof dmcaTickets.$inferSelect;
+export type SupportTicket = typeof supportTickets.$inferSelect;

@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { IMPERSONATE_COOKIE } from "@/lib/auth/impersonation";
 import { getDb } from "@/lib/db";
 import { sessions, users, type User } from "@/lib/db/schema";
 
@@ -12,6 +13,10 @@ export type AuthUser = User & {
   isAdmin: boolean;
   isModerator: boolean;
   canModerate: boolean;
+  sessionId: string;
+  /** True when an admin is viewing the site as another user (read-mostly). */
+  impersonating?: boolean;
+  realAdmin?: { id: string; username: string };
 };
 
 export function isAdminUser(user: Pick<User, "role"> | null | undefined): boolean {
@@ -30,14 +35,47 @@ function newId() {
   return crypto.randomUUID();
 }
 
-export async function createSession(userId: string) {
+export type SessionClientMeta = {
+  userAgent?: string | null;
+  ip?: string | null;
+};
+
+/** Read UA / IP from the incoming request (server actions & route handlers). */
+export async function getRequestClientMeta(): Promise<SessionClientMeta> {
+  try {
+    const h = await headers();
+    const userAgent = h.get("user-agent");
+    const xf = h.get("x-forwarded-for");
+    const ip =
+      (xf ? xf.split(",")[0]?.trim() : null) ||
+      h.get("x-real-ip") ||
+      null;
+    return { userAgent, ip };
+  } catch {
+    return {};
+  }
+}
+
+export async function createSession(
+  userId: string,
+  meta?: SessionClientMeta,
+) {
   const db = getDb();
   const id = newId();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  const client = meta ?? (await getRequestClientMeta());
 
   db.insert(sessions)
-    .values({ id, userId, expiresAt, createdAt: now })
+    .values({
+      id,
+      userId,
+      expiresAt,
+      createdAt: now,
+      lastSeenAt: now,
+      userAgent: client.userAgent?.slice(0, 512) || null,
+      ip: client.ip?.slice(0, 64) || null,
+    })
     .run();
 
   const cookieStore = await cookies();
@@ -61,8 +99,42 @@ export async function destroySession() {
   }
 }
 
-/** Request-scoped memo — layout header + page both call this. */
-export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
+/** Delete all sessions for a user. Optionally keep one (usually the current cookie). */
+export function destroyAllSessions(
+  userId: string,
+  opts?: { keepSessionId?: string },
+) {
+  const db = getDb();
+  if (opts?.keepSessionId) {
+    db.delete(sessions)
+      .where(
+        and(eq(sessions.userId, userId), ne(sessions.id, opts.keepSessionId)),
+      )
+      .run();
+    return;
+  }
+  db.delete(sessions).where(eq(sessions.userId, userId)).run();
+}
+
+function toAuthUser(
+  user: User,
+  sessionId: string,
+  extra?: Partial<Pick<AuthUser, "impersonating" | "realAdmin">>,
+): AuthUser {
+  const isAdmin = isAdminUser(user);
+  const isModerator = isModeratorUser(user);
+  return {
+    ...user,
+    isAdmin,
+    isModerator,
+    canModerate: isAdmin || isModerator,
+    sessionId,
+    ...extra,
+  };
+}
+
+/** Real cookie session user — ignores read-only impersonation overlay. */
+export const getActorUser = cache(async (): Promise<AuthUser | null> => {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE)?.value;
@@ -88,7 +160,6 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
 
     if (row.user.banned) {
       db.delete(sessions).where(eq(sessions.userId, row.user.id)).run();
-      // Server Components cannot modify cookies — clear session only in actions/routes.
       try {
         cookieStore.delete(SESSION_COOKIE);
       } catch {
@@ -97,31 +168,68 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       return null;
     }
 
-    const isAdmin = isAdminUser(row.user);
-    const isModerator = isModeratorUser(row.user);
-    return {
-      ...row.user,
-      isAdmin,
-      isModerator,
-      canModerate: isAdmin || isModerator,
-    };
+    db.update(sessions)
+      .set({ lastSeenAt: new Date() })
+      .where(eq(sessions.id, row.sessionId))
+      .run();
+
+    return toAuthUser(row.user, row.sessionId);
   } catch {
-    // Static prerender (e.g. /_not-found) or unavailable/outdated DB — treat as logged out.
     return null;
   }
 });
 
-/** Redirects to login (or home if signed in but not admin). */
+/**
+ * Effective user for the request. When an admin has the impersonation cookie,
+ * returns the target user (read-mostly) with `impersonating: true`.
+ */
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
+  const actor = await getActorUser();
+  if (!actor) return null;
+  if (!actor.isAdmin) return actor;
+
+  try {
+    const cookieStore = await cookies();
+    const targetName = cookieStore.get(IMPERSONATE_COOKIE)?.value?.trim();
+    if (!targetName) return actor;
+
+    const target = getDb()
+      .select()
+      .from(users)
+      .where(sql`lower(${users.username}) = ${targetName.toLowerCase()}`)
+      .get();
+    if (!target || target.banned || target.id === actor.id) return actor;
+
+    return {
+      ...toAuthUser(target, actor.sessionId),
+      // Never inherit staff powers while viewing as another account.
+      isAdmin: false,
+      isModerator: false,
+      canModerate: false,
+      impersonating: true,
+      realAdmin: { id: actor.id, username: actor.username },
+    };
+  } catch {
+    return actor;
+  }
+});
+
+/** Reject mutating actions while viewing as another user. */
+export function assertNotImpersonating(user: AuthUser | null | undefined): boolean {
+  return !user?.impersonating;
+}
+
+/** Redirects to login (or home if signed in but not admin). Uses real actor. */
 export async function requireAdmin(): Promise<AuthUser> {
-  const user = await getCurrentUser();
+  const user = await getActorUser();
   if (!user) redirect("/login?next=/admin");
   if (!user.isAdmin) redirect("/");
   return user;
 }
 
-/** Moderators and admins — users / shorts / threads / moderation. */
+/** Moderators and admins — users / shorts / threads / moderation. Uses real actor. */
 export async function requireAdminOrModerator(): Promise<AuthUser> {
-  const user = await getCurrentUser();
+  const user = await getActorUser();
   if (!user) redirect("/login?next=/admin");
   if (!user.canModerate) redirect("/");
   return user;

@@ -3,36 +3,22 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AdminAlertStrip } from "@/lib/admin/alerts";
+import { ADMIN_TABS, type AdminTabId } from "@/lib/admin/tabs";
 
-export type AdminNavKey =
-  | "users"
-  | "rooms"
-  | "moderation"
-  | "health"
-  | "threads"
-  | "flags"
-  | "drops";
-
-const ADMIN_LINKS: { href: string; key: AdminNavKey; label: string; adminOnly?: boolean }[] = [
-  { href: "/admin", key: "users", label: "Пользователи" },
-  { href: "/admin/rooms", key: "rooms", label: "Комнаты", adminOnly: true },
-  { href: "/admin/threads", key: "threads", label: "Чреды" },
-  { href: "/admin/moderation", key: "moderation", label: "Жалобы" },
-  { href: "/admin/drops", key: "drops", label: "Дропы", adminOnly: true },
-  { href: "/admin/health", key: "health", label: "Состояние", adminOnly: true },
-  { href: "/admin/flags", key: "flags", label: "Флаги", adminOnly: true },
-];
+export type AdminNavKey = AdminTabId;
 
 function AlertChip({
   label,
   value,
   warn,
   href,
+  onClick,
 }: {
   label: string;
   value: string;
   warn?: boolean;
   href?: string;
+  onClick?: () => void;
 }) {
   const className = `inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold tabular-nums transition ${
     warn
@@ -45,6 +31,17 @@ function AlertChip({
       <span>{value}</span>
     </>
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={`${className} hover:border-white/20`}
+        onClick={onClick}
+      >
+        {inner}
+      </button>
+    );
+  }
   if (href) {
     return (
       <Link href={href} className={`${className} hover:border-white/20`}>
@@ -62,6 +59,7 @@ export function AdminShell({
   title,
   description,
   alerts,
+  onSelect,
   children,
 }: {
   active: AdminNavKey;
@@ -70,13 +68,15 @@ export function AdminShell({
   title: string;
   description?: string;
   alerts?: AdminAlertStrip | null;
+  /** When set, nav uses buttons (instant client tabs) instead of Link hrefs. */
+  onSelect?: (tab: AdminTabId) => void;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  const links = ADMIN_LINKS.filter((l) => role === "admin" || !l.adminOnly);
+  const links = ADMIN_TABS.filter((l) => role === "admin" || !l.adminOnly);
 
   useEffect(() => {
     if (!open) return;
@@ -91,26 +91,45 @@ export function AdminShell({
   const navList = (
     <ul className="space-y-0.5">
       {links.map((tab) => {
-        const on = tab.key === active;
+        const on = tab.id === active;
+        const className = `group relative flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+          on
+            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+            : "text-[var(--muted)] hover:bg-white/[.04] hover:text-white"
+        }`;
+        const bar = (
+          <span
+            className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full transition ${
+              on ? "bg-[var(--accent)]" : "bg-transparent group-hover:bg-white/15"
+            }`}
+            aria-hidden
+          />
+        );
         return (
-          <li key={tab.key}>
-            <Link
-              href={tab.href}
-              className={`group relative flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                on
-                  ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : "text-[var(--muted)] hover:bg-white/[.04] hover:text-white"
-              }`}
-              onClick={() => setOpen(false)}
-            >
-              <span
-                className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full transition ${
-                  on ? "bg-[var(--accent)]" : "bg-transparent group-hover:bg-white/15"
-                }`}
-                aria-hidden
-              />
-              {tab.label}
-            </Link>
+          <li key={tab.id}>
+            {onSelect ? (
+              <button
+                type="button"
+                className={className}
+                aria-current={on ? "page" : undefined}
+                onClick={() => {
+                  onSelect(tab.id);
+                  setOpen(false);
+                }}
+              >
+                {bar}
+                {tab.label}
+              </button>
+            ) : (
+              <Link
+                href={`/admin?tab=${tab.id}`}
+                className={className}
+                onClick={() => setOpen(false)}
+              >
+                {bar}
+                {tab.label}
+              </Link>
+            )}
           </li>
         );
       })}
@@ -184,25 +203,29 @@ export function AdminShell({
                 label="Cron"
                 value={alerts.cronLagLabel}
                 warn={alerts.cronLagWarn}
-                href="/admin/health"
+                href={onSelect ? undefined : "/admin?tab=health"}
+                onClick={onSelect ? () => onSelect("health") : undefined}
               />
               <AlertChip
                 label="Диск"
                 value={alerts.diskLabel}
                 warn={alerts.diskWarn}
-                href="/admin/health"
+                href={onSelect ? undefined : "/admin?tab=health"}
+                onClick={onSelect ? () => onSelect("health") : undefined}
               />
               <AlertChip
                 label="Сбои jobs"
                 value={String(alerts.failedJobs)}
                 warn={alerts.failedJobs > 0}
-                href="/admin/health"
+                href={onSelect ? undefined : "/admin?tab=health"}
+                onClick={onSelect ? () => onSelect("health") : undefined}
               />
               <AlertChip
                 label="Жалобы"
                 value={String(alerts.openReports)}
                 warn={alerts.openReports > 0}
-                href="/admin/moderation"
+                href={onSelect ? undefined : "/admin?tab=moderation"}
+                onClick={onSelect ? () => onSelect("moderation") : undefined}
               />
             </div>
           ) : null}
@@ -232,15 +255,15 @@ export function AdminNav({
   active: AdminNavKey;
   role?: "admin" | "moderator";
 }) {
-  const links = ADMIN_LINKS.filter((l) => role === "admin" || !l.adminOnly);
+  const links = ADMIN_TABS.filter((l) => role === "admin" || !l.adminOnly);
   return (
     <nav className="mt-4 flex flex-wrap gap-1 border-b border-white/[.06] pb-3">
       {links.map((tab) => {
-        const on = active === tab.key;
+        const on = active === tab.id;
         return (
           <Link
-            key={tab.key}
-            href={tab.href}
+            key={tab.id}
+            href={`/admin?tab=${tab.id}`}
             className={`rounded-xl px-3 py-1.5 text-sm transition ${
               on
                 ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"

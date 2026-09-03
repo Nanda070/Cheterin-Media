@@ -103,15 +103,19 @@ export function AdminFlagsPanel() {
                   <p className="text-xs text-[var(--danger)]">Заблокировано env</p>
                 ) : null}
               </div>
-              <button
-                type="button"
-                className={`admin-toggle ${f.enabled && !f.envForcedOff ? "is-on" : ""}`}
-                aria-pressed={f.enabled && !f.envForcedOff}
-                disabled={pending || f.envForcedOff}
-                onClick={() => toggle(f.key, !f.enabled)}
-              >
-                {f.enabled && !f.envForcedOff ? "Включено" : "Выключено"}
-              </button>
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-[var(--muted-2)]">
+                  {f.enabled && !f.envForcedOff ? "Включено" : "Выключено"}
+                </span>
+                <button
+                  type="button"
+                  className={`admin-toggle ${f.enabled && !f.envForcedOff ? "is-on" : ""}`}
+                  aria-label={f.enabled && !f.envForcedOff ? "Включено" : "Выключено"}
+                  aria-pressed={f.enabled && !f.envForcedOff}
+                  disabled={pending || f.envForcedOff}
+                  onClick={() => toggle(f.key, !f.enabled)}
+                />
+              </div>
             </div>
             {!f.envForcedOff ? (
               <div className="mt-3 flex flex-wrap items-center gap-3">

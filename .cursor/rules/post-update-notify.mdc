@@ -1,0 +1,47 @@
+---
+description: After every shipped ChetMedia deploy — Devblog + Discord DM notify
+alwaysApply: true
+---
+
+# Post-update: Devblog + Discord notify
+
+Runs **after** a user-approved task that ships (see `post-approval-deploy.mdc`: push + deploy). Do these steps once deploy succeeds.
+
+## 1. Devblog + What’s new
+
+1. Add/update an entry in `apps/web/src/lib/changelog/entries.ts` (Russian bullets for the ship).
+2. Bump `apps/web/src/lib/whats-new.ts` (`id` + short `items`) so the modal shows again.
+
+Commit these with the ship when they belong in the same release; if deploy already landed without them, commit + push + redeploy so production has the notice.
+
+## 2. Discord DM (always)
+
+DM user **`1219803151180370021`** with this fixed style (Russian):
+
+```
+**Update закончен** — сайт работает корректно, всё загружается, …
+
+**Что обновлено:**
+• short bullet
+• short bullet
+```
+
+Use Discord API: open DM via `POST /users/@me/channels` with `recipient_id`, then `POST /channels/{id}/messages` with `content`.
+
+**Token:** read `DISCORD_BOT_TOKEN` from production env (SSH into the app host, e.g. `.env.local` under `APP_ROOT`) or set it ephemerally in the shell for one send. **Never** commit the token, paste it into chat/diffs/commits, or put it in this rule file.
+
+## 3. Ask about Mark & Bes (do not auto-send)
+
+After the DM above, **in the Cursor chat** ask whether to also notify Mark & Bes. Send to them **only** if the user says yes:
+
+| Who | Discord user ID |
+|-----|-----------------|
+| Mark | `623445249917714464` |
+| Bes | `695304403548373053` |
+
+Same message style as step 2.
+
+## Safety
+
+- Never store or write `DISCORD_BOT_TOKEN` into the repo or rule files.
+- Do not DM Mark/Bes unless the user explicitly agrees in chat.

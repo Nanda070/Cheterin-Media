@@ -1,109 +1,28 @@
-import { desc, eq, sql } from "drizzle-orm";
-import { AdminShell } from "@/components/admin-shell";
-import { AdminUsersPanel } from "@/components/admin-users-panel";
-import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
+import { AdminCabinet } from "@/components/admin-cabinet";
 import { getAdminAlertStrip } from "@/lib/admin/alerts";
+import { parseAdminTab } from "@/lib/admin/tabs";
 import { requireAdminOrModerator } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { banAuditLog, commentReports, comments, rooms, users } from "@/lib/db/schema";
 
 export const metadata = { title: "Админ" };
 
-function toRow(u: typeof users.$inferSelect): AdminUserRow {
-  return {
-    id: u.id,
-    email: u.email,
-    username: u.username,
-    displayName: u.displayName,
-    avatarUrl: u.avatarUrl,
-    role: u.role,
-    banned: Boolean(u.banned),
-    bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
-    createdAt: u.createdAt.toISOString(),
-  };
-}
-
-function toAudit(row: typeof banAuditLog.$inferSelect): BanAuditRow {
-  return {
-    id: row.id,
-    actorId: row.actorId,
-    actorUsername: row.actorUsername,
-    targetId: row.targetId,
-    targetUsername: row.targetUsername,
-    action: row.action === "unban" ? "unban" : "ban",
-    createdAt: row.createdAt.toISOString(),
-  };
-}
-
-function loadStats(): AdminStats {
-  const db = getDb();
-  const usersRow = db.select({ n: sql<number>`count(*)` }).from(users).get();
-  const bannedRow = db
-    .select({ n: sql<number>`count(*)` })
-    .from(users)
-    .where(eq(users.banned, true))
-    .get();
-  const roomsRow = db.select({ n: sql<number>`count(*)` }).from(rooms).get();
-  const commentsRow = db.select({ n: sql<number>`count(*)` }).from(comments).get();
-  const reportsRow = db
-    .select({ n: sql<number>`count(*)` })
-    .from(commentReports)
-    .where(eq(commentReports.status, "open"))
-    .get();
-  return {
-    users: Number(usersRow?.n ?? 0),
-    banned: Number(bannedRow?.n ?? 0),
-    rooms: Number(roomsRow?.n ?? 0),
-    comments: Number(commentsRow?.n ?? 0),
-    openReports: Number(reportsRow?.n ?? 0),
-  };
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] px-4 py-3">
-      <p className="text-xs uppercase tracking-wider text-[var(--muted)]">{label}</p>
-      <p className="mt-1 font-logo text-3xl font-bold tabular-nums">{value}</p>
-    </div>
-  );
-}
-
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const me = await requireAdminOrModerator();
-  const db = getDb();
-  const rows = db.select().from(users).orderBy(desc(users.createdAt)).all();
-  const auditRows = db
-    .select()
-    .from(banAuditLog)
-    .orderBy(desc(banAuditLog.createdAt))
-    .limit(100)
-    .all();
-  const stats = loadStats();
+  const params = await searchParams;
+  const tab = parseAdminTab(params.tab, me.isAdmin);
   const alerts = getAdminAlertStrip();
 
   return (
-    <AdminShell
-      active="users"
+    <AdminCabinet
+      initialTab={tab}
       role={me.isAdmin ? "admin" : "moderator"}
       username={me.username}
-      title="Пользователи"
-      description="Управление пользователями"
       alerts={alerts}
-    >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Stat label="Пользователи" value={stats.users} />
-        <Stat label="Забанены" value={stats.banned} />
-        <Stat label="Комнаты" value={stats.rooms} />
-        <Stat label="Комментарии" value={stats.comments} />
-        <Stat label="Жалобы" value={stats.openReports} />
-      </div>
-
-      <AdminUsersPanel
-        initialUsers={rows.map(toRow)}
-        initialBanAudit={auditRows.map(toAudit)}
-        meId={me.id}
-        canManageRoles={me.isAdmin}
-      />
-    </AdminShell>
+      meId={me.id}
+      canManageRoles={me.isAdmin}
+    />
   );
 }
