@@ -322,6 +322,11 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
                           }`}
                         >
                           {item.title}
+                          {item.seasonBadge ? (
+                            <span className="ml-2 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                              {item.seasonBadge}
+                            </span>
+                          ) : null}
                         </span>
                         {item.titleEn && item.titleEn !== item.title ? (
                           <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">

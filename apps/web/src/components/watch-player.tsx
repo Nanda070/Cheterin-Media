@@ -24,6 +24,7 @@ import {
   takePendingResume,
   type ResumeOffer,
 } from "@/lib/watch/resume";
+import { diagnosePlayerEmpty } from "@/lib/player/diagnostics";
 import {
   getAutoSkipOpening,
   getAutoSkipEnding,
@@ -490,6 +491,29 @@ export function WatchPlayer({
           }
         }
       })
+      .catch(() => undefined);
+  }, []);
+
+  const [spoilerSafe, setSpoilerSafe] = useState(false);
+  const [spoilerBlockPct, setSpoilerBlockPct] = useState(8);
+  const [diagMoreOpen, setDiagMoreOpen] = useState(false);
+  const spoilerSafeRef = useRef(false);
+  const spoilerBlockPctRef = useRef(8);
+  spoilerSafeRef.current = spoilerSafe;
+  spoilerBlockPctRef.current = spoilerBlockPct;
+
+  useEffect(() => {
+    void fetch("/api/settings/prefs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (data: { spoilerSafeMode?: boolean; spoilerBlockEndPct?: number } | null) => {
+          if (!data) return;
+          setSpoilerSafe(Boolean(data.spoilerSafeMode));
+          if (typeof data.spoilerBlockEndPct === "number") {
+            setSpoilerBlockPct(data.spoilerBlockEndPct);
+          }
+        },
+      )
       .catch(() => undefined);
   }, []);
 
@@ -2564,43 +2588,45 @@ export function WatchPlayer({
 
   const emptyState = useMemo(() => {
     if (sources.length) return null;
-    if (providersLoading) {
-      return {
-        eyebrow: "Загрузка",
-        heading: "Ищем источники…",
-        body: "Плееры подгружаются — это займёт пару секунд.",
-        code: null as string | null,
-      };
-    }
-    if (!bridgeOk) {
-      return {
-        eyebrow: "Источник недоступен",
-        heading: "Видео недоступно",
-        body: "Сервис видео временно недоступен. Попробуйте обновить страницу позже.",
-        code: null as string | null,
-      };
-    }
-    if (episodesTotal <= 0) {
-      return {
-        eyebrow: "Источник не найден",
-        heading: "Серии пока нет",
-        body: "Пока ни один плеер не отдал поток. Переключи плеер ниже или повтори поиск — Kodik часто закрывает длинные тайтлы.",
-        code: null as string | null,
-      };
-    }
+    const diag = diagnosePlayerEmpty({
+      providersLoading,
+      bridgeOk,
+      episodesTotal,
+      episode,
+      hasSources: false,
+      lastError: error,
+    });
     return {
-      eyebrow: "Источник не найден",
-      heading: `Серия ${episode} не найдена`,
-      body: "У AniLibria этой серии может не быть. Выбери другой плеер (Kodik / Alloha) или нажми «Искать снова».",
+      eyebrow: diag.label,
+      heading:
+        diag.kind === "loading"
+          ? "Ищем источники…"
+          : diag.kind === "episode"
+            ? `Серия ${episode} не играет`
+            : "Почему не играет",
+      body: diag.summary,
+      tip: diag.tip || null,
+      kind: diag.kind,
       code: null as string | null,
     };
-  }, [sources.length, bridgeOk, episodesTotal, episode, providersLoading]);
+  }, [sources.length, bridgeOk, episodesTotal, episode, providersLoading, error]);
 
   function seekFromClientX(clientX: number, el: HTMLElement) {
     const video = videoRef.current;
     if (!video || !duration) return;
     const rect = el.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    if (spoilerSafeRef.current) {
+      const block = Math.min(0.25, Math.max(0.03, spoilerBlockPctRef.current / 100));
+      const maxRatio = 1 - block;
+      if (ratio > maxRatio) {
+        video.currentTime = maxRatio * duration;
+        setCurrent(video.currentTime);
+        setError("Антиспойлер: перемотка в конец ограничена");
+        window.setTimeout(() => setError(null), 2200);
+        return;
+      }
+    }
     video.currentTime = ratio * duration;
     setCurrent(video.currentTime);
   }
@@ -2643,6 +2669,24 @@ export function WatchPlayer({
             <h1 className="cm-watch-empty-title">{title}</h1>
             <p className="cm-watch-empty-heading">{emptyState.heading}</p>
             <p className="cm-watch-empty-copy">{emptyState.body}</p>
+            {emptyState.tip ? (
+              <p className="cm-watch-empty-copy" style={{ opacity: 0.85 }}>
+                {emptyState.tip}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="cm-watch-empty-link mt-2"
+              onClick={() => setDiagMoreOpen((v) => !v)}
+            >
+              {diagMoreOpen ? "Скрыть детали" : "Ещё · почему не играет"}
+            </button>
+            {diagMoreOpen ? (
+              <p className="cm-watch-empty-meta mt-2">
+                Категория: {emptyState.kind === "cdn" ? "CDN / мост" : emptyState.kind === "match" ? "совпадение тайтла" : emptyState.kind === "token" ? "токен доступа" : emptyState.kind === "network" ? "сеть" : emptyState.kind === "episode" ? "серия у источника" : "поиск"}
+                . Это человекочитаемый статус, не сырой лог.
+              </p>
+            ) : null}
             {emptyState.code ? (
               <code className="cm-watch-empty-code">{emptyState.code}</code>
             ) : null}
@@ -2801,10 +2845,11 @@ export function WatchPlayer({
           {episode < episodesTotal ? (
             <button
               type="button"
-              className="cm-chip"
+              className={`cm-chip ${spoilerSafe ? "opacity-40 blur-[2px]" : ""}`}
+              title={spoilerSafe ? "Антиспойлер: превью следующей серии скрыто" : undefined}
               onClick={() => goToEpisode(episode + 1)}
             >
-              {episode + 1} →
+              {spoilerSafe ? "··· →" : `${episode + 1} →`}
             </button>
           ) : null}
           {nextCountdown != null && episode < episodesTotal ? (

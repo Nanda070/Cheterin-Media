@@ -41,7 +41,9 @@ import { SupportTicketForm } from "@/components/support-ticket-form";
 import { ProfileQrCode } from "@/components/profile-qr-code";
 import { AnixartListsImport } from "@/components/anixart-lists-import";
 import { CsvRatingsImport } from "@/components/csv-ratings-import";
+import { ImportDiffPanel, XmlListsImport } from "@/components/import-diff-panel";
 import { QuietCatalogToggle } from "@/components/quiet-catalog-toggle";
+import { SettingsFeaturePackPrefs } from "@/components/settings-feature-pack";
 import {
   SETTINGS_TABS,
   type SettingsTabId,
@@ -100,6 +102,12 @@ type Props = {
     autoWatchMinutes?: number | null;
     shikimoriDailySync?: boolean;
     quietCatalog?: boolean;
+    spoilerSafeMode?: boolean;
+    spoilerBlockEndPct?: number;
+    searchFranchiseCollapse?: boolean;
+    eveningSlotMin?: number;
+    eveningExcludeOngoing?: boolean;
+    notifyChannelPriority?: string | null;
   };
   emailFlash?: "ok" | "error" | null;
   emailMsg?: string | null;
@@ -290,6 +298,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
   const [avatarErr, setAvatarErr] = useState<string | null>(null);
   const [localAvatar, setLocalAvatar] = useState(user.avatarUrl);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+  const [importDiffKey, setImportDiffKey] = useState(0);
 
   const [profileState, profileAction, profilePending] = useActionState(updateProfileAction, {});
   const [passState, passAction, passPending] = useActionState(changePasswordAction, {});
@@ -747,9 +756,17 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                 <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
                   <AnixartListsImport
                     onFeedback={(message, error) => setFeedback({ message, error })}
+                    onDiff={() => setImportDiffKey((k) => k + 1)}
                   />
                   <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
                 </div>
+                <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
+                  <XmlListsImport
+                    onFeedback={(message, error) => setFeedback({ message, error })}
+                    onDiff={() => setImportDiffKey((k) => k + 1)}
+                  />
+                </div>
+                <ImportDiffPanel refreshKey={importDiffKey} />
               </div>
               <div className="space-y-5">
                 <h3 className="text-sm font-semibold tracking-wide text-[var(--muted-2)]">Экспорт</h3>
@@ -994,6 +1011,15 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
             <SectionHead title="Плеер">Клавиши, трафик, авто-список и чёрный список.</SectionHead>
             <div className="space-y-6">
               <SettingsPlayerKeybinds onFeedback={(message, error) => setFeedback({ message, error })} />
+              <SettingsFeaturePackPrefs
+                spoilerSafeMode={Boolean(user.spoilerSafeMode)}
+                spoilerBlockEndPct={user.spoilerBlockEndPct ?? 8}
+                searchFranchiseCollapse={Boolean(user.searchFranchiseCollapse)}
+                eveningSlotMin={user.eveningSlotMin ?? 180}
+                eveningExcludeOngoing={Boolean(user.eveningExcludeOngoing)}
+                notifyChannelPriority={user.notifyChannelPriority ?? null}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
               <SettingsSecurityExtras
                 initial={{
                   backupEmail: user.backupEmail ?? null,

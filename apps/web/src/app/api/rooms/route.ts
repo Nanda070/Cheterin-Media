@@ -59,6 +59,7 @@ export async function POST(req: Request) {
       currentTime: 0,
       syncRevision: 0,
       cinemaMode: false,
+      silentChat: false,
       createdAt: now,
       updatedAt: now,
     })
@@ -187,6 +188,25 @@ export async function PATCH(req: Request) {
     });
   }
 
+  if (action === "silent") {
+    const host = isRoomHost(room, user, body.hostName || body.sender);
+    if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
+    const silentChat = Boolean((body as { silentChat?: boolean }).silentChat);
+    db.update(rooms)
+      .set({
+        silentChat,
+        syncRevision: room.syncRevision + 1,
+        updatedAt: now,
+      })
+      .where(eq(rooms.id, room.id))
+      .run();
+    return NextResponse.json({
+      ok: true,
+      silentChat,
+      syncRevision: room.syncRevision + 1,
+    });
+  }
+
   if (action === "react") {
     const emoji = (body.emoji || "❤️").trim() || "❤️";
     const sender = user?.username || body.sender?.trim() || "Гость";
@@ -298,6 +318,15 @@ export async function PATCH(req: Request) {
   }
 
   if (body.message?.trim()) {
+    if (room.silentChat) {
+      return NextResponse.json(
+        {
+          error: "silent_chat",
+          message: "Тихий режим: только реакции, чат выключен",
+        },
+        { status: 403 },
+      );
+    }
     const sender = user?.username || body.sender?.trim() || "Гость";
     const nickKey = normalizeRoomNickname(sender);
     const muted = db

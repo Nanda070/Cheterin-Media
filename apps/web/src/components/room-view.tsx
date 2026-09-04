@@ -17,6 +17,7 @@ type Room = {
   hostId?: string | null;
   shikimoriId: number;
   syncRevision?: number;
+  silentChat?: boolean;
 };
 
 type QueueItem = {
@@ -159,12 +160,34 @@ export function RoomView({
 
   async function send() {
     if (!text.trim()) return;
-    await fetch("/api/rooms", {
+    if (room.silentChat) return;
+    const res = await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code, message: text, sender }),
     });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (data.message) window.alert(data.message);
+      return;
+    }
     setText("");
+    await refresh();
+  }
+
+  async function toggleSilent() {
+    if (!isHost) return;
+    await fetch("/api/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code,
+        action: "silent",
+        silentChat: !room.silentChat,
+        hostName: guestHostClaim || undefined,
+        sender: guestHostClaim || sender || undefined,
+      }),
+    });
     await refresh();
   }
 
@@ -350,6 +373,15 @@ export function RoomView({
           >
             Pause sync
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost w-full min-h-[2.75rem] !px-3 !py-2 text-center text-sm disabled:opacity-40"
+            disabled={!isHost}
+            title={isHost ? "Тихий режим: только реакции" : "Только хост"}
+            onClick={() => void toggleSilent()}
+          >
+            {room.silentChat ? "Тихий ✓" : "Тихий"}
+          </button>
           {room.slug ? (
             <Link
               href={`/anime/${room.slug}`}
@@ -463,7 +495,14 @@ export function RoomView({
         </div>
 
         <div className="card-panel flex min-h-[320px] flex-col p-4 lg:min-h-[420px]">
-          <h2 className="font-logo text-xl font-bold">Чат</h2>
+          <h2 className="font-logo text-xl font-bold">
+            Чат{room.silentChat ? " · тихий режим" : ""}
+          </h2>
+          {room.silentChat ? (
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Хост включил тихий режим: только реакции, как в кино.
+            </p>
+          ) : null}
           <div className="mt-3 flex-1 space-y-2 overflow-auto">
             {messages.map((m) => (
               <div key={m.id} className="rounded-xl bg-[#ffffff08] px-3 py-2 text-sm">
@@ -476,6 +515,7 @@ export function RoomView({
             <input
               className="input"
               value={sender}
+              disabled={Boolean(room.silentChat)}
               onChange={(e) => {
                 const v = e.target.value;
                 setSender(v);
@@ -490,13 +530,19 @@ export function RoomView({
               <input
                 className="input"
                 value={text}
+                disabled={Boolean(room.silentChat)}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Сообщение"
+                placeholder={room.silentChat ? "Чат выключен" : "Сообщение"}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void send();
                 }}
               />
-              <button type="button" className="btn btn-primary" onClick={() => void send()}>
+              <button
+                type="button"
+                className="btn btn-primary disabled:opacity-40"
+                disabled={Boolean(room.silentChat)}
+                onClick={() => void send()}
+              >
                 →
               </button>
             </div>

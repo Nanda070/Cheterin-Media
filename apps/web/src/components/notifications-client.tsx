@@ -9,8 +9,23 @@ type Notif = {
   title: string;
   body: string | null;
   href: string | null;
+  channel?: string | null;
+  priority?: number | null;
   readAt: string | null;
   createdAt: string;
+};
+
+const CHANNEL_LABEL: Record<string, string> = {
+  inapp: "Сайт",
+  telegram: "Telegram",
+  discord: "Discord",
+  browser: "Браузер",
+};
+
+const PRIORITY_LABEL: Record<number, string> = {
+  0: "обычный",
+  1: "высокий",
+  2: "срочный",
 };
 
 function formatWhen(iso: string) {
@@ -28,6 +43,7 @@ function formatWhen(iso: string) {
 
 export function NotificationsClient({ initialItems }: { initialItems: Notif[] }) {
   const [items, setItems] = useState(initialItems);
+  const [filter, setFilter] = useState<string>("all");
 
   async function markAll() {
     await fetch("/api/notifications", {
@@ -54,10 +70,16 @@ export function NotificationsClient({ initialItems }: { initialItems: Notif[] })
   }
 
   const unread = items.filter((n) => !n.readAt).length;
+  const visible =
+    filter === "all"
+      ? items
+      : filter === "unread"
+        ? items.filter((n) => !n.readAt)
+        : items.filter((n) => (n.channel || "inapp") === filter);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[var(--muted)]">
           {items.length} · непрочитанных: {unread}
         </p>
@@ -72,22 +94,64 @@ export function NotificationsClient({ initialItems }: { initialItems: Notif[] })
         ) : null}
       </div>
 
-      {items.length === 0 ? (
+      <div className="flex flex-wrap gap-2 text-xs">
+        {(
+          [
+            ["all", "Все"],
+            ["unread", "Непрочитанные"],
+            ["inapp", "Сайт"],
+            ["telegram", "TG"],
+            ["discord", "Discord"],
+            ["browser", "Браузер"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`rounded-full border px-3 py-1 ${
+              filter === id
+                ? "border-[var(--accent)] text-[var(--accent)]"
+                : "border-white/10 text-[var(--muted)]"
+            }`}
+            onClick={() => setFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
         <p className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] px-5 py-10 text-center text-sm text-[var(--muted)]">
           Уведомлений пока нет. Добавьте тайтлы в «Смотрю» — и мы сообщим о новых сериях.
         </p>
       ) : (
         <ul className="space-y-2">
-          {items.map((n) => {
+          {visible.map((n) => {
+            const ch = CHANNEL_LABEL[n.channel || "inapp"] || n.channel || "Сайт";
+            const pr = PRIORITY_LABEL[n.priority ?? 0] || "обычный";
             const inner = (
               <>
-                <p className="font-medium">{n.title}</p>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                  <span>{ch}</span>
+                  <span>·</span>
+                  <span>{pr}</span>
+                  {!n.readAt ? (
+                    <>
+                      <span>·</span>
+                      <span className="text-[var(--accent)]">новое</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>·</span>
+                      <span>прочитано</span>
+                    </>
+                  )}
+                </div>
+                <p className="mt-1 font-medium">{n.title}</p>
                 {n.body ? (
                   <p className="mt-1 text-sm text-[var(--muted)]">{n.body}</p>
                 ) : null}
-                <p className="mt-2 text-xs text-[var(--muted)]">
-                  {formatWhen(n.createdAt)}
-                </p>
+                <p className="mt-2 text-xs text-[var(--muted)]">{formatWhen(n.createdAt)}</p>
               </>
             );
             return (

@@ -73,10 +73,14 @@ export async function GET(req: Request) {
   }
 
   if (evening) {
+    const slotRaw = Number(url.searchParams.get("slot") || "180");
+    const slot = slotRaw === 45 || slotRaw === 90 || slotRaw === 180 ? slotRaw : 180;
+    const excludeOngoing = url.searchParams.get("noOngoing") === "1" || Boolean(user?.eveningExcludeOngoing);
     cards = cards.filter((c) => {
+      if (excludeOngoing && Boolean(c.is_ongoing)) return false;
       const eps = Number((c as { episodes?: number }).episodes || 0) || 12;
       const mins = Number((c as { episode_duration?: number }).episode_duration || 24);
-      return eps * mins <= 180;
+      return eps * mins <= (user?.eveningSlotMin && !url.searchParams.get("slot") ? user.eveningSlotMin : slot);
     });
   }
 

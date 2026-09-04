@@ -3,6 +3,8 @@ export type SearchSuggestion = {
   title: string;
   titleEn: string | null;
   poster: string | null;
+  seasonBadge?: string | null;
+  groupedCount?: number;
 };
 
 /** Normalize titles for comparison (ru/en, punctuation-insensitive). */

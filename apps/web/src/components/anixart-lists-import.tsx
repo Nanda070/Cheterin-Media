@@ -5,8 +5,10 @@ import { SettingsCard } from "@/components/settings-ui";
 
 export function AnixartListsImport({
   onFeedback,
+  onDiff,
 }: {
   onFeedback?: (message: string, error?: boolean) => void;
+  onDiff?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -24,6 +26,8 @@ export function AnixartListsImport({
         body: JSON.stringify({ text }),
       });
       const data = (await res.json()) as {
+        added?: number;
+        updated?: number;
         imported?: number;
         unmatched?: number;
         skipped?: number;
@@ -40,14 +44,13 @@ export function AnixartListsImport({
         onFeedback?.(err, true);
         return;
       }
-      const imported = data.imported ?? 0;
+      const added = data.added ?? data.imported ?? 0;
+      const updated = data.updated ?? 0;
       const unmatched = data.unmatched ?? 0;
-      const summary =
-        unmatched > 0
-          ? `Импортировано: ${imported}, не найдено в каталоге: ${unmatched}`
-          : `Импортировано записей: ${imported}`;
+      const summary = `Добавлено: ${added}, обновлено: ${updated}, не найдено: ${unmatched}`;
       setMsg(summary);
       onFeedback?.(summary);
+      onDiff?.();
     } catch {
       setError("Ошибка сети");
       onFeedback?.("Ошибка сети", true);

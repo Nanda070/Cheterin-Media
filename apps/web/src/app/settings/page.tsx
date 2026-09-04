@@ -66,6 +66,12 @@ export default async function SettingsPage({
           autoWatchMinutes: user.autoWatchMinutes,
           shikimoriDailySync: Boolean(user.shikimoriDailySync),
           quietCatalog: Boolean(user.quietCatalog),
+          spoilerSafeMode: Boolean(user.spoilerSafeMode),
+          spoilerBlockEndPct: user.spoilerBlockEndPct ?? 8,
+          searchFranchiseCollapse: Boolean(user.searchFranchiseCollapse),
+          eveningSlotMin: user.eveningSlotMin ?? 180,
+          eveningExcludeOngoing: Boolean(user.eveningExcludeOngoing),
+          notifyChannelPriority: user.notifyChannelPriority ?? null,
         }}
         emailFlash={emailFlash}
         emailMsg={sp.msg || null}

@@ -9,6 +9,8 @@ export type CreateNotificationInput = {
   body?: string | null;
   href?: string | null;
   dedupeKey: string;
+  channel?: "inapp" | "telegram" | "discord" | "browser";
+  priority?: number;
 };
 
 /** Insert notification if dedupe key is new for this user. Returns id or null if skipped. */
@@ -38,6 +40,8 @@ export function createNotification(input: CreateNotificationInput): string | nul
         body: input.body ?? null,
         href: input.href ?? null,
         dedupeKey: input.dedupeKey,
+        channel: input.channel || "inapp",
+        priority: typeof input.priority === "number" ? input.priority : 0,
         readAt: null,
         createdAt: new Date(),
       })

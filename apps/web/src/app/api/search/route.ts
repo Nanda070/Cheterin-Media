@@ -3,6 +3,7 @@ import { anicliToAnime } from "@/lib/anicli/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
 import { type SearchSuggestion } from "@/lib/search/rank";
+import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
 import { rememberSearchQuery } from "@/lib/search/server-history";
 import { animeSlug } from "@/lib/shikimori/types";
 
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
   const studio = (searchParams.get("studio") || "").trim().toLowerCase();
   const limitRaw = Number(searchParams.get("limit") || "8");
   const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 8, 1), 16);
+  const forceMode = searchParams.get("franchise"); // flat | collapse | omit=user pref
 
   if (q.length < 2) {
     return NextResponse.json({
@@ -46,9 +48,9 @@ export async function GET(request: Request) {
     });
   }
 
-  const ranked = cards.slice(0, limit);
+  const ranked = cards.slice(0, Math.max(limit * 2, 16));
 
-  const results: SearchSuggestion[] = ranked.map((card) => {
+  const flat: SearchSuggestion[] = ranked.map((card) => {
     const anime = anicliToAnime(card);
     return {
       slug: animeSlug(anime),
@@ -58,5 +60,15 @@ export async function GET(request: Request) {
     };
   });
 
-  return NextResponse.json({ results, characterHints: [] as CharacterHint[] });
+  let collapse = Boolean(user?.searchFranchiseCollapse);
+  if (forceMode === "flat") collapse = false;
+  if (forceMode === "collapse") collapse = true;
+
+  const results = collapseSearchFranchises(flat, collapse).slice(0, limit);
+
+  return NextResponse.json({
+    results,
+    characterHints: [] as CharacterHint[],
+    franchiseCollapse: collapse,
+  });
 }

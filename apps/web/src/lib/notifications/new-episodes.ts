@@ -9,7 +9,11 @@ import { getDb } from "@/lib/db";
 import { animeEpisodeCursors, userLists, users } from "@/lib/db/schema";
 import { createNotification } from "@/lib/notifications/create";
 import { sendExternalEpisodeNotification } from "@/lib/notifications/external";
-import { userBlocksImmediateNotify } from "@/lib/notify/quiet-hours";
+import {
+  formatQuietContextLine,
+  inboxPriorityForChannel,
+  userBlocksImmediateNotify,
+} from "@/lib/notify/quiet-hours";
 import { absoluteUrl } from "@/lib/site-url";
 
 function cursorKey(card: AnicliReleaseCard): string {
@@ -152,11 +156,13 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         discordId: users.discordId,
         telegramEpisodeNotifications: users.telegramEpisodeNotifications,
         discordEpisodeNotifications: users.discordEpisodeNotifications,
+        browserEpisodeNotifications: users.browserEpisodeNotifications,
         episodeNotifications: userLists.episodeNotifications,
         notifyMuted: users.notifyMuted,
         notifyDigestEnabled: users.notifyDigestEnabled,
         notifyQuietStartMin: users.notifyQuietStartMin,
         notifyQuietEndMin: users.notifyQuietEndMin,
+        notifyChannelPriority: users.notifyChannelPriority,
       })
       .from(userLists)
       .innerJoin(users, eq(users.id, userLists.userId))
@@ -171,11 +177,16 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
 
     const href = `/watch/${encodeURIComponent(slug)}/${episodes}`;
     const notifTitle = `Новая серия: ${title}`;
-    const body = `Вышла серия ${episodes}`;
     const dedupeKey = `new_episode:${shikimoriId}:${episodes}`;
-    const message = `${notifTitle}\n${body}\n${absoluteUrl(href)}`;
 
     for (const w of watchers) {
+      const quietLine = formatQuietContextLine({
+        notifyQuietStartMin: w.notifyQuietStartMin,
+        notifyQuietEndMin: w.notifyQuietEndMin,
+        episodeLabel: `серия ${episodes}`,
+      });
+      const body = quietLine || `Вышла серия ${episodes}`;
+      const priority = inboxPriorityForChannel("inapp", w.notifyChannelPriority);
       const id = createNotification({
         userId: w.userId,
         type: "new_episode",
@@ -183,10 +194,13 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
         body,
         href,
         dedupeKey,
+        channel: "inapp",
+        priority,
       });
       if (id) notified += 1;
       const block = userBlocksImmediateNotify(w);
       if (block.skip) continue;
+      const message = `${notifTitle}\n${body}\n${absoluteUrl(href)}`;
       if (
         w.telegramEpisodeNotifications &&
         (await sendExternalEpisodeNotification({

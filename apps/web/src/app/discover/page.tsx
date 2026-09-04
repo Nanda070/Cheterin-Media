@@ -1,19 +1,45 @@
 import Link from "next/link";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { curatedCollections, rooms } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+import { EveningSlotPicker } from "@/components/evening-slot-picker";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Подборки и вечер" };
 
-export default async function DiscoverHubPage() {
+function totalMinutes(card: {
+  episodes?: number;
+  episode_duration?: number;
+  is_ongoing?: boolean;
+}) {
+  const eps = Number(card.episodes || 12) || 12;
+  const mins = Number(card.episode_duration || 24) || 24;
+  return eps * mins;
+}
+
+export default async function DiscoverHubPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ slot?: string }>;
+}) {
+  const sp = await searchParams;
+  const user = await getCurrentUser();
+  const slotParam = Number(sp.slot);
+  const slot =
+    slotParam === 45 || slotParam === 90 || slotParam === 180
+      ? slotParam
+      : user?.eveningSlotMin === 45 || user?.eveningSlotMin === 90 || user?.eveningSlotMin === 180
+        ? user.eveningSlotMin
+        : 180;
+  const excludeOngoing = Boolean(user?.eveningExcludeOngoing);
+
   const snap = readCatalogSnapshot();
   const evening = (snap?.results || [])
     .filter((c) => {
-      const eps = Number((c as { episodes?: number }).episodes || 12) || 12;
-      const mins = 24;
-      return eps * mins <= 180;
+      if (excludeOngoing && Boolean(c.is_ongoing)) return false;
+      return totalMinutes(c as { episodes?: number; episode_duration?: number }) <= slot;
     })
     .slice(0, 12);
 
@@ -42,12 +68,21 @@ export default async function DiscoverHubPage() {
       </header>
 
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">Успеть за вечер</h2>
-        <p className="text-sm text-[var(--muted)]">Тайтлы с суммарным хронометражем ≈ до 3 часов.</p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">Досмотреть за вечер</h2>
+            <p className="text-sm text-[var(--muted)]">
+              Слоты 45 / 90 / 180 мин
+              {excludeOngoing ? " · без онгоингов" : ""} · по snapshot runtime.
+            </p>
+          </div>
+          <EveningSlotPicker current={slot} />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {evening.map((c) => {
             const slug = String(c.slug || c.id || "");
             const title = String(c.title || c.title_en || slug);
+            const mins = totalMinutes(c as { episodes?: number; episode_duration?: number });
             return (
               <Link
                 key={slug}
@@ -56,13 +91,13 @@ export default async function DiscoverHubPage() {
               >
                 <div className="font-medium">{title}</div>
                 <div className="text-xs text-[var(--muted)]">
-                  {(c as { episodes?: number }).episodes || "?"} эп.
+                  {(c as { episodes?: number }).episodes || "?"} эп. · ~{mins} мин
                 </div>
               </Link>
             );
           })}
           {!evening.length ? (
-            <p className="text-sm text-[var(--muted)]">Каталог ещё пуст.</p>
+            <p className="text-sm text-[var(--muted)]">Ничего не подошло под слот — смените фильтр.</p>
           ) : null}
         </div>
       </section>
@@ -86,10 +121,6 @@ export default async function DiscoverHubPage() {
             <p className="text-sm text-[var(--muted)]">Скоро появятся редакционные подборки.</p>
           ) : null}
         </div>
-        <p className="text-xs text-[var(--muted)]">
-          API: <code>/api/catalog/discover?provider=both</code>,{" "}
-          <code>?evening=1</code>, <code>?similar=slug&amp;len=shorter</code>
-        </p>
       </section>
 
       <section className="space-y-3">
@@ -114,18 +145,6 @@ export default async function DiscoverHubPage() {
             <li className="text-sm text-[var(--muted)]">Пока нет опубликованных клубов.</li>
           ) : null}
         </ul>
-      </section>
-
-      <section className="rounded-2xl border border-white/10 p-4 text-sm text-[var(--muted)]">
-        Фильтры: AniLibria / Kodik / оба —{" "}
-        <Link href="/api/catalog/discover?provider=anilibria" className="text-[var(--accent)]">
-          API
-        </Link>
-        . Полкa «потому что закончили» —{" "}
-        <Link href="/api/catalog/because" className="text-[var(--accent)]">
-          /api/catalog/because
-        </Link>
-        .
       </section>
     </main>
   );

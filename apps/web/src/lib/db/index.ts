@@ -1266,6 +1266,109 @@ function ensureSchema(sqlite: Database.Database) {
     );
   `);
 
+  // 2026-09-04 feature pack v2 — inbox, silent room, imports, prefs.
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "notify_channel_priority",
+    "notify_channel_priority TEXT",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "spoiler_safe_mode",
+    "spoiler_safe_mode INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "spoiler_block_end_pct",
+    "spoiler_block_end_pct INTEGER NOT NULL DEFAULT 8",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "search_franchise_collapse",
+    "search_franchise_collapse INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "evening_slot_min",
+    "evening_slot_min INTEGER NOT NULL DEFAULT 180",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "users",
+    "evening_exclude_ongoing",
+    "evening_exclude_ongoing INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "rooms",
+    "silent_chat",
+    "silent_chat INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "notifications",
+    "channel",
+    "channel TEXT NOT NULL DEFAULT 'inapp'",
+  );
+  addColumnIfMissing(
+    sqlite,
+    "notifications",
+    "priority",
+    "priority INTEGER NOT NULL DEFAULT 0",
+  );
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS list_import_snapshots (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      source TEXT NOT NULL,
+      label TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_list_import_snapshots_user
+      ON list_import_snapshots(user_id, created_at);
+    CREATE TABLE IF NOT EXISTS list_import_unmatched (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      snapshot_id TEXT,
+      source TEXT NOT NULL,
+      raw_title TEXT NOT NULL,
+      status TEXT,
+      score INTEGER,
+      match_state TEXT NOT NULL DEFAULT 'pending',
+      matched_shikimori_id INTEGER,
+      matched_slug TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_list_import_unmatched_user
+      ON list_import_unmatched(user_id, match_state);
+    CREATE TABLE IF NOT EXISTS drop_lobby_messages (
+      id TEXT PRIMARY KEY NOT NULL,
+      drop_id TEXT NOT NULL REFERENCES drop_nights(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_drop_lobby_messages_drop
+      ON drop_lobby_messages(drop_id, created_at);
+    CREATE TABLE IF NOT EXISTS drop_lobby_votes (
+      id TEXT PRIMARY KEY NOT NULL,
+      drop_id TEXT NOT NULL REFERENCES drop_nights(id) ON DELETE CASCADE,
+      voter_key TEXT NOT NULL,
+      choice TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS drop_lobby_votes_unique
+      ON drop_lobby_votes(drop_id, voter_key);
+  `);
+
   // Copy legacy comment_reports into unified reports without deleting old rows.
   sqlite.exec(`
     INSERT OR IGNORE INTO reports (

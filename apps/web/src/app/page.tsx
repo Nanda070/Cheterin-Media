@@ -14,7 +14,9 @@ import { loadPersonalRecommendations } from "@/lib/anime/personal-recommendation
 import { getCurrentUser } from "@/lib/auth/session";
 import { listUpcomingDrops } from "@/lib/drops/lifecycle";
 import { getUserStreak } from "@/lib/streaks/record";
+import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
 import { fetchPopularAnime, fetchTopAnime } from "@/lib/shikimori/client";
+import { animePoster, animeSlug } from "@/lib/shikimori/types";
 import Link from "next/link";
 
 export default async function HomePage() {
@@ -41,7 +43,22 @@ export default async function HomePage() {
 
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);
   const seasonItems = (catalog.length ? catalog : popularShiki).slice(0, 18);
-  const topItems = topShiki.length ? topShiki.slice(0, 18) : catalog.slice(0, 18);
+  let topItems = topShiki.length ? topShiki.slice(0, 18) : catalog.slice(0, 18);
+  if (user?.searchFranchiseCollapse && topItems.length) {
+    const collapsed = collapseSearchFranchises(
+      topItems.map((a) => ({
+        slug: animeSlug(a),
+        title: a.russian || a.name || "Anime",
+        titleEn: a.name || null,
+        poster: animePoster(a),
+      })),
+      true,
+    );
+    const bySlug = new Map(topItems.map((a) => [animeSlug(a), a]));
+    topItems = collapsed
+      .map((c) => bySlug.get(c.slug))
+      .filter((x): x is (typeof topItems)[number] => Boolean(x));
+  }
   const recommendItems =
     personal.items.length > 0
       ? personal.items

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DropJoinPanel } from "@/components/drop-join-panel";
+import { DropLobbyPanel } from "@/components/drop-lobby-panel";
 import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";
@@ -81,6 +82,14 @@ export default async function DropDetailPage({ params }: Props) {
               title={drop.title}
               episode={drop.episode}
             />
+            {drop.status === "scheduled" ? (
+              <DropLobbyPanel
+                publicId={drop.publicId}
+                startsAt={drop.startsAt.toISOString()}
+                title={drop.title}
+                episode={drop.episode}
+              />
+            ) : null}
           </div>
         </div>
       </div>

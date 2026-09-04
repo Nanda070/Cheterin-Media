@@ -9,6 +9,11 @@ import { searchCatalogSnapshot } from "@/lib/catalog/search";
 import type { CatalogSnapshotCard } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { userLists } from "@/lib/db/schema";
+import {
+  recordUnmatchedTitles,
+  snapshotUserListsBeforeImport,
+  type ImportDiffSummary,
+} from "@/lib/lists/import-snapshot";
 import { fuzzyTitleMatchRank } from "@/lib/search/fuzzy";
 
 export type AnixartParsedRow = {
@@ -221,23 +226,29 @@ function cardSlug(card: CatalogSnapshotCard, shikimoriId: number): string {
 export function importAnixartListsForUser(
   localUserId: string,
   exportText: string,
-): { imported: number; skipped: number; unmatched: number } {
+): ImportDiffSummary {
   const parsed = parseAnixartExport(exportText);
   if (!parsed.length) {
     throw new Error("empty_or_unrecognized");
   }
 
+  const snapshotId = snapshotUserListsBeforeImport(localUserId, "anixart", "Anixart");
   const db = getDb();
   const now = new Date();
-  let imported = 0;
+  let added = 0;
+  let updated = 0;
   let skipped = 0;
-  let unmatched = 0;
+  const unmatchedTitles: { rawTitle: string; status?: string; score?: number | null }[] = [];
   const seen = new Set<number>();
 
   for (const row of parsed) {
     const card = matchCatalogCard(row.titles);
     if (!card) {
-      unmatched += 1;
+      unmatchedTitles.push({
+        rawTitle: row.titles[0] || "Без названия",
+        status: row.status,
+        score: row.score,
+      });
       continue;
     }
     const shikimoriId = resolveShikimoriId(card);
@@ -276,6 +287,7 @@ export function importAnixartListsForUser(
         })
         .where(eq(userLists.id, existing.id))
         .run();
+      updated += 1;
     } else {
       db.insert(userLists)
         .values({
@@ -292,9 +304,17 @@ export function importAnixartListsForUser(
           updatedAt: now,
         })
         .run();
+      added += 1;
     }
-    imported += 1;
   }
 
-  return { imported, skipped, unmatched };
+  recordUnmatchedTitles(localUserId, "anixart", unmatchedTitles, snapshotId);
+
+  return {
+    snapshotId,
+    added,
+    updated,
+    unmatched: unmatchedTitles.length,
+    skipped,
+  };
 }

@@ -26,6 +26,8 @@ export default async function NotificationsPage() {
     title: r.title,
     body: r.body,
     href: r.href,
+    channel: r.channel || "inapp",
+    priority: r.priority ?? 0,
     readAt: r.readAt ? r.readAt.toISOString() : null,
     createdAt: r.createdAt.toISOString(),
   }));
@@ -39,7 +41,12 @@ export default async function NotificationsPage() {
             Уведомления
           </h1>
           <p className="mt-2 text-sm text-[var(--muted)]">
-            Новые серии по тайтлам из ваших списков — только на сайте, без Discord.
+            Единый инбокс: сайт, Telegram, Discord и браузер — с приоритетом и статусом прочтения.
+            Каналы настраиваются в{" "}
+            <Link href="/settings?tab=notifications" className="text-[var(--accent)] hover:underline">
+              кабинете
+            </Link>
+            .
           </p>
         </div>
         <Link href="/" className="text-sm text-[var(--accent)] hover:underline">

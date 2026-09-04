@@ -150,6 +150,29 @@ export const users = sqliteTable("users", {
   /** Referral code for room invites. */
   referralCode: text("referral_code"),
   referredBy: text("referred_by"),
+  /**
+   * JSON channel priorities for unified inbox, e.g.
+   * {"inapp":1,"telegram":2,"discord":3,"browser":4} — lower = higher priority.
+   */
+  notifyChannelPriority: text("notify_channel_priority"),
+  /** Blur next-episode preview; discourage seek into ending. */
+  spoilerSafeMode: integer("spoiler_safe_mode", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** Last N% of episode treated as spoiler zone when spoilerSafeMode. */
+  spoilerBlockEndPct: integer("spoiler_block_end_pct").notNull().default(8),
+  /**
+   * Search/top: collapse franchise seasons into one card.
+   * false = flat (legacy), true = franchise collapse.
+   */
+  searchFranchiseCollapse: integer("search_franchise_collapse", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  /** «Досмотреть за вечер» slot minutes: 45 | 90 | 180. */
+  eveningSlotMin: integer("evening_slot_min").notNull().default(180),
+  eveningExcludeOngoing: integer("evening_exclude_ongoing", { mode: "boolean" })
+    .notNull()
+    .default(false),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
@@ -383,6 +406,8 @@ export const rooms = sqliteTable("rooms", {
   visibility: text("visibility").notNull().default("public"),
   /** JSON map nickname → role: host|cohost|dj|muted */
   rolesJson: text("roles_json"),
+  /** Silent room: chat off, reactions only (cinema vibe). */
+  silentChat: integer("silent_chat", { mode: "boolean" }).notNull().default(false),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
@@ -636,7 +661,7 @@ export const searchHistory = sqliteTable("search_history", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-/** In-app notifications (no Discord). */
+/** In-app notifications (unified inbox also mirrors channel metadata). */
 export const notifications = sqliteTable(
   "notifications",
   {
@@ -649,6 +674,10 @@ export const notifications = sqliteTable(
     body: text("body"),
     href: text("href"),
     dedupeKey: text("dedupe_key").notNull(),
+    /** inapp | telegram | discord | browser */
+    channel: text("channel").notNull().default("inapp"),
+    /** 0=normal, 1=high, 2=urgent — user-facing priority. */
+    priority: integer("priority").notNull().default(0),
     readAt: integer("read_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
@@ -1341,6 +1370,64 @@ export const challengeCompletions = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
   (t) => [uniqueIndex("challenge_completions_unique").on(t.challengeId, t.userId)],
+);
+
+/** Snapshot of user_lists before an import — for rollback. */
+export const listImportSnapshots = sqliteTable("list_import_snapshots", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  source: text("source").notNull(), // anixart | csv | shikimori | shiki_xml | mal_xml
+  label: text("label").notNull(),
+  /** JSON array of list rows at snapshot time. */
+  payloadJson: text("payload_json").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Unmatched titles after import — for manual catalog match. */
+export const listImportUnmatched = sqliteTable("list_import_unmatched", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  snapshotId: text("snapshot_id"),
+  source: text("source").notNull(),
+  rawTitle: text("raw_title").notNull(),
+  status: text("status"),
+  score: integer("score"),
+  /** pending | matched | dismissed */
+  matchState: text("match_state").notNull().default("pending"),
+  matchedShikimoriId: integer("matched_shikimori_id"),
+  matchedSlug: text("matched_slug"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Drop Night pre-start lobby chat (≈10 min before T=0). */
+export const dropLobbyMessages = sqliteTable("drop_lobby_messages", {
+  id: text("id").primaryKey(),
+  dropId: text("drop_id")
+    .notNull()
+    .references(() => dropNights.id, { onDelete: "cascade" }),
+  sender: text("sender").notNull(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Lobby vote for title/episode before Drop starts. */
+export const dropLobbyVotes = sqliteTable(
+  "drop_lobby_votes",
+  {
+    id: text("id").primaryKey(),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => dropNights.id, { onDelete: "cascade" }),
+    voterKey: text("voter_key").notNull(),
+    choice: text("choice").notNull(), // keep | alt:<slug> | ep:<n>
+    createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [uniqueIndex("drop_lobby_votes_unique").on(t.dropId, t.voterKey)],
 );
 
 export type User = typeof users.$inferSelect;
