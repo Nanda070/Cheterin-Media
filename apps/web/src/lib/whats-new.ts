@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-04-discord-slash",
+  id: "2026-09-04-player-extras-menu",
   title: "Что нового",
   publishedAt: "2026-09-04",
   items: [
-    "Discord-бот: /info и другие slash-команды снова отвечают сразу",
-    "Ссылки на сайт, расписание, поиск и Watch Party прямо из Discord",
+    "Плеер: панель «Ещё» вместо ряда экспериментальных кнопок под видео",
+    "Закладки, ссылка со временем и жалобы — в одном аккуратном меню",
   ],
 };
 

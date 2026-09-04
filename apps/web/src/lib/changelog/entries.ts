@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-player-extras-menu",
+    date: "2026-09-04",
+    title: "Плеер: меню «Ещё» вместо панели extras",
+    items: [
+      "Убран горизонтальный ряд из 8 кнопок под плеером",
+      "Закладки, ссылка со временем, субтитры и жалобы — в компактном меню «⋯ Ещё»",
+    ],
+  },
+  {
     id: "2026-09-04-discord-slash",
     date: "2026-09-04",
     title: "Discord: slash-команды бота",
