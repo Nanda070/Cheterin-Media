@@ -1,9 +1,11 @@
-import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { searchHistory } from "@/lib/db/schema";
-import { listSearchHistory, rememberSearchQuery } from "@/lib/search/server-history";
+import {
+  clearSearchHistoryForUser,
+  listSearchHistory,
+  rememberSearchQuery,
+  removeSearchHistoryQuery,
+} from "@/lib/search/server-history";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -26,14 +28,27 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, items: listSearchHistory(user.id) });
 }
 
-/** Clear server-side search history (Очистить must persist after reload). */
-export async function DELETE() {
+/** Clear all history, or one query via ?q= / body.query. */
+export async function DELETE(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
+
+  const url = new URL(req.url);
+  let query = (url.searchParams.get("q") || "").trim();
+  if (!query) {
+    try {
+      const body = (await req.json()) as { query?: string; clear?: boolean };
+      query = (body.query || "").trim();
+    } catch {
+      /* empty body = clear all */
+    }
   }
 
-  getDb().delete(searchHistory).where(eq(searchHistory.userId, user.id)).run();
-  return NextResponse.json({ ok: true, items: [] as string[] });
+  if (query) {
+    removeSearchHistoryQuery(user.id, query);
+  } else {
+    clearSearchHistoryForUser(user.id);
+  }
+
+  return NextResponse.json({ ok: true, items: listSearchHistory(user.id) });
 }

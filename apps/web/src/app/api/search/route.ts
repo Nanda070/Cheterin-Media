@@ -3,7 +3,12 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
 import { type SearchSuggestion } from "@/lib/search/rank";
 import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
+import {
+  FRANCHISE_COLLAPSE_COOKIE,
+  resolveSearchFranchiseCollapse,
+} from "@/lib/search/franchise-pref";
 import { rememberSearchQuery } from "@/lib/search/server-history";
+import { cookies } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +42,7 @@ export async function GET(request: Request) {
   const studio = (searchParams.get("studio") || "").trim().toLowerCase();
   const limitRaw = Number(searchParams.get("limit") || "8");
   const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 8, 1), 16);
-  const forceMode = searchParams.get("franchise"); // flat | collapse | omit=user pref
+  const forceMode = searchParams.get("franchise"); // flat | collapse | omit=pref
 
   if (q.length < 2) {
     return NextResponse.json({
@@ -82,16 +87,16 @@ export async function GET(request: Request) {
     }
   }
 
-  // Default flat (legacy). Collapse only when user opted in or ?franchise=collapse.
-  let collapse = false;
-  if (forceMode === "collapse") collapse = true;
-  else if (forceMode === "flat") collapse = false;
-  else if (user?.searchFranchiseCollapse === true) collapse = true;
+  const cookieStore = await cookies();
+  const collapse = resolveSearchFranchiseCollapse({
+    userCollapse: user ? user.searchFranchiseCollapse : null,
+    forceMode,
+    cookieValue: cookieStore.get(FRANCHISE_COLLAPSE_COOKIE)?.value,
+  });
 
   let results = flat;
   if (collapse && flat.length) {
     const collapsed = collapseSearchFranchises(flat, true);
-    // Safety: never empty a non-empty result set.
     results = collapsed.length ? collapsed : flat;
   }
 

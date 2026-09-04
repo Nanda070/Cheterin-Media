@@ -38,12 +38,37 @@ const ALIASES: Record<string, string[]> = {
   spyxfamily: ["семья шпиона", "spy x family", "spy family"],
 };
 
+/** Short alias + full titles for a query (e.g. jjk → jujutsu kaisen). */
+export function expandSearchQueries(query: string): string[] {
+  const q = query.trim();
+  if (!q) return [];
+  const needle = normalizeTitleKey(q);
+  const out: string[] = [q];
+  const seen = new Set<string>([needle]);
+
+  for (const [aliasKey, variants] of Object.entries(ALIASES)) {
+    const keys = [aliasKey, ...variants].map(normalizeTitleKey);
+    const queryHits = keys.some(
+      (k) => k === needle || (needle.length >= 3 && (k.includes(needle) || needle.includes(k))),
+    );
+    if (!queryHits) continue;
+    for (const v of [aliasKey, ...variants]) {
+      const nk = normalizeTitleKey(v);
+      if (!nk || seen.has(nk)) continue;
+      seen.add(nk);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
 function aliasBoost(query: string, titles: Array<string | null | undefined>): number {
   const needle = normalizeTitleKey(query);
   if (!needle) return 0;
   let best = 0;
-  for (const variants of Object.values(ALIASES)) {
-    const keys = variants.map(normalizeTitleKey);
+  for (const [aliasKey, variants] of Object.entries(ALIASES)) {
+    // Include the short key (jjk, aot) — previously only variants were checked.
+    const keys = [aliasKey, ...variants].map(normalizeTitleKey);
     const queryHits = keys.some(
       (k) => k === needle || k.includes(needle) || needle.includes(k),
     );
@@ -51,7 +76,7 @@ function aliasBoost(query: string, titles: Array<string | null | undefined>): nu
     for (const raw of titles) {
       if (!raw) continue;
       const t = normalizeTitleKey(raw);
-      if (keys.some((k) => t.includes(k) || k.includes(t))) {
+      if (keys.some((k) => k.length >= 3 && (t.includes(k) || k.includes(t)))) {
         best = Math.max(best, 70);
       }
     }

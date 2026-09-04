@@ -17,6 +17,7 @@ import {
   pushSearchHistory,
   removeSearchHistoryItem,
 } from "@/lib/search/history";
+import { readFranchiseCollapseClient } from "@/lib/search/franchise-pref";
 import type { SearchSuggestion } from "@/lib/search/rank";
 
 type HeaderSearchProps = {
@@ -80,10 +81,11 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
-      void fetch(`/api/search?q=${encodeURIComponent(trimmed)}&limit=8`, {
-        signal: ac.signal,
-        cache: "no-store",
-      })
+      const franchise = readFranchiseCollapseClient() ? "collapse" : "flat";
+      void fetch(
+        `/api/search?q=${encodeURIComponent(trimmed)}&limit=8&franchise=${franchise}`,
+        { signal: ac.signal, cache: "no-store" },
+      )
         .then(async (res) => {
           if (!res.ok) throw new Error("search failed");
           const data = (await res.json()) as { results?: SearchSuggestion[] };
@@ -157,6 +159,9 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
     event.preventDefault();
     event.stopPropagation();
     removeSearchHistoryItem(item);
+    void fetch(`/api/search/history?q=${encodeURIComponent(item)}`, {
+      method: "DELETE",
+    }).catch(() => undefined);
     refresh();
   };
 

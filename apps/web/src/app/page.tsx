@@ -15,15 +15,21 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { listUpcomingDrops } from "@/lib/drops/lifecycle";
 import { getUserStreak } from "@/lib/streaks/record";
 import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
+import {
+  FRANCHISE_COLLAPSE_COOKIE,
+  resolveSearchFranchiseCollapse,
+} from "@/lib/search/franchise-pref";
 import { fetchPopularAnime, fetchTopAnime } from "@/lib/shikimori/client";
 import { animePoster, animeSlug } from "@/lib/shikimori/types";
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 export default async function HomePage() {
   // Session + ongoing in parallel — don't serialize before rails.
-  const [user, ongoingRaw] = await Promise.all([
+  const [user, ongoingRaw, cookieStore] = await Promise.all([
     getCurrentUser(),
     fetchAnicliOngoing(),
+    cookies(),
   ]);
   const ongoing = ongoingRaw;
   const catalog = ongoing.map(anicliToAnime);
@@ -44,7 +50,11 @@ export default async function HomePage() {
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);
   const seasonItems = (catalog.length ? catalog : popularShiki).slice(0, 18);
   let topItems = topShiki.length ? topShiki.slice(0, 18) : catalog.slice(0, 18);
-  if (user?.searchFranchiseCollapse === true && topItems.length) {
+  const collapseTop = resolveSearchFranchiseCollapse({
+    userCollapse: user ? user.searchFranchiseCollapse : null,
+    cookieValue: cookieStore.get(FRANCHISE_COLLAPSE_COOKIE)?.value,
+  });
+  if (collapseTop && topItems.length) {
     const original = topItems;
     try {
       const collapsed = collapseSearchFranchises(

@@ -51,3 +51,16 @@ export function listSearchHistory(userId: string, limit = 10): string[] {
     .all()
     .map((r) => r.query);
 }
+
+export function clearSearchHistoryForUser(userId: string) {
+  getDb().delete(searchHistory).where(eq(searchHistory.userId, userId)).run();
+}
+
+export function removeSearchHistoryQuery(userId: string, query: string) {
+  const q = query.trim();
+  if (!q) return;
+  getDb()
+    .delete(searchHistory)
+    .where(and(eq(searchHistory.userId, userId), eq(searchHistory.query, q)))
+    .run();
+}

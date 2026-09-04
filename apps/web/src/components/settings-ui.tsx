@@ -149,14 +149,22 @@ export function SettingsChoiceGrid({ children }: { children: ReactNode }) {
   return <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">{children}</div>;
 }
 
-/** Full-width select matching card language (not catalog pill). */
+/** Select matching card language — fixed height so native text is vertically centered. */
 export function SettingsSelect({
   className = "",
+  compact = false,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  /** Narrow control for row trailing selects (franchise / evening slot). */
+  compact?: boolean;
+}) {
   return (
     <select
-      className={`input w-full appearance-none bg-[length:12px_8px] bg-[right_0.85rem_center] bg-no-repeat pr-9 ${className}`.trim()}
+      className={`input appearance-none bg-[length:12px_8px] bg-[right_0.75rem_center] bg-no-repeat text-sm font-medium leading-none ${
+        compact
+          ? "h-10 w-auto min-w-[9rem] !py-0 pl-3.5 pr-9"
+          : "h-11 w-full !py-0 pl-3.5 pr-9"
+      } ${className}`.trim()}
       style={{
         backgroundImage:
           "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23aaa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",

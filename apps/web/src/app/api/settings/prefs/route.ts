@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { franchiseCollapseCookieOptions } from "@/lib/search/franchise-pref";
 
 const VALID_DENSITY = new Set(["compact", "comfort"]);
 const VALID_SLOTS = new Set([45, 90, 180]);
@@ -91,5 +92,14 @@ export async function POST(req: Request) {
 
   getDb().update(users).set(patch).where(eq(users.id, user.id)).run();
 
-  return NextResponse.json({ ok: true, ...patch });
+  const res = NextResponse.json({ ok: true, ...patch });
+  if (typeof body.searchFranchiseCollapse === "boolean") {
+    const cookie = franchiseCollapseCookieOptions(body.searchFranchiseCollapse);
+    res.cookies.set(cookie.name, cookie.value, {
+      path: cookie.path,
+      maxAge: cookie.maxAge,
+      sameSite: cookie.sameSite,
+    });
+  }
+  return res;
 }

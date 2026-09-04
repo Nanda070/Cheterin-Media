@@ -14,6 +14,8 @@ export type GuestPrefs = {
   preferredProvider?: "anilibria";
   preferredQuality?: number;
   displayName?: string;
+  /** Collapse franchise seasons in search/top (mirrors user.searchFranchiseCollapse). */
+  searchFranchiseCollapse?: boolean;
 };
 
 const PROGRESS_KEY = "chetmedia.guest.progress";

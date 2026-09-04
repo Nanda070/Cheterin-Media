@@ -43,7 +43,10 @@ import { AnixartListsImport } from "@/components/anixart-lists-import";
 import { CsvRatingsImport } from "@/components/csv-ratings-import";
 import { ImportDiffPanel, XmlListsImport } from "@/components/import-diff-panel";
 import { QuietCatalogToggle } from "@/components/quiet-catalog-toggle";
-import { SettingsFeaturePackPrefs } from "@/components/settings-feature-pack";
+import {
+  SettingsFeaturePackPrefs,
+  SettingsFranchiseCollapse,
+} from "@/components/settings-feature-pack";
 import {
   SETTINGS_TABS,
   type SettingsTabId,
@@ -1014,7 +1017,6 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               <SettingsFeaturePackPrefs
                 spoilerSafeMode={Boolean(user.spoilerSafeMode)}
                 spoilerBlockEndPct={user.spoilerBlockEndPct ?? 8}
-                searchFranchiseCollapse={Boolean(user.searchFranchiseCollapse)}
                 eveningSlotMin={user.eveningSlotMin ?? 180}
                 eveningExcludeOngoing={Boolean(user.eveningExcludeOngoing)}
                 notifyChannelPriority={user.notifyChannelPriority ?? null}
@@ -1048,7 +1050,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
         {activeTab === "appearance" ? (
           <section>
-            <SectionHead title="Оформление">Плотность интерфейса и тихий каталог.</SectionHead>
+            <SectionHead title="Оформление">Плотность, каталог и схлопывание франшиз в поиске.</SectionHead>
             <div className="space-y-6">
               <SettingsDensityToggle
                 initial={user.uiDensity || "comfort"}
@@ -1056,6 +1058,10 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               />
               <QuietCatalogToggle
                 initial={Boolean(user.quietCatalog)}
+                onFeedback={(message, error) => setFeedback({ message, error })}
+              />
+              <SettingsFranchiseCollapse
+                searchFranchiseCollapse={Boolean(user.searchFranchiseCollapse)}
                 onFeedback={(message, error) => setFeedback({ message, error })}
               />
               <p className="text-sm text-[var(--muted)]">

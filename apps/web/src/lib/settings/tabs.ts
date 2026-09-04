@@ -28,6 +28,7 @@ const TAB_ALIASES: Record<string, SettingsTabId> = {
   density: "appearance",
   ui: "appearance",
   theme: "appearance",
+  franchise: "appearance",
 };
 
 export function parseSettingsTab(raw: string | null | undefined): SettingsTabId | null {

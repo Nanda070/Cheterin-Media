@@ -37,12 +37,25 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
     clearSearchHistory();
     setLocal([]);
     setServer([]);
-    if (loggedIn) {
-      try {
-        await fetch("/api/search/history", { method: "DELETE" });
-      } catch {
-        /* ignore */
-      }
+    if (!loggedIn) return;
+    try {
+      await fetch("/api/search/history", { method: "DELETE" });
+    } catch {
+      /* local already cleared */
+    }
+  }
+
+  async function removeOne(q: string) {
+    removeSearchHistoryItem(q);
+    setLocal(getSearchHistory());
+    setServer((prev) => prev.filter((x) => x.toLowerCase() !== q.toLowerCase()));
+    if (!loggedIn) return;
+    try {
+      await fetch(`/api/search/history?q=${encodeURIComponent(q)}`, {
+        method: "DELETE",
+      });
+    } catch {
+      /* ignore */
     }
   }
 
@@ -53,7 +66,9 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
         <button
           type="button"
           className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
-          onClick={() => void clearAll()}
+          onClick={() => {
+            void clearAll();
+          }}
         >
           Очистить
         </button>
@@ -72,9 +87,7 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
               className="text-xs text-white/30 hover:text-[var(--danger)]"
               aria-label={`Удалить ${q}`}
               onClick={() => {
-                removeSearchHistoryItem(q);
-                setLocal(getSearchHistory());
-                setServer((prev) => prev.filter((x) => x.toLowerCase() !== q.toLowerCase()));
+                void removeOne(q);
               }}
             >
               ×

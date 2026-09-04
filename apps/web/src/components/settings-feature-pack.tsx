@@ -1,22 +1,87 @@
 "use client";
 
-import { useState } from "react";
-import { SettingsCard, SettingsRow } from "@/components/settings-ui";
+import { useEffect, useState } from "react";
+import { SettingsCard, SettingsRow, SettingsSelect } from "@/components/settings-ui";
+import { syncFranchiseCollapseClient } from "@/lib/search/franchise-pref";
+
+type Feedback = (message: string, error?: boolean) => void;
+
+async function savePrefs(patch: Record<string, unknown>): Promise<boolean> {
+  const res = await fetch("/api/settings/prefs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  return res.ok;
+}
+
+/** Appearance: search/top franchise collapse. */
+export function SettingsFranchiseCollapse({
+  searchFranchiseCollapse: initialFranchise,
+  onFeedback,
+}: {
+  searchFranchiseCollapse: boolean;
+  onFeedback?: Feedback;
+}) {
+  const [franchise, setFranchise] = useState(initialFranchise);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    syncFranchiseCollapseClient(initialFranchise);
+  }, [initialFranchise]);
+
+  return (
+    <SettingsCard
+      title="Поиск и топ: франшизы"
+      description="Схлопывать сезоны в одну карточку с бейджем S1–S3 или оставить плоский список."
+    >
+      <SettingsRow
+        label="Режим"
+        hint={franchise ? "Схлопывание франшиз" : "Плоский (как раньше)"}
+      >
+        <SettingsSelect
+          compact
+          disabled={busy}
+          value={franchise ? "collapse" : "flat"}
+          onChange={async (e) => {
+            const next = e.target.value === "collapse";
+            setBusy(true);
+            try {
+              const ok = await savePrefs({ searchFranchiseCollapse: next });
+              if (!ok) {
+                onFeedback?.("Не удалось сохранить", true);
+                return;
+              }
+              syncFranchiseCollapseClient(next);
+              setFranchise(next);
+              onFeedback?.("Сохранено");
+            } catch {
+              onFeedback?.("Ошибка сети", true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <option value="flat">Плоский</option>
+          <option value="collapse">Франшизы</option>
+        </SettingsSelect>
+      </SettingsRow>
+    </SettingsCard>
+  );
+}
 
 type Props = {
   spoilerSafeMode: boolean;
   spoilerBlockEndPct: number;
-  searchFranchiseCollapse: boolean;
   eveningSlotMin: number;
   eveningExcludeOngoing: boolean;
   notifyChannelPriority: string | null;
-  onFeedback?: (message: string, error?: boolean) => void;
+  onFeedback?: Feedback;
 };
 
 export function SettingsFeaturePackPrefs({
   spoilerSafeMode: initialSpoiler,
   spoilerBlockEndPct: initialPct,
-  searchFranchiseCollapse: initialFranchise,
   eveningSlotMin: initialSlot,
   eveningExcludeOngoing: initialExclude,
   notifyChannelPriority: initialPriority,
@@ -24,7 +89,6 @@ export function SettingsFeaturePackPrefs({
 }: Props) {
   const [spoiler, setSpoiler] = useState(initialSpoiler);
   const [pct, setPct] = useState(initialPct);
-  const [franchise, setFranchise] = useState(initialFranchise);
   const [slot, setSlot] = useState(initialSlot);
   const [excludeOngoing, setExcludeOngoing] = useState(initialExclude);
   const [busy, setBusy] = useState(false);
@@ -45,12 +109,8 @@ export function SettingsFeaturePackPrefs({
   async function save(patch: Record<string, unknown>) {
     setBusy(true);
     try {
-      const res = await fetch("/api/settings/prefs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
+      const ok = await savePrefs(patch);
+      if (!ok) {
         onFeedback?.("Не удалось сохранить", true);
         return false;
       }
@@ -66,30 +126,6 @@ export function SettingsFeaturePackPrefs({
 
   return (
     <div className="space-y-5">
-      <SettingsCard
-        title="Поиск и топ: франшизы"
-        description="Схлопывать сезоны в одну карточку с бейджем S1–S3 или оставить плоский список."
-      >
-        <SettingsRow
-          label="Режим"
-          hint={franchise ? "Схлопывание франшиз" : "Плоский (как раньше)"}
-        >
-          <select
-            className="input !w-auto"
-            disabled={busy}
-            value={franchise ? "collapse" : "flat"}
-            onChange={async (e) => {
-              const next = e.target.value === "collapse";
-              const ok = await save({ searchFranchiseCollapse: next });
-              if (ok) setFranchise(next);
-            }}
-          >
-            <option value="flat">Плоский</option>
-            <option value="collapse">Франшизы</option>
-          </select>
-        </SettingsRow>
-      </SettingsCard>
-
       <SettingsCard
         title="Антиспойлер"
         description="Размытие превью следующей серии и мягкий блок перемотки в конец."
@@ -132,8 +168,8 @@ export function SettingsFeaturePackPrefs({
         description="Слоты хронометража и фильтр онгоингов на /discover."
       >
         <SettingsRow label="Слот" hint={`${slot} мин`}>
-          <select
-            className="input !w-auto"
+          <SettingsSelect
+            compact
             disabled={busy}
             value={slot}
             onChange={async (e) => {
@@ -145,7 +181,7 @@ export function SettingsFeaturePackPrefs({
             <option value={45}>45 мин</option>
             <option value={90}>90 мин</option>
             <option value={180}>180 мин</option>
-          </select>
+          </SettingsSelect>
         </SettingsRow>
         <SettingsRow
           label="Без онгоингов"

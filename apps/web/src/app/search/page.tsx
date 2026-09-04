@@ -3,20 +3,40 @@ import { SearchRecent } from "@/components/search-recent";
 import { anicliToAnime } from "@/lib/anicli/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
-import type { ShikimoriAnime } from "@/lib/shikimori/types";
+import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
+import {
+  FRANCHISE_COLLAPSE_COOKIE,
+  resolveSearchFranchiseCollapse,
+} from "@/lib/search/franchise-pref";
+import {
+  animePoster,
+  animeSlug,
+  type ShikimoriAnime,
+} from "@/lib/shikimori/types";
+import { cookies } from "next/headers";
 
 export const metadata = { title: "Поиск" };
 
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; studio?: string }>;
+  searchParams: Promise<{ q?: string; studio?: string; franchise?: string }>;
 }) {
-  const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
+  const [user, params, cookieStore] = await Promise.all([
+    getCurrentUser(),
+    searchParams,
+    cookies(),
+  ]);
   const query = params.q?.trim();
   const studio = params.studio?.trim();
 
-  let items: ShikimoriAnime[] = [];
+  const collapse = resolveSearchFranchiseCollapse({
+    userCollapse: user ? user.searchFranchiseCollapse : null,
+    forceMode: params.franchise,
+    cookieValue: cookieStore.get(FRANCHISE_COLLAPSE_COOKIE)?.value,
+  });
+
+  let items: (ShikimoriAnime & { seasonBadge?: string | null })[] = [];
 
   if (query) {
     const unified = await searchCatalogFast(query, 48);
@@ -28,7 +48,32 @@ export default async function SearchPage({
         return blob.includes(s);
       });
     }
-    items = mapped;
+
+    if (collapse && mapped.length > 1) {
+      const collapsed = collapseSearchFranchises(
+        mapped.map((a) => ({
+          slug: animeSlug(a),
+          title: a.russian || a.name || "Anime",
+          titleEn: a.name || null,
+          poster: animePoster(a),
+        })),
+        true,
+      );
+      const bySlug = new Map(mapped.map((a) => [animeSlug(a), a]));
+      const next: (ShikimoriAnime & { seasonBadge?: string | null })[] = [];
+      for (const c of collapsed) {
+        const anime = bySlug.get(c.slug);
+        if (!anime) continue;
+        next.push({
+          ...anime,
+          russian: c.title || anime.russian,
+          seasonBadge: c.seasonBadge ?? null,
+        });
+      }
+      items = next.length ? next : mapped;
+    } else {
+      items = mapped;
+    }
   }
 
   return (
