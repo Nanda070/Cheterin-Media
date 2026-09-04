@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-04-anixart-import",
+  id: "2026-09-04-data-imports",
   title: "Что нового",
   publishedAt: "2026-09-04",
   items: [
-    "Импорт списков из Anixart — загрузите экспорт закладок во вкладке «Списки»",
-    "Записи объединяются с текущими списками, ничего не удаляется",
+    "Импорт Anixart, Shikimori и CSV — во вкладке «Данные» рядом с экспортом",
+    "«Списки» только для категорий и скрытия вкладок",
   ],
 };
 

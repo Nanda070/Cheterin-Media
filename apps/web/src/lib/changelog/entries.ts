@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-data-imports",
+    date: "2026-09-04",
+    title: "Кабинет: импорты во вкладке «Данные»",
+    items: [
+      "Shikimori, Anixart и CSV-оценки перенесены из «Списки» в «Данные» (Импорт / Экспорт)",
+      "Импорт Anixart: загрузка экспорта закладок из приложения",
+      "«Списки» только про категории и скрытие стандартных вкладок",
+    ],
+  },
+  {
     id: "2026-09-04-anixart-import",
     date: "2026-09-04",
     title: "Импорт списков из Anixart",

@@ -203,8 +203,8 @@ AWS VM 16.16.78.165
 |---------|-------|---------------------|
 | `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, export «скачать всё» |
 | `security` | Безопасность | пароль, TOTP, Telegram 2FA, sessions, backup email, login alerts, parental PIN |
-| `lists` | Списки | категории, hidden defaults, Shikimori import/sync, Anixart bookmarks import, CSV ratings import |
-| `data` | Данные | экспорт списков, архив аккаунта, тикет поддержки |
+| `lists` | Списки | категории, hidden defaults |
+| `data` | Данные | импорт (Shikimori / Anixart / CSV), экспорт списков, архив аккаунта, тикет поддержки |
 | `links` | Привязки | Discord / Telegram / Shikimori OAuth |
 | `notifications` | Уведомления | TG/Discord/browser episode prefs, quiet hours, digest |
 | `player` | Плеер | keybinds, mega prefs (data saver, CDN policy, traffic cap, guest mode, …) |

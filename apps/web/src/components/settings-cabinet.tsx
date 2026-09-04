@@ -702,32 +702,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
         {activeTab === "lists" ? (
           <section>
-            <SectionHead title="Списки">Категории, Shikimori, Anixart и импорт оценок.</SectionHead>
+            <SectionHead title="Списки">Категории и скрытие стандартных вкладок.</SectionHead>
             <div className="space-y-5">
-              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
-                <ShikimoriImport
-                  initialUsername={user.shikimoriUsername}
-                  oauthConfigured={user.shikimoriOAuthConfigured}
-                  oauthLinked={user.shikimoriOAuthLinked}
-                  onFeedback={(message, error) => setFeedback({ message, error })}
-                />
-                <SettingsSecurityExtras
-                  initial={{
-                    backupEmail: user.backupEmail ?? null,
-                    loginAlertsEnabled: user.loginAlertsEnabled !== false,
-                    autoWatchMinutes: user.autoWatchMinutes ?? null,
-                    shikimoriDailySync: Boolean(user.shikimoriDailySync),
-                  }}
-                  blocks={["shikimoriSync"]}
-                  onFeedback={(message, error) => setFeedback({ message, error })}
-                />
-              </div>
-              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
-                <AnixartListsImport
-                  onFeedback={(message, error) => setFeedback({ message, error })}
-                />
-                <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
-              </div>
               <SettingsCard
                 title="Стандартные списки"
                 description="Скрыть вкладки в «Мой список». Аниме в списках остаются — только навигация."
@@ -746,15 +722,45 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
         {activeTab === "data" ? (
           <section>
-            <SectionHead title="Данные">Экспорт списков, архив аккаунта и поддержка.</SectionHead>
-            <div className="space-y-5">
-              <ListExportButtons />
-              <SettingsCard
-                title="Архив аккаунта"
-                description="Полный JSON: профиль, прогресс, списки, комментарии, уведомления"
-              >
-                <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
-              </SettingsCard>
+            <SectionHead title="Данные">Импорт, экспорт, архив и поддержка.</SectionHead>
+            <div className="space-y-8">
+              <div className="space-y-5">
+                <h3 className="text-sm font-semibold tracking-wide text-[var(--muted-2)]">Импорт</h3>
+                <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
+                  <ShikimoriImport
+                    initialUsername={user.shikimoriUsername}
+                    oauthConfigured={user.shikimoriOAuthConfigured}
+                    oauthLinked={user.shikimoriOAuthLinked}
+                    onFeedback={(message, error) => setFeedback({ message, error })}
+                  />
+                  <SettingsSecurityExtras
+                    initial={{
+                      backupEmail: user.backupEmail ?? null,
+                      loginAlertsEnabled: user.loginAlertsEnabled !== false,
+                      autoWatchMinutes: user.autoWatchMinutes ?? null,
+                      shikimoriDailySync: Boolean(user.shikimoriDailySync),
+                    }}
+                    blocks={["shikimoriSync"]}
+                    onFeedback={(message, error) => setFeedback({ message, error })}
+                  />
+                </div>
+                <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
+                  <AnixartListsImport
+                    onFeedback={(message, error) => setFeedback({ message, error })}
+                  />
+                  <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
+                </div>
+              </div>
+              <div className="space-y-5">
+                <h3 className="text-sm font-semibold tracking-wide text-[var(--muted-2)]">Экспорт</h3>
+                <ListExportButtons />
+                <SettingsCard
+                  title="Архив аккаунта"
+                  description="Полный JSON: профиль, прогресс, списки, комментарии, уведомления"
+                >
+                  <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
+                </SettingsCard>
+              </div>
               <SupportTicketForm />
             </div>
           </section>
@@ -871,7 +877,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed text-[var(--muted)]">
-                  Импорт и расписание sync — во вкладке «Списки».
+                  Импорт и расписание sync — во вкладке «Данные».
                 </p>
                 <SettingsActionStack>
                   {user.shikimoriOAuthConfigured ? (
@@ -880,7 +886,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                     </SettingsActionLink>
                   ) : (
                     <Link
-                      href="/settings?tab=lists"
+                      href="/settings?tab=data"
                       className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
                     >
                       Указать username
