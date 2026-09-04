@@ -39,6 +39,7 @@ import { SettingsSessions } from "@/components/settings-sessions";
 import { SeasonRecapCard } from "@/components/season-recap-card";
 import { SupportTicketForm } from "@/components/support-ticket-form";
 import { ProfileQrCode } from "@/components/profile-qr-code";
+import { AnixartListsImport } from "@/components/anixart-lists-import";
 import { CsvRatingsImport } from "@/components/csv-ratings-import";
 import { QuietCatalogToggle } from "@/components/quiet-catalog-toggle";
 import {
@@ -701,7 +702,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
         {activeTab === "lists" ? (
           <section>
-            <SectionHead title="Списки">Категории, Shikimori и импорт оценок.</SectionHead>
+            <SectionHead title="Списки">Категории, Shikimori, Anixart и импорт оценок.</SectionHead>
             <div className="space-y-5">
               <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
                 <ShikimoriImport
@@ -721,7 +722,12 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   onFeedback={(message, error) => setFeedback({ message, error })}
                 />
               </div>
-              <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
+              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
+                <AnixartListsImport
+                  onFeedback={(message, error) => setFeedback({ message, error })}
+                />
+                <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
+              </div>
               <SettingsCard
                 title="Стандартные списки"
                 description="Скрыть вкладки в «Мой список». Аниме в списках остаются — только навигация."

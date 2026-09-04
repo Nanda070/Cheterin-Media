@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-anixart-import",
+    date: "2026-09-04",
+    title: "Импорт списков из Anixart",
+    items: [
+      "Во вкладке «Списки» — загрузка экспорта закладок Anixart (CSV / TXT)",
+      "Статусы и оценки (5★→10) мапятся на списки ChetMedia; merge без удаления",
+      "Сопоставление тайтлов по каталогу; публичного API у Anixart нет",
+    ],
+  },
+  {
     id: "2026-09-04-settings-data-tab",
     date: "2026-09-04",
     title: "Кабинет: вкладка «Данные»",

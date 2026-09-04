@@ -203,7 +203,7 @@ AWS VM 16.16.78.165
 |---------|-------|---------------------|
 | `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, export «скачать всё» |
 | `security` | Безопасность | пароль, TOTP, Telegram 2FA, sessions, backup email, login alerts, parental PIN |
-| `lists` | Списки | категории, hidden defaults, Shikimori import/sync, CSV ratings import |
+| `lists` | Списки | категории, hidden defaults, Shikimori import/sync, Anixart bookmarks import, CSV ratings import |
 | `data` | Данные | экспорт списков, архив аккаунта, тикет поддержки |
 | `links` | Привязки | Discord / Telegram / Shikimori OAuth |
 | `notifications` | Уведомления | TG/Discord/browser episode prefs, quiet hours, digest |
@@ -278,7 +278,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 ### Lists / social / settings
 
-- `/api/lists`, `/export`, `/shikimori`
+- `/api/lists`, `/export`, `/shikimori`, `/anixart`
 - `/api/list-preferences`, `/api/categories`
 - `/api/friends`, `/api/friends/feed`, `/api/follows`
 - `/api/settings/privacy`, `/prefs`, `/notify-prefs`, `/security`, `/sessions`, `/blacklist`, `/player-keybinds`, `/profile-public`
@@ -387,6 +387,7 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 
 - Статусы + custom categories; OAuth write-back + **token refresh**.
 - Daily sync job для opted-in пользователей.
+- **Anixart:** POST `/api/lists/anixart` — импорт экспорта закладок (CSV/TXT), upsert в `user_lists` по shikimori id через каталог.
 - CSV ratings import; list export; MAL/AniList export surfaces в mega prefs.
 
 ### 10.8 Уведомления / streaks
