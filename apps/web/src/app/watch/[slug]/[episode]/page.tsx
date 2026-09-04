@@ -40,8 +40,14 @@ const SECONDARY: CatalogSlugSource[] = ["animevost", "kodik", "alloha", "collaps
 /** Don't block TTFB on slow multi-provider merge; client finishes via /api/watch/resolve. */
 const RESOLVE_SSR_BUDGET_MS = 2200;
 
-function shikimoriEpisodeLimit(shikiAired: number): number | undefined {
-  return shikiAired > 0 ? shikiAired : undefined;
+function shikimoriEpisodeLimit(
+  shikiAired: number,
+  opts?: { isOngoing?: boolean; shikiTotal?: number },
+): number | undefined {
+  // Ongoing only — stale released `episodesAired` (Shippuuden: 58) must not
+  // cap the player when the release already has hundreds of episodes.
+  if (opts?.isOngoing) return shikiAired > 0 ? shikiAired : undefined;
+  return undefined;
 }
 
 function enrichGenres(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | undefined) {
@@ -224,6 +230,7 @@ export default async function WatchPage({
     enrichGenres(anime, shiki);
 
     const shikiAired = shiki?.episodesAired || 0;
+    const shikiTotal = shiki?.episodes || 0;
     const isOngoing =
       shiki?.status === "ongoing" ||
       shiki?.status === "airing" ||
@@ -235,6 +242,7 @@ export default async function WatchPage({
     if (
       !episodeWithinShikimoriBounds({
         shikimoriAired: shikiAired,
+        shikimoriTotal: shikiTotal,
         episode,
         isOngoing,
         availableOrdinals: fromEps,
@@ -247,6 +255,7 @@ export default async function WatchPage({
     const sources = toWatchSources(episodeSourcesFromRelease(detail, episode));
     const episodesTotal = selectableEpisodesTotal({
       shikimoriAired: shikiAired,
+      shikimoriTotal: shikiTotal,
       isOngoing,
       declared: detail.release.episodes_total,
       availableOrdinals: fromEps,
@@ -277,7 +286,10 @@ export default async function WatchPage({
         poster={poster}
         episode={episode}
         episodesTotal={episodesTotal}
-        episodeLimit={shikimoriEpisodeLimit(shikiAired)}
+        episodeLimit={shikimoriEpisodeLimit(shikiAired, {
+          isOngoing,
+          shikiTotal,
+        })}
         sources={sources}
         bridgeOk={bridgeOk}
         roomCode={roomCode}
@@ -332,6 +344,7 @@ export default async function WatchPage({
     enrichGenres(anime, shiki);
 
     const shikiAired = shiki?.episodesAired || 0;
+    const shikiTotal = shiki?.episodes || 0;
     const isOngoing =
       shiki?.status === "ongoing" ||
       shiki?.status === "airing" ||
@@ -339,6 +352,7 @@ export default async function WatchPage({
     if (
       !episodeWithinShikimoriBounds({
         shikimoriAired: shikiAired,
+        shikimoriTotal: shikiTotal,
         episode,
         isOngoing,
       })
@@ -370,6 +384,7 @@ export default async function WatchPage({
     const sources = toWatchSources(resolved?.sources || []);
     const episodesTotal = selectableEpisodesTotal({
       shikimoriAired: shikiAired,
+      shikimoriTotal: shikiTotal,
       isOngoing,
       declared: Math.max(
         card.episodes_total || 0,
@@ -389,7 +404,10 @@ export default async function WatchPage({
         poster={poster}
         episode={episode}
         episodesTotal={episodesTotal}
-        episodeLimit={shikimoriEpisodeLimit(shikiAired)}
+        episodeLimit={shikimoriEpisodeLimit(shikiAired, {
+          isOngoing,
+          shikiTotal,
+        })}
         sources={sources}
         bridgeOk={bridgeOk}
         roomCode={roomCode}
@@ -409,8 +427,10 @@ export default async function WatchPage({
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = animeSlug(anime);
-  // episodesAired is the Shikimori ground-truth for what has actually aired.
+  // episodesAired is the Shikimori ground-truth for what has actually aired
+  // on *ongoings*. Released totals may leave aired stale — use episodes too.
   const shikiAired = anime.episodesAired || 0;
+  const shikiTotal = anime.episodes || 0;
   const isOngoing = anime.status === "ongoing" || anime.status === "airing";
 
   const resolveQuery: WatchResolveQuery = {
@@ -438,6 +458,7 @@ export default async function WatchPage({
   if (
     !episodeWithinShikimoriBounds({
       shikimoriAired: shikiAired,
+      shikimoriTotal: shikiTotal,
       episode,
       isOngoing,
       availableOrdinals: resolved?.episodes_available || [],
@@ -448,6 +469,7 @@ export default async function WatchPage({
 
   const episodesTotal = selectableEpisodesTotal({
     shikimoriAired: shikiAired,
+    shikimoriTotal: shikiTotal,
     isOngoing,
     declared: resolvedProviderTotal || anime.episodes || 0,
     availableOrdinals: resolved?.episodes_available || [],
@@ -463,7 +485,10 @@ export default async function WatchPage({
       poster={poster}
       episode={episode}
       episodesTotal={episodesTotal}
-      episodeLimit={shikimoriEpisodeLimit(shikiAired)}
+      episodeLimit={shikimoriEpisodeLimit(shikiAired, {
+        isOngoing,
+        shikiTotal,
+      })}
       sources={sources}
       bridgeOk={bridgeOk}
       roomCode={roomCode}

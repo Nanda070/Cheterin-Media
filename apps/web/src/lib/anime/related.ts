@@ -63,9 +63,10 @@ function kindGroup(
   anime?: Pick<ShikimoriAnime, "name" | "russian"> | null,
 ): "tv" | "movie" | "ova" | "other" {
   const title = anime ? titleBlob(anime) : "";
-  // Episode-zero / commemorative / specials often arrive typed as TV from AniLibria.
+  // Episode-zero / commemorative / specials / spin-off parodies often arrive
+  // typed as TV from AniLibria (Konoha Gakuen Den, SD Rock Lee, collabs…).
   if (
-    /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог/i.test(
+    /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo/i.test(
       title,
     )
   ) {
@@ -76,8 +77,27 @@ function kindGroup(
     .toLowerCase();
   if (k === "tv" || k === "ona") return "tv";
   if (k === "movie" || k === "film") return "movie";
-  if (k === "ova" || k === "special" || k === "music") return "ova";
+  if (
+    k === "ova" ||
+    k === "special" ||
+    k === "music" ||
+    k === "pv" ||
+    k === "cm"
+  ) {
+    return "ova";
+  }
   return "other";
+}
+
+/** Main franchise seasons for the anime-page carousel (not OVAs/films/specials). */
+function isFranchiseSeasonCard(
+  anime: Pick<ShikimoriAnime, "name" | "russian" | "kind" | "episodes">,
+): boolean {
+  if (kindGroup(anime.kind, anime) !== "tv") return false;
+  // Tiny one-shot "TV" promos / commemoratives slip through kind checks.
+  const eps = Number(anime.episodes);
+  if (Number.isFinite(eps) && eps > 0 && eps < 3) return false;
+  return true;
 }
 
 /** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 → 2. */
@@ -352,5 +372,7 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
     anime,
   );
 
-  return merged.slice(0, 24);
+  // «Франшиза / сезоны»: only sequential TV seasons (Naruto → Shippuuden →
+  // Boruto). Drop OVAs, films, specials, and parody spin-offs like Konoha Gakuen.
+  return merged.filter(isFranchiseSeasonCard).slice(0, 24);
 }

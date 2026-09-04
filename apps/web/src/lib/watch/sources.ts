@@ -67,18 +67,33 @@ export function toWatchSources(list: AnicliSource[]): WatchSource[] {
  * Shikimori `episodesAired` can lag behind a provider that already listed the
  * file. Allow that episode only when this release actually has it — never
  * because a provider advertised a planned season size (14 / 25 / 12).
+ *
+ * For *released* titles, `episodesAired` is sometimes stale (Naruto Shippuuden
+ * REST: aired=58 while episodes=500). Do not hard-block those episodes.
  */
 export function episodeWithinShikimoriBounds(opts: {
   shikimoriAired: number;
   episode: number;
   isOngoing: boolean;
   availableOrdinals?: number[];
+  /** Shikimori `episodes` (completed total) — used when aired is stale. */
+  shikimoriTotal?: number | null;
 }): boolean {
   const aired = Number(opts.shikimoriAired) || 0;
+  const shikiTotal = Number(opts.shikimoriTotal) || 0;
   if (opts.episode <= 0) return false;
   if (aired > 0) {
     if (opts.episode <= aired) return true;
-    if (!opts.isOngoing) return false;
+    if (!opts.isOngoing) {
+      // Completed title: prefer Shikimori total / concrete release ordinals over
+      // a stale aired counter.
+      if (shikiTotal > 0 && opts.episode <= shikiTotal) return true;
+      const ordinals =
+        opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+      if (!ordinals.length) return true;
+      const maxOrd = Math.max(...ordinals);
+      return opts.episode <= maxOrd || ordinals.includes(opts.episode);
+    }
     // Shikimori can lag one episode. Never trust a provider list of planned
     // ordinals (ghost 10–12 when aired is 9) — only the immediate next episode.
     if (opts.episode !== aired + 1) return false;
@@ -116,12 +131,16 @@ export function honestEpisodesTotal(opts: {
  * has aired. Inflating the selector with that number creates ghost episodes
  * that resolve to a different season of the franchise.
  *
- * Prefer Shikimori `episodesAired`, then concrete episode files. A playable
- * stream for the requested episode may bump the count by one when Shikimori
- * lags (new episode just dropped).
+ * For *ongoings*, prefer Shikimori `episodesAired` as the selector ceiling.
+ * For *released* titles, do not let a stale `episodesAired` (e.g. Shippuuden
+ * REST still reports 58) truncate below the provider list or Shikimori's
+ * completed `episodes` total — the anime page was showing 58 while the
+ * player (often without that Shikimori bound) already had the full release.
  */
 export function selectableEpisodesTotal(opts: {
   shikimoriAired?: number | null;
+  /** Shikimori `episodes` — completed series size when status is released. */
+  shikimoriTotal?: number | null;
   isOngoing?: boolean;
   declared?: number | null;
   availableOrdinals?: number[];
@@ -129,17 +148,14 @@ export function selectableEpisodesTotal(opts: {
   requestedEpisode: number;
 }) {
   const aired = Number(opts.shikimoriAired) || 0;
+  const shikiTotal = Number(opts.shikimoriTotal) || 0;
   const available =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
   const playableBump = opts.playable ? opts.requestedEpisode : 0;
 
-  // When Shikimori reports aired count, treat it as the selector ceiling.
-  // Provider `episodes_available` / AniLibria lists often include planned or
-  // cross-season ordinals (MT S3: aired 9, list shows 10–12 ghosts).
-  // Only bump past aired when THIS requested episode actually resolved.
-  if (aired > 0) {
-    // Selector ceiling = aired. Only the currently playing episode may bump
-    // by one when Shikimori has not caught up yet.
+  // Ongoing only: aired is the selector ceiling (ghost-episode fix).
+  // Provider lists often include planned ordinals (MT S3: aired 9, list 10–12).
+  if (opts.isOngoing && aired > 0) {
     const bump =
       playableBump === aired + 1 ? playableBump : Math.min(playableBump, aired);
     return Math.max(aired, bump);
@@ -148,7 +164,10 @@ export function selectableEpisodesTotal(opts: {
   const maxAvailable = available.length ? Math.max(...available) : 0;
   const proven = Math.max(maxAvailable, playableBump);
   if (opts.isOngoing) return proven;
-  return honestEpisodesTotal(opts);
+
+  // Released: provider list + declared total + Shikimori completed size.
+  // Ignore stale aired as an exclusive ceiling (Shippuuden: aired 58, eps 500).
+  return Math.max(honestEpisodesTotal(opts), shikiTotal, playableBump);
 }
 
 function sourceKey(s: WatchSource) {

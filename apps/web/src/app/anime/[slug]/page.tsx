@@ -109,9 +109,11 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
     const episodeCount = selectableEpisodesTotal({
-      // `episodes_total` is frequently the planned season size. Do not let it
-      // create watch links beyond Shikimori's confirmed aired episode count.
+      // Ongoing: Shikimori aired bounds the selector (ghost fix).
+      // Released: prefer AniLibria list / episodes_total — do not truncate to
+      // a stale Shikimori episodesAired (Shippuuden REST still reports 58).
       shikimoriAired: shiki?.episodesAired,
+      shikimoriTotal: shiki?.episodes,
       isOngoing:
         shiki?.status === "ongoing" ||
         shiki?.status === "airing" ||
@@ -152,6 +154,7 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
     enrichFromShiki(anime, shiki);
     const episodeCount = selectableEpisodesTotal({
       shikimoriAired: shiki?.episodesAired,
+      shikimoriTotal: shiki?.episodes,
       isOngoing:
         shiki?.status === "ongoing" ||
         shiki?.status === "airing" ||
@@ -373,7 +376,7 @@ export default async function AnimePage({
             <AnimeTrailerEmbed youtubeId={trailerYoutubeId} title={title} />
           ) : null}
         </div>
-        <div className="card-panel flex min-h-0 flex-col overflow-hidden p-5 lg:max-h-[48rem]">
+        <div className="card-panel flex max-h-[min(42rem,70vh)] min-h-0 flex-col overflow-hidden p-5">
           <h2 className="font-logo text-xl font-bold">Серии</h2>
           {episodeCount > 0 ? (
             <div className="mt-4 grid min-h-0 flex-1 auto-rows-max grid-cols-4 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-5 [-webkit-overflow-scrolling:touch]">
@@ -397,7 +400,7 @@ export default async function AnimePage({
 
       <AnimeCarousel
         title="Франшиза / сезоны"
-        subtitle="Сиквелы, приквелы, фильмы и связанное"
+        subtitle="Основные TV-сезоны франшизы"
         items={related}
       />
 
