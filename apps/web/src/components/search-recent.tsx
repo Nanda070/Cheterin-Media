@@ -33,6 +33,19 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
 
   if (!merged.length) return null;
 
+  async function clearAll() {
+    clearSearchHistory();
+    setLocal([]);
+    setServer([]);
+    if (loggedIn) {
+      try {
+        await fetch("/api/search/history", { method: "DELETE" });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   return (
     <div className="mt-6">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -40,11 +53,7 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
         <button
           type="button"
           className="text-xs text-[var(--muted)] hover:text-[var(--accent)]"
-          onClick={() => {
-            clearSearchHistory();
-            setLocal([]);
-            setServer([]);
-          }}
+          onClick={() => void clearAll()}
         >
           Очистить
         </button>

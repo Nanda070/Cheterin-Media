@@ -167,7 +167,7 @@ export const users = sqliteTable("users", {
    */
   searchFranchiseCollapse: integer("search_franchise_collapse", { mode: "boolean" })
     .notNull()
-    .default(false),
+    .default(false), // flat / legacy default — collapse is opt-in only
   /** «Досмотреть за вечер» slot minutes: 45 | 90 | 180. */
   eveningSlotMin: integer("evening_slot_min").notNull().default(180),
   eveningExcludeOngoing: integer("evening_exclude_ongoing", { mode: "boolean" })

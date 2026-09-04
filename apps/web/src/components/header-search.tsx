@@ -164,6 +164,8 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
     event.preventDefault();
     event.stopPropagation();
     clearSearchHistory();
+    setHistory([]);
+    void fetch("/api/search/history", { method: "DELETE" }).catch(() => undefined);
     refresh();
     setOpen(false);
   };

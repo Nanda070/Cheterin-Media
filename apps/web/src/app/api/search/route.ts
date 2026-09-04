@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
-import { anicliToAnime } from "@/lib/anicli/client";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
 import { type SearchSuggestion } from "@/lib/search/rank";
 import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
 import { rememberSearchQuery } from "@/lib/search/server-history";
-import { animeSlug } from "@/lib/shikimori/types";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +12,24 @@ type CharacterHint = {
   name: string;
   animeTitle?: string | null;
 };
+
+function cardSlug(card: {
+  id?: string | number;
+  slug?: string;
+  title?: string;
+  title_en?: string;
+}): string {
+  const existing = String(card.slug || "").trim();
+  if (existing) return existing;
+  const raw = card.title_en || card.title || "anime";
+  const base = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  const id = card.id != null ? String(card.id) : "0";
+  return `${base || "anime"}-${id}`;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -27,6 +43,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       results: [] as SearchSuggestion[],
       characterHints: [] as CharacterHint[],
+      franchiseCollapse: false,
     });
   }
 
@@ -50,24 +67,36 @@ export async function GET(request: Request) {
 
   const ranked = cards.slice(0, Math.max(limit * 2, 16));
 
-  const flat: SearchSuggestion[] = ranked.map((card) => {
-    const anime = anicliToAnime(card);
-    return {
-      slug: animeSlug(anime),
-      title: card.title || card.title_en || "Anime",
-      titleEn: card.title_en || null,
-      poster: card.poster || null,
-    };
-  });
+  // Keep mapping resilient — never throw away hits on slug helper failures.
+  const flat: SearchSuggestion[] = [];
+  for (const card of ranked) {
+    try {
+      flat.push({
+        slug: cardSlug(card),
+        title: card.title || card.title_en || "Anime",
+        titleEn: card.title_en || null,
+        poster: card.poster || null,
+      });
+    } catch {
+      /* skip bad card */
+    }
+  }
 
-  let collapse = Boolean(user?.searchFranchiseCollapse);
-  if (forceMode === "flat") collapse = false;
+  // Default flat (legacy). Collapse only when user opted in or ?franchise=collapse.
+  let collapse = false;
   if (forceMode === "collapse") collapse = true;
+  else if (forceMode === "flat") collapse = false;
+  else if (user?.searchFranchiseCollapse === true) collapse = true;
 
-  const results = collapseSearchFranchises(flat, collapse).slice(0, limit);
+  let results = flat;
+  if (collapse && flat.length) {
+    const collapsed = collapseSearchFranchises(flat, true);
+    // Safety: never empty a non-empty result set.
+    results = collapsed.length ? collapsed : flat;
+  }
 
   return NextResponse.json({
-    results,
+    results: results.slice(0, limit),
     characterHints: [] as CharacterHint[],
     franchiseCollapse: collapse,
   });

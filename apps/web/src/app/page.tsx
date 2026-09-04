@@ -44,20 +44,28 @@ export default async function HomePage() {
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);
   const seasonItems = (catalog.length ? catalog : popularShiki).slice(0, 18);
   let topItems = topShiki.length ? topShiki.slice(0, 18) : catalog.slice(0, 18);
-  if (user?.searchFranchiseCollapse && topItems.length) {
-    const collapsed = collapseSearchFranchises(
-      topItems.map((a) => ({
-        slug: animeSlug(a),
-        title: a.russian || a.name || "Anime",
-        titleEn: a.name || null,
-        poster: animePoster(a),
-      })),
-      true,
-    );
-    const bySlug = new Map(topItems.map((a) => [animeSlug(a), a]));
-    topItems = collapsed
-      .map((c) => bySlug.get(c.slug))
-      .filter((x): x is (typeof topItems)[number] => Boolean(x));
+  if (user?.searchFranchiseCollapse === true && topItems.length) {
+    const original = topItems;
+    try {
+      const collapsed = collapseSearchFranchises(
+        topItems.map((a) => ({
+          slug: animeSlug(a),
+          title: a.russian || a.name || "Anime",
+          titleEn: a.name || null,
+          poster: animePoster(a),
+        })),
+        true,
+      );
+      const bySlug = new Map(topItems.map((a) => [animeSlug(a), a]));
+      const mapped = collapsed
+        .map((c) => bySlug.get(c.slug))
+        .filter((x): x is (typeof topItems)[number] => Boolean(x));
+      // Never empty the top rail because of collapse remapping.
+      if (mapped.length) topItems = mapped;
+      else topItems = original;
+    } catch {
+      topItems = original;
+    }
   }
   const recommendItems =
     personal.items.length > 0
