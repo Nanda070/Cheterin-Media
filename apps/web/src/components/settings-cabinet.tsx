@@ -701,14 +701,8 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
 
         {activeTab === "lists" ? (
           <section>
-            <SectionHead title="Списки">Категории, Shikimori, экспорт и импорт оценок.</SectionHead>
+            <SectionHead title="Списки">Категории, Shikimori и импорт оценок.</SectionHead>
             <div className="space-y-5">
-              <SettingsCard
-                title="Архив аккаунта"
-                description="Полный JSON: профиль, прогресс, списки, комментарии, уведомления"
-              >
-                <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
-              </SettingsCard>
               <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
                 <ShikimoriImport
                   initialUsername={user.shikimoriUsername}
@@ -727,10 +721,7 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
                   onFeedback={(message, error) => setFeedback({ message, error })}
                 />
               </div>
-              <div className="grid gap-5 lg:grid-cols-2 lg:gap-6 lg:items-stretch">
-                <ListExportButtons />
-                <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
-              </div>
+              <CsvRatingsImport onFeedback={(message, error) => setFeedback({ message, error })} />
               <SettingsCard
                 title="Стандартные списки"
                 description="Скрыть вкладки в «Мой список». Аниме в списках остаются — только навигация."
@@ -743,7 +734,21 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               >
                 <CategoriesManager showDefaults={false} showCategories hideTitles />
               </SettingsCard>
-              <SettingsMegaPanel sections={["lists"]} />
+            </div>
+          </section>
+        ) : null}
+
+        {activeTab === "data" ? (
+          <section>
+            <SectionHead title="Данные">Экспорт списков, архив аккаунта и поддержка.</SectionHead>
+            <div className="space-y-5">
+              <ListExportButtons />
+              <SettingsCard
+                title="Архив аккаунта"
+                description="Полный JSON: профиль, прогресс, списки, комментарии, уведомления"
+              >
+                <AccountExportButton onFeedback={(message, error) => setFeedback({ message, error })} />
+              </SettingsCard>
               <SupportTicketForm />
             </div>
           </section>

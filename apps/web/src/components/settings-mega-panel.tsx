@@ -12,8 +12,6 @@ type Prefs = {
   guestMode?: boolean;
   trafficCapGb?: number | null;
   cdnPolicy?: string;
-  weeklyEpGoal?: number | null;
-  weeklyEpProgress?: number;
   leaderboardOptIn?: boolean;
   hasParentalPin?: boolean;
   referralCode?: string | null;
@@ -21,7 +19,7 @@ type Prefs = {
   earnedTitles?: string[];
 };
 
-export type MegaPanelSection = "player" | "security" | "privacy" | "lists" | "extras";
+export type MegaPanelSection = "player" | "security" | "privacy" | "extras";
 
 type Props = {
   sections: MegaPanelSection[];
@@ -32,7 +30,6 @@ export function SettingsMegaPanel({ sections }: Props) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [pin, setPin] = useState("");
-  const [goal, setGoal] = useState("");
   const [cap, setCap] = useState("");
   const [apiKey, setApiKey] = useState<string | null>(null);
 
@@ -43,7 +40,6 @@ export function SettingsMegaPanel({ sections }: Props) {
     if (!res.ok) return;
     const data = (await res.json()) as { prefs?: Prefs };
     setPrefs(data.prefs || {});
-    setGoal(data.prefs?.weeklyEpGoal ? String(data.prefs.weeklyEpGoal) : "");
     setCap(data.prefs?.trafficCapGb != null ? String(data.prefs.trafficCapGb) : "");
   }, []);
 
@@ -214,49 +210,6 @@ export function SettingsMegaPanel({ sections }: Props) {
             {prefs.isPatron ? (
               <p className="text-sm text-[var(--accent)]">Patron badge активен (без paywall контента)</p>
             ) : null}
-          </div>
-        </SettingsCard>
-      ) : null}
-
-      {show("lists") ? (
-        <SettingsCard title="Цель и экспорт" description="Недельная цель эпизодов и выгрузка в другие сервисы.">
-          <div className="space-y-4">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-              <label className="block min-w-0 flex-1 space-y-2 text-sm">
-                <span className="text-[var(--muted)]">Цель эпизодов / неделя</span>
-                <input
-                  className="input"
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                />
-              </label>
-              <SettingsActionButton
-                className="sm:w-auto sm:min-w-[5.5rem] sm:shrink-0"
-                disabled={busy}
-                onClick={() => void save({ weeklyEpGoal: goal.trim() ? Number(goal) : null })}
-              >
-                OK
-              </SettingsActionButton>
-            </div>
-            {prefs.weeklyEpGoal ? (
-              <p className="text-xs text-[var(--muted)]">
-                Прогресс: {prefs.weeklyEpProgress || 0}/{prefs.weeklyEpGoal}
-              </p>
-            ) : null}
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <a
-                className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
-                href="/api/lists/export?format=mal"
-              >
-                Export MAL JSON
-              </a>
-              <a
-                className="btn btn-ghost w-full !rounded-xl !px-4 !py-2.5 text-sm"
-                href="/api/lists/export?format=anilist"
-              >
-                Export AniList JSON
-              </a>
-            </div>
           </div>
         </SettingsCard>
       ) : null}

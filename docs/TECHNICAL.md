@@ -195,7 +195,7 @@ AWS VM 16.16.78.165
 
 ---
 
-## 6. Settings IA (8 вкладок)
+## 6. Settings IA (9 вкладок)
 
 Источник истины: `apps/web/src/lib/settings/tabs.ts`.
 
@@ -204,13 +204,14 @@ AWS VM 16.16.78.165
 | `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, export «скачать всё» |
 | `security` | Безопасность | пароль, TOTP, Telegram 2FA, sessions, backup email, login alerts, parental PIN |
 | `lists` | Списки | категории, hidden defaults, Shikimori import/sync, CSV ratings import |
+| `data` | Данные | экспорт списков, архив аккаунта, тикет поддержки |
 | `links` | Привязки | Discord / Telegram / Shikimori OAuth |
 | `notifications` | Уведомления | TG/Discord/browser episode prefs, quiet hours, digest |
 | `player` | Плеер | keybinds, mega prefs (data saver, CDN policy, traffic cap, guest mode, …) |
 | `privacy` | Приватность | activity/list visibility presets, blacklist, quiet catalog, hide completed |
 | `appearance` | Оформление | UI density / theme-ish prefs |
 
-Aliases старых `?tab=` (`categories`→`lists`, `notify`→`notifications`, `mega`→`player`, …) в `TAB_ALIASES`.
+Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archive`→`data`, `notify`→`notifications`, `mega`→`player`, …) в `TAB_ALIASES`.
 
 ---
 

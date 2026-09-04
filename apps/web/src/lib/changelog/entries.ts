@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-04-settings-data-tab",
+    date: "2026-09-04",
+    title: "Кабинет: вкладка «Данные»",
+    items: [
+      "Экспорт списков, архив аккаунта и поддержка вынесены во вкладку «Данные»",
+      "«Списки» только про категории, Shikimori и импорт оценок",
+      "Убрана секция «Цель и экспорт» из настроек",
+    ],
+  },
+  {
     id: "2026-09-04-player-extras-menu",
     date: "2026-09-04",
     title: "Плеер: меню «Ещё» вместо панели extras",
