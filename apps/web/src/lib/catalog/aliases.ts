@@ -18,6 +18,8 @@ export const SUPPRESSED_IDS = new Set(["1735"]);
 /** Map suppressed or alias ids → preferred catalog id (prefixed). */
 export const ID_CANONICAL: Record<string, string> = {
   "1735": "al413",
+  // Prefer AniLibria Boruto over bare Shikimori / Kodik-only ids.
+  "34566": "al3996",
 };
 
 /**
@@ -30,8 +32,8 @@ export const FRANCHISE_MAINLINE: readonly {
   shikiIds: readonly string[];
 }[] = [
   {
-    // Naruto (Kodik/Shiki 20), Shippuuden (AniLibria 413), Boruto (Kodik 34566)
-    members: ["kd20", "al413", "kd34566"],
+    // Naruto (Kodik/Shiki 20), Shippuuden (AL 413), Boruto (AL 3996 / Shiki 34566)
+    members: ["kd20", "al413", "al3996"],
     shikiIds: ["20", "1735", "34566"],
   },
 ];

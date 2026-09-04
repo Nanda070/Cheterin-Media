@@ -448,12 +448,12 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
     ? await softFetchRelatedAnime(shikiId).catch(() => [] as ShikimoriAnime[])
     : [];
 
-  // Remap a small batch only — each remap can hit live multi-source search.
+  // Remap franchise rows so Shippuuden 1735 / Boruto 34566 become catalog ids.
+  // Cap remaps to keep SSR bounded; seeds cover the mainline peers.
   const remappedShiki = (
-    await Promise.all(shikiRelated.slice(0, 8).map((item) => remapToCatalogSlug(item)))
+    await Promise.all(shikiRelated.slice(0, 12).map((item) => remapToCatalogSlug(item)))
   ).filter(Boolean);
-  // Keep remaining Shikimori rows without remap (still linkable via -{id} slugs).
-  const unmappedTail = shikiRelated.slice(8);
+  const unmappedTail = shikiRelated.slice(12);
 
   const seedPeers = await loadFranchiseSeedPeers(
     catalogId || String(anime.id),
