@@ -290,12 +290,12 @@ export function AdminUsersPanel({
                           </button>
                           {openMenuId === u.id ? (
                             <div
-                              className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
+                              className="absolute right-0 top-full z-20 mt-1 min-w-[13.5rem] rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
                               role="menu"
                             >
                               <button
                                 type="button"
-                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                 onClick={() => {
                                   setPasswordTarget(u);
                                   setPassword("");
@@ -310,7 +310,7 @@ export function AdminUsersPanel({
                               {canManageRoles && !isSelf ? (
                                 <button
                                   type="button"
-                                  className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                  className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                   onClick={() => {
                                     setOpenMenuId(null);
                                     void impersonate(u.username);
@@ -321,7 +321,7 @@ export function AdminUsersPanel({
                               ) : null}
                               <button
                                 type="button"
-                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger)]/[.08]"
+                                className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger)]/[.08]"
                                 disabled={
                                   busy ||
                                   isSelf ||
@@ -346,7 +346,7 @@ export function AdminUsersPanel({
                               </button>
                               <button
                                 type="button"
-                                className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/[.06]"
+                                className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                 disabled={busyId === u.id}
                                 onClick={() => {
                                   setOpenMenuId(null);
@@ -356,14 +356,14 @@ export function AdminUsersPanel({
                                 }}
                               >
                                 {u.commentsShadowBanned
-                                  ? "Снять shadow-ban комментов"
-                                  : "Shadow-ban комментариев"}
+                                  ? "Снять SB-Комментариев"
+                                  : "SB-Комментариев"}
                               </button>
                               {canManageRoles ? (
                                 <>
                                   <button
                                     type="button"
-                                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                    className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                     disabled={busy || isAdmin || isSelf}
                                     onClick={() => {
                                       setOpenMenuId(null);
@@ -374,7 +374,7 @@ export function AdminUsersPanel({
                                   </button>
                                   <button
                                     type="button"
-                                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
+                                    className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                     disabled={busy || (isAdmin ? isSelf || lastAdmin : false)}
                                     onClick={() => {
                                       setOpenMenuId(null);
