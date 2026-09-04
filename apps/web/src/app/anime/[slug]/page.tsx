@@ -5,7 +5,6 @@ import { AddToListMenu } from "@/components/add-to-list-menu";
 import { AgeConfirmGate } from "@/components/age-confirm-gate";
 import { AnimeCarousel } from "@/components/anime-carousel";
 import { AnimeSocial } from "@/components/anime-social";
-import { FranchiseMap } from "@/components/franchise-map";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
@@ -395,12 +394,6 @@ export default async function AnimePage({
           )}
         </div>
       </section>
-
-      <FranchiseMap
-        shikimoriId={
-          shikimoriId && /^\d+$/.test(shikimoriId) ? Number(shikimoriId) : numericId || 0
-        }
-      />
 
       <AnimeCarousel
         title="Франшиза / сезоны"
