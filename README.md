@@ -53,7 +53,7 @@
 
 ## Инфраструктура
 
-Монорепозиторий содержит Next.js веб-приложение, AniLibria bridge и необязательный Hanime bridge. Production использует SQLite, systemd, nginx и Cloudflare; публичны только HTTP/HTTPS, внутренние bridge-сервисы доступны только через loopback.
+Монорепозиторий содержит Next.js веб-приложение и AniCLI bridge (AniLibria/Kodik/…). Production использует SQLite, systemd, nginx и Cloudflare; публичны только HTTP/HTTPS, внутренние bridge-сервисы доступны только через loopback.
 
 Подробный production-гайд — [`deploy/oracle/README.md`](deploy/oracle/README.md).
 

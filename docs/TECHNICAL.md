@@ -4,7 +4,7 @@
 > Файл только в git (`docs/TECHNICAL.md`). **Не** публикуется как страница сайта, **не** лежит в `apps/web/public/`, **не** имеет маршрута на chetmedia.com.  
 > Идентификаторы кода, пути, env-переменные и API-маршруты — на английском, как в репозитории.
 
-Последняя сверка с кодовой базой: сентябрь 2026. Источники продукта и истории: корневой `README.md`, `deploy/oracle/README.md`, `apps/web/src/lib/changelog/entries.ts` (devblog).
+Последняя сверка с кодовой базой: **сентябрь 2026** (волны кабинет/админ/mega/feature-pack + Discord slash). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
 
 ---
 
@@ -14,18 +14,23 @@
 2. [Монорепозиторий](#2-монорепозиторий)
 3. [Стек](#3-стек)
 4. [Архитектура и поток запросов](#4-архитектура-и-поток-запросов)
-5. [Страницы (43)](#5-страницы-43)
-6. [API routes Next.js (55)](#6-api-routes-nextjs-55)
-7. [Bridge AniCLI (`:5055`)](#7-bridge-anicli-5055)
-8. [Доменные возможности](#8-доменные-возможности)
-9. [Слой данных](#9-слой-данных)
-10. [Auth и роли](#10-auth-и-роли)
-11. [Отключённые / удалённые функции](#11-отключённые--удалённые-функции)
-12. [Переменные окружения (только имена)](#12-переменные-окружения-только-имена)
-13. [Деплой и ops](#13-деплой-и-ops)
-14. [Changelog / devblog](#14-changelog--devblog)
-15. [Ключевые решения «почему так»](#15-ключевые-решения-почему-так)
-16. [Карта важных файлов](#16-карта-важных-файлов)
+5. [Страницы](#5-страницы)
+6. [Settings IA (8 вкладок)](#6-settings-ia-8-вкладок)
+7. [Admin shell (группы + ?tab=)](#7-admin-shell-группы--tab)
+8. [API routes Next.js](#8-api-routes-nextjs)
+9. [Bridge AniCLI (`:5055`)](#9-bridge-anicli-5055)
+10. [Доменные возможности и feature packs](#10-доменные-возможности-и-feature-packs)
+11. [Честность: full vs thin MVP](#11-честность-full-vs-thin-mvp)
+12. [Слой данных](#12-слой-данных)
+13. [Auth и роли](#13-auth-и-роли)
+14. [Jobs](#14-jobs)
+15. [Discord и Telegram](#15-discord-и-telegram)
+16. [Отключённые / удалённые функции](#16-отключённые--удалённые-функции)
+17. [Переменные окружения (только имена)](#17-переменные-окружения-только-имена)
+18. [Деплой, QA, notify (Cursor rules)](#18-деплой-qa-notify-cursor-rules)
+19. [Changelog / devblog](#19-changelog--devblog)
+20. [Ключевые решения «почему так»](#20-ключевые-решения-почему-так)
+21. [Карта важных файлов](#21-карта-важных-файлов)
 
 ---
 
@@ -34,11 +39,12 @@
 **ChetMedia** ([chetmedia.com](https://chetmedia.com)) — аниме-платформа Cheterin Group: каталог, просмотр, личный кабинет и совместный просмотр.
 
 - Большая часть каталога и плеера доступна **без регистрации**.
-- Аккаунт даёт: синхронизацию прогресса, списки, соцфункции, уведомления, комнаты Watch Party, Drop Night, настройки приватности.
+- Аккаунт даёт: синхронизацию прогресса, списки, соцфункции, уведомления, комнаты Watch Party, Drop Night, настройки приватности, battle pass / wrapped / клубы и пр.
+- UI **только на русском** (`lang="ru"` в root layout). Отдельного RU/EN switcher **нет**.
 - Целевая аудитория: от 16 лет (или возраста цифровой дееспособности); детали в `/legal/terms`.
 - Сообщество: Discord [discord.gg/cheterin](https://discord.gg/cheterin).
 
-Production сейчас на **AWS** (`16.16.78.165`). Набор скриптов деплоя исторически лежит в `deploy/oracle/` (имя от прежнего Oracle/OCI playbook) — использовать для layout/systemd/nginx, **не** как указание текущего облака.
+Production на **AWS** (`16.16.78.165`). Скрипты деплоя исторически в `deploy/oracle/` (имя от прежнего Oracle/OCI playbook) — использовать для layout/systemd/nginx, **не** как указание текущего облака.
 
 Домен куплен на Namecheap; DNS и orange-cloud proxy — через Cloudflare на origin IP.
 
@@ -53,7 +59,7 @@ Cheterin-Media/
 ├── deploy/oracle/            # Production bootstrap, systemd, nginx, build-web.sh
 ├── scripts/                  # Вспомогательные smoke/debug (Python)
 ├── docs/                     # Документация для разработчиков (этот файл)
-├── .cursor/rules/            # Правила агента: production-access, post-approval-deploy
+├── .cursor/rules/            # Правила агента: access, deploy, QA, Discord notify
 ├── package.json              # Корневые npm-скрипты → apps/web + anicli
 └── README.md                 # Пользовательско-продуктовое описание репо
 ```
@@ -64,14 +70,14 @@ Cheterin-Media/
 | `services/anicli` | Локальный HTTP API на `:5055`: поиск/каталог/resolve стримов |
 | `deploy/oracle` | `setup.sh`, `build-web.sh`, unit-файлы, nginx conf, `.env.production.example` |
 | `scripts/` | `smoke.py`, `debug_stream.py` — ручная диагностика, не runtime |
-| `.cursor/rules/*.mdc` | Ops-факты для агентов: IP, SSH-ключ (путь к `.ppk`, не содержимое), push+deploy после approve |
+| `.cursor/rules/*.mdc` | Ops-факты и post-ship workflow для агентов |
 
 Корневой `package.json`:
 
 - `npm run dev|build|start|lint` → `apps/web`
 - `npm run anicli` → `python services/anicli/server.py`
 
-Рабочая директория web-приложения при `next start`: `apps/web` (отсюда `data/chetmedia.db`, `data/catalog_snapshot.json`).
+Рабочая директория web при `next start`: `apps/web` (отсюда `data/chetmedia.db`, `data/catalog_snapshot.json`).
 
 ---
 
@@ -82,7 +88,7 @@ Cheterin-Media/
 | Frontend / SSR | **Next.js 16.2.x** (App Router), **React 19**, **Tailwind CSS 4** |
 | Сборка | `next build --webpack`; low-RAM: `CHETMEDIA_LOW_RAM_BUILD=1` |
 | Player | **hls.js**; same-origin proxy `/api/proxy/hls` |
-| БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** |
+| БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** (auto-migrate в `getDb()`) |
 | Валидация | **zod** |
 | Auth crypto | **bcryptjs**, **jose**, **otplib** (TOTP), cookie-сессии |
 | Почта | **nodemailer** (SMTP OTP / reset) |
@@ -90,8 +96,9 @@ Cheterin-Media/
 | Bridge | **Python 3**, **FastAPI**, **uvicorn**, пакет **anicli-api** |
 | Edge / reverse proxy | **Cloudflare** → **nginx** :80/:443 → Next :3000 |
 | Process manager | **systemd**: `chetmedia-web`, `chetmedia-bridge`, `chetmedia-jobs.timer`, `chetmedia-discord-presence` |
+| A/B guest cookie | Middleware → `chetmedia_ab` (`apps/web/src/middleware.ts`) |
 
-Node на production: **22** (NodeSource в `setup.sh`). Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts.
+Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts.
 
 ---
 
@@ -124,172 +131,190 @@ AWS VM 16.16.78.165
 3. Alloha iframe **не** проксируется — запасной iframe-источник.
 4. Post-login redirects строятся из `SITE_URL`, не из `req.url` (иначе за nginx получится `127.0.0.1:3000`).
 5. Cloudflare: Rocket Loader **Off** (ломает hls.js); cache bypass для `/api/`; WebSockets On.
+6. Middleware выставляет sticky guest cookie `chetmedia_ab` для A/B feature flags (если ещё нет).
 
 Фоновые задачи: `chetmedia-jobs.timer` каждые ~10 минут дергает защищённый `/api/jobs/cron` с `Authorization: Bearer $CRON_SECRET`.
 
 ---
 
-## 5. Страницы (43)
+## 5. Страницы
 
-Все под `apps/web/src/app/**/page.tsx`.
+Файлы: `apps/web/src/app/**/page.tsx` (~**50** маршрутов, включая legacy redirects).
 
 ### Публичные / продукт
 
 | Маршрут | Назначение |
 |---------|------------|
-| `/` | Главная: онгоинги, карусели, continue watching, рекомендации со snapshot, streak-подсказка |
-| `/catalog` | Единый каталог (фильтры жанров/сорт, виртуальный скролл при ≥24 карточках) |
+| `/` | Главная: онгоинги, карусели, smart continue, рекомендации со snapshot |
+| `/catalog` | Единый каталог (фильтры жанров/сорт/провайдер, виртуальный скролл ≥24) |
+| `/discover` | Хаб «Открытия»: вечерний хронометраж, curated collections, club preview |
 | `/search` | Поиск (UI поверх `/api/search`) |
 | `/top` | Топы / рейтинговые подборки |
-| `/schedule` | Календарь онгоингов |
-| `/anime/[slug]` | Карточка тайтла: метаданные, сезоны/франшиза, трейлер, списки, комментарии |
-| `/watch/[slug]/[episode]` | Плеер серии: провайдеры, качество, Cinema Mode, skip, комментарии с таймкодом |
-| `/list` | Свои списки + вкладка history (`?status=…`) |
-| `/u/[username]` | Публичный профиль |
-| `/u/[username]/list` | Публичные списки пользователя |
-| `/friends` | Друзья / запросы |
+| `/schedule` | Календарь онгоингов (+ «сегодня» rail) |
+| `/anime/[slug]` | Карточка тайтла: мета, сезоны/франшиза, трейлер, списки, комментарии |
+| `/watch/[slug]/[episode]` | Плеер: провайдеры, Cinema, skip/OP-ED markers, комментарии |
+| `/collections/[slug]` | Curated подборка |
+| `/list` | Свои списки + history (`?status=…`) |
+| `/u/[username]` | Публичный профиль (бейджи, полка watching, pin, banner, clan/titles) |
+| `/u/[username]/list` | Публичные списки |
+| `/wrapped/[year]` | Yearly wrapped (login required) |
+| `/friends` | Друзья / запросы / follows |
 | `/community` | Хаб сообщества |
 | `/authors` | Авторы / команда |
-| `/threads` | Лента «Чредс» |
-| `/threads/[publicId]` | Один пост Чредс |
-| `/room/new` | Создание Watch Party |
-| `/room/join` | Вход по гостевому invite-коду |
-| `/room/[code]` | Комната: синхрон, очередь, чат, реакции, Cinema от хоста |
-| `/drop` | Список Drop Night |
-| `/drop/[publicId]` | Карточка дропа: countdown → join в комнату |
+| `/clubs` | Публичный список club-комнат по франшизе |
+| `/threads`, `/threads/[publicId]` | «Чредс» |
+| `/room/new`, `/room/join`, `/room/[code]` | Watch Party |
+| `/vibe/[code]` | Shared vibe-random сессия |
+| `/drop`, `/drop/[publicId]` | Drop Night |
 | `/notifications` | In-app уведомления |
 | `/status` | Публичный статус сервисов |
-| `/devblog` | Архив обновлений из `changelog/entries.ts` |
+| `/devblog` | Архив из `changelog/entries.ts` |
 | `/login`, `/register` | Вход / регистрация (+ OTP) |
-| `/forgot-password`, `/reset-password` | Сброс пароля по SMTP-ссылке |
-| `/settings` | Кабинет: профиль, привязки, безопасность, приватность, recap |
+| `/forgot-password`, `/reset-password` | Сброс пароля |
+| `/settings` | Кабинет: **8 вкладок** (`?tab=`) |
 | `/settings/confirm-email` | Подтверждение смены email |
-| `/legal/terms`, `/legal/privacy`, `/legal/dmca` | Юридические страницы |
+| `/legal/terms`, `/legal/privacy`, `/legal/dmca` | Юридические |
+| `/legal/community` | Правила сообщества |
+| `/legal/attribution` | Источники / атрибуция |
 
-### Auth-редиректы (совместимость)
-
-| Маршрут | Поведение |
-|---------|-----------|
-| `/auth/telegram` | **Redirect** → `/settings?tab=links` (Login Widget снят) |
-
-### Shorts (отключены)
+### Auth / legacy redirects
 
 | Маршрут | Поведение |
 |---------|-----------|
-| `/shorts` | **Redirect** → `/` |
-| `/shorts/[publicId]` | Страница ещё в дереве; продукт Shorts отключён (см. §11) |
+| `/auth/telegram` | Redirect → `/settings?tab=links` |
+| `/shorts` | Redirect → `/` |
+| `/shorts/[publicId]` | Страница в дереве; продукт Shorts отключён |
+| `/admin/shorts` | Redirect → `/admin` |
+| `/admin/moderation`, `/threads`, `/rooms`, `/drops`, `/flags`, `/health` | Redirect → `/admin?tab=…` |
 
 ### Админка
 
-| Маршрут | Доступ / назначение |
-|---------|---------------------|
-| `/admin` | Пользователи, статистика, audit банов (admin **или** moderator) |
-| `/admin/moderation` | Очередь жалоб |
-| `/admin/threads` | Модерация Чредс |
-| `/admin/shorts` | Legacy UI шортсов (раздел продукта выключен) |
-| `/admin/rooms` | Комнаты |
-| `/admin/drops` | Управление Drop Night |
-| `/admin/flags` | Feature flags + rollout (**admin**) |
-| `/admin/health` | Health, jobs, cache, SQLite backup/restore (**admin** для DB) |
+| Маршрут | Назначение |
+|---------|------------|
+| `/admin` | Единый shell со вкладками `?tab=` (см. §7) |
 
 ---
 
-## 6. API routes Next.js (55)
+## 6. Settings IA (8 вкладок)
 
-Файлы: `apps/web/src/app/api/**/route.ts`.
+Источник истины: `apps/web/src/lib/settings/tabs.ts`.
 
-### Auth / identity
+| `?tab=` | Label | Содержание (сводка) |
+|---------|-------|---------------------|
+| `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, export «скачать всё» |
+| `security` | Безопасность | пароль, TOTP, Telegram 2FA, sessions, backup email, login alerts, parental PIN |
+| `lists` | Списки | категории, hidden defaults, Shikimori import/sync, CSV ratings import |
+| `links` | Привязки | Discord / Telegram / Shikimori OAuth |
+| `notifications` | Уведомления | TG/Discord/browser episode prefs, quiet hours, digest |
+| `player` | Плеер | keybinds, mega prefs (data saver, CDN policy, traffic cap, guest mode, …) |
+| `privacy` | Приватность | activity/list visibility presets, blacklist, quiet catalog, hide completed |
+| `appearance` | Оформление | UI density / theme-ish prefs |
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/auth/discord` | GET | Старт Discord OAuth |
-| `/api/auth/discord/callback` | GET | Callback Discord → сессия / привязка |
-| `/api/auth/telegram` | GET | Legacy: redirect на settings (не login) |
-| `/api/auth/telegram/callback` | GET | Legacy stub/redirect |
-| `/api/auth/shikimori` | GET | Старт Shikimori OAuth |
-| `/api/auth/shikimori/callback` | GET | Callback → токены в `shikimori_oauth_tokens` |
-| `/api/auth/otp/send` | POST | Email OTP (регистрация / верификация) |
-| `/api/auth/otp/verify` | POST | Проверка OTP |
-| `/api/telegram/webhook` | POST | Webhook бота: link-коды, 2FA-доставка (секрет заголовка) |
-| `/api/guest/merge` | POST | Слияние гостевого прогресса после логина |
-| `/api/avatar/upload` | POST | Загрузка аватара |
-| `/api/avatar/[userId]` | GET | Отдача аватара |
+Aliases старых `?tab=` (`categories`→`lists`, `notify`→`notifications`, `mega`→`player`, …) в `TAB_ALIASES`.
 
-### Каталог / watch
+---
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/search` | GET | Поиск (snapshot + bridge) |
-| `/api/search/history` | GET, POST | История запросов пользователя |
-| `/api/random` | GET | Случайный тайтл |
-| `/api/watch/resolve` | GET | Резолв источников серии (через bridge + `resolve_cache`) |
-| `/api/proxy/hls` | GET | Same-origin HLS/MP4 proxy, rewrite m3u8, allowlist хостов |
-| `/api/skip-marks` | GET, POST | OP/ED skip marks |
-| `/api/progress` | GET, POST, DELETE | Прогресс эпизода + влияние на streaks |
-| `/api/ratings` | GET, POST | Оценки пользователя |
+## 7. Admin shell (группы + ?tab=)
 
-### Списки / соцслой
+Источник: `apps/web/src/lib/admin/tabs.ts`. Один `/admin` + клиентская смена вкладки **без полной перезагрузки**; URL `?tab=` обновляется мгновенно. Последняя вкладка в `localStorage` (`chetmedia:admin:last-tab`).
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/lists` | GET, POST, DELETE | Статусы watching/planned/completed/dropped/rewatching |
-| `/api/lists/export` | GET | Экспорт списков |
-| `/api/lists/shikimori` | GET, POST | Импорт / sync Shikimori |
-| `/api/list-preferences` | GET, PATCH | Скрытие дефолтных списков в навигации |
-| `/api/categories` | GET, POST, PATCH, DELETE | Пользовательские категории |
-| `/api/friends` | GET, POST | Дружба (pending/accepted) |
-| `/api/friends/feed` | GET | «Друзья смотрят» |
-| `/api/follows` | GET, POST, DELETE | Односторонние подписки |
-| `/api/settings/privacy` | POST | `activityVisible` и пр. |
-| `/api/notifications` | GET, PATCH | In-app уведомления / mark read |
-| `/api/recap/monthly` | GET | Месячная статистика (season recap) |
-| `/api/comments` | GET, POST, DELETE | Комментарии к аниме/эпизоду |
-| `/api/comments/report` | POST | Жалоба на комментарий (legacy path) |
-| `/api/reports` | POST | Унифицированные жалобы (thread/comment/short) |
-| `/api/reactions` | GET, POST, DELETE | Реакции на threads/shorts |
+### Группы
 
-### Комнаты / Drop Night
+| Group id | Label |
+|----------|-------|
+| `moderation` | Модерация |
+| `content` | Контент |
+| `ops` | Ops |
+| `system` | Система |
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/rooms` | GET, POST, PATCH | Создать/прочитать/синк комнаты (вкл. `cinemaMode`) |
-| `/api/rooms/invite` | POST, PUT | Гостевые invite-коды |
-| `/api/rooms/mute` | GET, POST | Мут ника в чате комнаты |
-| `/api/drops` | GET, POST | Список / создание (права) Drop Night |
-| `/api/drops/[publicId]/join` | POST | Join → комната с cinemaMode |
+### Вкладки
+
+| `?tab=` | Group | Кто | Назначение |
+|---------|-------|-----|------------|
+| `users` | Модерация | mod+ | Пользователи, бан, shadow-ban комментов, impersonation entry |
+| `threads` | Модерация | mod+ | Модерация Чредс |
+| `moderation` | Модерация | mod+ | Очередь жалоб |
+| `tickets` | Модерация | mod+ | Support + DMCA тикеты, шаблоны ответов |
+| `matching` | Контент | admin | Provider overrides / 1-click pin Kodik·AniLibria |
+| `drops` | Контент | admin | Drop Night (+ Discord preview) |
+| `challenge` | Контент | admin | Редакционный челлендж недели |
+| `rooms` | Ops | admin | Комнаты, clubs, online graph |
+| `health` | Ops | admin | Health, jobs, cache, disk, SQLite backup/restore |
+| `flags` | Система | admin | Feature flags + A/B rollout % |
+| `audit` | Система | admin | `admin_audit_log` |
+
+Дополнительно в панелях (через admin APIs): resolve sandbox, mega ops (maintenance, quarantine, SLA, white-label stub, cron dry-run), notify inbox.
+
+---
+
+## 8. API routes Next.js
+
+Файлы: `apps/web/src/app/api/**/route.ts` (~**97** handlers). Ниже — карта по доменам (не полный дамп каждого метода).
+
+### Auth / identity / account
+
+- `/api/auth/discord`, `/callback`
+- `/api/auth/telegram`, `/callback` (legacy redirect)
+- `/api/auth/shikimori`, `/callback` (OAuth + token refresh в `shikimori_oauth_tokens`)
+- `/api/auth/otp/send`, `/verify`
+- `/api/telegram/webhook`
+- `/api/guest/merge`
+- `/api/avatar/upload`, `/api/avatar/[userId]`
+- `/api/profile/banner`, `/api/profile/banner/[userId]`
+- `/api/account/export`, `/api/account/delete`
+
+### Catalog / watch / player
+
+- `/api/search`, `/api/search/history`
+- `/api/random`, `/api/mood`
+- `/api/catalog/discover`, `/api/catalog/because`
+- `/api/collections`, `/api/franchise`
+- `/api/watch/resolve`, `/api/watch/why-match`
+- `/api/proxy/hls`
+- `/api/skip-marks` (OP/ED + community votes)
+- `/api/player/bookmarks`
+- `/api/progress`, `/api/ratings`, `/api/ratings/import-csv`
+
+### Lists / social / settings
+
+- `/api/lists`, `/export`, `/shikimori`
+- `/api/list-preferences`, `/api/categories`
+- `/api/friends`, `/api/friends/feed`, `/api/follows`
+- `/api/settings/privacy`, `/prefs`, `/notify-prefs`, `/security`, `/sessions`, `/blacklist`, `/player-keybinds`, `/profile-public`
+- `/api/notifications`, `/api/recap/monthly`
+- `/api/comments`, `/api/comments/report`, `/api/reports`, `/api/reports/title`
+- `/api/reactions`
+- `/api/challenge`
+- `/api/support/tickets`
+- `/api/legal/dmca`
+- `/api/mega` (user mega prefs: parental PIN, passkey stub, profiles, …)
+- `/api/public` (public status/changelog-ish surface)
+
+### Rooms / Drop / vibe
+
+- `/api/rooms`, `/invite`, `/mute`, `/social`
+- `/api/rooms/stream` — **SSE** live sync (не только polling)
+- `/api/drops`, `/api/drops/[publicId]/join`
+- `/api/vibe/create`, `/api/vibe/[code]`
 
 ### Threads
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/threads` | GET, POST | Лента / создание |
-| `/api/threads/[publicId]` | PATCH, DELETE | Скрыть/пин/удалить |
-| `/api/threads/upload` | POST | Upload изображения |
-| `/api/threads/file/[filename]` | GET | Отдача файла |
-| `/api/threads/bulk` | POST | Массовые операции модерации |
+- `/api/threads`, `/[publicId]`, `/upload`, `/file/[filename]`, `/bulk`
 
 ### Jobs / admin
 
-| Route | Methods | Назначение |
-|-------|---------|------------|
-| `/api/jobs/cron` | GET, POST | Защищённый tick: enqueue `notify_new_episodes` + `processJobQueue` |
-| `/api/admin/users` | GET, PATCH | Пользователи, бан, роль, пароль |
-| `/api/admin/reports` | GET, PATCH | Очередь жалоб |
-| `/api/admin/rooms` | GET, PATCH, DELETE | Админ комнат |
-| `/api/admin/drops` | GET, PATCH | Админ Drop Night |
-| `/api/admin/flags` | GET, POST, PATCH | Feature flags / rollout |
-| `/api/admin/jobs` | GET, POST | Просмотр / enqueue jobs |
-| `/api/admin/cache` | POST | Сброс/прогрев кешей |
-| `/api/admin/db/backup` | GET | SQLite backup (admin) |
-| `/api/admin/db/restore` | POST | SQLite restore (admin) |
-
-**Итого:** 55 файлов `route.ts` (совпадает с glob репозитория).
+- `/api/jobs/cron` — Bearer `CRON_SECRET`
+- `/api/admin/users`, `/reports`, `/rooms`, `/rooms/online`, `/drops`
+- `/api/admin/flags`, `/jobs`, `/cache`, `/health`, `/disk`
+- `/api/admin/db/backup`, `/db/restore`
+- `/api/admin/matching`, `/resolve`, `/tickets`, `/ticket-templates`, `/dmca`
+- `/api/admin/challenge`, `/notify`, `/ops`, `/mega`, `/impersonate`
 
 ---
 
-## 7. Bridge AniCLI (`:5055`)
+## 9. Bridge AniCLI (`:5055`)
 
-Код: `services/anicli/server.py` (+ модули unified catalog). Env читается из `apps/web/.env.local` через `env_loader.py`.
+Код: `services/anicli/server.py` (+ `unified_catalog.py`, `fallbacks.py`). Env из `apps/web/.env.local` через `env_loader.py`.
 
 | Endpoint | Method | Назначение |
 |----------|--------|------------|
@@ -297,245 +322,285 @@ AWS VM 16.16.78.165
 | `/search` | GET | Поиск AniLibria (`q`) |
 | `/ongoing` | GET | Онгоинги AniLibria |
 | `/catalog` | GET | Пагинированный AniLiberty catalog |
-| `/catalog/unified` | GET | Дедуп-каталог AniLibria + Alloha + Kodik; фильтры `q/genre/sort/order`; disk+memory cache ~45 мин |
-| `/catalog/genres` | GET | Агрегат жанров из unified cache |
-| `/search/unified` | GET | Кросс-поиск (Collaps — search-only, через unified search) |
-| `/lookup/{provider}/{release_id}` | GET | Метаданные для slug’ов `-kd/-ah/-cl` (+ legacy animevost soft) |
+| `/catalog/unified` | GET | Дедуп AniLibria + Alloha + Kodik; фильтры; cache ~45 мин |
+| `/catalog/genres` | GET | Агрегат жанров |
+| `/search/unified` | GET | Кросс-поиск (Collaps — search-only) |
+| `/lookup/{provider}/{release_id}` | GET | Метаданные для slug’ов `-kd/-ah/-cl` |
 | `/release/{release_id}` | GET | Релиз AniLibria + эпизоды |
-| `/resolve` | GET | Стримы эпизода: AniLibria + параллельно Kodik/Collaps/Alloha |
+| `/resolve` | GET | Стримы: AniLibria + параллельно Kodik/Collaps/Alloha |
 
-Параметры `/resolve` (важные): `title`, `episode`, `title_en`, `shikimori_id`, `anilibria_id`, `kind`, `year`, `skip_anilibria`, `providers`.
+**Kodik coverage:** `unified_catalog.fetch_kodik_browse_cards` — year-sliced crawl (1980→now), classic seeds и Shikimori id seeds, лимит порядка десятков тысяч карточек. Расширяет долю тайтлов с Kodik в unified snapshot.
 
-**Порядок провайдеров в UI** (`apps/web/src/lib/watch/sources.ts`):
+**Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.
 
-1. `anilibria`
-2. `kodik`
-3. `collaps`
-4. `alloha`
-
-SSR старается жёстко брать AniLibria по `anilibria_id`; клиентский enrich не должен подменять уже найденный AL fuzzy-хитом. Селектор серий ограничивает «призрачные» эпизоды через `selectableEpisodesTotal` / Shikimori `episodesAired`.
+Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии.
 
 ---
 
-## 8. Доменные возможности
+## 10. Доменные возможности и feature packs
 
-### 8.1 Каталог и snapshot
+### 10.1 Каталог
 
-- Единый каталог через bridge `/catalog/unified` и клиент `fetchUnifiedCatalogCached`.
-- На диске: `apps/web/data/catalog_snapshot.json` (`rememberCatalogSnapshot` / `getCachedCatalogPage`), TTL порядка **45 минут** (чтение допускает более старый snapshot как stale).
-- Home, cron notifications и warmup опираются на snapshot, чтобы не раздувать Next `fetch-cache` и не долбить bridge.
-- Жанр «Мультфильм» скрыт из избранных фильтров UI, но тайтлы не выкидываются из browse.
-- Отдельного 18+/hentai-каталога **нет** (см. §11).
+- Unified catalog + on-disk snapshot (`catalog_snapshot.json`, TTL ~45 мин).
+- Season labels RU: `lib/anime/season-label.ts` (`fall_2023` → «Осень 2023»).
+- Discover hub, curated collections, «потому что закончили», hide completed, quiet catalog, blacklist genres/titles, schedule day subs.
+- Жанр «Мультфильм» скрыт из избранных фильтров UI; dedicated 18+/hentai-каталога **нет**.
 
-### 8.2 Плеер
+### 10.2 Плеер
 
-- `watch-player.tsx` + hls.js; качества, озвучки, PiP, скорость, субтитры, Chromecast/AirPlay (best-effort), hotkeys.
-- Не-iframe URL прогоняются через `proxiedHlsUrl` → `/api/proxy/hls`.
-- Proxy: allowlist CDN-хостов, правильные Referer/Origin per provider, rewrite playlist, вырезание типичных ad-path сегментов, `Cache-Control: no-store`.
-- **Cinema Mode:** иммерсивный UI, ambient с постера, theater lights на паузе; prefs в localStorage; в комнатах флаг `rooms.cinemaMode` синхронизирует хост → гости.
-- **Skip marks:** провайдерские `opening`/`ending` + таблица `anime_skip_marks` (ручные/community).
-- Watch stamp: shareable PNG «досмотрел ep.N».
-- Feature flag `new_player_ui` — A/B порядок/эксперимент UI провайдеров.
+- `watch-player.tsx` + hls.js; качества, озвучки, PiP, скорость, субтитры, Chromecast/AirPlay (best-effort), hotkeys, custom keybinds.
+- Auto-failover источника, skip ED, data saver, subtitle offset, franchise voice memory, double-tap seek.
+- Skip marks + **OP/ED markers** на таймлайне; community votes → promote.
+- Bookmarks с заметкой (`episode_bookmarks`), `?t=` seek, why-match, bad-episode marks, rebuffer stats.
+- Cinema Mode; feature flag `new_player_ui` (A/B порядок провайдеров).
+- Standalone mega extras bar (`player-mega-extras.tsx`) — часть prefs без глубоких хуков плеера (см. §11).
 
-### 8.3 Комнаты (Watch Party)
+### 10.3 Smart continue / PWA
 
-- Таблицы: `rooms`, `room_queue`, `room_messages`, `room_reactions`, `room_mutes`, `room_invites`.
-- Синк: `playing`, `currentTime`, `syncRevision`, episode/slug; polling PATCH от хоста.
-- Гостевые invite-коды (TTL, maxUses) без Discord/login → `/room/join`.
-- Очередь тайтлов, emoji-реакции, чат, mute по нику.
+- Continue shelf приоритезирует abandoned/stopped &lt;7 дней (`continue-watching.tsx`).
+- Offline PWA queue + SW; best-effort offline episode cache.
 
-### 8.4 Drop Night
+### 10.4 Комнаты
 
-- `drop_nights`: scheduled → live → ended/cancelled.
-- Countdown на `/drop/[publicId]`; join создаёт/привязывает комнату, часто с `cinemaMode: true`.
-- Админ: `/admin/drops` + `/api/admin/drops`.
-- Discord-оповещение при live: `DISCORD_DROP_WEBHOOK_URL` (приоритет), иначе fallback на `DISCORD_THREADS_WEBHOOK_URL`.
+- Таблицы: `rooms`, `room_queue`, `room_messages`, `room_reactions`, `room_mutes`, `room_invites`, `room_queue_votes`, `room_highlights`, `room_online_hourly`.
+- **SSE** `/api/rooms/stream` + host PATCH sync.
+- Гостевые invite-коды; очередь с голосами; roles/visibility; highlight реакций; timecode-чат; catch-up; friends/followers rooms.
+- Club rooms (`isClub`, `clubListed`, franchise schedule) → `/clubs`.
 
-### 8.5 Threads («Чредс»)
+### 10.5 Drop Night
 
-- Посты админов/модераторов; upload картинок; pin/hide/delete.
-- Зеркало в Discord через `DISCORD_THREADS_WEBHOOK_URL` (только Threads; Drop Night — отдельный ключ).
-- Реакции `content_reactions`; жалобы через `/api/reports`.
-- Flag `threads` (+ env `FEATURE_DISABLE_THREADS`).
+- `drop_nights` (+ `drop_tournaments` для турнирного MVP).
+- Discord: **`DISCORD_DROP_WEBHOOK_URL`** приоритет, иначе fallback `DISCORD_THREADS_WEBHOOK_URL`.
 
-### 8.6 Списки и Shikimori
+### 10.6 Threads / social / challenge
 
-- Статусы: watching | planned | completed | dropped | rewatching.
-- Кастомные `user_categories` / items.
-- Импорт по username и OAuth write-back (`shikimori_oauth_tokens`) при POST/DELETE списков.
-- Экспорт `/api/lists/export`.
-- На профиле «Просмотрено» может схлопывать сезоны франшизы.
+- Чредс + Discord mirror webhook (только Threads).
+- Spoilers: `comments.is_spoiler` + blur UI.
+- Shadow-ban комментов: `users.commentsShadowBanned` (пост виден автору/модам, не остальным).
+- Weekly editorial challenge: `editorial_challenges` + `challengeCompletions` + admin tab.
+- Season battle pass: `season_pass_progress`.
+- Vibe-random: `vibe_sessions` / members + `/vibe/[code]`.
+- Community polls, finish sparks, stamp cards, clans, account profiles (multi-profile).
 
-### 8.7 Discord / Telegram
+### 10.7 Списки и Shikimori
 
-| Канал | Роль |
-|-------|------|
-| Discord OAuth | **Вход / привязка аккаунта** |
-| Discord bot token | DM-уведомления о сериях + отдельный process Rich Presence **бота** (не user RPC) |
-| Telegram | **Только привязка** через deep-link бота (Start + link code). **Нет** Login Widget / Confirm login |
-| Telegram 2FA | Опция «По коду Telegram»: после пароля — 6-значный код (hash, 10 мин, лимит попыток) |
-| Webhook | `/api/telegram/webhook` + `TELEGRAM_WEBHOOK_SECRET` |
+- Статусы + custom categories; OAuth write-back + **token refresh**.
+- Daily sync job для opted-in пользователей.
+- CSV ratings import; list export; MAL/AniList export surfaces в mega prefs.
 
-Browser Notification API — отдельный opt-in (`browserEpisodeNotifications`).
+### 10.8 Уведомления / streaks
 
-### 8.8 2FA
+- In-app `notifications` + external TG/Discord DM + delivery dedupe.
+- Quiet hours, digest, abandoned-title reminders, optional TG channel digest job.
+- Streaks Europe/Moscow; per-title `episodeNotifications`.
 
-- TOTP (`totpSecret` / backup codes) — классический authenticator.
-- Telegram 2FA — таблица `telegram_two_factor_codes`.
+### 10.9 Админ / trust / ops
 
-### 8.9 Уведомления и streaks
+- Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
+- Tickets (support + DMCA), reply templates, audit log, impersonation (read-only «глазами юзера» + banner + audit).
+- DB backup/restore, disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, maintenance splash, abuse score, slug watch counters.
+- Feature flags A/B: rollout 0–100 + sticky `chetmedia_ab` cookie / userId bucket.
 
-- In-app: `notifications` с `dedupeKey`.
-- External: Telegram/Discord DM; дедуп в `external_notification_deliveries`.
-- Cursor онгоингов: `anime_episode_cursors`.
-- Job `notify_new_episodes` (+ после catalog refresh/warmup).
-- Per-title колокольчик: `user_lists.episodeNotifications`.
-- Streaks: `user_streaks`, календарь Europe/Moscow.
+### 10.10 Legal
 
-### 8.10 Recap
+- `/legal/*` + retention/export/delete account; footer «Условия».
 
-- `/api/recap/monthly` + UI в settings: месячная статистика, shareable PNG.
+---
 
-### 8.11 Админка и флаги
+## 11. Честность: full vs thin MVP
 
+Много сентябрьских «mega» пунктов **реально в коде и UI**, но глубина разная. Лёгкая перепроверка:
+
+| Область | Уровень | Комментарий |
+|---------|---------|-------------|
+| Каталог / snapshot / Kodik crawl / ghost eps / season RU | **Full** | Production path |
+| Core player (HLS proxy, providers, Cinema, skip marks, hotkeys) | **Full** | |
+| Rooms SSE + sync + guest invites | **Full** | |
+| Drop Night + separate Discord webhook | **Full** | |
+| Settings 8 tabs + Admin grouped shell | **Full** | |
+| Matching overrides, tickets, impersonation, audit, DB backup | **Full / solid** | |
+| Smart continue, spoilers, shadow-ban, weekly challenge, CSV import, quiet catalog, OP/ED timeline | **Solid** | |
+| Battle pass / wrapped / clubs / vibe-random | **Working MVP** | UI+tables; не «AAA season system» |
+| Player mega extras (quiet ED / lecture / prefetch / corner gestures) | **Thin MVP** | Часть prefs / extras bar без полного wiring в WatchPlayer |
+| Passkey | **Stub** | `register_passkey_stub` пишет placeholder credential |
+| White-label / Drop boost / Discord forum widget | **Stub / config-only** | Admin/UI surfaces, не полноценный продукт |
+| Fan API keys / patron badge / referral | **Thin** | Хранение + флаги; не публичный developer portal |
+| Auto-quarantine on error spike | **Simple MVP** | Порог по последним SLA samples |
+| `tg_channel_digest` | **MVP** | Нужен `TELEGRAM_CHANNEL_ID`, иначе no-op |
+| Chromecast / AirPlay / PWA offline | **Best-effort** | Честный «недоступно» где не работает |
+| Multi-profile / parental PIN / traffic cap / CDN policy | **Present** | Prefs+DB; не все пути жёстко enforced в каждом экране |
+
+При сомнении смотреть changelog entry + соответствующий `route.ts` / component, а не маркетинговый bullet.
+
+---
+
+## 12. Слой данных
+
+### 12.1 Schema highlights
+
+Источник: `apps/web/src/lib/db/schema.ts`. Auto-migrate при `getDb()`.
+
+**Core (давно):** `users`, `sessions`, lists/progress/comments/ratings, friendships/follows, rooms*, threads, shorts* (legacy), jobs, feature_flags, shikimori_oauth_tokens, resolve_cache/metrics, skip_marks, notifications, telegram_*, reports, streaks, drop_nights, ban_audit_log, episode_cursors.
+
+**Новее / расширенный продукт:**
+
+| Таблица / колонки | Суть |
+|------------------|------|
+| `admin_audit_log` | Аудит админ-действий |
+| `provider_overrides`, `episode_ordinal_maps` | Matching |
+| `dmca_tickets`, `support_tickets`, `support_reply_templates` | Тикеты |
+| `skip_mark_votes` | Community OP/ED |
+| `notify_delivery_log`, `catalog_refresh_diffs` | Ops observability |
+| `title_quarantine`, `provider_sla_samples`, `slug_watch_counters` | Quarantine / SLA |
+| `franchise_voice_prefs` | Память озвучки |
+| `upload_abuse_events`, `room_online_hourly` | Abuse / online graph |
+| `list_activity_events` | Лента активности списков |
+| `season_pass_progress` | Battle pass |
+| `vibe_sessions`, `vibe_session_members` | Vibe-random |
+| `user_party_history` | История party/drop |
+| `curated_collections` | Discover подборки |
+| `episode_bookmarks`, `rebuffer_stats`, `bad_episode_marks` | Player extras |
+| `room_queue_votes`, `room_highlights` | Rooms extras |
+| `drop_tournaments` | Drop турниры (MVP) |
+| `account_profiles`, `clans`, `webauthn_credentials` | Multi-profile / clan / passkey stub |
+| `schedule_day_subs` | Подписка на день расписания |
+| `status_incidents`, `site_maintenance` | Status / maintenance |
+| `finish_sparks`, `stamp_cards`, `rating_seasons` | Profile gamification |
+| `community_polls`, `community_poll_votes` | Poll недели |
+| `fan_api_keys`, `white_label_configs`, `ab_play_stats` | Growth / monetization stubs |
+| `catalog_snapshot_meta` | Snapshot rollback meta |
+| `editorial_challenges`, `challenge_completions` | Weekly challenge |
+
+**Users extras (колонки):** quiet hours/digest, profile pin/banner/accent/skin, player keybinds, blacklists, auto-watch minutes, backup email, shikimori daily sync, list activity visibility, hide completed, quiet catalog, comments shadow-ban, parental PIN, guest mode, traffic cap, CDN policy, weekly goal, patron, clan, titles, leaderboard opt-in, abuse score, referral, …
+
+`users.adultContent` — **unused legacy** после удаления dedicated adult catalog.
+
+### 12.2 Кеширование
+
+| Слой | Где | Зачем |
+|------|-----|-------|
+| Catalog snapshot | `data/catalog_snapshot.json` | Home/cron/browse без unbounded Next revalidate |
+| Bridge unified cache | memory + disk anicli | Crawl ~45 мин |
+| `resolve_cache` | SQLite | Короткий TTL `/api/watch/resolve` |
+| Next `fetch-cache` | `.next/cache/fetch-cache` | Опасно на маленьком диске |
+| Admin metrics | `catalog_metrics` / `resolve_metrics` / SLA | Observability |
+
+Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild. `build-web.sh` чистит `.next/cache` перед сборкой.
+
+---
+
+## 13. Auth и роли
+
+- Cookie: **`chetmedia_session`** (httpOnly, sameSite=lax, secure в production).
 - Роли: `user` | `moderator` | `admin` (`canModerate` = admin∨moderator).
-- Moderator: пользователи (бан/пароль), threads, reports, rooms/drops/shorts UI; **не** меняет health/flags/DB как full admin (см. changelog 2026-08-18).
-- Flags в БД: `threads`, `new_player_ui` (+ rollout 0–100, bucket sha256(`${subjectId}:${flagKey}`)).
-- Env force-off перекрывает БД.
+- Moderator: users/threads/reports/tickets; **не** flags/health DB/matching как full admin.
+- Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
+- Discord OAuth: login или link. Telegram: **только link**, не login.
+- Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
+- Guest progress merge после логина.
 
-### 8.12 Jobs / cron
+---
+
+## 14. Jobs
 
 Типы (`apps/web/src/lib/jobs/queue.ts`):
 
 | type | Что делает |
 |------|------------|
-| `catalog_refresh` | Unified catalog refresh → snapshot → notify |
-| `catalog_warmup` | Ongoing + catalog + snapshot + notify + resolve warmup top-400 |
-| `resolve_warmup` | Prefetch `/api/watch/resolve` для топа |
+| `catalog_refresh` | Unified refresh → snapshot → diff → invalidate resolve → notify |
+| `catalog_warmup` | Ongoing + catalog + snapshot + notify + resolve warmup top-400 + continue warmup |
+| `resolve_warmup` | Prefetch resolve top-400 + continue warmup |
 | `notify_new_episodes` | Детект новых серий + доставка |
+| `notify_digest` | Telegram digest opted-in users |
+| `db_vacuum` | VACUUM в окне 03–05 MSK |
+| `shikimori_daily_sync` | Import для `shikimoriDailySync` users |
+| `sample_room_online` | Hourly online sample |
+| `abandoned_title_reminders` | In-app «давно не смотрели» |
+| `tg_channel_digest` | MVP channel post if `TELEGRAM_CHANNEL_ID` set |
 
-`MAX_ATTEMPTS = 3`, backoff `attempts * 30s`. Cron route без `CRON_SECRET` отвечает 401.
-
----
-
-## 9. Слой данных
-
-### 9.1 SQLite schema (сводка таблиц)
-
-Источник: `apps/web/src/lib/db/schema.ts`. Схема **auto-migrate** при первом `getDb()`.
-
-| Таблица | Суть |
-|--------|------|
-| `users` | Аккаунт, роли, Discord/Telegram/Shikimori ids, 2FA, notification flags, privacy |
-| `sessions` | Cookie `chetmedia_session` → session id, 30 дней |
-| `password_reset_tokens`, `email_change_tokens`, `email_otp` | Почта/сброс |
-| `user_lists`, `user_categories`, `user_category_items` | Списки |
-| `episode_progress` | Продолжить просмотр |
-| `comments`, `comment_reports` | Комментарии + legacy reports |
-| `ratings` | Оценки |
-| `friendships`, `user_follows` | Соцграф |
-| `rooms`, `room_queue`, `room_reactions`, `room_messages`, `room_mutes`, `room_invites` | Watch Party |
-| `shorts`, `short_reports`, `shorts_settings` | Legacy Shorts schema |
-| `threads`, `content_reactions` | Чредс |
-| `background_jobs`, `feature_flags` | Jobs / flags |
-| `shikimori_oauth_tokens` | OAuth write-back |
-| `resolve_cache`, `resolve_metrics`, `catalog_metrics` | Кеш/метрики resolve и snapshot |
-| `anime_skip_marks` | Skip OP/ED |
-| `search_history` | Поиск |
-| `notifications`, `external_notification_deliveries` | Алерты |
-| `telegram_two_factor_codes`, `telegram_link_codes` | TG link/2FA |
-| `reports` | Унифицированные жалобы |
-| `user_streaks` | Серии дней |
-| `ban_audit_log` | Аудит банов |
-| `anime_episode_cursors` | Курсор серий для notify |
-| `drop_nights` | Drop Night |
-
-Колонка `users.adultContent` — **unused legacy** после удаления dedicated adult catalog.
-
-### 9.2 Стратегия кеширования
-
-| Слой | Где | Зачем |
-|------|-----|-------|
-| Catalog snapshot | `data/catalog_snapshot.json` | Home/cron/browse fallback без unbounded Next revalidate |
-| Bridge unified cache | memory + disk в anicli | Полный crawl ~45 мин TTL |
-| `resolve_cache` | SQLite | Короткий TTL ответов `/api/watch/resolve` |
-| Next `fetch-cache` | `.next/cache/fetch-cache` | **Опасно на маленьком диске** — не плодить `next: { revalidate }` без нужды |
-| Admin metrics | `catalog_metrics` / `resolve_metrics` | Observability |
-
-Safe cleanup fetch-cache: stop app → удалить `.next/cache/fetch-cache` (или `.next`) → rebuild. SQLite и uploads не трогает. `build-web.sh` чистит `.next/cache` перед сборкой.
+`MAX_ATTEMPTS = 3`, backoff `attempts * 30s`. Cron без `CRON_SECRET` → 401.
 
 ---
 
-## 10. Auth и роли
+## 15. Discord и Telegram
 
-- Cookie: **`chetmedia_session`** (httpOnly, sameSite=lax, secure в production), значение = id строки `sessions`.
-- `getCurrentUser()` — request-scoped `cache()`; banned → сессия сбрасывается.
-- Роли:
-  - `user` — обычный
-  - `moderator` — модерация контента/пользователей (ограниченный admin UI)
-  - `admin` — полный доступ (flags, health DB backup, roles)
-- Публичный бейдж «Команда 404» — `isTeam404Member` (username/email allowlist в `lib/auth/team.ts`), не роль БД.
-- Discord OAuth: вход или link.
-- Telegram: **только link**, не login.
-- Регистрация: email + password + OTP (SMTP).
-- Guest progress merge после логина.
+### Discord
+
+| Канал | Роль |
+|-------|------|
+| OAuth (`DISCORD_CLIENT_*`) | Вход / привязка аккаунта |
+| `DISCORD_BOT_TOKEN` | DM episode notify + Gateway process |
+| `DISCORD_THREADS_WEBHOOK_URL` | Зеркало Чредс |
+| `DISCORD_DROP_WEBHOOK_URL` | Drop Night (отдельный; fallback Threads) |
+
+**Presence + slash:** systemd `chetmedia-discord-presence` → `apps/web/scripts/discord-presence.mjs`.
+
+- Rich Presence **бота** (не user RPC из браузера): ротация «Watching … · chetmedia.com».
+- Slash: `/info`, `/schedule`, `/search`, `/room` через `interactionCreate` (ответ &lt;~3 с).
+- Регистрация команд: `cd apps/web && node scripts/register-discord-commands.mjs` (`DISCORD_BOT_TOKEN` + `DISCORD_CLIENT_ID`).
+- В Discord Developer Portal поле **Interactions Endpoint URL должно оставаться пустым** — иначе конфликт с Gateway listener.
+
+**Нет** ongoing auto-role / автоматической выдачи Discord-ролей за онгоинги.
+
+### Telegram
+
+| Канал | Роль |
+|-------|------|
+| Bot token + username | Привязка deep-link + notify + 2FA delivery |
+| Webhook | `/api/telegram/webhook` + `TELEGRAM_WEBHOOK_SECRET` |
+| `TELEGRAM_CHANNEL_ID` | Optional digest job |
+
+Нет Login Widget / Confirm login.
 
 ---
 
-## 11. Отключённые / удалённые функции
+## 16. Отключённые / удалённые функции
 
 | Функция | Состояние |
 |---------|-----------|
-| **Shorts** | Продукт отключён: `/shorts` → `/`, API/генерация/crawl не используются в runtime-потоке; README: старые записи удалены из production SQLite; таблицы schema остаются legacy |
-| **Hentai / 18+ catalog** | Dedicated раздел, меню, hanime bridge и adult gating **удалены**. Тайтлы с жанром «Хентай» могут оставаться в общем каталоге |
-| **Telegram Login Widget** | Удалён; страницы/API редиректят в settings |
-| **AnimeVost как live API** | Lookup soft-stub / legacy slug; не основной путь |
+| **Shorts** | Отключены: `/shorts` → `/`, admin shorts → `/admin`; runtime generation/crawl не в потоке; schema legacy |
+| **Hentai / 18+ catalog** | Dedicated раздел/меню/hanime bridge **удалены**; жанр «Хентай» может оставаться в общем каталоге |
+| **RU/EN switcher** | Нет; сайт `lang="ru"` |
+| **Discord ongoing auto-role** | Нет |
+| **Telegram Login Widget** | Удалён; redirects в settings |
+| **AnimeVost live API** | Soft-stub / legacy slug only |
+| **User Discord Rich Presence из браузера** | Невозможно (нужен desktop RPC); есть только bot presence |
 
 ---
 
-## 12. Переменные окружения (только имена)
+## 17. Переменные окружения (только имена)
 
-Секреты **не** документируются и **не** коммитятся. Шаблон: `deploy/oracle/.env.production.example` → `apps/web/.env.local` на VM.
+Секреты **не** документируются. Шаблон: `deploy/oracle/.env.production.example` → `apps/web/.env.local` на VM.
 
 ### Core
 
-- `DATABASE_URL`
-- `AUTH_SECRET`
-- `SITE_URL`
-- `NEXT_PUBLIC_SITE_URL`
+- `DATABASE_URL`, `AUTH_SECRET`
+- `SITE_URL`, `NEXT_PUBLIC_SITE_URL`
 - `SHIKIMORI_USER_AGENT`
-- `ANICLI_API_URL`
-- `ANILIBRIA_API_BASE`
-- `ANILIBERTY_API_URL` / `NEXT_PUBLIC_ANILIBRIA_CDN` (CDN/poster helpers)
+- `ANICLI_API_URL`, `ANILIBRIA_API_BASE`
+- `ANILIBERTY_API_URL`, `NEXT_PUBLIC_ANILIBRIA_CDN`
 
-### Provider tokens
+### Providers
 
-- `KODIK_TOKEN`
-- `KODIK_API_HOSTS` (optional)
-- `ALLOHA_TOKEN`
-- `ALLOHA_SECRET_TOKEN`
+- `KODIK_TOKEN`, `KODIK_API_HOSTS` (optional)
+- `ALLOHA_TOKEN`, `ALLOHA_SECRET_TOKEN`
 - `COLLAPS_TOKEN`
 
 ### Discord
 
-- `DISCORD_CLIENT_ID`
-- `DISCORD_CLIENT_SECRET`
-- `DISCORD_REDIRECT_URI`
-- `DISCORD_THREADS_WEBHOOK_URL`
-- `DISCORD_DROP_WEBHOOK_URL` (Drop Night; empty → fallback Threads webhook)
+- `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`
 - `DISCORD_BOT_TOKEN`
+- `DISCORD_THREADS_WEBHOOK_URL`
+- `DISCORD_DROP_WEBHOOK_URL`
 
 ### Telegram
 
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_BOT_USERNAME`
-- `TELEGRAM_WEBHOOK_SECRET`
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
+- `TELEGRAM_CHANNEL_ID` (optional MVP digest)
 
 ### Shikimori OAuth
 
-- `SHIKIMORI_OAUTH_CLIENT_ID`
-- `SHIKIMORI_OAUTH_CLIENT_SECRET`
-- `SHIKIMORI_OAUTH_REDIRECT_URI`
+- `SHIKIMORI_OAUTH_CLIENT_ID`, `SHIKIMORI_OAUTH_CLIENT_SECRET`, `SHIKIMORI_OAUTH_REDIRECT_URI`
 
 ### SMTP
 
@@ -544,123 +609,126 @@ Safe cleanup fetch-cache: stop app → удалить `.next/cache/fetch-cache` 
 ### Jobs / flags / build / admin CLI
 
 - `CRON_SECRET`
-- `FEATURE_DISABLE_THREADS`
-- `FEATURE_DISABLE_NEW_PLAYER_UI`
+- `FEATURE_DISABLE_THREADS`, `FEATURE_DISABLE_NEW_PLAYER_UI`
 - `CHETMEDIA_LOW_RAM_BUILD`
 - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (только `create-admin.ts`)
-- `NODE_ENV` (стандарт Node/Next)
+- `NODE_ENV`
 
 ---
 
-## 13. Деплой и ops
+## 18. Деплой, QA, notify (Cursor rules)
 
-### 13.1 Production facts
+Правила агента в `.cursor/rules/` (не публичный сайт):
+
+| Rule file | Назначение |
+|-----------|------------|
+| `production-access.mdc` | IP `16.16.78.165`, SSH `ubuntu`, путь к `.ppk` **вне репо**, Cloudflare/AWS факты |
+| `post-approval-deploy.mdc` | После approve задачи: push → SSH `git pull` → `sudo bash …/deploy/oracle/build-web.sh` |
+| `post-deploy-qa.mdc` | После деплоя: live checklist на https://chetmedia.com (open, UI, catalog, speed, no build errors/warnings) **до** Discord |
+| `post-update-notify.mdc` | После зелёного QA: Devblog + `whats-new.ts`, Discord DM Nanda; Mark/Bes только по явному yes (или all-three exception) |
+
+### Production facts
 
 | | |
 |--|--|
 | IP | `16.16.78.165` (AWS) |
-| SSH | `ubuntu@…`, ключ PuTTY `.ppk` **вне репо** (`Documents\Keys\chetmediaws.ppk`) |
-| Типичный APP_ROOT | `/home/ubuntu/Cheterin-Media` или `/opt/chetmedia` |
-| DNS | Namecheap → Cloudflare orange → origin |
-| Deploy kit path | `deploy/oracle/` (имя историческое) |
+| SSH | `ubuntu@…`, ключ PuTTY `.ppk` вне репо |
+| Типичный APP_ROOT | `/opt/chetmedia` или `/home/ubuntu/Cheterin-Media` |
+| Deploy kit | `deploy/oracle/` |
 
-Правила агента: `.cursor/rules/production-access.mdc`, `post-approval-deploy.mdc` — после user-approved задачи: commit (если просили) → push → SSH build.
-
-### 13.2 Rebuild
+### Rebuild
 
 ```bash
-sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh
+cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
 ```
 
-Pipeline: `git pull` → stop web/bridge → clear `.next/cache` → `npm run build` → verify `BUILD_ID` → restart → nginx conf copy/test/reload. При ошибке сборки сервисы остаются stopped.
+Pipeline: pull → stop web/bridge → clear `.next/cache` → `npm run build` → verify `BUILD_ID` → restart → nginx reload.
 
-### 13.3 Systemd units
+### Systemd
 
 | Unit | Роль |
 |------|------|
-| `chetmedia-web.service` | `next start` :3000, `EnvironmentFile` → `.env.local` |
+| `chetmedia-web.service` | `next start` :3000 |
 | `chetmedia-bridge.service` | `server.py` :5055 |
-| `chetmedia-jobs.service` + `.timer` | каждые 10 мин → `/api/jobs/cron` |
-| `chetmedia-discord-presence.service` | Gateway: статус бота + slash `/info` `/schedule` `/search` `/room` |
+| `chetmedia-jobs.service` + `.timer` | `/api/jobs/cron` ~10 мин |
+| `chetmedia-discord-presence.service` | Bot presence + slash |
 
-### 13.4 Nginx / Cloudflare
-
-- `deploy/oracle/nginx/chetmedia.conf` — reverse proxy, длинные timeout’ы под HLS.
-- `websocket-map.conf` — `$connection_upgrade`.
-- CF: SSL Full/Strict, Rocket Loader Off, bypass `/api/`, WebSockets On.
-
-### 13.5 Локальная разработка
+### Локально
 
 ```bash
-# terminal 1
-npm run anicli
-# terminal 2
-npm run dev   # 127.0.0.1:3000
+npm run anicli   # terminal 1
+npm run dev      # terminal 2 → 127.0.0.1:3000
+cd apps/web && npm run create-admin
 ```
 
-Создать админа: `cd apps/web && npm run create-admin`.
+**Docs-only ship:** допустимо пропустить Devblog/`whats-new` и Discord DM, если нет пользовательски видимого product change (как этот документ).
 
 ---
 
-## 14. Changelog / devblog
+## 19. Changelog / devblog
 
-Продуктовая история для людей: страница `/devblog`, данные в `apps/web/src/lib/changelog/entries.ts` (`CHANGELOG_ENTRIES`).
+Продуктовая история: `/devblog` ← `apps/web/src/lib/changelog/entries.ts`.
 
-Краткая линия (не полный дамп):
+Краткая линия 2026:
 
-- 2026-07 — старт Next+SQLite, каталог/плеер, аккаунты/админка
-- 2026-08-01…08 — комнаты, списки, Чредс, Shorts (позже off), Cinema, Drop Night, streaks, PWA
-- 2026-08-10 — плеер 2.1 (субтитры, cast, offline PWA)
-- 2026-08-18 — moderator role, A/B flags, DB backup, Shikimori OAuth write-back, recap
-- 2026-08-20 — CF + доступ из РФ
-- 2026-08-21 — Telegram link/2FA/notify; Shorts off; Discord bot presence
-- 2026-08-26…30 — профили/франшизы, legal, hentai catalog removed, ghost episodes fix
+- 07 — старт Next+SQLite, каталог/плеер, аккаунты
+- 08 — комнаты, Чредс, Cinema, Drop Night, CF/РФ, Telegram link/2FA, Shorts off, legal, hentai catalog removed, ghost eps
+- 09-03…04 — кабинет 8 вкладок, admin groups + instant tabs, mega/feature packs, Discord slash `/info`…
 
-Использовать entries как источник «что уже было», не как API.
+Использовать entries как историю продукта, не как API.
 
 ---
 
-## 15. Ключевые решения «почему так»
+## 20. Ключевые решения «почему так»
 
 | Решение | Почему |
 |---------|--------|
-| On-disk `catalog_snapshot` вместо unbounded `revalidate` | Маленький VPS-диск: Next fetch-cache растёт без контроля; snapshot стабилен для home/cron |
-| Same-origin `/api/proxy/hls` | Доступность из РФ через CF; обход CORS/hotlink; единый Referer; Alloha остаётся iframe |
-| Порядок anilibria→kodik→collaps→alloha | AniLibria — основной HLS; остальные — запасные озвучки/наличие |
-| Strict `anilibria_id` + kind/year на resolve | Иначе fuzzy search путает франшизы (пример: Helluva Boss vs «Адский рай») |
-| Селектор серий от Shikimori aired | Провайдеры часто отдают planned cour size → «призрачные» серии |
-| Telegram bot link, не Login Widget | Нет входа через TG Confirm; привязка под контролем сайта + webhook |
-| Discord OAuth для login, bot отдельно | User RPC из браузера невозможен; presence — статус самого бота |
-| SQLite на одной VM | Простота ops для текущего масштаба; backup API в admin health |
-| Feature flags + env force-disable | Безопасный rollback без редеплоя; env побеждает БД |
-| Jobs в SQLite + systemd timer | Без отдельного Redis/worker; cron secret обязателен |
-| Deploy kit `oracle/` на AWS | История миграции с OCI; скрипты валидны, имя директории не меняли |
-| Shorts/hentai catalog removed | Продуктовое решение; код страниц-редиректов и legacy tables могут остаться |
+| On-disk catalog snapshot | Маленький диск VPS; Next fetch-cache растёт без контроля |
+| Same-origin `/api/proxy/hls` | РФ через CF; CORS/hotlink; Alloha остаётся iframe |
+| Порядок anilibria→kodik→… | AL основной HLS; остальные запас |
+| Strict anilibria_id + aired bounds | Меньше франшизных mismatch и «призрачных» серий |
+| Telegram bot link, не Login Widget | Привязка под контролем сайта |
+| Discord OAuth login, bot Gateway отдельно | User RPC из браузера невозможен |
+| Interactions Endpoint URL empty | Slash обрабатывает Gateway process |
+| Separate Drop webhook | Не смешивать анонсы дропов с Чредс |
+| SQLite + jobs timer | Простой ops без Redis |
+| Feature flags + env force-off | Rollback без редеплоя |
+| Admin single shell + `?tab=` | Меньше full reload; группы IA |
+| Settings 8 tabs | Меньше скролла одного гигантского кабинета |
+| Deploy kit `oracle/` на AWS | История OCI→AWS; скрипты валидны |
 
 ---
 
-## 16. Карта важных файлов
+## 21. Карта важных файлов
 
-| Файл | Зачем читать |
-|------|----------------|
-| `README.md` | Продуктовый обзор |
+| Файл | Зачем |
+|------|-------|
+| `README.md` | Продуктовый обзор + ссылка на этот doc |
 | `docs/TECHNICAL.md` | Этот документ |
-| `apps/web/package.json` | Зависимости и скрипты web |
-| `apps/web/AGENTS.md` | Предупреждение про Next fetch-cache |
+| `apps/web/package.json` | Зависимости / scripts |
+| `apps/web/AGENTS.md` | Next fetch-cache warning |
 | `apps/web/src/lib/db/schema.ts` | Полная схема |
-| `apps/web/src/lib/jobs/queue.ts` | Типы джоб |
+| `apps/web/src/lib/jobs/queue.ts` | Job types |
+| `apps/web/src/lib/settings/tabs.ts` | Settings IA |
+| `apps/web/src/lib/admin/tabs.ts` | Admin groups/tabs |
+| `apps/web/src/middleware.ts` | A/B guest cookie |
 | `apps/web/src/lib/features/flags.ts` | Flags |
-| `apps/web/src/lib/watch/sources.ts` | Провайдеры / merge / episode caps |
-| `apps/web/src/lib/catalog/snapshot.ts` | Snapshot TTL/IO |
-| `apps/web/src/lib/anicli/client.ts` | Клиент bridge + proxied HLS |
-| `apps/web/src/app/api/proxy/hls/route.ts` | Allowlist и rewrite |
-| `apps/web/src/components/watch-player.tsx` | Плеер / Cinema |
-| `apps/web/src/lib/changelog/entries.ts` | История продукта |
-| `services/anicli/server.py` | Bridge endpoints |
-| `deploy/oracle/README.md` | Пошаговый prod-гайд |
-| `deploy/oracle/build-web.sh` | Rebuild pipeline |
-| `.cursor/rules/production-access.mdc` | IP / SSH path |
-| `.cursor/rules/post-approval-deploy.mdc` | Push + deploy после approve |
+| `apps/web/src/lib/watch/sources.ts` | Providers / episode caps |
+| `apps/web/src/lib/anime/season-label.ts` | RU season labels |
+| `apps/web/src/lib/catalog/snapshot.ts` | Snapshot IO |
+| `apps/web/src/components/watch-player.tsx` | Player |
+| `apps/web/scripts/discord-presence.mjs` | Presence + slash |
+| `apps/web/scripts/register-discord-commands.mjs` | Slash registration |
+| `apps/web/src/lib/changelog/entries.ts` | Devblog |
+| `services/anicli/server.py` | Bridge |
+| `services/anicli/unified_catalog.py` | Kodik/unified crawl |
+| `deploy/oracle/README.md` | Prod guide |
+| `deploy/oracle/build-web.sh` | Rebuild |
+| `deploy/oracle/.env.production.example` | Env name template |
+| `.cursor/rules/production-access.mdc` | SSH / IP |
+| `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
+| `.cursor/rules/post-deploy-qa.mdc` | Live QA |
+| `.cursor/rules/post-update-notify.mdc` | Devblog + Discord DM |
 
 ---
 
