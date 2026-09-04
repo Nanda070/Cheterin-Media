@@ -76,6 +76,12 @@ KODIK_CLASSIC_SEEDS = (
     "Стальной алхимик",
     "Naruto",
     "Наруто",
+    "Naruto Shippuuden",
+    "Naruto Shippuden",
+    "Наруто Ураганные хроники",
+    "Наруто: Ураганные хроники",
+    "Boruto",
+    "Боруто",
     "One Piece",
     "Ван Пис",
     "Ван-Пис",
@@ -128,6 +134,8 @@ KODIK_CLASSIC_SHIKI_IDS = (
     9253,  # Steins;Gate
     5114,  # Fullmetal Alchemist: Brotherhood
     20,  # Naruto
+    1735,  # Naruto Shippuuden (merge onto AL; incomplete Shiki row suppressed in web)
+    34566,  # Boruto: Naruto Next Generations
     21,  # One Piece
     269,  # Bleach
     19,  # Monster

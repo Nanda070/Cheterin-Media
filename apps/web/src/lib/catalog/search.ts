@@ -2,6 +2,7 @@ import {
   fetchUnifiedCatalog,
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
+import { filterSuppressedCatalogCards } from "@/lib/catalog/aliases";
 import { getCatalogIndex, type CatalogSnapshotCard } from "@/lib/catalog/snapshot";
 import { expandSearchQueries, sortByFuzzyTitleMatch } from "@/lib/search/fuzzy";
 
@@ -32,7 +33,7 @@ export function searchCatalogSnapshot(
 ): CatalogSnapshotCard[] {
   const q = query.trim();
   if (q.length < 2) return [];
-  const items = getCatalogIndex();
+  const items = filterSuppressedCatalogCards(getCatalogIndex());
   if (!items.length) return [];
   // Always rank whatever we have — aliases need titles present. Callers decide
   // whether a short dump is authoritative enough to skip the bridge.
@@ -55,7 +56,7 @@ export async function searchCatalogFast(
 
   // Full dump: trust local fuzzy + aliases only.
   if (indexSize >= MIN_LOCAL_TITLES && local.length) {
-    return local as AnicliReleaseCard[];
+    return filterSuppressedCatalogCards(local as AnicliReleaseCard[]);
   }
 
   const queries = expandSearchQueries(q);
@@ -78,5 +79,5 @@ export async function searchCatalogFast(
     if (byKey.size >= limit) break;
   }
 
-  return rankCards([...byKey.values()], q, limit);
+  return filterSuppressedCatalogCards(rankCards([...byKey.values()], q, limit));
 }

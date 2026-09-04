@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { AddToListMenu } from "@/components/add-to-list-menu";
 import { AgeConfirmGate } from "@/components/age-confirm-gate";
@@ -15,6 +15,7 @@ import {
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
+import { resolveSlugRedirect } from "@/lib/catalog/aliases";
 import { selectableEpisodesTotal } from "@/lib/watch/sources";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
@@ -221,6 +222,10 @@ export default async function AnimePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const redirected = resolveSlugRedirect(slug);
+  if (redirected && redirected !== slug) {
+    permanentRedirect(`/anime/${redirected}`);
+  }
   const loaded = await loadAnime(slug);
   if (!loaded) notFound();
 

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { EpisodeComments } from "@/components/episode-comments";
 import { PlayerMegaExtras } from "@/components/player-mega-extras";
@@ -13,6 +13,7 @@ import {
   resolveEpisodeSources,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
+import { resolveSlugRedirect } from "@/lib/catalog/aliases";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAbSubjectId } from "@/lib/features/ab-subject";
 import { isFeatureEnabledForSubject } from "@/lib/features/flags";
@@ -169,6 +170,10 @@ export default async function WatchPage({
   searchParams: Promise<{ room?: string }>;
 }) {
   const { slug, episode: episodeRaw } = await params;
+  const redirected = resolveSlugRedirect(slug);
+  if (redirected && redirected !== slug) {
+    permanentRedirect(`/watch/${redirected}/${episodeRaw}`);
+  }
   const sp = await searchParams;
   const roomCode = sp.room?.trim().toUpperCase() || undefined;
   const parsed = parseCatalogSlug(slug);

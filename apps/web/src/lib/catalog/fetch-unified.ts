@@ -6,11 +6,16 @@ import {
   fetchUnifiedCatalog as fetchUnifiedCatalogLive,
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
+import { filterSuppressedCatalogCards } from "@/lib/catalog/aliases";
 import {
   getCachedCatalogPage,
   rememberCatalogSnapshot,
 } from "@/lib/catalog/snapshot";
 import { bumpSnapshotHit, bumpSnapshotMiss } from "@/lib/watch/resolve-guard";
+
+function withHygiene(results: AnicliReleaseCard[]): AnicliReleaseCard[] {
+  return filterSuppressedCatalogCards(results);
+}
 
 /** Min gap between background revalidations (avoids refresh:true storms). */
 const BG_THROTTLE_MS = 5 * 60 * 1000;
@@ -63,7 +68,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
     if (cached && !cached.stale) {
       bumpSnapshotHit();
       return {
-        results: cached.results as AnicliReleaseCard[],
+        results: withHygiene(cached.results as AnicliReleaseCard[]),
         meta: cached.meta,
       };
     }
@@ -72,7 +77,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
       bumpSnapshotHit();
       refreshInBackground();
       return {
-        results: cached.results as AnicliReleaseCard[],
+        results: withHygiene(cached.results as AnicliReleaseCard[]),
         meta: cached.meta,
       };
     }
@@ -84,9 +89,13 @@ export async function fetchUnifiedCatalogCached(opts?: {
     if (!hasFilters && page === 1 && live.results.length && limit >= 36) {
       rememberCatalogSnapshot(live.results, live.meta);
     }
-    if (live.results.length) return live;
+    if (live.results.length) {
+      return { results: withHygiene(live.results), meta: live.meta };
+    }
     // Snapshot only represents unfiltered page 1 — do not fake pages 2+.
-    if (hasFilters || page !== 1) return live;
+    if (hasFilters || page !== 1) {
+      return { results: withHygiene(live.results), meta: live.meta };
+    }
   } catch {
     /* fall through to snapshot only for page-1 unfiltered */
     if (hasFilters || page !== 1) return { results: [] };
@@ -100,7 +109,7 @@ export async function fetchUnifiedCatalogCached(opts?: {
   });
   if (cached) {
     return {
-      results: cached.results as AnicliReleaseCard[],
+      results: withHygiene(cached.results as AnicliReleaseCard[]),
       meta: cached.meta,
     };
   }

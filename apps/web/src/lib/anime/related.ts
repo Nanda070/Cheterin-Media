@@ -1,11 +1,19 @@
 import {
   anicliToAnime,
+  fetchAnicliRelease,
+  fetchProviderLookup,
   fetchUnifiedSearch,
   relatedFromReleaseCard,
   softFetchAnilibriaFranchise,
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
+import {
+  canonicalCatalogId,
+  filterSuppressedAnime,
+  franchisePeerCatalogIds,
+  parsePrefixedCatalogId,
+} from "@/lib/catalog/aliases";
 import {
   softFetchAnimeByTitles,
   softFetchRelatedAnime,
@@ -38,6 +46,10 @@ const TITLE_STOP = new Set([
   "спешлы",
 ]);
 
+/** Movies / specials / spin-offs that must not appear in «Франшиза / сезоны». */
+const FRANCHISE_EXCLUDE_TITLE =
+  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|часть\s*2|part\s*2|movie|фильм|тиби\s*наруто|chibi/i;
+
 function normalizeTitleKey(value: string) {
   return value
     .toLowerCase()
@@ -65,11 +77,7 @@ function kindGroup(
   const title = anime ? titleBlob(anime) : "";
   // Episode-zero / commemorative / specials / spin-off parodies often arrive
   // typed as TV from AniLibria (Konoha Gakuen Den, SD Rock Lee, collabs…).
-  if (
-    /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo/i.test(
-      title,
-    )
-  ) {
+  if (FRANCHISE_EXCLUDE_TITLE.test(title)) {
     return "ova";
   }
   const k = String(kind || "")
@@ -91,12 +99,25 @@ function kindGroup(
 
 /** Main franchise seasons for the anime-page carousel (not OVAs/films/specials). */
 function isFranchiseSeasonCard(
-  anime: Pick<ShikimoriAnime, "name" | "russian" | "kind" | "episodes">,
+  anime: Pick<
+    ShikimoriAnime,
+    "name" | "russian" | "kind" | "episodes" | "status" | "id"
+  >,
 ): boolean {
   if (kindGroup(anime.kind, anime) !== "tv") return false;
-  // Tiny one-shot "TV" promos / commemoratives slip through kind checks.
+  const status = String(anime.status || "")
+    .trim()
+    .toLowerCase();
+  if (status === "anons" || status === "announced") return false;
+  if (FRANCHISE_EXCLUDE_TITLE.test(titleBlob(anime))) return false;
+
   const eps = Number(anime.episodes);
-  if (Number.isFinite(eps) && eps > 0 && eps < 3) return false;
+  // Tiny one-shot "TV" promos / commemoratives slip through kind checks.
+  if (Number.isFinite(eps) && eps > 0 && eps < 20) return false;
+  // Franchise graph nodes often lack episode counts — keep seeded catalog ids.
+  if (!Number.isFinite(eps) || eps <= 0) {
+    return /^(al|av|kd|ah|cl)\d+$/i.test(String(anime.id || ""));
+  }
   return true;
 }
 
@@ -151,11 +172,22 @@ function catalogRank(id: string) {
   return 5;
 }
 
+function episodeCount(anime: Pick<ShikimoriAnime, "episodes">): number {
+  const n = Number(anime.episodes);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function sameAnime(
   a: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
   b: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
 ) {
   if (String(a.id) === String(b.id)) return true;
+  // Canonical alias (e.g. shiki 1735 ↔ al413).
+  const ca = canonicalCatalogId(a.id);
+  const cb = canonicalCatalogId(b.id);
+  if (ca && (ca === String(b.id).toLowerCase() || ca === cb)) return true;
+  if (cb && cb === String(a.id).toLowerCase()) return true;
+
   const aKeys = titleKeys(a);
   const bKeys = titleKeys(b);
   if (!aKeys.length || !bKeys.length) return false;
@@ -208,8 +240,14 @@ function pickPreferred(
   prev: ShikimoriAnime,
   next: ShikimoriAnime,
 ): ShikimoriAnime {
-  // Prefer AniLibria catalog ids; keep richer poster/score/kind from either side.
-  const preferNext = catalogRank(String(next.id)) < catalogRank(String(prev.id));
+  // Prefer substantially longer episode lists (500 > 58 / 450).
+  const epsPrev = episodeCount(prev);
+  const epsNext = episodeCount(next);
+  let preferNext =
+    catalogRank(String(next.id)) < catalogRank(String(prev.id));
+  if (epsNext > epsPrev + 20) preferNext = true;
+  else if (epsPrev > epsNext + 20) preferNext = false;
+
   const base = preferNext ? next : prev;
   const donor = preferNext ? prev : next;
   return {
@@ -220,6 +258,7 @@ function pickPreferred(
     score: base.score ?? donor.score,
     kind: base.kind || donor.kind,
     season: base.season || donor.season,
+    episodes: Math.max(epsPrev, epsNext) || base.episodes || donor.episodes,
     providers: Array.from(
       new Set([...(base.providers || []), ...(donor.providers || [])]),
     ),
@@ -235,6 +274,7 @@ function pickCatalogMatch(
   if (!needles.length) return results[0] ?? null;
   const wantSeason = Math.min(...needles.map(seasonNum), 1);
   const wantKind = kindGroup(anime.kind, anime);
+  const wantCanonical = canonicalCatalogId(anime.id);
 
   const scored = results.map((card) => {
     const keys = [card.title_en, card.title]
@@ -262,12 +302,17 @@ function pickCatalogMatch(
     if (/^al\d+$/i.test(id) || card.primary_provider === "anilibria") {
       rank += 0.5;
     }
+    if (wantCanonical && id.toLowerCase() === wantCanonical.toLowerCase()) {
+      rank = Math.max(rank, 6);
+    }
     if (
       card.shikimori_id != null &&
       String(card.shikimori_id) === String(anime.id)
     ) {
       rank = Math.max(rank, 5);
     }
+    const eps = Number(card.episodes_total);
+    if (Number.isFinite(eps) && eps >= 100) rank += 0.25;
     return { card, rank };
   });
 
@@ -275,9 +320,32 @@ function pickCatalogMatch(
   return scored[0]?.rank >= 2 ? scored[0].card : null;
 }
 
+async function resolveCatalogCardByPrefixedId(
+  catalogId: string,
+): Promise<AnicliReleaseCard | null> {
+  const parsed = parsePrefixedCatalogId(catalogId);
+  if (!parsed) return null;
+  try {
+    if (parsed.source === "anilibria") {
+      const detail = await fetchAnicliRelease(parsed.id);
+      return detail?.release ?? null;
+    }
+    return await fetchProviderLookup(parsed.source, parsed.id);
+  } catch {
+    return null;
+  }
+}
+
 /** Remap a Shikimori-related item onto a catalog slug (-al…) when possible. */
 async function remapToCatalogSlug(anime: ShikimoriAnime): Promise<ShikimoriAnime> {
   if (isCatalogId(anime.id)) return anime;
+
+  // Explicit alias map (Shippuuden 1735 → al413) before fuzzy search.
+  const canonical = canonicalCatalogId(anime.id);
+  if (canonical) {
+    const card = await resolveCatalogCardByPrefixedId(canonical);
+    if (card) return anicliToAnime(card);
+  }
 
   const queries = [anime.name, anime.russian].filter(Boolean) as string[];
   for (const query of queries) {
@@ -290,6 +358,19 @@ async function remapToCatalogSlug(anime: ShikimoriAnime): Promise<ShikimoriAnime
     }
   }
   return anime;
+}
+
+/** Inject known mainline peers so franchise rails stay bidirectional. */
+async function loadFranchiseSeedPeers(
+  catalogId: string | null | undefined,
+  shikiId: string | null | undefined,
+): Promise<ShikimoriAnime[]> {
+  const peers = franchisePeerCatalogIds(catalogId, shikiId);
+  if (!peers.length) return [];
+  const cards = await Promise.all(
+    peers.map((id) => resolveCatalogCardByPrefixedId(id)),
+  );
+  return cards.filter(Boolean).map((c) => anicliToAnime(c!));
 }
 
 function mergeRelated(
@@ -324,7 +405,8 @@ export type RelatedLoadInput = {
 
 /**
  * Soft-load franchise / related titles for an anime page.
- * Sources: AniLiberty franchise (when AL), release-embedded related, Shikimori related+franchise.
+ * Sources: AniLiberty franchise (when AL), release-embedded related, Shikimori related+franchise,
+ * plus mainline franchise seeds (Naruto ↔ Shippuuden ↔ Boruto).
  * Never throws; returns [] when nothing is available.
  */
 export async function loadRelatedAnime(input: RelatedLoadInput): Promise<ShikimoriAnime[]> {
@@ -332,6 +414,12 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
   const titles =
     input.titles ||
     [anime.name, anime.russian, release?.title_en, release?.title].filter(Boolean);
+
+  const catalogId = isCatalogId(String(anime.id))
+    ? String(anime.id)
+    : source !== "shikimori"
+      ? `${source === "anilibria" ? "al" : source === "kodik" ? "kd" : source === "alloha" ? "ah" : source === "collaps" ? "cl" : "av"}${releaseId}`
+      : null;
 
   const embedded = relatedFromReleaseCard(release).map(anicliToAnime);
 
@@ -362,17 +450,22 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
 
   // Remap a small batch only — each remap can hit live multi-source search.
   const remappedShiki = (
-    await Promise.all(shikiRelated.slice(0, 6).map((item) => remapToCatalogSlug(item)))
+    await Promise.all(shikiRelated.slice(0, 8).map((item) => remapToCatalogSlug(item)))
   ).filter(Boolean);
   // Keep remaining Shikimori rows without remap (still linkable via -{id} slugs).
-  const unmappedTail = shikiRelated.slice(6);
+  const unmappedTail = shikiRelated.slice(8);
+
+  const seedPeers = await loadFranchiseSeedPeers(
+    catalogId || String(anime.id),
+    shikiId,
+  );
 
   const merged = mergeRelated(
-    [embedded, alRelated, remappedShiki, unmappedTail],
+    [seedPeers, embedded, alRelated, remappedShiki, unmappedTail],
     anime,
   );
 
   // «Франшиза / сезоны»: only sequential TV seasons (Naruto → Shippuuden →
   // Boruto). Drop OVAs, films, specials, and parody spin-offs like Konoha Gakuen.
-  return merged.filter(isFranchiseSeasonCard).slice(0, 24);
+  return filterSuppressedAnime(merged.filter(isFranchiseSeasonCard)).slice(0, 24);
 }

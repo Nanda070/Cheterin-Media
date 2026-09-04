@@ -41,11 +41,27 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     // Legacy bookmarks for the removed dedicated catalog.
+    // Incomplete Shippuuden (Shikimori 1735, ~58 eps) → full AniLibria series.
     return [
       { source: "/hentai", destination: "/catalog", permanent: true },
       { source: "/hentai/:path*", destination: "/catalog", permanent: true },
       { source: "/watch/hentai", destination: "/catalog", permanent: true },
       { source: "/watch/hentai/:path*", destination: "/catalog", permanent: true },
+      {
+        source: "/anime/naruto-shippuuden-1735",
+        destination: "/anime/naruto-shippuuden-al413",
+        permanent: true,
+      },
+      {
+        source: "/watch/naruto-shippuuden-1735",
+        destination: "/watch/naruto-shippuuden-al413/1",
+        permanent: true,
+      },
+      {
+        source: "/watch/naruto-shippuuden-1735/:episode",
+        destination: "/watch/naruto-shippuuden-al413/:episode",
+        permanent: true,
+      },
     ];
   },
   async headers() {
