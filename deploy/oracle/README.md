@@ -1,4 +1,8 @@
-# ChetMedia → Oracle Cloud (Ubuntu 24.04)
+# ChetMedia production deploy kit
+
+> **Cloud (current):** production runs on **AWS** (`16.16.78.165`).  
+> Path `deploy/oracle/` is **historical** (former Oracle/OCI playbook). Use these scripts for layout/systemd/nginx/build on the live VM — do **not** treat Oracle as the current cloud provider.  
+> Authoritative product/architecture doc: [`docs/TECHNICAL.md`](../../docs/TECHNICAL.md).
 
 Деплой Next.js + Python anicli bridge + SQLite + nginx на одну VM.  
 Публично только **80/443 → Next (:3000)**. Bridge **:5055** только localhost.
@@ -7,20 +11,20 @@
 
 | Вариант | Shape | Примечание |
 |--------|--------|------------|
-| Рекомендуемо | **VM.Standard.E3.Flex** ~1 OCPU / **16 GB** RAM | AMD, комфортно для Next build + HLS proxy |
-| Free tier | **VM.Standard.A1.Flex** (Ampere) | Бесплатный лимит OCI; Node/native (`better-sqlite3`) ок на arm64 |
+| Current prod | AWS VM (see `docs/TECHNICAL.md`) | Live: `16.16.78.165`, Ubuntu, nginx + systemd |
+| Legacy OCI notes | E3.Flex / A1.Flex | Оставлены как ориентир по RAM/CPU для bootstrap; **не** текущий хостинг |
 
 OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
 
 ### Сеть (обязательно оба слоя)
 
-1. **OCI** VCN → Security List / NSG: ingress **22, 80, 443** (TCP) from `0.0.0.0/0` (или свой IP для 22).
+1. Cloud security group / firewall: ingress **22, 80, 443** (TCP) from `0.0.0.0/0` (или свой IP для 22).
 2. **ufw** на VM: `OpenSSH` + `Nginx Full` (скрипт делает это).
 
 Не открывать **3000** и **5055** наружу.
 
-Память 16 GB — нормально; swap опционален (`fallocate`/`mkswap` 2–4G при thrashing на A1 с меньшей RAM).
-Пересборка web — только это: `sudo bash ~/Cheterin-Media/deploy/oracle/build-web.sh` (см. §8).
+Память 16 GB — нормально; swap опционален при thrashing на меньшей RAM.
+Пересборка web — только это: `sudo bash $APP_ROOT/deploy/oracle/build-web.sh` (см. §8).
 
 ---
 
@@ -234,9 +238,9 @@ On ~1GB RAM, add swap and/or `NODE_OPTIONS=--max-old-space-size=2048` / `npm run
 ## Архитектура
 
 ```
-Internet → OCI SL/NSG → ufw → nginx :80/:443
-                              └─→ 127.0.0.1:3000  Next (SQLite)
-                                        └─→ 127.0.0.1:5055  anicli bridge
+Internet → Cloudflare (orange) → AWS VM ufw → nginx :80/:443
+                                            └─→ 127.0.0.1:3000  Next (SQLite)
+                                                      └─→ 127.0.0.1:5055  anicli bridge
 ```
 
 Файлы кита:

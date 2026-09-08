@@ -4,7 +4,7 @@
 > Файл только в git (`docs/TECHNICAL.md`). **Не** публикуется как страница сайта, **не** лежит в `apps/web/public/`, **не** имеет маршрута на chetmedia.com.  
 > Идентификаторы кода, пути, env-переменные и API-маршруты — на английском, как в репозитории.
 
-Последняя сверка с кодовой базой: **сентябрь 2026** (волны кабинет/админ/mega/feature-pack + Discord slash). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
+Последняя сверка с кодовой базой: **сентябрь 2026** (кабинет/админ/mega + Discord slash + franchise/aliases + импорты XML/Anixart). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
 
 ---
 
@@ -15,7 +15,7 @@
 3. [Стек](#3-стек)
 4. [Архитектура и поток запросов](#4-архитектура-и-поток-запросов)
 5. [Страницы](#5-страницы)
-6. [Settings IA (8 вкладок)](#6-settings-ia-8-вкладок)
+6. [Settings IA (9 вкладок)](#6-settings-ia-9-вкладок)
 7. [Admin shell (группы + ?tab=)](#7-admin-shell-группы--tab)
 8. [API routes Next.js](#8-api-routes-nextjs)
 9. [Bridge AniCLI (`:5055`)](#9-bridge-anicli-5055)
@@ -85,20 +85,20 @@ Cheterin-Media/
 
 | Слой | Технологии |
 |------|------------|
-| Frontend / SSR | **Next.js 16.2.x** (App Router), **React 19**, **Tailwind CSS 4** |
+| Frontend / SSR | **Next.js 16.2.x** (App Router; pin `16.2.12`), **React 19.2.x**, **Tailwind CSS 4** |
 | Сборка | `next build --webpack`; low-RAM: `CHETMEDIA_LOW_RAM_BUILD=1` |
 | Player | **hls.js**; same-origin proxy `/api/proxy/hls` |
 | БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** (auto-migrate в `getDb()`) |
 | Валидация | **zod** |
-| Auth crypto | **bcryptjs**, **jose**, **otplib** (TOTP), cookie-сессии |
+| Auth | Cookie-сессии в SQLite (`chetmedia_session` = session id); **bcryptjs** (пароли), **otplib** (TOTP), Node `crypto` (OTP/2FA hashes). JWT/`jose` **не** используются |
 | Почта | **nodemailer** (SMTP OTP / reset) |
 | Discord bot presence + slash | **discord.js** (`scripts/discord-presence.mjs`; register: `register-discord-commands.mjs`) |
-| Bridge | **Python 3**, **FastAPI**, **uvicorn**, пакет **anicli-api** |
-| Edge / reverse proxy | **Cloudflare** → **nginx** :80/:443 → Next :3000 |
+| Bridge | **Python 3**, **FastAPI**, **uvicorn**, пакет **anicli-api** (`services/anicli/requirements.txt`) |
+| Edge / reverse proxy | **Cloudflare** (orange-cloud) → **nginx** :80/:443 → Next :3000 |
 | Process manager | **systemd**: `chetmedia-web`, `chetmedia-bridge`, `chetmedia-jobs.timer`, `chetmedia-discord-presence` |
 | A/B guest cookie | Middleware → `chetmedia_ab` (`apps/web/src/middleware.ts`) |
 
-Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts.
+Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
 ---
 
@@ -171,7 +171,7 @@ AWS VM 16.16.78.165
 | `/devblog` | Архив из `changelog/entries.ts` |
 | `/login`, `/register` | Вход / регистрация (+ OTP) |
 | `/forgot-password`, `/reset-password` | Сброс пароля |
-| `/settings` | Кабинет: **8 вкладок** (`?tab=`) |
+| `/settings` | Кабинет: **9 вкладок** (`?tab=`) |
 | `/settings/confirm-email` | Подтверждение смены email |
 | `/legal/terms`, `/legal/privacy`, `/legal/dmca` | Юридические |
 | `/legal/community` | Правила сообщества |
@@ -201,17 +201,17 @@ AWS VM 16.16.78.165
 
 | `?tab=` | Label | Содержание (сводка) |
 |---------|-------|---------------------|
-| `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, export «скачать всё» |
+| `profile` | Профиль | display/bio/avatar/banner, recap, showcase, pin, QR |
 | `security` | Безопасность | пароль, TOTP, Telegram 2FA, sessions, backup email, login alerts, parental PIN |
 | `lists` | Списки | категории, hidden defaults |
-| `data` | Данные | импорт (Shikimori / Anixart / CSV), экспорт списков, архив аккаунта, тикет поддержки |
-| `links` | Привязки | Discord / Telegram / Shikimori OAuth |
+| `data` | Данные | импорт (Shikimori sync/import, Anixart CSV/TXT, Shiki/MAL **XML**, CSV ratings), diff/snapshots, экспорт списков, архив аккаунта, тикет поддержки |
+| `links` | Привязки | Discord / Telegram / Shikimori OAuth link + episode notify toggles |
 | `notifications` | Уведомления | TG/Discord/browser episode prefs, quiet hours, digest |
 | `player` | Плеер | keybinds, mega prefs (data saver, CDN policy, traffic cap, guest mode, …) |
 | `privacy` | Приватность | activity/list visibility presets, blacklist, quiet catalog, hide completed |
-| `appearance` | Оформление | UI density / theme-ish prefs |
+| `appearance` | Оформление | UI density + **схлопывание франшиз** в поиске/топе (`searchFranchiseCollapse`) |
 
-Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archive`→`data`, `notify`→`notifications`, `mega`→`player`, …) в `TAB_ALIASES`.
+Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archive`/`import`→`data`, `notify`→`notifications`, `mega`→`player`, `franchise`→`appearance`, …) в `TAB_ALIASES`.
 
 ---
 
@@ -250,7 +250,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 ## 8. API routes Next.js
 
-Файлы: `apps/web/src/app/api/**/route.ts` (~**97** handlers). Ниже — карта по доменам (не полный дамп каждого метода).
+Файлы: `apps/web/src/app/api/**/route.ts` (~**100** handlers). Ниже — карта по доменам (не полный дамп каждого метода).
 
 ### Auth / identity / account
 
@@ -269,7 +269,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/search`, `/api/search/history`
 - `/api/random`, `/api/mood`
 - `/api/catalog/discover`, `/api/catalog/because`
-- `/api/collections`, `/api/franchise`
+- `/api/collections`
 - `/api/watch/resolve`, `/api/watch/why-match`
 - `/api/proxy/hls`
 - `/api/skip-marks` (OP/ED + community votes)
@@ -279,6 +279,8 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 ### Lists / social / settings
 
 - `/api/lists`, `/export`, `/shikimori`, `/anixart`
+- `/api/lists/import-xml` — Shikimori / MyAnimeList XML
+- `/api/lists/import-diff` — последний diff/snapshot импорта
 - `/api/list-preferences`, `/api/categories`
 - `/api/friends`, `/api/friends/feed`, `/api/follows`
 - `/api/settings/privacy`, `/prefs`, `/notify-prefs`, `/security`, `/sessions`, `/blacklist`, `/player-keybinds`, `/profile-public`
@@ -295,7 +297,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 - `/api/rooms`, `/invite`, `/mute`, `/social`
 - `/api/rooms/stream` — **SSE** live sync (не только polling)
-- `/api/drops`, `/api/drops/[publicId]/join`
+- `/api/drops`, `/api/drops/[publicId]/join`, `/api/drops/[publicId]/lobby`
 - `/api/vibe/create`, `/api/vibe/[code]`
 
 ### Threads
@@ -345,7 +347,22 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 - Unified catalog + on-disk snapshot (`catalog_snapshot.json`, TTL ~45 мин).
 - Season labels RU: `lib/anime/season-label.ts` (`fall_2023` → «Осень 2023»).
 - Discover hub, curated collections, «потому что закончили», hide completed, quiet catalog, blacklist genres/titles, schedule day subs.
-- Жанр «Мультфильм» скрыт из избранных фильтров UI; dedicated 18+/hentai-каталога **нет**.
+- Жанр «Мультфильм» скрыт из избранных фильтров UI; dedicated 18+/hentai-каталога **нет** (`/hentai*` → `/catalog`).
+- Поиск: fuzzy + **алиасы** (`lib/search/fuzzy.ts`: jjk, aot, …) и опциональное **схлопывание франшиз** (`lib/search/franchise-collapse.ts` + pref `searchFranchiseCollapse`).
+
+### 10.1a Алиасы каталога и франшизы
+
+Источник: `apps/web/src/lib/catalog/aliases.ts` (+ применение в `fetch-unified` / `catalog/search`, soft-load на `/anime/[slug]`).
+
+| Механизм | Назначение |
+|----------|------------|
+| `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413` |
+| `SUPPRESSED_IDS` / `ID_CANONICAL` | Скрыть/перемапить битые Shikimori id (1735 → al413; Boruto 34566 → al3996) |
+| `filterSuppressedCatalogCards` | Убрать дубликаты Shippuuden (~58 eps) из snapshot/поиска, когда есть канонический AL |
+| `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto) для rails, если provider franchise неполный |
+| Related rails | `lib/anime/related.ts` — AniLiberty franchise + Shikimori related + mainline seeds; без tag-cloud «карты франшизы» на странице |
+
+Расширять карту алиасов предпочтительнее, чем одноразовые хаки в page.tsx.
 
 ### 10.2 Плеер
 
@@ -383,12 +400,14 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 - Vibe-random: `vibe_sessions` / members + `/vibe/[code]`.
 - Community polls, finish sparks, stamp cards, clans, account profiles (multi-profile).
 
-### 10.7 Списки и Shikimori
+### 10.7 Списки и импорты
 
-- Статусы + custom categories; OAuth write-back + **token refresh**.
-- Daily sync job для opted-in пользователей.
+- Статусы + custom categories; Shikimori OAuth write-back + **token refresh**.
+- Daily sync job для opted-in пользователей (`shikimoriDailySync`).
 - **Anixart:** POST `/api/lists/anixart` — импорт экспорта закладок (CSV/TXT), upsert в `user_lists` по shikimori id через каталог.
-- CSV ratings import; list export; MAL/AniList export surfaces в mega prefs.
+- **XML:** POST `/api/lists/import-xml` — экспорт Shikimori или MyAnimeList (`lib/lists/xml-import.ts`).
+- CSV ratings import (`/api/ratings/import-csv`); list export; snapshots/diff в `list_import_snapshots` + `/api/lists/import-diff`.
+- MAL/AniList export surfaces в mega prefs (thin).
 
 ### 10.8 Уведомления / streaks
 
@@ -401,7 +420,7 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 - Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
 - Tickets (support + DMCA), reply templates, audit log, impersonation (read-only «глазами юзера» + banner + audit).
 - DB backup/restore, disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, maintenance splash, abuse score, slug watch counters.
-- Feature flags A/B: rollout 0–100 + sticky `chetmedia_ab` cookie / userId bucket.
+- Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
 ### 10.10 Legal
 
@@ -415,13 +434,13 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 
 | Область | Уровень | Комментарий |
 |---------|---------|-------------|
-| Каталог / snapshot / Kodik crawl / ghost eps / season RU | **Full** | Production path |
+| Каталог / snapshot / Kodik crawl / ghost eps / season RU / aliases | **Full** | Production path; Shippuuden suppress + mainline seeds |
 | Core player (HLS proxy, providers, Cinema, skip marks, hotkeys) | **Full** | |
 | Rooms SSE + sync + guest invites | **Full** | |
 | Drop Night + separate Discord webhook | **Full** | |
-| Settings 8 tabs + Admin grouped shell | **Full** | |
+| Settings 9 tabs + Admin grouped shell | **Full** | |
 | Matching overrides, tickets, impersonation, audit, DB backup | **Full / solid** | |
-| Smart continue, spoilers, shadow-ban, weekly challenge, CSV import, quiet catalog, OP/ED timeline | **Solid** | |
+| Smart continue, spoilers, shadow-ban, weekly challenge, CSV/XML/Anixart import, quiet catalog, OP/ED timeline | **Solid** | |
 | Battle pass / wrapped / clubs / vibe-random | **Working MVP** | UI+tables; не «AAA season system» |
 | Player mega extras (quiet ED / lecture / prefetch / corner gestures) | **Thin MVP** | Часть prefs / extras bar без полного wiring в WatchPlayer |
 | Passkey | **Stub** | `register_passkey_stub` пишет placeholder credential |
@@ -472,8 +491,9 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 | `fan_api_keys`, `white_label_configs`, `ab_play_stats` | Growth / monetization stubs |
 | `catalog_snapshot_meta` | Snapshot rollback meta |
 | `editorial_challenges`, `challenge_completions` | Weekly challenge |
+| `list_import_snapshots` | Snapshots перед Anixart/XML/CSV/Shiki import для diff/undo UI |
 
-**Users extras (колонки):** quiet hours/digest, profile pin/banner/accent/skin, player keybinds, blacklists, auto-watch minutes, backup email, shikimori daily sync, list activity visibility, hide completed, quiet catalog, comments shadow-ban, parental PIN, guest mode, traffic cap, CDN policy, weekly goal, patron, clan, titles, leaderboard opt-in, abuse score, referral, …
+**Users extras (колонки):** quiet hours/digest, profile pin/banner/accent/skin, player keybinds, blacklists, auto-watch minutes, backup email, shikimori daily sync, list activity visibility, hide completed, quiet catalog, comments shadow-ban, parental PIN, guest mode, traffic cap, CDN policy, weekly goal, patron, clan, titles, leaderboard opt-in, abuse score, referral, `searchFranchiseCollapse`, …
 
 `users.adultContent` — **unused legacy** после удаления dedicated adult catalog.
 
@@ -493,7 +513,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 ## 13. Auth и роли
 
-- Cookie: **`chetmedia_session`** (httpOnly, sameSite=lax, secure в production).
+- Cookie: **`chetmedia_session`** (httpOnly, sameSite=lax, secure в production) — значение = **id строки** в `sessions`, не JWT.
 - Роли: `user` | `moderator` | `admin` (`canModerate` = admin∨moderator).
 - Moderator: users/threads/reports/tickets; **не** flags/health DB/matching как full admin.
 - Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
@@ -560,8 +580,9 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 | Функция | Состояние |
 |---------|-----------|
-| **Shorts** | Отключены: `/shorts` → `/`, admin shorts → `/admin`; runtime generation/crawl не в потоке; schema legacy |
-| **Hentai / 18+ catalog** | Dedicated раздел/меню/hanime bridge **удалены**; жанр «Хентай» может оставаться в общем каталоге |
+| **Shorts** | Отключены: `/shorts` → `/`, admin shorts → `/admin`; runtime generation/crawl не в потоке; schema legacy; **нет** ключа в `FEATURE_FLAG_KEYS` |
+| **Hentai / 18+ catalog** | Dedicated раздел/меню/hanime bridge **удалены**; `/hentai*` redirect → `/catalog`; жанр «Хентай» может оставаться в общем каталоге |
+| **Flutter / native mobile** | Отдельного клиента **нет** и не ведётся в этом монорепо; продукт — responsive web (+ PWA best-effort) |
 | **RU/EN switcher** | Нет; сайт `lang="ru"` |
 | **Discord ongoing auto-role** | Нет |
 | **Telegram Login Widget** | Удалён; redirects в settings |
@@ -624,7 +645,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 | Rule file | Назначение |
 |-----------|------------|
-| `production-access.mdc` | IP `16.16.78.165`, SSH `ubuntu`, путь к `.ppk` **вне репо**, Cloudflare/AWS факты |
+| `production-access.mdc` | IP `16.16.78.165`, SSH `ubuntu`, Cloudflare/AWS; ключ **вне репо** (путь не дублируем здесь) |
 | `post-approval-deploy.mdc` | После approve задачи: push → SSH `git pull` → `sudo bash …/deploy/oracle/build-web.sh` |
 | `post-deploy-qa.mdc` | После деплоя: live checklist на https://chetmedia.com (open, UI, catalog, speed, no build errors/warnings) **до** Discord |
 | `post-update-notify.mdc` | После зелёного QA: Devblog + `whats-new.ts`, Discord DM Nanda; Mark/Bes только по явному yes (или all-three exception) |
@@ -634,9 +655,9 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 | | |
 |--|--|
 | IP | `16.16.78.165` (AWS) |
-| SSH | `ubuntu@…`, ключ PuTTY `.ppk` вне репо |
+| SSH | `ubuntu@…`; SSH-ключ локально (PuTTY `.ppk` / OpenSSH), **не в репозитории** — путь не документируем |
 | Типичный APP_ROOT | `/opt/chetmedia` или `/home/ubuntu/Cheterin-Media` |
-| Deploy kit | `deploy/oracle/` |
+| Deploy kit | `deploy/oracle/` (имя историческое; хост — **AWS**) |
 
 ### Rebuild
 
@@ -675,7 +696,8 @@ cd apps/web && npm run create-admin
 
 - 07 — старт Next+SQLite, каталог/плеер, аккаунты
 - 08 — комнаты, Чредс, Cinema, Drop Night, CF/РФ, Telegram link/2FA, Shorts off, legal, hentai catalog removed, ghost eps
-- 09-03…04 — кабинет 8 вкладок, admin groups + instant tabs, mega/feature packs, Discord slash `/info`…
+- 09-03…04 — кабинет **9** вкладок (вкл. «Данные»), admin groups + instant tabs, mega/feature packs, Discord slash `/info`…
+- 09 (позже) — search aliases, franchise collapse в «Оформление», catalog aliases / Shippuuden suppress + Naruto mainline seeds
 
 Использовать entries как историю продукта, не как API.
 
@@ -696,7 +718,8 @@ cd apps/web && npm run create-admin
 | SQLite + jobs timer | Простой ops без Redis |
 | Feature flags + env force-off | Rollback без редеплоя |
 | Admin single shell + `?tab=` | Меньше full reload; группы IA |
-| Settings 8 tabs | Меньше скролла одного гигантского кабинета |
+| Settings 9 tabs | Меньше скролла одного гигантского кабинета; импорты в «Данные» |
+| Catalog aliases map | Канонические slug/id вместо дублей Shippuuden и т.п. |
 | Deploy kit `oracle/` на AWS | История OCI→AWS; скрипты валидны |
 
 ---
@@ -718,16 +741,21 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/watch/sources.ts` | Providers / episode caps |
 | `apps/web/src/lib/anime/season-label.ts` | RU season labels |
 | `apps/web/src/lib/catalog/snapshot.ts` | Snapshot IO |
+| `apps/web/src/lib/catalog/aliases.ts` | Slug redirects, suppress, franchise mainline seeds |
+| `apps/web/src/lib/search/fuzzy.ts` | Search aliases (jjk, aot, …) |
+| `apps/web/src/lib/search/franchise-collapse.ts` | Collapse seasons in search/top |
+| `apps/web/src/lib/lists/xml-import.ts` | Shiki/MAL XML import |
+| `apps/web/src/lib/lists/anixart-import.ts` | Anixart bookmarks import |
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
 | `apps/web/scripts/register-discord-commands.mjs` | Slash registration |
 | `apps/web/src/lib/changelog/entries.ts` | Devblog |
 | `services/anicli/server.py` | Bridge |
 | `services/anicli/unified_catalog.py` | Kodik/unified crawl |
-| `deploy/oracle/README.md` | Prod guide |
+| `deploy/oracle/README.md` | Prod kit guide (исторически OCI; live host — AWS) |
 | `deploy/oracle/build-web.sh` | Rebuild |
 | `deploy/oracle/.env.production.example` | Env name template |
-| `.cursor/rules/production-access.mdc` | SSH / IP |
+| `.cursor/rules/production-access.mdc` | SSH / IP (секреты путей ключей — только там, не в публичном doc) |
 | `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
 | `.cursor/rules/post-deploy-qa.mdc` | Live QA |
 | `.cursor/rules/post-update-notify.mdc` | Devblog + Discord DM |
