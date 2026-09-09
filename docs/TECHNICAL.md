@@ -167,10 +167,10 @@ AWS VM 16.16.78.165
 | `/vibe/[code]` | Shared vibe-random сессия |
 | `/drop`, `/drop/[publicId]` | Drop Night |
 | `/notifications` | In-app уведомления |
-| `/status` | Публичный статус сервисов (**доступен во время техработ** — exempt из `MaintenanceGate`) |
+| `/status` | Публичный статус (**exempt** из `MaintenanceGate` при техработах) |
 | `/devblog` | Архив из `changelog/entries.ts` |
-| `/login`, `/register` | Вход / регистрация (+ OTP) |
-| `/forgot-password`, `/reset-password` | Сброс пароля |
+| `/login`, `/register` | Вход / регистрация (+ OTP); **exempt** из `MaintenanceGate` |
+| `/forgot-password`, `/reset-password` | Сброс пароля; **exempt** из `MaintenanceGate` |
 | `/settings` | Кабинет: **9 вкладок** (`?tab=`) |
 | `/settings/confirm-email` | Подтверждение смены email |
 | `/legal/terms`, `/legal/privacy`, `/legal/dmca` | Юридические |
@@ -191,7 +191,7 @@ AWS VM 16.16.78.165
 
 | Маршрут | Назначение |
 |---------|------------|
-| `/admin` | Единый shell со вкладками `?tab=` (см. §7) |
+| `/admin` | Единый shell со вкладками `?tab=` (см. §7); **exempt** из `MaintenanceGate` (иначе нельзя выключить техработы) |
 
 ---
 
@@ -419,7 +419,7 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 
 - Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
 - Tickets (support + DMCA), reply templates, audit log, impersonation (read-only «глазами юзера» + banner + audit).
-- DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — **`/status` exempt** so public status stays reachable), abuse score, slug watch counters.
+- DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
 - Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
 ### 10.10 Legal
@@ -698,7 +698,7 @@ cd apps/web && npm run create-admin
 - 08 — комнаты, Чредс, Cinema, Drop Night, CF/РФ, Telegram link/2FA, Shorts off, legal, hentai catalog removed, ghost eps
 - 09-03…04 — кабинет **9** вкладок (вкл. «Данные»), admin groups + instant tabs, mega/feature packs, Discord slash `/info`…
 - 09 (позже) — search aliases, franchise collapse в «Оформление», catalog aliases / Shippuuden suppress + Naruto mainline seeds
-- 09 (ops) — await SQLite backup download; `/status` reachable during maintenance
+- 09 (ops) — await SQLite backup download; `/status` reachable during maintenance; `/admin`+auth exempt so maintenance can be toggled off
 
 Использовать entries как историю продукта, не как API.
 
@@ -724,6 +724,7 @@ cd apps/web && npm run create-admin
 | Deploy kit `oracle/` на AWS | История OCI→AWS; скрипты валидны |
 | `await db.backup()` before close | better-sqlite3 backup is async; early close → `backup_failed` / «connection is not open» |
 | `/status` exempt from MaintenanceGate | Техработы не должны скрывать публичный статус (ссылка на splash ведёт сюда) |
+| `/admin` + auth exempt from MaintenanceGate | Иначе нельзя выключить техработы из UI (локдаун) |
 
 ---
 
@@ -755,7 +756,7 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/changelog/entries.ts` | Devblog |
 | `apps/web/src/lib/whats-new.ts` | One-time «Что нового» banner |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
-| `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; `/status` exempt |
+| `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
 | `services/anicli/server.py` | Bridge |
 | `services/anicli/unified_catalog.py` | Kodik/unified crawl |
 | `deploy/oracle/README.md` | Prod kit guide (исторически OCI; live host — AWS) |

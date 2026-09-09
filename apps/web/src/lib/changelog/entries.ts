@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-09-maint-admin",
+    date: "2026-09-09",
+    title: "Hotfix: админ доступен при техработах",
+    items: [
+      "MaintenanceGate больше не блокирует /admin и страницы входа — можно выключить техработы",
+      "Переключатель maintenance в mega-ops показывает ошибку, если API не принял запрос",
+    ],
+  },
+  {
     id: "2026-09-09-ops",
     date: "2026-09-09",
     title: "Ops: бэкап БД и статус при техработах",

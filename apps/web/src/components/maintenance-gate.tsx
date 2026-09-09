@@ -7,7 +7,17 @@ import { usePathname } from "next/navigation";
 /** Paths that stay reachable while site_maintenance is enabled. */
 function isMaintenanceExempt(pathname: string | null): boolean {
   if (!pathname) return false;
-  return pathname === "/status" || pathname.startsWith("/status/");
+  // Public status + admin (must stay reachable to toggle maintenance off) + auth.
+  if (pathname === "/status" || pathname.startsWith("/status/")) return true;
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname === "/login" || pathname.startsWith("/login/")) return true;
+  if (pathname === "/register" || pathname.startsWith("/register/")) return true;
+  if (pathname === "/forgot-password" || pathname.startsWith("/forgot-password/"))
+    return true;
+  if (pathname === "/reset-password" || pathname.startsWith("/reset-password/"))
+    return true;
+  if (pathname === "/auth" || pathname.startsWith("/auth/")) return true;
+  return false;
 }
 
 export function MaintenanceGate({ children }: { children: React.ReactNode }) {

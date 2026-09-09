@@ -49,16 +49,27 @@ export function AdminMegaPanel() {
             type="checkbox"
             checked={maint}
             onChange={async (e) => {
-              setMaint(e.target.checked);
-              await fetch("/api/admin/mega", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  action: "maintenance",
-                  enabled: e.target.checked,
-                  message: maintMsg,
-                }),
-              });
+              const next = e.target.checked;
+              setMaint(next);
+              setError(null);
+              try {
+                const res = await fetch("/api/admin/mega", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "maintenance",
+                    enabled: next,
+                    message: maintMsg,
+                  }),
+                });
+                if (!res.ok) {
+                  setMaint(!next);
+                  setError("Не удалось переключить maintenance");
+                }
+              } catch {
+                setMaint(!next);
+                setError("Не удалось переключить maintenance");
+              }
             }}
           />
           Режим обслуживания
