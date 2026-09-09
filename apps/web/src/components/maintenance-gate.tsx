@@ -2,8 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/** Paths that stay reachable while site_maintenance is enabled. */
+function isMaintenanceExempt(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname === "/status" || pathname.startsWith("/status/");
+}
 
 export function MaintenanceGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [state, setState] = useState<{
     enabled: boolean;
     message: string | null;
@@ -29,7 +37,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  if (state?.enabled) {
+  if (state?.enabled && !isMaintenanceExempt(pathname)) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
         <h1 className="text-3xl font-bold">Техработы</h1>

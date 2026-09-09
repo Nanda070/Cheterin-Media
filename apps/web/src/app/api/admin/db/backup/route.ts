@@ -12,7 +12,8 @@ export const runtime = "nodejs";
 
 /**
  * Admin-only SQLite snapshot download.
- * Uses sqlite backup API (safe with WAL). Does not expose a public URL.
+ * Uses better-sqlite3 online backup API (safe with WAL). Must await backup()
+ * before close() — closing aborts in-flight backups. Does not expose a public URL.
  */
 export async function GET() {
   const user = await getCurrentUser();
@@ -27,18 +28,24 @@ export async function GET() {
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chetmedia-db-"));
   const backupPath = path.join(tmpDir, "chetmedia-backup.db");
+  let src: Database.Database | null = null;
 
   try {
-    const src = new Database(dbPath);
+    src = new Database(dbPath);
     try {
       src.pragma("wal_checkpoint(PASSIVE)");
     } catch {
-      /* readonly race / busy — backup() still copies a consistent snapshot */
+      /* busy — backup() still copies a consistent snapshot */
     }
-    src.backup(backupPath);
+    // backup() returns a Promise; closing early aborts with "connection is not open"
+    await src.backup(backupPath);
     src.close();
+    src = null;
 
     const stat = fs.statSync(backupPath);
+    if (stat.size < 1024) {
+      throw new Error("backup_too_small");
+    }
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     const filename = `chetmedia-${stamp}.db`;
     const nodeStream = fs.createReadStream(backupPath);
@@ -62,6 +69,13 @@ export async function GET() {
       },
     });
   } catch {
+    if (src) {
+      try {
+        src.close();
+      } catch {
+        /* ignore */
+      }
+    }
     try {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     } catch {

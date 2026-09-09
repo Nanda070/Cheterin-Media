@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-09-ops",
+    date: "2026-09-09",
+    title: "Ops: бэкап БД и статус при техработах",
+    items: [
+      "Фикс «Скачать бэкап»: await online backup API до close() — больше не backup_failed",
+      "Публичный /status остаётся доступен при включённом режиме техработ (exempt из MaintenanceGate)",
+    ],
+  },
+  {
     id: "2026-09-04",
 
     date: "2026-09-04",
