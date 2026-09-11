@@ -24,8 +24,8 @@ export const ID_CANONICAL: Record<string, string> = {
 
 /**
  * Main TV franchise seeds (catalog ids). Injected into related rails so
- * Naruto ↔ Shippuuden ↔ Boruto cross-link even when provider franchise
- * endpoints are incomplete.
+ * Naruto ↔ Shippuuden ↔ Boruto (and Mushoku cours) cross-link even when
+ * provider franchise endpoints are incomplete.
  */
 export const FRANCHISE_MAINLINE: readonly {
   members: readonly string[];
@@ -35,6 +35,12 @@ export const FRANCHISE_MAINLINE: readonly {
     // Naruto (Kodik/Shiki 20), Shippuuden (AL 413), Boruto (AL 3996 / Shiki 34566)
     members: ["kd20", "al413", "al3996"],
     shikiIds: ["20", "1735", "34566"],
+  },
+  {
+    // Mushoku Tensei TV cours (Kodik = Shiki ids). Skip OVA/specials 50360 / 55818.
+    // S1P1, S1P2, S2P1, S2P2, S3.
+    members: ["kd39535", "kd45576", "kd51179", "kd55888", "kd59193"],
+    shikiIds: ["39535", "45576", "51179", "55888", "59193"],
   },
 ];
 

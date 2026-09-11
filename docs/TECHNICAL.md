@@ -359,8 +359,8 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 | `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413` |
 | `SUPPRESSED_IDS` / `ID_CANONICAL` | Скрыть/перемапить битые Shikimori id (1735 → al413; Boruto 34566 → al3996) |
 | `filterSuppressedCatalogCards` | Убрать дубликаты Shippuuden (~58 eps) из snapshot/поиска, когда есть канонический AL |
-| `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto) для rails, если provider franchise неполный |
-| Related rails | `lib/anime/related.ts` — AniLiberty franchise + Shikimori related + mainline seeds; без tag-cloud «карты франшизы» на странице |
+| `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto; Mushoku S1–S3 cours) для rails, если provider franchise неполный |
+| Related rails | `lib/anime/related.ts` — AniLiberty franchise + Shikimori related + mainline seeds; cour-split TV (≥8 eps, incl. «часть 2») в «Франшиза / сезоны»; без tag-cloud «карты франшизы» на странице |
 
 Расширять карту алиасов предпочтительнее, чем одноразовые хаки в page.tsx.
 

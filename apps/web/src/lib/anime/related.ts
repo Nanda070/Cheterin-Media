@@ -48,7 +48,7 @@ const TITLE_STOP = new Set([
 
 /** Movies / specials / spin-offs that must not appear in «Франшиза / сезоны». */
 const FRANCHISE_EXCLUDE_TITLE =
-  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|часть\s*2|part\s*2|movie|фильм|тиби\s*наруто|chibi/i;
+  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|movie|фильм|тиби\s*наруто|chibi/i;
 
 function normalizeTitleKey(value: string) {
   return value
@@ -112,8 +112,8 @@ function isFranchiseSeasonCard(
   if (FRANCHISE_EXCLUDE_TITLE.test(titleBlob(anime))) return false;
 
   const eps = Number(anime.episodes);
-  // Tiny one-shot "TV" promos / commemoratives slip through kind checks.
-  if (Number.isFinite(eps) && eps > 0 && eps < 20) return false;
+  // Tiny one-shot "TV" promos / commemoratives (not cour-split seasons ~10–13).
+  if (Number.isFinite(eps) && eps > 0 && eps < 8) return false;
   // Franchise graph nodes often lack episode counts — keep seeded catalog ids.
   if (!Number.isFinite(eps) || eps <= 0) {
     return /^(al|av|kd|ah|cl)\d+$/i.test(String(anime.id || ""));
@@ -121,15 +121,39 @@ function isFranchiseSeasonCard(
   return true;
 }
 
-/** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 → 2. */
+const ROMAN_SEASON: Record<string, number> = {
+  ii: 2,
+  iii: 3,
+  iv: 4,
+  v: 5,
+  vi: 6,
+  vii: 7,
+  viii: 8,
+  ix: 9,
+};
+
+/** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 / II → 2. */
 function seasonNum(key: string): number {
   const m =
-    key.match(/(?:^|\s)(?:tv|тв|s|season|сезон)\s*([0-9]{1,2})\b/) ||
-    key.match(/\b([0-9]{1,2})(?:st|nd|rd|th)?\s*(?:season|сезон|s)?$/) ||
-    key.match(/(?:^|\s)([2-9]|[1-9][0-9])$/);
-  if (!m) return 1;
-  const n = Number(m[1]);
-  return Number.isFinite(n) && n > 0 ? n : 1;
+    key.match(/(?:^|\s)(?:tv|тв|s|season|сезон)\s*[-–]?\s*([0-9]{1,2})\b/) ||
+    key.match(/\b([0-9]{1,2})(?:st|nd|rd|th)?\s*(?:season|сезон)\b/);
+  if (m) {
+    const n = Number(m[1]);
+    return Number.isFinite(n) && n > 0 ? n : 1;
+  }
+  // "Mushoku Tensei II" / roman season markers (not cour "part 2").
+  const roman = key.match(
+    /(?:^|\s)(?:tv|тв|s|season|сезон)?\s*(viii|vii|iii|ii|iv|ix|vi|v)\b/,
+  );
+  if (roman) return ROMAN_SEASON[roman[1]] || 1;
+  // Trailing digit only when not a cour/part marker (часть 2 / part 2).
+  if (/(?:part|часть|cour|кур)\s*[0-9]{1,2}$/i.test(key)) return 1;
+  const trailing = key.match(/(?:^|\s)([2-9]|[1-9][0-9])$/);
+  if (trailing) {
+    const n = Number(trailing[1]);
+    return Number.isFinite(n) && n > 0 ? n : 1;
+  }
+  return 1;
 }
 
 function significantTokens(key: string): string[] {
@@ -406,7 +430,7 @@ export type RelatedLoadInput = {
 /**
  * Soft-load franchise / related titles for an anime page.
  * Sources: AniLiberty franchise (when AL), release-embedded related, Shikimori related+franchise,
- * plus mainline franchise seeds (Naruto ↔ Shippuuden ↔ Boruto).
+ * plus mainline franchise seeds (Naruto ↔ Shippuuden ↔ Boruto; Mushoku cours).
  * Never throws; returns [] when nothing is available.
  */
 export async function loadRelatedAnime(input: RelatedLoadInput): Promise<ShikimoriAnime[]> {

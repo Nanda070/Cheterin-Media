@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-11-mushoku-franchise",
+    date: "2026-09-11",
+    title: "Каталог: все сезоны «Реинкарнации безработного»",
+    items: [
+      "Франшиза / сезоны: все TV-части Mushoku Tensei (S1–S3, включая cour-сплиты) связаны между собой",
+      "Фикс фильтра: короткие сезоны (~10–13 серий) и «часть 2» больше не выпадают из карусели",
+    ],
+  },
+  {
     id: "2026-09-09-maint-admin",
     date: "2026-09-09",
     title: "Hotfix: админ доступен при техработах",
