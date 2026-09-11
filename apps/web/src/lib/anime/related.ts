@@ -147,13 +147,32 @@ function seasonNum(key: string): number {
   );
   if (roman) return ROMAN_SEASON[roman[1]] || 1;
   // Trailing digit only when not a cour/part marker (часть 2 / part 2).
-  if (/(?:part|часть|cour|кур)\s*[0-9]{1,2}$/i.test(key)) return 1;
+  if (/(?:part|часть|cour|кур)\s*[0-9]{1,2}\b/i.test(key)) return 1;
   const trailing = key.match(/(?:^|\s)([2-9]|[1-9][0-9])$/);
   if (trailing) {
     const n = Number(trailing[1]);
     return Number.isFinite(n) && n > 0 ? n : 1;
   }
   return 1;
+}
+
+/** Cour/part within a season: bare → 1; "Part 2" / «часть 2» → 2. */
+function partNum(key: string): number {
+  const m = key.match(/(?:^|\s)(?:part|часть|cour|кур)\s*([0-9]{1,2})\b/i);
+  if (!m) return 1;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+/** Explicit cour marker if present (null when title has no part/часть). */
+function explicitPartNum(keys: string[]): number | null {
+  for (const key of keys) {
+    const m = key.match(/(?:^|\s)(?:part|часть|cour|кур)\s*([0-9]{1,2})\b/i);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
 }
 
 function significantTokens(key: string): string[] {
@@ -215,6 +234,15 @@ function sameAnime(
   const aKeys = titleKeys(a);
   const bKeys = titleKeys(b);
   if (!aKeys.length || !bKeys.length) return false;
+
+  // Cour splits: «часть 2» / Part 2 must not collapse into Part 1 even when
+  // an EN title is shared / omits the part marker (common on Kodik).
+  const partA = explicitPartNum(aKeys);
+  const partB = explicitPartNum(bKeys);
+  if (partA != null && partB != null && partA !== partB) return false;
+  if (partA != null && partB == null && partA !== 1) return false;
+  if (partB != null && partA == null && partB !== 1) return false;
+
   if (aKeys.some((k) => bKeys.includes(k))) return true;
 
   // Near-duplicates (AL OVA vs Shikimori/Kodik OVA with slightly different RU).
@@ -224,6 +252,7 @@ function sameAnime(
   for (const ak of aKeys) {
     for (const bk of bKeys) {
       if (seasonNum(ak) !== seasonNum(bk)) continue;
+      if (partNum(ak) !== partNum(bk)) continue;
       if (tokensLooseMatch(ak, bk)) return true;
     }
   }
@@ -253,6 +282,9 @@ function sortRelated(items: ShikimoriAnime[]): ShikimoriAnime[] {
     const sa = Math.min(...titleKeys(a).map(seasonNum), 1);
     const sb = Math.min(...titleKeys(b).map(seasonNum), 1);
     if (sa !== sb) return sa - sb;
+    const pa = Math.min(...titleKeys(a).map(partNum), 1);
+    const pb = Math.min(...titleKeys(b).map(partNum), 1);
+    if (pa !== pb) return pa - pb;
     return String(a.russian || a.name || "").localeCompare(
       String(b.russian || b.name || ""),
       "ru",
