@@ -9,6 +9,16 @@ import {
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
 import {
+  explicitPartNum,
+  isFranchiseSeasonCard,
+  kindGroup,
+  normalizeTitleKey,
+  partNum,
+  sameAnime,
+  seasonNum,
+  titleKeys,
+} from "@/lib/anime/franchise-cour";
+import {
   canonicalCatalogId,
   filterSuppressedAnime,
   franchisePeerCatalogIds,
@@ -19,187 +29,6 @@ import {
   softFetchRelatedAnime,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
-
-const TITLE_STOP = new Set([
-  "a",
-  "an",
-  "the",
-  "of",
-  "and",
-  "to",
-  "к",
-  "и",
-  "на",
-  "по",
-  "из",
-  "tv",
-  "тв",
-  "ova",
-  "ona",
-  "movie",
-  "film",
-  "фильм",
-  "special",
-  "specials",
-  "спецвыпуски",
-  "спешл",
-  "спешлы",
-]);
-
-/** Movies / specials / spin-offs that must not appear in «Франшиза / сезоны». */
-const FRANCHISE_EXCLUDE_TITLE =
-  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|movie|фильм|тиби\s*наруто|chibi/i;
-
-function normalizeTitleKey(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/ё/g, "е")
-    .replace(/[^a-z0-9а-яё]+/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function titleKeys(anime: Pick<ShikimoriAnime, "name" | "russian">) {
-  return [anime.name, anime.russian]
-    .filter(Boolean)
-    .map((v) => normalizeTitleKey(String(v)))
-    .filter(Boolean);
-}
-
-function titleBlob(anime: Pick<ShikimoriAnime, "name" | "russian">) {
-  return `${anime.name || ""} ${anime.russian || ""}`.toLowerCase();
-}
-
-function kindGroup(
-  kind?: string | null,
-  anime?: Pick<ShikimoriAnime, "name" | "russian"> | null,
-): "tv" | "movie" | "ova" | "other" {
-  const title = anime ? titleBlob(anime) : "";
-  // Episode-zero / commemorative / specials / spin-off parodies often arrive
-  // typed as TV from AniLibria (Konoha Gakuen Den, SD Rock Lee, collabs…).
-  if (FRANCHISE_EXCLUDE_TITLE.test(title)) {
-    return "ova";
-  }
-  const k = String(kind || "")
-    .trim()
-    .toLowerCase();
-  if (k === "tv" || k === "ona") return "tv";
-  if (k === "movie" || k === "film") return "movie";
-  if (
-    k === "ova" ||
-    k === "special" ||
-    k === "music" ||
-    k === "pv" ||
-    k === "cm"
-  ) {
-    return "ova";
-  }
-  return "other";
-}
-
-/** Main franchise seasons for the anime-page carousel (not OVAs/films/specials). */
-function isFranchiseSeasonCard(
-  anime: Pick<
-    ShikimoriAnime,
-    "name" | "russian" | "kind" | "episodes" | "status" | "id"
-  >,
-): boolean {
-  if (kindGroup(anime.kind, anime) !== "tv") return false;
-  const status = String(anime.status || "")
-    .trim()
-    .toLowerCase();
-  if (status === "anons" || status === "announced") return false;
-  if (FRANCHISE_EXCLUDE_TITLE.test(titleBlob(anime))) return false;
-
-  const eps = Number(anime.episodes);
-  // Tiny one-shot "TV" promos / commemoratives (not cour-split seasons ~10–13).
-  if (Number.isFinite(eps) && eps > 0 && eps < 8) return false;
-  // Franchise graph nodes often lack episode counts — keep seeded catalog ids.
-  if (!Number.isFinite(eps) || eps <= 0) {
-    return /^(al|av|kd|ah|cl)\d+$/i.test(String(anime.id || ""));
-  }
-  return true;
-}
-
-const ROMAN_SEASON: Record<string, number> = {
-  ii: 2,
-  iii: 3,
-  iv: 4,
-  v: 5,
-  vi: 6,
-  vii: 7,
-  viii: 8,
-  ix: 9,
-};
-
-/** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 / II → 2. */
-function seasonNum(key: string): number {
-  const m =
-    key.match(/(?:^|\s)(?:tv|тв|s|season|сезон)\s*[-–]?\s*([0-9]{1,2})\b/) ||
-    key.match(/\b([0-9]{1,2})(?:st|nd|rd|th)?\s*(?:season|сезон)\b/);
-  if (m) {
-    const n = Number(m[1]);
-    return Number.isFinite(n) && n > 0 ? n : 1;
-  }
-  // "Mushoku Tensei II" / roman season markers (not cour "part 2").
-  const roman = key.match(
-    /(?:^|\s)(?:tv|тв|s|season|сезон)?\s*(viii|vii|iii|ii|iv|ix|vi|v)\b/,
-  );
-  if (roman) return ROMAN_SEASON[roman[1]] || 1;
-  // Trailing digit only when not a cour/part marker (часть 2 / part 2).
-  if (/(?:part|часть|cour|кур)\s*[0-9]{1,2}\b/i.test(key)) return 1;
-  const trailing = key.match(/(?:^|\s)([2-9]|[1-9][0-9])$/);
-  if (trailing) {
-    const n = Number(trailing[1]);
-    return Number.isFinite(n) && n > 0 ? n : 1;
-  }
-  return 1;
-}
-
-/** Cour/part within a season: bare → 1; "Part 2" / «часть 2» → 2. */
-function partNum(key: string): number {
-  const m = key.match(/(?:^|\s)(?:part|часть|cour|кур)\s*([0-9]{1,2})\b/i);
-  if (!m) return 1;
-  const n = Number(m[1]);
-  return Number.isFinite(n) && n > 0 ? n : 1;
-}
-
-/** Explicit cour marker if present (null when title has no part/часть). */
-function explicitPartNum(keys: string[]): number | null {
-  for (const key of keys) {
-    const m = key.match(/(?:^|\s)(?:part|часть|cour|кур)\s*([0-9]{1,2})\b/i);
-    if (!m) continue;
-    const n = Number(m[1]);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  return null;
-}
-
-function significantTokens(key: string): string[] {
-  return key
-    .split(" ")
-    .map((t) => t.trim())
-    .filter((t) => t.length > 1 && !TITLE_STOP.has(t) && !/^\d{1,2}$/.test(t));
-}
-
-function tokensLooseMatch(a: string, b: string): boolean {
-  const ta = significantTokens(a);
-  const tb = significantTokens(b);
-  if (!ta.length || !tb.length) return false;
-  let matched = 0;
-  for (const x of ta) {
-    const hit = tb.some(
-      (y) =>
-        x === y ||
-        (x.length >= 4 &&
-          y.length >= 4 &&
-          (x.startsWith(y.slice(0, 4)) || y.startsWith(x.slice(0, 4)))),
-    );
-    if (hit) matched += 1;
-  }
-  const shorter = Math.min(ta.length, tb.length);
-  return matched >= Math.max(2, Math.ceil(shorter * 0.75));
-}
 
 function isCatalogId(id: string) {
   return /^(al|av|kd|ah|cl)\d+$/i.test(id);
@@ -218,45 +47,6 @@ function catalogRank(id: string) {
 function episodeCount(anime: Pick<ShikimoriAnime, "episodes">): number {
   const n = Number(anime.episodes);
   return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-function sameAnime(
-  a: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
-  b: Pick<ShikimoriAnime, "id" | "name" | "russian" | "kind">,
-) {
-  if (String(a.id) === String(b.id)) return true;
-  // Canonical alias (e.g. shiki 1735 ↔ al413).
-  const ca = canonicalCatalogId(a.id);
-  const cb = canonicalCatalogId(b.id);
-  if (ca && (ca === String(b.id).toLowerCase() || ca === cb)) return true;
-  if (cb && cb === String(a.id).toLowerCase()) return true;
-
-  const aKeys = titleKeys(a);
-  const bKeys = titleKeys(b);
-  if (!aKeys.length || !bKeys.length) return false;
-
-  // Cour splits: «часть 2» / Part 2 must not collapse into Part 1 even when
-  // an EN title is shared / omits the part marker (common on Kodik).
-  const partA = explicitPartNum(aKeys);
-  const partB = explicitPartNum(bKeys);
-  if (partA != null && partB != null && partA !== partB) return false;
-  if (partA != null && partB == null && partA !== 1) return false;
-  if (partB != null && partA == null && partB !== 1) return false;
-
-  if (aKeys.some((k) => bKeys.includes(k))) return true;
-
-  // Near-duplicates (AL OVA vs Shikimori/Kodik OVA with slightly different RU).
-  // Only within the same kind group so TV S2 ≠ S2 special / episode-zero.
-  if (kindGroup(a.kind, a) !== kindGroup(b.kind, b)) return false;
-
-  for (const ak of aKeys) {
-    for (const bk of bKeys) {
-      if (seasonNum(ak) !== seasonNum(bk)) continue;
-      if (partNum(ak) !== partNum(bk)) continue;
-      if (tokensLooseMatch(ak, bk)) return true;
-    }
-  }
-  return false;
 }
 
 function yearOf(anime: Pick<ShikimoriAnime, "season">): number {
@@ -329,6 +119,7 @@ function pickCatalogMatch(
   const needles = titleKeys(anime);
   if (!needles.length) return results[0] ?? null;
   const wantSeason = Math.min(...needles.map(seasonNum), 1);
+  const wantPart = explicitPartNum(needles);
   const wantKind = kindGroup(anime.kind, anime);
   const wantCanonical = canonicalCatalogId(anime.id);
 
@@ -345,6 +136,12 @@ function pickCatalogMatch(
     }
     const cardSeason = Math.min(...keys.map(seasonNum), 1);
     if (cardSeason !== wantSeason) rank -= 3;
+    // Do not remap Part 2 onto Part 1 (or vice versa) when searching catalog.
+    const cardPart = explicitPartNum(keys);
+    if (wantPart != null && cardPart != null && wantPart !== cardPart) rank -= 4;
+    else if (wantPart != null && cardPart == null && wantPart !== 1) rank -= 3;
+    else if (cardPart != null && wantPart == null && cardPart !== 1) rank -= 3;
+    else if (wantPart != null && cardPart != null && wantPart === cardPart) rank += 1;
     const type = String(card.type || "")
       .trim()
       .toLowerCase();

@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-11-franchise-cours",
+    date: "2026-09-11",
+    title: "Каталог: cour-сплиты во франшизе для всех тайтлов",
+    items: [
+      "«Франшиза / сезоны» больше не отбрасывает части сезона (часть/Part/cour) и короткие TV-курсы (~10–13 серий)",
+      "Дедуп не склеивает Part 1 и Part 2; правило общее для всех франшиз, не только Mushoku",
+    ],
+  },
+  {
     id: "2026-09-11-mushoku-franchise",
     date: "2026-09-11",
     title: "Каталог: все сезоны «Реинкарнации безработного»",

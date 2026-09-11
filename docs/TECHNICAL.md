@@ -360,7 +360,7 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 | `SUPPRESSED_IDS` / `ID_CANONICAL` | Скрыть/перемапить битые Shikimori id (1735 → al413; Boruto 34566 → al3996) |
 | `filterSuppressedCatalogCards` | Убрать дубликаты Shippuuden (~58 eps) из snapshot/поиска, когда есть канонический AL |
 | `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto; Mushoku S1–S3 cours) для rails, если provider franchise неполный |
-| Related rails | `lib/anime/related.ts` — AniLiberty franchise + Shikimori related + mainline seeds; cour-split TV (≥8 eps, incl. «часть 2») в «Франшиза / сезоны»; без tag-cloud «карты франшизы» на странице |
+| Related rails | `lib/anime/related.ts` + `lib/anime/franchise-cour.ts` — AniLiberty/Shikimori related + mainline seeds. **Глобальные правила:** TV cour/part-сплиты («часть N» / Part N / 2nd cour / Part II) остаются в «Франшиза / сезоны»; порог отсечения только &lt;8 eps (не &lt;20); `sameAnime` и remap (`pickCatalogMatch`) не схлопывают разные части одного сезона; фильмы/OVA/specials/spin-off — по kind + `FRANCHISE_EXCLUDE_TITLE`. Сиды — safety net, не замена общей логики. Инварианты: `npx tsx scripts/check-franchise-cour.ts` |
 
 Расширять карту алиасов предпочтительнее, чем одноразовые хаки в page.tsx.
 
@@ -746,6 +746,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/anime/season-label.ts` | RU season labels |
 | `apps/web/src/lib/catalog/snapshot.ts` | Snapshot IO |
 | `apps/web/src/lib/catalog/aliases.ts` | Slug redirects, suppress, franchise mainline seeds |
+| `apps/web/src/lib/anime/franchise-cour.ts` | Cour/part parse + `sameAnime` / season-card filter for franchise rails |
+| `apps/web/src/lib/anime/related.ts` | Soft-load franchise rail (AL + Shiki + seeds); remap respects cour parts |
 | `apps/web/src/lib/search/fuzzy.ts` | Search aliases (jjk, aot, …) |
 | `apps/web/src/lib/search/franchise-collapse.ts` | Collapse seasons in search/top |
 | `apps/web/src/lib/lists/xml-import.ts` | Shiki/MAL XML import |

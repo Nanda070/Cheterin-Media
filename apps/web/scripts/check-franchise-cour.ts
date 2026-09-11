@@ -1,0 +1,151 @@
+/**
+ * Invariant checks for franchise cour/part matching.
+ * Usage (from apps/web): npx tsx scripts/check-franchise-cour.ts
+ */
+import {
+  explicitPartNum,
+  isFranchiseSeasonCard,
+  normalizeTitleKey,
+  partNum,
+  sameAnime,
+  seasonNum,
+} from "../src/lib/anime/franchise-cour";
+
+let failed = 0;
+
+function assert(cond: boolean, msg: string) {
+  if (!cond) {
+    failed += 1;
+    console.error(`FAIL: ${msg}`);
+  } else {
+    console.log(`ok: ${msg}`);
+  }
+}
+
+function key(s: string) {
+  return normalizeTitleKey(s);
+}
+
+// --- part / season parsing ---
+assert(partNum(key("Mushoku Tensei: Jobless Reincarnation Part 2")) === 2, "EN Part 2");
+assert(partNum(key("Реинкарнация безработного часть 2")) === 2, "RU часть 2");
+assert(partNum(key("Spy x Family 2nd Cour")) === 2, "2nd Cour");
+assert(partNum(key("Attack on Titan Final Season Part II")) === 2, "Part II roman");
+assert(partNum(key("Mushoku Tensei II")) === 1, "roman season alone is not a cour");
+assert(seasonNum(key("Mushoku Tensei II")) === 2, "roman II → season 2");
+assert(seasonNum(key("Mushoku Tensei Part II")) === 1, "Part II is not season 2");
+assert(seasonNum(key("Spy x Family Season 2 Part 2")) === 2, "Season 2 Part 2 → season 2");
+assert(partNum(key("Spy x Family Season 2 Part 2")) === 2, "Season 2 Part 2 → part 2");
+assert(
+  explicitPartNum([key("Shingeki no Kyojin"), key("Атака титанов: Финальный сезон. Часть 2")]) === 2,
+  "explicit part from RU when EN bare",
+);
+
+// --- sameAnime must not collapse cours ---
+const mushokuP1 = {
+  id: "kd39535",
+  name: "Mushoku Tensei: Jobless Reincarnation",
+  russian: "Реинкарнация безработного",
+  kind: "tv",
+};
+const mushokuP2 = {
+  id: "kd45576",
+  name: "Mushoku Tensei: Jobless Reincarnation",
+  russian: "Реинкарнация безработного. Часть 2",
+  kind: "tv",
+};
+assert(!sameAnime(mushokuP1, mushokuP2), "Mushoku P1 ≠ P2 (shared EN)");
+
+const aotP1 = {
+  id: "a1",
+  name: "Shingeki no Kyojin: The Final Season",
+  russian: "Атака титанов: Финальный сезон",
+  kind: "tv",
+};
+const aotP2 = {
+  id: "a2",
+  name: "Shingeki no Kyojin: The Final Season Part 2",
+  russian: "Атака титанов: Финальный сезон. Часть 2",
+  kind: "tv",
+};
+assert(!sameAnime(aotP1, aotP2), "AoT Final Season ≠ Part 2");
+
+const spyP1 = {
+  id: "s1",
+  name: "Spy x Family",
+  russian: "Семья шпиона",
+  kind: "tv",
+};
+const spyP2 = {
+  id: "s2",
+  name: "Spy x Family Part 2",
+  russian: "Семья шпиона. Часть 2",
+  kind: "tv",
+};
+assert(!sameAnime(spyP1, spyP2), "Spy x Family ≠ Part 2");
+
+const jjkS2 = {
+  id: "j1",
+  name: "Jujutsu Kaisen 2nd Season",
+  russian: "Магическая битва 2",
+  kind: "tv",
+};
+const jjkS1 = {
+  id: "j0",
+  name: "Jujutsu Kaisen",
+  russian: "Магическая битва",
+  kind: "tv",
+};
+assert(!sameAnime(jjkS1, jjkS2), "JJK S1 ≠ S2");
+
+// --- episode threshold: keep ~10–13, drop tiny promos ---
+assert(
+  isFranchiseSeasonCard({
+    id: "kd1",
+    name: "Spy x Family Part 2",
+    russian: "Семья шпиона. Часть 2",
+    kind: "tv",
+    episodes: 12,
+    status: "released",
+  }),
+  "12-ep cour kept",
+);
+assert(
+  isFranchiseSeasonCard({
+    id: "kd2",
+    name: "Some Title Part 2",
+    russian: "Тайтл часть 2",
+    kind: "tv",
+    episodes: 10,
+    status: "released",
+  }),
+  "10-ep cour kept",
+);
+assert(
+  !isFranchiseSeasonCard({
+    id: "kd3",
+    name: "Tiny Promo TV",
+    russian: "Промо",
+    kind: "tv",
+    episodes: 5,
+    status: "released",
+  }),
+  "5-ep promo dropped",
+);
+assert(
+  !isFranchiseSeasonCard({
+    id: "kd4",
+    name: "Movie Title",
+    russian: "Фильм",
+    kind: "movie",
+    episodes: 1,
+    status: "released",
+  }),
+  "movie excluded",
+);
+
+if (failed) {
+  console.error(`\n${failed} assertion(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll franchise cour invariants passed.");
