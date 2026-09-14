@@ -13,7 +13,7 @@ import {
   resolveEpisodeSources,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
-import { resolveSlugRedirect } from "@/lib/catalog/aliases";
+import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog/aliases";
 import { recoverCanonicalSlugFromDeadAnilibria } from "@/lib/catalog/recover-anilibria";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAbSubjectId } from "@/lib/features/ab-subject";
@@ -171,7 +171,7 @@ export default async function WatchPage({
   searchParams: Promise<{ room?: string }>;
 }) {
   const { slug, episode: episodeRaw } = await params;
-  const redirected = resolveSlugRedirect(slug);
+  const redirected = resolveCatalogSlugRedirect(slug);
   if (redirected && redirected !== slug) {
     permanentRedirect(`/watch/${redirected}/${episodeRaw}`);
   }

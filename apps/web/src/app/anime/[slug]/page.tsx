@@ -15,7 +15,7 @@ import {
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
-import { resolveSlugRedirect } from "@/lib/catalog/aliases";
+import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog/aliases";
 import { recoverCanonicalSlugFromDeadAnilibria } from "@/lib/catalog/recover-anilibria";
 import { selectableEpisodesTotal } from "@/lib/watch/sources";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -223,7 +223,7 @@ export default async function AnimePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const redirected = resolveSlugRedirect(slug);
+  const redirected = resolveCatalogSlugRedirect(slug);
   if (redirected && redirected !== slug) {
     permanentRedirect(`/anime/${redirected}`);
   }

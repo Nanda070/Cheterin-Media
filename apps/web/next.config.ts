@@ -62,6 +62,28 @@ const nextConfig: NextConfig = {
         destination: "/watch/naruto-shippuuden-al413/:episode",
         permanent: true,
       },
+      // Delisted AniLibria 10253 → Kodik (Shikimori 62078); keeps ep selector current.
+      {
+        source:
+          "/anime/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-al10253",
+        destination:
+          "/anime/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078",
+        permanent: true,
+      },
+      {
+        source:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-al10253",
+        destination:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078/1",
+        permanent: true,
+      },
+      {
+        source:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-al10253/:episode",
+        destination:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078/:episode",
+        permanent: true,
+      },
     ];
   },
   async headers() {
