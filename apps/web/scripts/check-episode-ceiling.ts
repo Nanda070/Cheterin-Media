@@ -1,5 +1,5 @@
 /**
- * Invariant checks for dead-provider episode ceiling recovery.
+ * Invariant checks for episode selector ceiling (player max, not Shikimori).
  * Usage (from apps/web): npx tsx scripts/check-episode-ceiling.ts
  */
 import {
@@ -22,15 +22,26 @@ function assert(cond: boolean, msg: string) {
   }
 }
 
-// --- Dead-primary SSR under-report must not floor the selector ---
+// --- Selector = OUR players max, never Shikimori aired / aired+1 ---
 assert(
   selectableEpisodesTotal({
-    shikimoriAired: 9,
+    shikimoriAired: 15,
     isOngoing: true,
     playable: false,
     requestedEpisode: 1,
-  }) === 9,
-  "ongoing: Shikimori aired wins over URL episode when unplayable",
+  }) === 0,
+  "ongoing: Shikimori aired alone must not inflate the selector",
+);
+
+assert(
+  selectableEpisodesTotal({
+    shikimoriAired: 15,
+    isOngoing: true,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+    playable: false,
+    requestedEpisode: 1,
+  }) === 14,
+  "ongoing: Shiki 15 + players max 14 → selector 14",
 );
 
 assert(
@@ -40,8 +51,19 @@ assert(
     availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     playable: false,
     requestedEpisode: 1,
-  }) === 10,
-  "ongoing: provider list may only unlock aired+1 (not full planned cour)",
+  }) === 12,
+  "ongoing: provider ordinal max wins (not Shikimori aired / aired+1)",
+);
+
+assert(
+  selectableEpisodesTotal({
+    shikimoriAired: 9,
+    isOngoing: true,
+    declared: 12,
+    playable: false,
+    requestedEpisode: 1,
+  }) === 12,
+  "ongoing: provider declared fills in when ordinals are absent",
 );
 
 assert(
@@ -52,49 +74,54 @@ assert(
     playable: true,
     requestedEpisode: 10,
   }) === 10,
-  "ongoing: playable aired+1 stays selectable",
+  "ongoing: playable episode stays selectable with ordinals",
 );
 
-// --- Client merge: never Math.min(ssrEp, limit) floor ---
+// --- Client merge: never raise to Shikimori; ordinals are exact ---
 assert(
   mergeSelectableEpisodesTotal({
     previous: 1,
-    episodeLimit: 9,
+    episodeLimit: 15,
     playable: false,
     requestedEpisode: 1,
-  }) === 9,
-  "merge: raise under-reported SSR (URL ep) up to Shikimori aired",
+    isOngoing: true,
+  }) === 1,
+  "merge: do not raise URL-ep SSR floor up to Shikimori aired",
 );
 
 assert(
   mergeSelectableEpisodesTotal({
-    previous: 10,
-    episodeLimit: 9,
+    previous: 14,
+    episodeLimit: 15,
     playable: false,
     requestedEpisode: 1,
-  }) === 10,
-  "merge: preserve SSR-proven aired+1 before resolve ordinals arrive",
+    isOngoing: true,
+  }) === 14,
+  "merge: preserve provider-proven SSR total before resolve ordinals arrive",
 );
 
 assert(
   mergeSelectableEpisodesTotal({
-    previous: 12,
-    episodeLimit: 9,
+    previous: 15,
+    episodeLimit: 15,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     playable: false,
     requestedEpisode: 1,
-  }) === 9,
-  "merge: strip planned-cour ghost above aired+1",
+    isOngoing: true,
+  }) === 14,
+  "merge: clamp Shikimori-inflated previous down to player ordinal max",
 );
 
 assert(
   mergeSelectableEpisodesTotal({
     previous: 1,
-    episodeLimit: 9,
-    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    episodeLimit: 15,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     playable: true,
     requestedEpisode: 1,
-  }) === 10,
-  "merge: resolve ordinals unlock aired+1 even from URL-ep SSR floor",
+    isOngoing: true,
+  }) === 14,
+  "merge: resolve ordinals raise URL-ep SSR floor to player max",
 );
 
 assert(
@@ -105,7 +132,18 @@ assert(
     playable: true,
     requestedEpisode: 1,
   }) === 10,
-  "merge: without episodeLimit, provider ordinals raise the ceiling",
+  "merge: without episodeLimit, provider ordinals still set the ceiling",
+);
+
+assert(
+  mergeSelectableEpisodesTotal({
+    previous: 1,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 14],
+    playable: true,
+    requestedEpisode: 3,
+    isOngoing: true,
+  }) === 14,
+  "merge: never floor to URL episode when another player listed more",
 );
 
 // --- Static alias for the known dead AL 10253 remap ---

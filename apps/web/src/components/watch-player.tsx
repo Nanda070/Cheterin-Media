@@ -707,14 +707,14 @@ export function WatchPlayer({
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
     setSources(sourcesProp);
-    // Never Math.min(ssrTotal, limit) — dead-primary SSR often under-reports
-    // as the URL episode only; raise to Shikimori aired / proven ordinals.
+    // Provisional SSR total only — resolve ordinals become source of truth.
+    // Never floor to the URL episode when SSR already had a provider max.
     setEpisodesTotal(
       mergeSelectableEpisodesTotal({
         previous: episodesTotalProp,
-        episodeLimit,
         playable: sourcesProp.length > 0,
         requestedEpisode: episode,
+        isOngoing: Boolean(episodeLimit && episodeLimit > 0),
       }),
     );
     setActive(pickDefaultSource(sourcesProp, providerOrder));
@@ -872,18 +872,20 @@ export function WatchPlayer({
           return merged;
         });
       }
-      // Raise from resolve ordinals / playable ep. Never keep SSR's
-      // current-episode-only floor when Kodik (etc.) listed more; still cap
-      // ongoings at Shikimori aired (+1 when proven) to avoid planned ghosts.
+      // Ceiling = max playable provider episode (ordinals / declared / current
+      // playable). Never inflate with Shikimori aired; never keep URL-ep floor
+      // when Kodik/AL listed more.
       setEpisodesTotal((prev) =>
         mergeSelectableEpisodesTotal({
           previous: prev,
-          episodeLimit,
           availableOrdinals: Array.isArray(data.episodes_available)
             ? data.episodes_available
             : [],
+          declared:
+            typeof data.episodes_total === "number" ? data.episodes_total : null,
           playable: incoming.length > 0,
           requestedEpisode: episode,
+          isOngoing: Boolean(episodeLimit && episodeLimit > 0),
         }),
       );
     };

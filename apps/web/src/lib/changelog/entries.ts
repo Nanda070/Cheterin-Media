@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-14-provider-ep-ceiling",
+    date: "2026-09-14",
+    title: "Селектор серий = то, что есть в плеерах",
+    items: [
+      "Потолок серий: максимум по AniLibria/Kodik и др., а не Shikimori aired",
+      "Если у провайдеров 14 серий, а у Shikimori 15 — в селекторе 14",
+      "Мёртвые ссылки релизов по-прежнему восстанавливаются на живой slug",
+    ],
+  },
+  {
     id: "2026-09-14-dead-provider-harden",
     date: "2026-09-14",
     title: "Жёстче против мёртвых релизов провайдеров",

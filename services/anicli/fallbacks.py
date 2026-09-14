@@ -1799,9 +1799,9 @@ def _kodik_item_has_episode(
 def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
     """Best episode span for a Kodik serial row.
 
-    Count only episodes that have a player link, plus material ``episodes_aired``.
-    ``episodes_total`` / ``last_episode`` are often the planned cour size
-    (MT S3: 14 planned, 9 aired) and must not inflate the selector.
+    Count only episodes that have a player link. Never inflate with Shikimori
+    ``material_data.episodes_aired`` / planned ``episodes_total`` — the watch
+    selector must match what our players actually have.
     """
     linked: list[int] = []
     seasons = item.get("seasons")
@@ -1816,22 +1816,11 @@ def kodik_item_episodes_total(item: dict[str, Any]) -> Optional[int]:
                 n = _int_positive(ek)
                 if n and link:
                     linked.append(n)
-    md = item.get("material_data")
-    aired = _int_positive(md.get("episodes_aired")) if isinstance(md, dict) else None
     if linked:
-        total = max(linked)
-        if aired:
-            real = [n for n in linked if n <= aired + 1]
-            return max(aired, max(real) if real else aired)
-        return total
-    if aired:
-        return aired
+        return max(linked)
+    # No per-episode links in the payload — weak provider signals only (not Shiki).
     for key in ("episodes_count", "last_episode"):
         n = _int_positive(item.get(key))
-        if n:
-            return n
-    if isinstance(md, dict):
-        n = _int_positive(md.get("episodes"))
         if n:
             return n
     return None

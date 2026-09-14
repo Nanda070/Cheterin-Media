@@ -336,11 +336,9 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 **Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.
 
-Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии. Для онгоингов допускается **только aired+1**, если провайдер реально перечислил этот ординал (или серия уже играет) — не весь planned cour.
+Ghost episodes / селектор: **потолок = max серии, для которой есть плеер у наших провайдеров** (ordinal list / provider `episodes_total` / текущий playable ep). Shikimori `episodesAired` / aired+1 **не** раздувают селектор (пример: Shiki 15, Kodik/AL max 14 → UI показывает 14). Клиент: `mergeSelectableEpisodesTotal` + `episodes_available` из `/api/watch/resolve`. Kodik bridge (`kodik_item_episodes_total`) считает только эпизоды с player link. Проверка: `npx tsx scripts/check-episode-ceiling.ts`.
 
-**Мёртвый primary/secondary id** (`-alNNNN` 404, снятый Kodik и т.п.): `recoverCanonicalSlugFromDeadProvider` (`lib/catalog/recover-anilibria.ts`) через `/search/unified` (не browse `/catalog/unified`) → живой Kodik/`kd{shikiId}` + `permanentRedirect`. Подтверждённые ремапы дублировать в `CATALOG_SLUG_REDIRECTS` (+ при необходимости `next.config` redirects), чтобы холодные URL не зависели от поиска.
-
-**Потолок серий (инварианты):** никогда не задавать `episodesTotal = currentEpisode` как жёсткий cap, если Shikimori aired или другой провайдер уже перечислил больше. Клиент поднимает селектор через `mergeSelectableEpisodesTotal` (SSR floor + `episodes_available` из `/api/watch/resolve`), а не через `Math.min(ssrTotal, episodeLimit)`. Проверка: `npx tsx scripts/check-episode-ceiling.ts`.
+**Мёртвый primary/secondary id** (`-alNNNN` 404, снятый Kodik и т.п.): `recoverCanonicalSlugFromDeadProvider` (`lib/catalog/recover-anilibria.ts`) через `/search/unified` (не browse `/catalog/unified`) → живой Kodik/`kd{shikiId}` + `permanentRedirect`. Подтверждённые ремапы дублировать в `CATALOG_SLUG_REDIRECTS` (+ при необходимости `next.config` redirects). Никогда не задавать `episodesTotal = currentEpisode` как жёсткий cap, если другой провайдер уже перечислил больше.
 
 ---
 
