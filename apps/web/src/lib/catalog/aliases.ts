@@ -14,6 +14,9 @@ export const CATALOG_SLUG_REDIRECTS: Record<string, string> = {
   // Delisted AniLibria 10253 → Kodik/Shikimori 62078 (ongoing; ep list from Kodik).
   "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-al10253":
     "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078",
+  // Double-prefixed Alloha token (catalogCardId bug) → Kodik canonical.
+  "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-ahah4719bd8eca9c7ff3483c5847dd20df":
+    "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078",
 };
 
 /**
@@ -68,6 +71,8 @@ export function normalizeCatalogEntryId(
   const raw = normId(id);
   if (!raw) return "";
   if (/^(al|av|kd|ah|cl)\d+$/.test(raw)) return raw;
+  // Already prefixed (incl. ah + hex) — do not double-prefix.
+  if (/^(al|av|kd|ah|cl)/.test(raw)) return raw;
   const mapped = ID_CANONICAL[raw];
   if (mapped) return mapped;
   if (/^\d+$/.test(raw)) {

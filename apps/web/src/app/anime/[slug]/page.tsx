@@ -12,6 +12,7 @@ import {
   fetchAnicliRelease,
   fetchProviderLookup,
   parseCatalogSlug,
+  preferNavigableCatalogSlug,
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
@@ -247,7 +248,7 @@ export default async function AnimePage({
 
   const title = animeTitle(anime);
   const poster = animePoster(anime);
-  const canonicalSlug = animeSlug(anime);
+  const canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
   const scoreLabel = displayScore(anime.score);
 
   const trailerShikiId =

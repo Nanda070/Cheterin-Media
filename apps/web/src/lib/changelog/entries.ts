@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-14-title-link-slug",
+    date: "2026-09-14",
+    title: "Плеер → страница тайтла без 404",
+    items: [
+      "«На страницу тайтла» использует рабочий slug из URL (…-kd…), а не Alloha hash",
+      "Исправлено двойное префиксование ah+hash → ahah…; редирект битых ahah-ссылок",
+    ],
+  },
+  {
     id: "2026-09-14-provider-ep-ceiling",
     date: "2026-09-14",
     title: "Селектор серий = то, что есть в плеерах",

@@ -80,6 +80,9 @@ export type AnicliReleaseCard = {
   /** Present when bridge/AniLiberty includes franchise members on the release. */
   related?: AnicliReleaseCard[] | null;
   franchise?: AnicliReleaseCard[] | null;
+  /** Unified catalog: raw provider ids (kodik/alloha/…) before prefixing. */
+  source_ids?: Partial<Record<StreamProvider, string | number>> | null;
+  provider_id?: string | number | null;
 };
 
 export type AnicliEpisode = {
@@ -185,7 +188,8 @@ export function parseCatalogSlug(slug: string): {
   id: string;
   titleHint?: string;
 } | null {
-  const tagged = slug.match(/^(.*)-(al|av|kd|ah|cl)(\d+)$/i);
+  // Digits preferred; Alloha may use token hashes (hex) when KP id is absent.
+  const tagged = slug.match(/^(.*)-(al|av|kd|ah|cl)([a-z0-9]+)$/i);
   if (tagged) {
     const prefix = tagged[2].toLowerCase();
     const source = SLUG_PREFIX[prefix];
@@ -198,21 +202,85 @@ export function parseCatalogSlug(slug: string): {
   return null;
 }
 
+const PROVIDER_ID_PREFIX: Record<string, string> = {
+  anilibria: "al",
+  kodik: "kd",
+  alloha: "ah",
+  collaps: "cl",
+  animevost: "av",
+};
+
+/** True when id is a stable URL tail (al123 / kd62078), not an Alloha token hash. */
+export function isStableCatalogId(id: string): boolean {
+  return /^(al|av|kd|ah|cl)\d+$/i.test(id.trim());
+}
+
+function prefixedIdFromParsed(
+  parsed: NonNullable<ReturnType<typeof parseCatalogSlug>>,
+): string | null {
+  const prefix =
+    parsed.source === "anilibria"
+      ? "al"
+      : parsed.source === "kodik"
+        ? "kd"
+        : parsed.source === "alloha"
+          ? "ah"
+          : parsed.source === "collaps"
+            ? "cl"
+            : parsed.source === "animevost"
+              ? "av"
+              : null;
+  return prefix ? `${prefix}${parsed.id}` : null;
+}
+
+/**
+ * Pick a navigable public slug. Prefer the request URL when it already loads
+ * (e.g. …-kd62078) over a card-derived Alloha hash slug that 404s on /anime.
+ */
+export function preferNavigableCatalogSlug(
+  requestSlug: string,
+  cardDerivedSlug: string,
+): string {
+  const req = parseCatalogSlug(requestSlug);
+  const reqId = req ? prefixedIdFromParsed(req) : null;
+  if (req && req.source !== "shikimori" && reqId && isStableCatalogId(reqId)) {
+    const derived = parseCatalogSlug(cardDerivedSlug);
+    const derivedId = derived ? prefixedIdFromParsed(derived) : null;
+    if (!derivedId || !isStableCatalogId(derivedId)) return requestSlug;
+    // Both stable — keep the URL that already worked.
+    return requestSlug;
+  }
+  if (parseCatalogSlug(cardDerivedSlug)) return cardDerivedSlug;
+  return requestSlug || cardDerivedSlug;
+}
+
 /** Canonical id for animeSlug: al123 / av3922 / … */
 export function catalogCardId(card: AnicliReleaseCard): string {
-  const raw = String(card.id);
-  if (/^(al|av|kd|ah|cl)\d+$/i.test(raw)) return raw.toLowerCase();
+  const raw = String(card.id ?? "").trim();
+  if (isStableCatalogId(raw)) return raw.toLowerCase();
+
+  // Prefer numeric source ids (AniLibria/Kodik) over Alloha token hashes.
+  const sourceIds = card.source_ids;
+  if (sourceIds) {
+    for (const prov of [
+      "anilibria",
+      "kodik",
+      "alloha",
+      "collaps",
+      "animevost",
+    ] as const) {
+      const rid = sourceIds[prov];
+      if (rid != null && /^\d+$/.test(String(rid))) {
+        return `${PROVIDER_ID_PREFIX[prov]}${rid}`;
+      }
+    }
+  }
+
+  // Already prefixed (incl. ah + hex token) — never double-prefix to ahah….
+  if (/^(al|av|kd|ah|cl)/i.test(raw)) return raw.toLowerCase();
+
   const provider = card.primary_provider || "anilibria";
-  const prefix =
-    provider === "kodik"
-      ? "kd"
-      : provider === "alloha"
-        ? "ah"
-        : provider === "collaps"
-          ? "cl"
-          : provider === "animevost"
-            ? "av"
-            : "al";
+  const prefix = PROVIDER_ID_PREFIX[provider] || "al";
   return `${prefix}${raw}`;
 }
 

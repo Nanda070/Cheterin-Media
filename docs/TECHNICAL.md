@@ -358,7 +358,8 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 | Механизм | Назначение |
 |----------|------------|
-| `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413`; мёртвый AL `…-al10253` → `…-kd62078` |
+| `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413`; мёртвый AL `…-al10253` → `…-kd62078`; битый Alloha double-prefix `…-ahah…` → `…-kd62078` |
+| `preferNavigableCatalogSlug` / `catalogCardId` | Watch/anime «к тайтлу»: не подменять рабочий `…-kd…` на Alloha token-hash; не делать double-prefix `ah`+`ah…` → `ahah…` |
 | `recoverCanonicalSlugFromDeadProvider` | Runtime fail-open: 404 primary/secondary → unified search / Shikimori→Kodik + redirect (см. §9) |
 | `SUPPRESSED_IDS` / `ID_CANONICAL` | Скрыть/перемапить битые Shikimori id (1735 → al413; Boruto 34566 → al3996) |
 | `filterSuppressedCatalogCards` | Убрать дубликаты Shippuuden (~58 eps) из snapshot/поиска, когда есть канонический AL |

@@ -10,6 +10,7 @@ import {
   fetchAnicliRelease,
   fetchProviderLookup,
   parseCatalogSlug,
+  preferNavigableCatalogSlug,
   resolveEpisodeSources,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
@@ -264,7 +265,8 @@ export default async function WatchPage({
     const anime = anicliToAnime(detail.release);
     const title = animeTitle(anime);
     const poster = animePoster(anime);
-    const canonicalSlug = animeSlug(anime);
+    // Keep the URL that loaded — never swap to an Alloha hash slug (ahah…).
+    const canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
     // Prefer known shikimori_id (1h cache) over title search; skip when card is complete.
     const knownSid =
       detail.release.shikimori_id != null &&
@@ -450,7 +452,9 @@ export default async function WatchPage({
 
     const title = animeTitle(anime);
     const poster = animePoster(anime);
-    const canonicalSlug = animeSlug(anime);
+    // Lookup returns merged catalog cards (Alloha-primary). Prefer the
+    // working request slug (…-kd62078) over a card-derived ahah… hash.
+    const canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
 
     const resolveQuery: WatchResolveQuery = {
       title,
@@ -514,7 +518,7 @@ export default async function WatchPage({
 
   const title = animeTitle(anime);
   const poster = animePoster(anime);
-  const canonicalSlug = animeSlug(anime);
+  const canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
   // episodesAired is the Shikimori ground-truth for what has actually aired
   // on *ongoings*. Released totals may leave aired stale — use episodes too.
   const shikiAired = anime.episodesAired || 0;
