@@ -154,11 +154,18 @@ export function selectableEpisodesTotal(opts: {
   const playableBump = opts.playable ? opts.requestedEpisode : 0;
 
   // Ongoing only: aired is the selector ceiling (ghost-episode fix).
-  // Provider lists often include planned ordinals (MT S3: aired 9, list 10–12).
+  // Provider lists often include planned ordinals (MT S3: aired 9, list 10–12)
+  // — never trust the whole list. Allow only the immediate next episode when
+  // the release actually listed it (or the current URL already plays it).
   if (opts.isOngoing && aired > 0) {
+    const hasNext =
+      available.includes(aired + 1) || playableBump === aired + 1;
+    const ceiling = hasNext ? aired + 1 : aired;
     const bump =
-      playableBump === aired + 1 ? playableBump : Math.min(playableBump, aired);
-    return Math.max(aired, bump);
+      playableBump === aired + 1
+        ? playableBump
+        : Math.min(playableBump, ceiling);
+    return Math.max(ceiling, bump);
   }
 
   const maxAvailable = available.length ? Math.max(...available) : 0;

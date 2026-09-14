@@ -336,7 +336,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 **Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.
 
-Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии.
+Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии. Для онгоингов допускается **только aired+1**, если провайдер реально перечислил этот ординал (или серия уже играет) — не весь planned cour. Мёртвые `-alNNNN` (AniLibria 404) → `recoverCanonicalSlugFromDeadAnilibria` (Shikimori title → Kodik/`kd{shikiId}`) с permanent redirect на anime/watch.
 
 ---
 

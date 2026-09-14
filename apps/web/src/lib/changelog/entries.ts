@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-14-ongoing-ep-ceiling",
+    date: "2026-09-14",
+    title: "Онгоинги: серия не пропадает из селектора",
+    items: [
+      "Потолок серий для онгоингов: Shikimori aired + сразу следующая, если провайдер её уже отдал (без ghost planned cour)",
+      "Мёртвые ссылки AniLibria (`-al…`) восстанавливаются через Shikimori → Kodik, селектор и /watch показывают актуальные серии",
+    ],
+  },
+  {
     id: "2026-09-11-franchise-cours",
     date: "2026-09-11",
     title: "Каталог: cour-сплиты во франшизе для всех тайтлов",

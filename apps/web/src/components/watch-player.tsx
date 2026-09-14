@@ -866,20 +866,21 @@ export function WatchPlayer({
           return merged;
         });
       }
-      // Raise the selector only for episodes this release actually listed —
-      // never from a provider's planned `episodes_total` (ghost 14/25 buttons).
-      // When Shikimori aired (`episodeLimit`) is known, CAP to that — provider
-      // ordinals must not inflate past aired (except the playable current ep).
+      // Raise the selector for the playable URL episode. Never inflate from a
+      // provider's planned `episodes_total` (ghost 14/25). When Shikimori aired
+      // (`episodeLimit`) is known for an ongoing, use it as both floor and
+      // ceiling — SSR may have started at the current ep only (dead-AL fallback).
       setEpisodesTotal((prev) => {
         const playableBump = incoming.length > 0 ? episode : 0;
-        // Never inflate from provider ordinal lists (ghost eps).
-        const next = Math.max(prev, playableBump);
         if (episodeLimit && episodeLimit > 0) {
-          const bump =
-            playableBump === episodeLimit + 1 ? playableBump : Math.min(playableBump, episodeLimit);
-          return Math.min(next, Math.max(episodeLimit, bump));
+          const allowNext = playableBump === episodeLimit + 1;
+          const ceiling = allowNext ? episodeLimit + 1 : episodeLimit;
+          return Math.min(
+            Math.max(prev, playableBump, episodeLimit),
+            ceiling,
+          );
         }
-        return next;
+        return Math.max(prev, playableBump);
       });
     };
 
