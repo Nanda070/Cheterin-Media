@@ -561,6 +561,8 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 **Presence + slash:** systemd `chetmedia-discord-presence` → `apps/web/scripts/discord-presence.mjs`.
 
+**Agent release DMs:** `apps/web/scripts/discord-dm.mjs` (`--to`, `--file` / `--message-b64` / `--message`). Posts UTF-8 JSON; refuse mangled `????`. Do **not** pipe Cyrillic through PowerShell here-strings into `plink`/`curl` (system code page → `?`).
+
 - Rich Presence **бота** (не user RPC из браузера): ротация «Watching … · chetmedia.com».
 - Slash: `/info`, `/schedule`, `/search`, `/room` через `interactionCreate` (ответ &lt;~3 с).
 - Регистрация команд: `cd apps/web && node scripts/register-discord-commands.mjs` (`DISCORD_BOT_TOKEN` + `DISCORD_CLIENT_ID`).
@@ -652,7 +654,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 | `production-access.mdc` | IP `16.16.78.165`, SSH `ubuntu`, Cloudflare/AWS; ключ **вне репо** (путь не дублируем здесь) |
 | `post-approval-deploy.mdc` | После approve задачи: push → SSH `git pull` → `sudo bash …/deploy/oracle/build-web.sh` |
 | `post-deploy-qa.mdc` | После деплоя: live checklist на https://chetmedia.com (open, UI, catalog, speed, no build errors/warnings) **до** Discord |
-| `post-update-notify.mdc` | После зелёного QA: Devblog + `whats-new.ts`, Discord DM Nanda; Mark/Bes только по явному yes (или all-three exception) |
+| `post-update-notify.mdc` | После зелёного QA: Devblog + `whats-new.ts`, Discord DM Nanda; Mark/Bes только по явному yes (или all-three exception). DM только через `apps/web/scripts/discord-dm.mjs` (UTF-8; не PowerShell→plink с кириллицей) |
 
 ### Production facts
 
@@ -759,6 +761,7 @@ cd apps/web && npm run create-admin
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
 | `apps/web/scripts/register-discord-commands.mjs` | Slash registration |
+| `apps/web/scripts/discord-dm.mjs` | One-shot UTF-8 release DM (agent notify) |
 | `apps/web/src/lib/changelog/entries.ts` | Devblog |
 | `apps/web/src/lib/whats-new.ts` | One-time «Что нового» banner |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |

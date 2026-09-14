@@ -26,9 +26,25 @@ DM user **`1219803151180370021`** with this fixed style (Russian):
 • short bullet
 ```
 
-Use Discord API: open DM via `POST /users/@me/channels` with `recipient_id`, then `POST /channels/{id}/messages` with `content`.
+### How to send (UTF-8 — required)
 
-**Token:** read `DISCORD_BOT_TOKEN` from production env (SSH into the app host, e.g. `.env.local` under `APP_ROOT`) or set it ephemerally in the shell for one send. **Never** commit the token, paste it into chat/diffs/commits, or put it in this rule file.
+**Always** use `apps/web/scripts/discord-dm.mjs`. It posts JSON as UTF-8 (`Content-Type: application/json; charset=utf-8`) and refuses mangled `????` payloads.
+
+**Do not** paste Cyrillic into a PowerShell here-string and pipe it to `plink`/`curl` — Windows often replaces non-ASCII with `?` before the remote shell sees the text (that is what produced Discord `????`).
+
+Preferred (ASCII-safe from Windows):
+
+1. Write the Russian message to a UTF-8 file (e.g. `msg.txt`).
+2. Base64-encode those UTF-8 bytes in PowerShell, then run the helper on the host:
+
+```powershell
+$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Content -Raw -Encoding utf8 msg.txt)))
+plink … "cd `$APP_ROOT/apps/web && set -a && . ./.env.local && set +a && node scripts/discord-dm.mjs --to 1219803151180370021 --message-b64 $b64"
+```
+
+On a UTF-8 Linux shell you may use `--file ./msg.txt` or `--message '…'` instead of `--message-b64`.
+
+**Token:** `DISCORD_BOT_TOKEN` from production `.env.local` under `APP_ROOT` (script loads it when cwd is `apps/web`). **Never** commit the token, paste it into chat/diffs/commits, or put it in this rule file.
 
 ## 3. Mark & Bes
 

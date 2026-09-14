@@ -67,7 +67,7 @@ async function discordSend(userId: string, text: string): Promise<{ ok: boolean;
   if (!token) return { ok: false, error: "no_token" };
   const headers = {
     Authorization: `Bot ${token}`,
-    "Content-Type": "application/json",
+    "Content-Type": "application/json; charset=utf-8",
   };
   try {
     const dm = await fetch("https://discord.com/api/v10/users/@me/channels", {
