@@ -392,7 +392,8 @@ export async function fetchUnifiedSearch(
   opts?: { genre?: string | string[]; sort?: string; order?: string },
 ): Promise<AnicliReleaseCard[]> {
   try {
-    // Search the bridge's in-memory catalog (~8k titles), not live provider fan-out.
+    // Title search must hit /search/unified — /catalog/unified is browse-only and
+    // often returns [] for the same `q` (dead-AL recovery / related rails).
     const q = new URLSearchParams({
       q: query,
       page: "1",
@@ -405,7 +406,7 @@ export async function fetchUnifiedSearch(
     if (opts?.sort) q.set("sort", opts.sort);
     if (opts?.order) q.set("order", opts.order);
     const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(
-      `/catalog/unified?${q}`,
+      `/search/unified?${q}`,
       { revalidate: 60, timeoutMs: 4000 },
     );
     return (data.results || []).map(normalizeCard);

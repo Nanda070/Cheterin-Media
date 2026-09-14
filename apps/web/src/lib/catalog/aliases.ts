@@ -7,6 +7,9 @@
 export const CATALOG_SLUG_REDIRECTS: Record<string, string> = {
   // Incomplete Shikimori Shippuuden (stale ~58 eps) → AniLibria full series.
   "naruto-shippuuden-1735": "naruto-shippuuden-al413",
+  // Delisted AniLibria 10253 → Kodik/Shikimori 62078 (ongoing; ep list from Kodik).
+  "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-al10253":
+    "ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078",
 };
 
 /**

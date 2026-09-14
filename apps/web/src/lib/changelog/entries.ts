@@ -17,7 +17,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     title: "Онгоинги: серия не пропадает из селектора",
     items: [
       "Потолок серий для онгоингов: Shikimori aired + сразу следующая, если провайдер её уже отдал (без ghost planned cour)",
-      "Мёртвые ссылки AniLibria (`-al…`) восстанавливаются через Shikimori → Kodik, селектор и /watch показывают актуальные серии",
+      "Мёртвые ссылки AniLibria (`-al…`) восстанавливаются через unified search → Kodik; фикс `/search/unified` вместо пустого catalog browse",
     ],
   },
   {
