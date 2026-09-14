@@ -111,9 +111,8 @@ const loadAnime = cache(async function loadAnime(slug: string): Promise<{
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
     const episodeCount = selectableEpisodesTotal({
-      // Ongoing: Shikimori aired bounds the selector (ghost fix).
-      // Released: prefer AniLibria list / episodes_total — do not truncate to
-      // a stale Shikimori episodesAired (Shippuuden REST still reports 58).
+      // Selector = our player max (AL ordinals / declared), never Shikimori
+      // aired. Released: do not truncate to stale aired (Shippuuden: 58).
       shikimoriAired: shiki?.episodesAired,
       shikimoriTotal: shiki?.episodes,
       isOngoing:

@@ -217,7 +217,8 @@ export default async function WatchPage({
       ) {
         notFound();
       }
-      // Fail-open: Shikimori aired (or 0) — never hard-cap to URL episode alone.
+      // Fail-open: no player list yet — URL floor only; client resolve raises
+      // to Kodik/AL max (never inflate with Shikimori aired alone).
       const episodesTotal = selectableEpisodesTotal({
         shikimoriAired: shikiAired,
         shikimoriTotal: shikiTotal,
