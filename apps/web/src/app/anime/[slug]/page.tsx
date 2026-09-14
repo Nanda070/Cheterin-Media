@@ -16,7 +16,7 @@ import {
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
 import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog/aliases";
-import { recoverCanonicalSlugFromDeadAnilibria } from "@/lib/catalog/recover-anilibria";
+import { recoverCanonicalSlugFromDeadProvider } from "@/lib/catalog/recover-anilibria";
 import { selectableEpisodesTotal } from "@/lib/watch/sources";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
@@ -229,11 +229,12 @@ export default async function AnimePage({
   }
   const loaded = await loadAnime(slug);
   if (!loaded) {
-    // Dead AniLibria id in the URL — recover a live Kodik/Shikimori slug.
+    // Dead provider id in the URL — recover a live Kodik/Shikimori slug.
     const parsed = parseCatalogSlug(slug);
-    if (parsed?.source === "anilibria") {
-      const recovered = await recoverCanonicalSlugFromDeadAnilibria({
+    if (parsed && parsed.source !== "shikimori") {
+      const recovered = await recoverCanonicalSlugFromDeadProvider({
         titleHint: parsed.titleHint,
+        deadSlug: slug,
       });
       if (recovered && recovered.slug !== slug) {
         permanentRedirect(`/anime/${recovered.slug}`);

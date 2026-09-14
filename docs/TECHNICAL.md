@@ -336,7 +336,11 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 **Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.
 
-Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии. Для онгоингов допускается **только aired+1**, если провайдер реально перечислил этот ординал (или серия уже играет) — не весь planned cour. Мёртвые `-alNNNN` (AniLibria 404) → `recoverCanonicalSlugFromDeadAnilibria` через `/search/unified` (не browse `/catalog/unified`) → Kodik/`kd{shikiId}` + permanent redirect; точечные slug’и также в `CATALOG_SLUG_REDIRECTS`.
+Ghost episodes: селектор и next-ep опираются на Shikimori aired / `selectableEpisodesTotal`, чтобы не показывать planned cour size как реальные серии. Для онгоингов допускается **только aired+1**, если провайдер реально перечислил этот ординал (или серия уже играет) — не весь planned cour.
+
+**Мёртвый primary/secondary id** (`-alNNNN` 404, снятый Kodik и т.п.): `recoverCanonicalSlugFromDeadProvider` (`lib/catalog/recover-anilibria.ts`) через `/search/unified` (не browse `/catalog/unified`) → живой Kodik/`kd{shikiId}` + `permanentRedirect`. Подтверждённые ремапы дублировать в `CATALOG_SLUG_REDIRECTS` (+ при необходимости `next.config` redirects), чтобы холодные URL не зависели от поиска.
+
+**Потолок серий (инварианты):** никогда не задавать `episodesTotal = currentEpisode` как жёсткий cap, если Shikimori aired или другой провайдер уже перечислил больше. Клиент поднимает селектор через `mergeSelectableEpisodesTotal` (SSR floor + `episodes_available` из `/api/watch/resolve`), а не через `Math.min(ssrTotal, episodeLimit)`. Проверка: `npx tsx scripts/check-episode-ceiling.ts`.
 
 ---
 
@@ -356,7 +360,8 @@ Ghost episodes: селектор и next-ep опираются на Shikimori ai
 
 | Механизм | Назначение |
 |----------|------------|
-| `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413` |
+| `CATALOG_SLUG_REDIRECTS` | Постоянный redirect slug → канонический (anime + watch), напр. incomplete Shippuuden `…-1735` → `naruto-shippuuden-al413`; мёртвый AL `…-al10253` → `…-kd62078` |
+| `recoverCanonicalSlugFromDeadProvider` | Runtime fail-open: 404 primary/secondary → unified search / Shikimori→Kodik + redirect (см. §9) |
 | `SUPPRESSED_IDS` / `ID_CANONICAL` | Скрыть/перемапить битые Shikimori id (1735 → al413; Boruto 34566 → al3996) |
 | `filterSuppressedCatalogCards` | Убрать дубликаты Shippuuden (~58 eps) из snapshot/поиска, когда есть канонический AL |
 | `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto; Mushoku S1–S3 cours) для rails, если provider franchise неполный |

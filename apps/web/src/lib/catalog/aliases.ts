@@ -1,6 +1,10 @@
 /**
  * Catalog hygiene: slug redirects, suppressed duplicates, and mainline
  * franchise seeds. Prefer extending this map over one-off page hacks.
+ *
+ * When runtime recovery (`recoverCanonicalSlugFromDeadProvider`) finds a
+ * stable remap, add it here (and optionally `next.config` redirects) so
+ * cold URLs skip the search round-trip.
  */
 
 /** Exact slug → permanent destination (anime + watch). */

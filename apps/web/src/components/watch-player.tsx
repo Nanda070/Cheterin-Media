@@ -94,6 +94,7 @@ import {
 import { readRoomHostClaim, resolveClientIsHost } from "@/lib/room/host";
 import type { StreamProvider } from "@/lib/anicli/client";
 import {
+  mergeSelectableEpisodesTotal,
   mergeWatchSources,
   sameWatchSource,
   type WatchResolveQuery,
@@ -706,10 +707,15 @@ export function WatchPlayer({
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
     setSources(sourcesProp);
+    // Never Math.min(ssrTotal, limit) — dead-primary SSR often under-reports
+    // as the URL episode only; raise to Shikimori aired / proven ordinals.
     setEpisodesTotal(
-      episodeLimit && episodeLimit > 0
-        ? Math.min(episodesTotalProp, Math.max(episodeLimit, episode))
-        : episodesTotalProp,
+      mergeSelectableEpisodesTotal({
+        previous: episodesTotalProp,
+        episodeLimit,
+        playable: sourcesProp.length > 0,
+        requestedEpisode: episode,
+      }),
     );
     setActive(pickDefaultSource(sourcesProp, providerOrder));
     autoNextArmedRef.current = true;
@@ -866,22 +872,20 @@ export function WatchPlayer({
           return merged;
         });
       }
-      // Raise the selector for the playable URL episode. Never inflate from a
-      // provider's planned `episodes_total` (ghost 14/25). When Shikimori aired
-      // (`episodeLimit`) is known for an ongoing, use it as both floor and
-      // ceiling — SSR may have started at the current ep only (dead-AL fallback).
-      setEpisodesTotal((prev) => {
-        const playableBump = incoming.length > 0 ? episode : 0;
-        if (episodeLimit && episodeLimit > 0) {
-          const allowNext = playableBump === episodeLimit + 1;
-          const ceiling = allowNext ? episodeLimit + 1 : episodeLimit;
-          return Math.min(
-            Math.max(prev, playableBump, episodeLimit),
-            ceiling,
-          );
-        }
-        return Math.max(prev, playableBump);
-      });
+      // Raise from resolve ordinals / playable ep. Never keep SSR's
+      // current-episode-only floor when Kodik (etc.) listed more; still cap
+      // ongoings at Shikimori aired (+1 when proven) to avoid planned ghosts.
+      setEpisodesTotal((prev) =>
+        mergeSelectableEpisodesTotal({
+          previous: prev,
+          episodeLimit,
+          availableOrdinals: Array.isArray(data.episodes_available)
+            ? data.episodes_available
+            : [],
+          playable: incoming.length > 0,
+          requestedEpisode: episode,
+        }),
+      );
     };
 
     if (cachedResult) {

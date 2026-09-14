@@ -165,6 +165,8 @@ export function selectableEpisodesTotal(opts: {
       playableBump === aired + 1
         ? playableBump
         : Math.min(playableBump, ceiling);
+    // Never floor to the URL episode alone when Shikimori/provider already
+    // prove a higher ceiling (dead-primary SSR used to pass currentEp only).
     return Math.max(ceiling, bump);
   }
 
@@ -175,6 +177,46 @@ export function selectableEpisodesTotal(opts: {
   // Released: provider list + declared total + Shikimori completed size.
   // Ignore stale aired as an exclusive ceiling (Shippuuden: aired 58, eps 500).
   return Math.max(honestEpisodesTotal(opts), shikiTotal, playableBump);
+}
+
+/**
+ * Client/SSR merge for the episode selector after /api/watch/resolve.
+ * Prefer provider ordinals + Shikimori aired over an under-reported SSR total
+ * (e.g. dead AniLibria fallback that only knew the URL episode).
+ */
+export function mergeSelectableEpisodesTotal(opts: {
+  previous: number;
+  episodeLimit?: number | null;
+  availableOrdinals?: number[];
+  /** Provider planned size — used only for released titles. */
+  declared?: number | null;
+  playable: boolean;
+  requestedEpisode: number;
+}): number {
+  const limit = Number(opts.episodeLimit) || 0;
+  const ongoing = limit > 0;
+  const prev = Math.max(0, Number(opts.previous) || 0);
+  const computed = selectableEpisodesTotal({
+    shikimoriAired: ongoing ? limit : null,
+    isOngoing: ongoing,
+    // Keep prior UI total as a floor via declared only when not ongoing
+    // (ongoing ignores declared and uses aired + proven next).
+    declared: ongoing ? null : Math.max(prev, opts.declared || 0),
+    availableOrdinals: opts.availableOrdinals,
+    playable: opts.playable,
+    requestedEpisode: opts.requestedEpisode,
+  });
+  if (!ongoing) return Math.max(computed, prev);
+
+  // Preserve SSR-proven aired+1 when resolve ordinals are not in hand yet;
+  // never keep a previous value above aired+1 (planned-cour ghosts).
+  const allowNext =
+    computed >= limit + 1 ||
+    prev === limit + 1 ||
+    (opts.availableOrdinals || []).includes(limit + 1) ||
+    (opts.playable && opts.requestedEpisode === limit + 1);
+  const cap = allowNext ? limit + 1 : limit;
+  return Math.min(Math.max(computed, prev), cap);
 }
 
 function sourceKey(s: WatchSource) {

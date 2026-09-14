@@ -14,7 +14,7 @@ import {
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
 import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog/aliases";
-import { recoverCanonicalSlugFromDeadAnilibria } from "@/lib/catalog/recover-anilibria";
+import { recoverCanonicalSlugFromDeadProvider } from "@/lib/catalog/recover-anilibria";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAbSubjectId } from "@/lib/features/ab-subject";
 import { isFeatureEnabledForSubject } from "@/lib/features/flags";
@@ -193,8 +193,9 @@ export default async function WatchPage({
     if (!detail?.release) {
       // Delisted AniLibria id — redirect to Kodik/Shikimori so episode ceiling
       // and resolve use a live provider (ongoing ep lists stay accurate).
-      const recovered = await recoverCanonicalSlugFromDeadAnilibria({
+      const recovered = await recoverCanonicalSlugFromDeadProvider({
         titleHint: parsed.titleHint,
+        deadSlug: slug,
       });
       if (recovered && recovered.slug !== slug) {
         permanentRedirect(`/watch/${recovered.slug}/${episode}`);
@@ -216,15 +217,14 @@ export default async function WatchPage({
       ) {
         notFound();
       }
-      const episodesTotal = shiki
-        ? selectableEpisodesTotal({
-            shikimoriAired: shikiAired,
-            shikimoriTotal: shikiTotal,
-            isOngoing: Boolean(isOngoing),
-            playable: false,
-            requestedEpisode: episode,
-          })
-        : episode;
+      // Fail-open: Shikimori aired (or 0) — never hard-cap to URL episode alone.
+      const episodesTotal = selectableEpisodesTotal({
+        shikimoriAired: shikiAired,
+        shikimoriTotal: shikiTotal,
+        isOngoing: Boolean(isOngoing),
+        playable: false,
+        requestedEpisode: episode,
+      });
       return (
         <WatchShell
           shikimoriId={Number(shiki?.id) || 0}
@@ -232,7 +232,7 @@ export default async function WatchPage({
           title={shiki ? animeTitle(shiki) : hint}
           poster={shiki ? animePoster(shiki) : undefined}
           episode={episode}
-          episodesTotal={Math.max(episodesTotal, episode)}
+          episodesTotal={episodesTotal > 0 ? episodesTotal : Math.max(episode, 1)}
           episodeLimit={
             shiki
               ? shikimoriEpisodeLimit(shikiAired, {
@@ -359,21 +359,55 @@ export default async function WatchPage({
       fetchProviderLookup(parsed.source, parsed.id, parsed.titleHint),
     ]);
     if (!card) {
+      const recovered = await recoverCanonicalSlugFromDeadProvider({
+        titleHint: parsed.titleHint,
+        deadSlug: slug,
+      });
+      if (recovered && recovered.slug !== slug) {
+        permanentRedirect(`/watch/${recovered.slug}/${episode}`);
+      }
       const hint = (parsed.titleHint || "Аниме").trim();
+      const shiki = recovered?.shiki;
+      const shikiAired = shiki?.episodesAired || 0;
+      const shikiTotal = shiki?.episodes || 0;
+      const isOngoing =
+        shiki?.status === "ongoing" || shiki?.status === "airing";
+      const episodesTotal = selectableEpisodesTotal({
+        shikimoriAired: shikiAired,
+        shikimoriTotal: shikiTotal,
+        isOngoing: Boolean(isOngoing),
+        playable: false,
+        requestedEpisode: episode,
+      });
       return (
         <WatchShell
-          shikimoriId={Number(parsed.id) || 0}
+          shikimoriId={Number(shiki?.id) || Number(parsed.id) || 0}
           slug={slug}
-          title={hint}
+          title={shiki ? animeTitle(shiki) : hint}
+          poster={shiki ? animePoster(shiki) : undefined}
           episode={episode}
-          episodesTotal={episode}
+          episodesTotal={episodesTotal > 0 ? episodesTotal : Math.max(episode, 1)}
+          episodeLimit={
+            shiki
+              ? shikimoriEpisodeLimit(shikiAired, {
+                  isOngoing: Boolean(isOngoing),
+                  shikiTotal,
+                })
+              : undefined
+          }
           sources={[]}
           bridgeOk={bridgeOk}
           roomCode={roomCode}
           resolveQuery={{
-            title: hint,
+            title: shiki ? animeTitle(shiki) : hint,
+            titleEn: shiki?.name || hint,
             episode,
-            shikimoriId: /^\d+$/.test(parsed.id) ? parsed.id : undefined,
+            shikimoriId:
+              shiki?.id && /^\d+$/.test(String(shiki.id))
+                ? String(shiki.id)
+                : /^\d+$/.test(parsed.id)
+                  ? parsed.id
+                  : undefined,
           }}
           loggedIn={Boolean(user)}
           providerOrderV2={providerOrderV2}

@@ -56,20 +56,28 @@ function stubShikiFromCard(
   };
 }
 
-/**
- * AniLibria release ids can disappear (delisted / renumbered) while old
- * `-alNNNN` catalog URLs remain. Recover a playable canonical slug via local
- * unified search (preferred) or Shikimori title match → Kodik.
- */
-export async function recoverCanonicalSlugFromDeadAnilibria(opts: {
-  titleHint?: string | null;
-}): Promise<{
+export type DeadProviderRecovery = {
   slug: string;
   shiki: ShikimoriAnime;
-} | null> {
+};
+
+/**
+ * Primary (or secondary) release ids can disappear (delisted / renumbered)
+ * while old catalog URLs remain (`-alNNNN`, stale `-kd…`, etc.). Recover a
+ * playable canonical slug via local unified search or Shikimori → Kodik.
+ *
+ * Prefer adding a permanent entry to `CATALOG_SLUG_REDIRECTS` once a remap is
+ * confirmed so cold paths redirect without a search round-trip.
+ */
+export async function recoverCanonicalSlugFromDeadProvider(opts: {
+  titleHint?: string | null;
+  /** Current dead slug — never return it as a successful recovery. */
+  deadSlug?: string | null;
+}): Promise<DeadProviderRecovery | null> {
   const hint = opts.titleHint?.trim();
   if (!hint) return null;
   const needle = normalizeTitleKey(hint);
+  const dead = opts.deadSlug?.trim().toLowerCase() || null;
 
   // Local bridge search — fast, no Shikimori dependency.
   const unified = await fetchUnifiedSearch(hint, 8);
@@ -77,8 +85,9 @@ export async function recoverCanonicalSlugFromDeadAnilibria(opts: {
     .map((card) => ({ card, rank: scoreCardTitle(card, needle) }))
     .filter((row) => row.rank >= 2)
     .sort((a, b) => b.rank - a.rank);
-  const best = ranked[0]?.card;
-  if (best) {
+
+  for (const row of ranked) {
+    const best = row.card;
     const sid =
       best.shikimori_id != null && /^\d+$/.test(String(best.shikimori_id))
         ? String(best.shikimori_id)
@@ -86,7 +95,9 @@ export async function recoverCanonicalSlugFromDeadAnilibria(opts: {
     const shiki =
       (sid ? await fetchAnimeById(sid).catch(() => null) : null) ||
       stubShikiFromCard(best, hint);
-    return { slug: animeSlug(anicliToAnime(best)), shiki };
+    const slug = animeSlug(anicliToAnime(best));
+    if (dead && slug.toLowerCase() === dead) continue;
+    return { slug, shiki };
   }
 
   const shiki = await softFetchAnimeByTitles([hint]);
@@ -98,7 +109,20 @@ export async function recoverCanonicalSlugFromDeadAnilibria(opts: {
     animeTitle(shiki) || shiki.name,
   );
   if (card) {
-    return { slug: animeSlug(anicliToAnime(card)), shiki };
+    const slug = animeSlug(anicliToAnime(card));
+    if (!(dead && slug.toLowerCase() === dead)) {
+      return { slug, shiki };
+    }
   }
-  return { slug: animeSlug(shiki), shiki };
+  const slug = animeSlug(shiki);
+  if (dead && slug.toLowerCase() === dead) return null;
+  return { slug, shiki };
+}
+
+/** @deprecated Prefer recoverCanonicalSlugFromDeadProvider */
+export async function recoverCanonicalSlugFromDeadAnilibria(opts: {
+  titleHint?: string | null;
+  deadSlug?: string | null;
+}): Promise<DeadProviderRecovery | null> {
+  return recoverCanonicalSlugFromDeadProvider(opts);
 }

@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-14-dead-provider-harden",
+    date: "2026-09-14",
+    title: "Жёстче против мёртвых релизов провайдеров",
+    items: [
+      "Мёртвый AniLibria/Kodik id в URL → поиск и permanent redirect на живой slug (не только AL)",
+      "Селектор серий больше не залипает на номер из URL: поднимается по Shikimori aired и списку Kodik",
+      "Инварианты: `scripts/check-episode-ceiling.ts`",
+    ],
+  },
+  {
     id: "2026-09-14-ongoing-ep-ceiling",
     date: "2026-09-14",
     title: "Онгоинги: серия не пропадает из селектора",
