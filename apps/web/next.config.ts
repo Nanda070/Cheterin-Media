@@ -84,6 +84,28 @@ const nextConfig: NextConfig = {
           "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078/:episode",
         permanent: true,
       },
+      // Double-prefixed Alloha token hash (catalogCardId bug) → Kodik.
+      {
+        source:
+          "/anime/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-ahah4719bd8eca9c7ff3483c5847dd20df",
+        destination:
+          "/anime/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078",
+        permanent: true,
+      },
+      {
+        source:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-ahah4719bd8eca9c7ff3483c5847dd20df",
+        destination:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078/1",
+        permanent: true,
+      },
+      {
+        source:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-ahah4719bd8eca9c7ff3483c5847dd20df/:episode",
+        destination:
+          "/watch/ryoumin-0-nin-start-no-henkyou-ryoushu-sama-kd62078/:episode",
+        permanent: true,
+      },
     ];
   },
   async headers() {
