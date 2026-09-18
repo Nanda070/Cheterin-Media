@@ -10,18 +10,20 @@ ChetMedia ongoing work: improvements, bugfixes, and similar product changes.
 After **every** user-approved / completed task (approval of the work is go-ahead to ship — even if they did not say “push”):
 
 1. **Push** all relevant commits to GitHub (`git push` / `-u` as needed). Commit only when the user asked to commit; if approved work is still uncommitted, commit first then push.
-2. **Deploy** production:
+2. **Enable maintenance** on prod **before** pull/build/service stop — see **`maintenance-deploy.mdc`** (SQLite `site_maintenance`; preferred over admin API during deploys).
+3. **Deploy** production:
    - Host: `ubuntu@16.16.78.165`
    - Key: `C:\Users\adnan\Documents\Keys\chetmediaws.ppk` (PuTTY — use `plink` or convert for OpenSSH)
    - SSH in, `git pull` on the app root if needed, then run the project build/deploy script, e.g. `sudo bash …/deploy/oracle/build-web.sh` (resolve real `APP_ROOT`, often `/opt/chetmedia`).
 
 ```powershell
 plink -i "C:\Users\adnan\Documents\Keys\chetmediaws.ppk" ubuntu@16.16.78.165
-# then on server: cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
+# then on server: enable maintenance → cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
 ```
 
-3. After a successful deploy, run **`post-deploy-qa.mdc`** (live site checklist on https://chetmedia.com). Do not declare done until QA passes.
-4. Only after QA passes, follow **`post-update-notify.mdc`**: update Devblog + `whats-new.ts`, Discord-DM the primary user, then ask in chat about Mark & Bes.
+4. After a successful deploy, run **`post-deploy-qa.mdc`** (live site checklist on https://chetmedia.com). Do not declare done until QA passes.
+5. **Disable maintenance** only after QA is green (`maintenance-deploy.mdc`).
+6. Only after QA passes **and** maintenance is off, follow **`post-update-notify.mdc`** when the ship task asks for it: Devblog + `whats-new.ts`, Discord-DM the primary user, then ask in chat about Mark & Bes. Skip notify for ops-only / rules-only changes.
 
 ## Safety
 

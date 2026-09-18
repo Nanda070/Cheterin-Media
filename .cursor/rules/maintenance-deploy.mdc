@@ -1,0 +1,54 @@
+---
+description: Always enable/disable site_maintenance around production rebuilds
+alwaysApply: true
+---
+
+# Maintenance mode around production deploys
+
+**Ops procedure only.** Do not update Devblog / `whats-new.ts` or Discord-notify just because you toggled maintenance. Those steps stay under `post-update-notify.mdc` and run only when the ship task calls for them.
+
+## When
+
+On **every** production rebuild / deploy that takes the site offline or restarts services (`build-web.sh`, stop/start `chetmedia-web`, etc.):
+
+1. **Enable** maintenance **before** `git pull` / build / service stop (while the app can still serve the splash).
+2. Deploy + run **`post-deploy-qa.mdc`**.
+3. **Disable** maintenance only after the live site is healthy.
+
+## Preferred toggle (SSH → SQLite)
+
+No API cookies/tokens. DB path: `$APP_ROOT/apps/web/data/chetmedia.db` (typical `$APP_ROOT` = `/opt/chetmedia`).
+
+```bash
+DB="$APP_ROOT/apps/web/data/chetmedia.db"
+# Enable (before pull/build)
+sqlite3 "$DB" "INSERT INTO site_maintenance (id, enabled, message, updated_at, updated_by)
+  VALUES ('default', 1, 'Сайт обновляется. Зайдите чуть позже.', (CAST(strftime('%s','now') AS INTEGER) * 1000), 'deploy')
+  ON CONFLICT(id) DO UPDATE SET
+    enabled=1,
+    message=excluded.message,
+    updated_at=excluded.updated_at,
+    updated_by='deploy';"
+# Disable (after QA green)
+sqlite3 "$DB" "UPDATE site_maintenance SET enabled=0, updated_at=(CAST(strftime('%s','now') AS INTEGER)*1000), updated_by='deploy' WHERE id='default';"
+```
+
+From Windows via plink (resolve `APP_ROOT` on the host first):
+
+```powershell
+plink -i "C:\Users\adnan\Documents\Keys\chetmediaws.ppk" ubuntu@16.16.78.165 "APP_ROOT=/opt/chetmedia; sqlite3 \$APP_ROOT/apps/web/data/chetmedia.db \"UPDATE site_maintenance SET enabled=1, message='Сайт обновляется. Зайдите чуть позже.', updated_at=(CAST(strftime('%s','now') AS INTEGER)*1000), updated_by='deploy' WHERE id='default'; SELECT changes();\""
+```
+
+If `changes()` is `0`, run the `INSERT … ON CONFLICT` form above (row may be missing).
+
+## Alternatives (site must be up + admin session)
+
+- Admin UI: mega-ops → maintenance toggle (`admin-mega-panel`).
+- API: `POST /api/admin/mega` JSON `{ "action": "maintenance", "enabled": true|false, "message": "…" }` (admin auth required — do not put session cookies/secrets in rules or commits).
+
+Public read: `GET /api/public` → `{ maintenance, maintenanceMessage }`. Exempt paths while on: `/status`, `/admin`, auth/login/register/password-reset.
+
+## Safety
+
+- Never commit DB files, cookies, or `.env.local` secrets.
+- Leave maintenance **off** if you abort before taking the site down; if you leave it on after a failed deploy, fix/redeploy or disable once the site is usable again.

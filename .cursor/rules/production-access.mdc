@@ -17,6 +17,8 @@ Anime streaming/catalog site at **chetmedia.com**. Use these facts for server/op
 
 SSH for ad-hoc ops (settings, logs, one-off fixes) only when the user asks. After a **user-approved task**, also push+deploy per `post-approval-deploy.mdc` — that approval is explicit go-ahead to SSH for deploy.
 
+**Maintenance:** Before any production rebuild that takes the site offline, enable `site_maintenance`; disable after the site is healthy. Concrete SQLite/API steps: **`maintenance-deploy.mdc`**.
+
 ```powershell
 # Windows: PuTTY/plink (native .ppk)
 plink -i "C:\Users\adnan\Documents\Keys\chetmediaws.ppk" ubuntu@16.16.78.165
