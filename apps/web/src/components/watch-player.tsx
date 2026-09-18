@@ -24,6 +24,11 @@ import {
   takePendingResume,
   type ResumeOffer,
 } from "@/lib/watch/resume";
+import {
+  markInPlayerNextEpisodeNav,
+  takeRestoreFullscreenNav,
+  takeSkipResumeNav,
+} from "@/lib/watch/player-nav";
 import { diagnosePlayerEmpty } from "@/lib/player/diagnostics";
 import {
   getAutoSkipOpening,
@@ -73,6 +78,7 @@ import {
 import {
   applyNativeSubtitleTrack,
   armMediaGestureUnlock,
+  enterMediaFullscreen,
   listNativeSubtitleTracks,
   shouldPreferNativeHls,
   subscribeFullscreenChange,
@@ -1057,6 +1063,13 @@ export function WatchPlayer({
   }, []);
 
   useEffect(() => {
+    // In-player «Следующая серия» / auto-next: start fresh, no resume card.
+    if (takeSkipResumeNav()) {
+      holdForResumeRef.current = false;
+      setResumeOffer(null);
+      return;
+    }
+
     // Apply pending seek after «Продолжить» navigated to another episode.
     const pending = takePendingResume(shikimoriId);
     if (pending && pending.episode === episode && pending.seconds > 0) {
@@ -1135,6 +1148,50 @@ export function WatchPlayer({
     };
   }, [shikimoriId, episode, slug, roomCode]);
 
+  /** Re-enter fullscreen after next-episode remount when user was already fullscreen. */
+  useEffect(() => {
+    if (!takeRestoreFullscreenNav()) return;
+    let cancelled = false;
+    let armed = false;
+
+    const tryEnter = () => {
+      if (cancelled) return;
+      if (document.fullscreenElement) return;
+      void enterMediaFullscreen({
+        shell: shellRef.current,
+        video: videoRef.current,
+      });
+    };
+
+    const armGestureFallback = () => {
+      if (armed || cancelled) return;
+      armed = true;
+      const shell = shellRef.current;
+      const onGesture = () => {
+        tryEnter();
+        shell?.removeEventListener("pointerdown", onGesture);
+        window.removeEventListener("keydown", onGesture);
+      };
+      shell?.addEventListener("pointerdown", onGesture, { once: true });
+      window.addEventListener("keydown", onGesture, { once: true });
+    };
+
+    const t0 = window.setTimeout(tryEnter, 0);
+    const t1 = window.setTimeout(tryEnter, 400);
+    const t2 = window.setTimeout(() => {
+      tryEnter();
+      // Browsers often block FS without a fresh gesture after full navigation.
+      armGestureFallback();
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t0);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [slug, episode]);
+
   const saveProgress = useCallback(
     (seconds: number) => {
       const voice = preferredDubRef.current || getPlayerVoice() || undefined;
@@ -1167,10 +1224,11 @@ export function WatchPlayer({
 
   /** Full document navigation avoids App Router soft-nav races with empty SSR sources. */
   const goToEpisode = useCallback(
-    (target: number) => {
+    (target: number, opts?: { fromNextEpisode?: boolean }) => {
       if (!Number.isFinite(target) || target < 1) return;
       const total = episodesTotalRef.current;
       if (total > 0 && target > total) return;
+      if (opts?.fromNextEpisode) markInPlayerNextEpisodeNav();
       const room = roomCodeRef.current;
       const q = room ? `?room=${encodeURIComponent(room)}` : "";
       window.location.assign(`/watch/${slugRef.current}/${target}${q}`);
@@ -1346,7 +1404,7 @@ export function WatchPlayer({
 
   const skipEnding = useCallback(() => {
     if (episode < episodesTotal) {
-      goToEpisode(episode + 1);
+      goToEpisode(episode + 1, { fromNextEpisode: true });
       return;
     }
     const video = videoRef.current;
@@ -1879,6 +1937,7 @@ export function WatchPlayer({
           ep < total
         ) {
           autoSkipEdDoneRef.current = true;
+          markInPlayerNextEpisodeNav();
           const room = roomCodeRef.current;
           const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
           window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
@@ -1953,6 +2012,7 @@ export function WatchPlayer({
       const total = episodesTotalRef.current;
       if (!(ep < total)) return;
       autoNextArmedRef.current = false;
+      markInPlayerNextEpisodeNav();
       const room = roomCodeRef.current;
       const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
       window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
@@ -2049,6 +2109,7 @@ export function WatchPlayer({
         const ep = episodeRef.current;
         const total = episodesTotalRef.current;
         if (ep < total) {
+          markInPlayerNextEpisodeNav();
           const room = roomCodeRef.current;
           const q = room ? `?room=${encodeURIComponent(room)}` : "";
           window.location.assign(`/watch/${slugRef.current}/${ep + 1}${q}`);
@@ -2879,7 +2940,7 @@ export function WatchPlayer({
               type="button"
               className={`cm-chip ${spoilerSafe ? "opacity-40 blur-[2px]" : ""}`}
               title={spoilerSafe ? "Антиспойлер: превью следующей серии скрыто" : undefined}
-              onClick={() => goToEpisode(episode + 1)}
+              onClick={() => goToEpisode(episode + 1, { fromNextEpisode: true })}
             >
               {spoilerSafe ? "··· →" : `${episode + 1} →`}
             </button>
@@ -2888,7 +2949,7 @@ export function WatchPlayer({
             <button
               type="button"
               className="cm-chip cm-chip-accent"
-              onClick={() => goToEpisode(episode + 1)}
+              onClick={() => goToEpisode(episode + 1, { fromNextEpisode: true })}
             >
               След. через {nextCountdown}с
             </button>
@@ -3014,7 +3075,7 @@ export function WatchPlayer({
             className="cm-skip cm-skip-next"
             onClick={() => {
               autoNextArmedRef.current = false;
-              goToEpisode(episode + 1);
+              goToEpisode(episode + 1, { fromNextEpisode: true });
             }}
           >
             Следующая серия
@@ -3095,7 +3156,7 @@ export function WatchPlayer({
                 <button
                   type="button"
                   className="cm-skip-bar"
-                  onClick={() => goToEpisode(episode + 1)}
+                  onClick={() => goToEpisode(episode + 1, { fromNextEpisode: true })}
                   title={"Следующая серия (N)"}
                 >
                   Следующая серия

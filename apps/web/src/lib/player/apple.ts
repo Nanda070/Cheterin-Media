@@ -21,21 +21,16 @@ type WebkitVideo = HTMLVideoElement & {
   webkitDisplayingFullscreen?: boolean;
 };
 
-/** Enter/exit fullscreen with iOS webkitEnterFullscreen fallback (video only). */
-export async function toggleMediaFullscreen(opts: {
+/** Enter fullscreen with iOS webkitEnterFullscreen fallback (video only). */
+export async function enterMediaFullscreen(opts: {
   shell: HTMLElement | null;
   video: HTMLVideoElement | null;
-}): Promise<"entered" | "exited" | "noop"> {
+}): Promise<"entered" | "noop"> {
   const { shell, video } = opts;
   const v = video as WebkitVideo | null;
 
-  if (document.fullscreenElement) {
-    await document.exitFullscreen();
-    return "exited";
-  }
-  if (v?.webkitDisplayingFullscreen) {
-    v.webkitExitFullscreen?.();
-    return "exited";
+  if (document.fullscreenElement || v?.webkitDisplayingFullscreen) {
+    return "entered";
   }
 
   if (shell && typeof shell.requestFullscreen === "function") {
@@ -57,6 +52,26 @@ export async function toggleMediaFullscreen(opts: {
   }
 
   return "noop";
+}
+
+/** Enter/exit fullscreen with iOS webkitEnterFullscreen fallback (video only). */
+export async function toggleMediaFullscreen(opts: {
+  shell: HTMLElement | null;
+  video: HTMLVideoElement | null;
+}): Promise<"entered" | "exited" | "noop"> {
+  const { shell, video } = opts;
+  const v = video as WebkitVideo | null;
+
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return "exited";
+  }
+  if (v?.webkitDisplayingFullscreen) {
+    v.webkitExitFullscreen?.();
+    return "exited";
+  }
+
+  return enterMediaFullscreen({ shell, video });
 }
 
 /** Track standard + webkit fullscreen for UI chrome. */
