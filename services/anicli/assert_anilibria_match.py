@@ -302,6 +302,46 @@ def main() -> int:
     )
     check("prefer 1000-ep over 2-ep teaser", picked is long)
 
+    print("Mushoku Tensei III must not latch onto unrelated reincarnation / mushoku titles")
+    kizoku = _al(
+        main="Реинкарнация аристократа: Благословенный с рождения величайшей силой",
+        english="Kizoku Tensei: Megumareta Umare kara Saikyou no Chikara wo Eru",
+        type_value="TV",
+        year=2026,
+        episodes=12,
+    )
+    mushoku_no = _al(
+        main="Бесклассовый герой: Да мне всё равно не нужны эти ваши умения",
+        english="Mushoku no Eiyuu: Betsu ni Skill Nanka Iranakatta n da ga",
+        type_value="TV",
+        year=2025,
+        episodes=12,
+    )
+    mushoku_q = "Реинкарнация безработного [ТВ-3]"
+    mushoku_en = "Mushoku Tensei III: Isekai Ittara Honki Dasu"
+    check(
+        "kizoku rejected despite year=2026 TV bonuses",
+        _score(kizoku, mushoku_q, mushoku_en, kind="tv", year=2026, episode=1) < 0,
+    )
+    check(
+        "mushoku no eiyuu rejected for Mushoku Tensei query",
+        _score(mushoku_no, mushoku_q, mushoku_en, kind="tv", year=2025, episode=1)
+        < 0,
+    )
+    picked, sc = _pick(
+        [kizoku, mushoku_no],
+        mushoku_q,
+        mushoku_en,
+        kind="tv",
+        year=2026,
+        episode=1,
+    )
+    check(
+        "no AL hit when catalog lacks real Mushoku",
+        picked is None,
+        f"picked={picked and picked['name']['main']!r} sc={sc}",
+    )
+
     if failures:
         print(f"\n{len(failures)} failure(s)")
         return 1

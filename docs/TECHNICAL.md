@@ -332,6 +332,8 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 | `/release/{release_id}` | GET | Релиз AniLibria + эпизоды |
 | `/resolve` | GET | Стримы: AniLibria + параллельно Kodik/Collaps/Alloha |
 
+**AniLibria fuzzy match** (`fallbacks.anilibria_match_score`): title score must already be ≥ `MIN_TITLE_MATCH_SCORE` before year/kind/episode bonuses apply. Bonuses only rank among real title hits — they must not rescue a zero/weak title (e.g. «Реинкарнация безработного» → «Реинкарнация аристократа», «Mushoku Tensei» → «Mushoku no Eiyuu»). When AL has no real release, resolve falls through to Kodik/… without a false AL source. Asserts: `python assert_anilibria_match.py` in `services/anicli`.
+
 **Kodik coverage:** `unified_catalog.fetch_kodik_browse_cards` — year-sliced crawl (1980→now), classic seeds и Shikimori id seeds, лимит порядка десятков тысяч карточек. Расширяет долю тайтлов с Kodik в unified snapshot.
 
 **Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.

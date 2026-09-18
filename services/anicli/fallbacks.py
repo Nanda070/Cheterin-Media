@@ -570,6 +570,11 @@ def anilibria_match_score(
     score = best_title_score(titles, title, title_en)
     if score < 0:
         return score
+    # Year/kind/episode bonuses must not rescue a weak or zero title score
+    # (e.g. «Реинкарнация безработного» → «Реинкарнация аристократа» via year=2026,
+    # or «Mushoku Tensei» → «Mushoku no Eiyuu»). Title remains the gate.
+    if score < MIN_TITLE_MATCH_SCORE:
+        return -1
 
     expected = normalize_media_kind(kind)
     actual = normalize_media_kind(release_type_value(data))
