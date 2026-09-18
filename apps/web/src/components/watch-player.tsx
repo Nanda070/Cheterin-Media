@@ -589,11 +589,11 @@ export function WatchPlayer({
   const [cinemaMode, setCinemaMode] = useState(false);
   const [stampOpen, setStampOpen] = useState(false);
   const [stampPayload, setStampPayload] = useState<WatchStampPayload | null>(null);
-  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(getPlaybackRate);
   const [pipActive, setPipActive] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
   const cinemaModeRef = useRef(false);
-  const playbackRateRef = useRef<PlaybackRate>(1);
+  const playbackRateRef = useRef<PlaybackRate>(getPlaybackRate());
   const openWatchStampRef = useRef<(seconds?: number) => void>(() => undefined);
   const inviteCopyTimer = useRef<number | null>(null);
   const linkCopyTimer = useRef<number | null>(null);
@@ -612,15 +612,6 @@ export function WatchPlayer({
     if (roomCode) return;
     setCinemaMode(getCinemaModePref());
   }, [roomCode]);
-
-  // Local playback speed (never synced to rooms).
-  useEffect(() => {
-    const rate = getPlaybackRate();
-    setPlaybackRate(rate);
-    playbackRateRef.current = rate;
-    const video = videoRef.current;
-    if (video) video.playbackRate = rate;
-  }, []);
 
   // Subtitle prefs (local only).
   useEffect(() => {
@@ -1782,6 +1773,10 @@ export function WatchPlayer({
       if (!userPausedRef.current && !video.ended) setBuffering(true);
     };
     const onPlaying = () => {
+      // HLS / src attach often resets rate to 1; keep saved preference applied.
+      if (video.playbackRate !== playbackRateRef.current) {
+        video.playbackRate = playbackRateRef.current;
+      }
       setPaused(false);
       setBuffering(false);
     };
@@ -2094,6 +2089,8 @@ export function WatchPlayer({
     }, 20000);
 
     const tryPlay = () => {
+      // Re-apply after media attach — browsers reset playbackRate when src/HLS loads.
+      video.playbackRate = playbackRateRef.current;
       const resume = seekResumeRef.current;
       const deep = deepLinkSeekRef.current;
       if (typeof deep === "number" && deep > 0) {
