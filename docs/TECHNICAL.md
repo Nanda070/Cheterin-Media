@@ -373,7 +373,9 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 ### 10.2 Плеер
 
 - `watch-player.tsx` + hls.js; качества, озвучки, PiP, скорость, субтитры, Chromecast/AirPlay (best-effort), hotkeys, custom keybinds.
+- Playback rate из prefs переприменяется на `playing` / после attach HLS (иначе сброс на 1× при смене серии).
 - Auto-failover источника, skip ED, data saver, subtitle offset, franchise voice memory, double-tap seek.
+- Skip: оверлей OP и кнопка в control bar — оба только в диапазоне OP (`showOp`); в конце серии — «Следующая серия» при `episode < total` (автопереход через ~4.5с сохранён).
 - Skip marks + **OP/ED markers** на таймлайне; community votes → promote.
 - Bookmarks с заметкой (`episode_bookmarks`), `?t=` seek, why-match, bad-episode marks, rebuffer stats.
 - Cinema Mode; feature flag `new_player_ui` (A/B порядок провайдеров).
