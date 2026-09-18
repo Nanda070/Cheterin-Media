@@ -544,6 +544,8 @@ export function WatchPlayer({
   const epMenuRef = useRef<HTMLDivElement | null>(null);
   const [showOp, setShowOp] = useState(false);
   const [showEd, setShowEd] = useState(false);
+  /** End-of-episode card with optional «Следующая серия» (auto-next still runs). */
+  const [showEndedCard, setShowEndedCard] = useState(false);
   const [crowdOpeningEnd, setCrowdOpeningEnd] = useState<number | null>(null);
   const [crowdEndingStart, setCrowdEndingStart] = useState<number | null>(null);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
@@ -725,6 +727,7 @@ export function WatchPlayer({
     autoSkipDoneRef.current = false;
     autoSkipEdDoneRef.current = false;
     setNextCountdown(null);
+    setShowEndedCard(false);
     const deep = parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
@@ -1747,6 +1750,7 @@ export function WatchPlayer({
     setBuffering(true);
     setShowOp(false);
     setShowEd(false);
+    setShowEndedCard(false);
     setSubtitleTracks([]);
     setSubtitleTrack(-1);
 
@@ -1940,6 +1944,7 @@ export function WatchPlayer({
       const endedAt = Math.floor(video.duration || video.currentTime || 0);
       saveProgressRef.current(endedAt);
       openWatchStampRef.current(endedAt);
+      setShowEndedCard(true);
       // Delay auto-next so stamp can be shared; still arm next after a beat.
       window.setTimeout(() => goNextEpisode(), 4500);
     };
@@ -2980,6 +2985,18 @@ export function WatchPlayer({
             {episode < episodesTotal ? "Следующая серия" : "К концу"}
           </button>
         ) : null}
+        {!iframeMode && showEndedCard && episode < episodesTotal ? (
+          <button
+            type="button"
+            className="cm-skip cm-skip-next"
+            onClick={() => {
+              autoNextArmedRef.current = false;
+              goToEpisode(episode + 1);
+            }}
+          >
+            Следующая серия
+          </button>
+        ) : null}
 
         {resumeOffer ? (
           <ResumeWatchPrompt
@@ -3040,7 +3057,8 @@ export function WatchPlayer({
             </div>
 
             <div className="cm-bar-right">
-              {hasOpeningMeta ? (
+              {/* Same seek as overlay; only while in OP range — do not linger past OP. */}
+              {showOp ? (
                 <button
                   type="button"
                   className="cm-skip-bar"

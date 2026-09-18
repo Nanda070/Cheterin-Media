@@ -1568,6 +1568,21 @@ a {
 .cm-skip-ed {
   bottom: 88px;
 }
+.cm-skip-next {
+  bottom: 88px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  background: color-mix(in oklab, var(--accent) 32%, #0a0a0ae6);
+  box-shadow: 0 6px 28px #00000080;
+  font-size: 0.9375rem;
+  padding: 0.7rem 1.25rem;
+}
+.cm-skip-next:hover {
+  background: color-mix(in oklab, var(--accent) 45%, #0a0a0aee);
+  transform: translateX(-50%) translateY(-1px);
+}
 .cm-skip-bar {
   flex-shrink: 0;
   border-radius: 8px;
