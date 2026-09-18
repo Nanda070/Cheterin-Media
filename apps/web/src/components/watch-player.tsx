@@ -406,6 +406,24 @@ function inOpeningRange(
   return t >= start && t < metaStop - 1;
 }
 
+/** How many seconds before the end «Следующая серия» appears in the control bar. */
+function nextEpisodeLeadSeconds(duration: number): number {
+  if (!(duration > 0) || !Number.isFinite(duration)) return 0;
+  const sevenMin = 7 * 60;
+  if (duration >= 10 * 60) return sevenMin;
+  // Short episodes: last ~25% or last 2 min (still visible before credits).
+  return Math.min(2 * 60, Math.max(duration * 0.25, 45));
+}
+
+function shouldShowNextEpisodeControl(
+  currentTime: number,
+  duration: number,
+  hasNext: boolean,
+): boolean {
+  if (!hasNext || !(duration > 0) || !Number.isFinite(currentTime)) return false;
+  return currentTime >= duration - nextEpisodeLeadSeconds(duration);
+}
+
 const ROOM_DRIFT_SEC = 2.5;
 
 type SubtitleTrackOption = { id: number; label: string };
@@ -2659,6 +2677,11 @@ export function WatchPlayer({
 
   const progressPct = duration > 0 ? (current / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (buffered / duration) * 100 : 0;
+  const showNextInBar = shouldShowNextEpisodeControl(
+    current,
+    duration,
+    episode < episodesTotal,
+  );
   const hasSource = Boolean(source?.hlsUrl);
   const providerName = source ? PROVIDER_LABEL[source.provider] || source.provider : "";
   const roomQuery = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
@@ -3065,6 +3088,18 @@ export function WatchPlayer({
                   onClick={skipOpening}
                   title={"Пропустить Опенинг (S)"}
                 >{"Пропустить Опенинг"}</button>
+              ) : null}
+
+              {/* Early next-ep (~7 min left); left of volume. Hidden when no next ep. */}
+              {showNextInBar ? (
+                <button
+                  type="button"
+                  className="cm-skip-bar"
+                  onClick={() => goToEpisode(episode + 1)}
+                  title={"Следующая серия (N)"}
+                >
+                  Следующая серия
+                </button>
               ) : null}
 
               <div className="cm-vol">
