@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-18-player-resolve-pack",
-  title: "Что нового · 18.09",
-  publishedAt: "2026-09-18",
+  id: "2026-09-20-stream-notify-banner",
+  title: "Что нового · 20.09",
+  publishedAt: "2026-09-20",
   items: [
-    "Скорость плеера и пропуск опенинга снова работают как надо",
-    "В конце серии — «Следующая серия»; AniLibria не цепляет чужой тайтл",
+    "Оповещения о стримах: общий баннер для всех LIVE",
+    "Картинка одна и та же у каждого стримера в Discord",
   ],
 };
 

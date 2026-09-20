@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-20-stream-notify-banner",
+    date: "2026-09-20",
+    title: "Общий баннер для оповещений о стримах",
+    items: [
+      "Единый промо-баннер VAL QAUYM для всех LIVE-оповещений (Discord)",
+      "Картинка отдаётся с chetmedia.com/branding/stream-notify-banner.jpg",
+    ],
+  },
+  {
     id: "2026-09-18-player-resolve-pack",
     date: "2026-09-18",
     title: "Плеер и resolve: скорость, OP/ED, следующая серия, AniLibria",
