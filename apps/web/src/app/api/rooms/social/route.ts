@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
   roomQueue,
@@ -18,7 +18,9 @@ async function getRoom(code: string) {
 
 /** Room social extras: vote queue, roles, highlight, catch-up, timecode chat. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   let body: {
     code?: string;
     action?: string;

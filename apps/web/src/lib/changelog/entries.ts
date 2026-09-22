@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-auth-mutable-policy",
+    date: "2026-09-22",
+    title: "Impersonation: мутации от имени жертвы закрыты",
+    items: [
+      "Общий guard requireMutableUser: при просмотре «глазами юзера» запись запрещена (403)",
+      "Закрыты progress, комментарии, списки, комнаты, друзья/фоллоу, рейтинги",
+      "Чтение (GET) под impersonation по-прежнему работает",
+    ],
+  },
+  {
     id: "2026-09-22-auth-hotfixes-b1-b4",
     date: "2026-09-22",
     title: "Auth hotfix: Discord state, Telegram, сессии, OTP",

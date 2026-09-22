@@ -1,6 +1,10 @@
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import {
+  getCurrentUser,
+  getMutableUserOrGuest,
+  requireMutableUser,
+} from "@/lib/auth/session";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { episodeProgress, userLists, users } from "@/lib/db/schema";
@@ -110,7 +114,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user) return NextResponse.json({ ok: true, guest: true });
 
   const body = (await req.json()) as {
@@ -190,8 +196,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
   if (!shikimoriId || !Number.isFinite(shikimoriId)) {

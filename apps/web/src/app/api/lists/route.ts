@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { userLists } from "@/lib/db/schema";
 import { syncListEntryToShikimori, removeListEntryFromShikimori } from "@/lib/shikimori/lists-sync";
@@ -28,8 +28,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await req.json()) as {
     shikimoriId: number;
@@ -140,8 +141,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
   if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
 

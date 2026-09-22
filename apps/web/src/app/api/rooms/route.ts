@@ -1,6 +1,6 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { recordPartyHistory } from "@/lib/party/history";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, roomQueue, roomReactions, rooms } from "@/lib/db/schema";
@@ -26,7 +26,9 @@ function isRoomHost(
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const body = (await req.json()) as {
     slug: string;
     title: string;
@@ -140,6 +142,9 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const body = (await req.json()) as {
     code: string;
     action?: string;
@@ -165,7 +170,6 @@ export async function PATCH(req: Request) {
   const room = db.select().from(rooms).where(eq(rooms.code, code)).get();
   if (!room) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const user = await getCurrentUser();
   const now = new Date();
   const action = (body.action || "").trim();
 

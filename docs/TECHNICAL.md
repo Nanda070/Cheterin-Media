@@ -549,6 +549,12 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
 - Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`.
 - Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
+- **Auth policy** (`lib/auth/session.ts`):
+  - `getCurrentUser` — effective user (с overlay impersonation); `getActorUser` — реальная cookie-сессия.
+  - `requireUser` / `requireMutableUser` — gate для API: auth → 401; impersonation на mutate → `403 forbidden_impersonation`.
+  - `getMutableUserOrGuest` — гости OK, impersonation → 403 (progress POST, rooms).
+  - `requireActorAdmin` / `requireActorModerator` — admin API по реальному актору (без overlay).
+  - High-traffic mute: progress, comments, lists (+ shikimori/prefs), rooms (+ social/mute/invite), friends, follows, ratings.
 - Guest progress merge после логина.
 
 ---

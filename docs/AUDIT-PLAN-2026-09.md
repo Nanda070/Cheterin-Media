@@ -65,7 +65,7 @@ Status legend:
 
 | #   | Item                                             | Status                       | Notes / files                                                                                                                                             |
 | --- | ------------------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| —   | Search: е/ё + digits↔words                       | **Верно / дыра**             | `normalizeTitleKey` in `apps/web/src/lib/search/rank.ts` does not fold `е↔ё`; no «десять↔10». Fuzzy aliases exist (`fuzzy.ts`) but are not the same.      |
+| —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 done (local):** `normalizeTitleKey` folds `ё→е` + RU 0–99 words→digits («десять»≡«10»). Check: `apps/web/scripts/check-search-normalize.ts`.      |
 | 1   | Discord OAuth without CSRF `state`               | **Верно / дыра**             | `api/auth/discord/route.ts` — no `state`; callback does not check cookie. Shikimori already has state.                                                    |
 | 2   | Impersonation can mutate as victim               | **Частично**                 | A1: `requireMutableUser` + high-traffic sweep (progress/comments/lists/rooms/friends/ratings). Spot `if` still on some settings/imports; full mute = further sweep. |
 | 3   | HLS proxy weak allowlist / relay                 | **Верно / дыра** (softened)  | `api/proxy/hls/route.ts`: `endsWith`/`includes`; no DNS-rebinding/private-IP; no quota/size/concurrency. Timeouts + ad-filter exist.                      |
@@ -81,7 +81,7 @@ Status legend:
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
 | 14  | `lastSeenAt` every request                       | **Верно / дыра**             | `getActorUser` writes every time (`session.ts`).                                                                                                          |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
-| 16  | Progress/comments bounds                         | **Частично**                 | Basic checks; no hard bounds (`episode>=1`, `seconds>=0`, clamp). Comments POST lacks impersonation guard.                                                |
+| 16  | Progress/comments bounds                         | **Частично**                 | Basic checks; no hard bounds (`episode>=1`, `seconds>=0`, clamp). Impersonation on comments POST closed via A1; bounds → B7.                                |
 | 17  | Production lint ~93 errors                       | **Идея / бэклог**            | Tech debt, not a security hole. Fix in waves; do not block hotfixes.                                                                                      |
 | 18  | Build fails on `/clubs` (Windows better-sqlite3) | **SKIP / неактуально**       | Local Windows ABI/antivirus. Prod Ubuntu builds fine.                                                                                                     |
 | 19  | Deprecated middleware → proxy                    | **Идея / бэклог**            | `middleware.ts` is sticky A/B cookie only. Not security-urgent.                                                                                           |
@@ -251,12 +251,13 @@ Do **not** prioritize these now:
 
 
 
-### A4. Shared search normalize (`normalizeTitleKey`) *(бывш. W4.1 — каркас поиска)*
+### A4. Shared search normalize (`normalizeTitleKey`) *(бывш. W4.1 — каркас поиска)* — **DONE (local)**
 
 - **Goal:** В `normalizeTitleKey` (query + titles): `ё→е`; expand «10»↔«десять» (RU 0–99 или частый словарь).
 - **Why:** Один нормализатор → все search surfaces (API/UI/rank/fuzzy) выигрывают сразу.
 - **Files:** `lib/search/rank.ts`, `fuzzy.ts`, search API/UI.
 - **Acceptance:** «тетради смерти» / «Тетрадь смерти» / «10» vs «десять» находят одно и то же где релевантно.
+- **Shipped:** `normalizeTitleKey` folds `ё→е` and canonicalizes RU cardinals 0–99 to digits (compounds like «двадцать пять»→`25`). Both query and titles go through the same key → «10»≡«десять», «чёрный»≡«черный». Invariants: `npx tsx scripts/check-search-normalize.ts`. Stemming (тетрадь/тетради) is out of scope.
 - **Effort:** M  
 - **Deps:** none (не блокирует security; можно // с A1–A3 после Phase B hotfix’ов или параллельно).  
 - **Разблокирует:** е/ё и digits↔words на всём поиске; дальнейшие alias/FTS без дублирования нормализации.  

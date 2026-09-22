@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { rooms } from "@/lib/db/schema";
 import { clientIpFromHeaders } from "@/lib/http/rate-limit";
@@ -13,7 +13,9 @@ import {
 
 /** Host creates a short-lived guest invite code. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   let body: { roomCode?: string; hostName?: string; maxUses?: number };
   try {
     body = (await req.json()) as typeof body;

@@ -1,6 +1,7 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { cache } from "react";
 import { IMPERSONATE_COOKIE } from "@/lib/auth/impersonation";
 import { notifyNewDeviceLogin } from "@/lib/auth/login-alerts";
@@ -226,6 +227,53 @@ export function assertNotImpersonating(user: AuthUser | null | undefined): boole
   return !user?.impersonating;
 }
 
+export type AuthGateOk<T> = { ok: true; user: T };
+export type AuthGateFail = { ok: false; response: NextResponse };
+export type AuthGate<T> = AuthGateOk<T> | AuthGateFail;
+
+function authRequiredResponse() {
+  return NextResponse.json({ error: "auth_required" }, { status: 401 });
+}
+
+function forbiddenImpersonationResponse() {
+  return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
+}
+
+/**
+ * Authenticated effective user (reads OK while impersonating).
+ * Route handlers: `const gate = await requireUser(); if (!gate.ok) return gate.response;`
+ */
+export async function requireUser(): Promise<AuthGate<AuthUser>> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, response: authRequiredResponse() };
+  return { ok: true, user };
+}
+
+/**
+ * Authenticated user allowed to mutate. Blocks read-only impersonation (403).
+ * Prefer this on POST/PATCH/PUT/DELETE that write as the effective account.
+ */
+export async function requireMutableUser(): Promise<AuthGate<AuthUser>> {
+  const gate = await requireUser();
+  if (!gate.ok) return gate;
+  if (gate.user.impersonating) {
+    return { ok: false, response: forbiddenImpersonationResponse() };
+  }
+  return gate;
+}
+
+/**
+ * Guest-tolerant mutable gate: null user OK, impersonating → 403.
+ * Use when guests may act but admins must not mutate as the victim.
+ */
+export async function getMutableUserOrGuest(): Promise<AuthGate<AuthUser | null>> {
+  const user = await getCurrentUser();
+  if (user?.impersonating) {
+    return { ok: false, response: forbiddenImpersonationResponse() };
+  }
+  return { ok: true, user };
+}
+
 /** Redirects to login (or home if signed in but not admin). Uses real actor. */
 export async function requireAdmin(): Promise<AuthUser> {
   const user = await getActorUser();
@@ -240,6 +288,29 @@ export async function requireAdminOrModerator(): Promise<AuthUser> {
   if (!user) redirect("/login?next=/admin");
   if (!user.canModerate) redirect("/");
   return user;
+}
+
+/**
+ * Real cookie session admin for API/admin mutations (ignores impersonation overlay).
+ * Prefer over `getCurrentUser` + `!impersonating` on admin write paths.
+ */
+export async function requireActorAdmin(): Promise<AuthGate<AuthUser>> {
+  const user = await getActorUser();
+  if (!user) return { ok: false, response: authRequiredResponse() };
+  if (!user.isAdmin) {
+    return { ok: false, response: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+  }
+  return { ok: true, user };
+}
+
+/** Real actor who can moderate (admin or moderator). */
+export async function requireActorModerator(): Promise<AuthGate<AuthUser>> {
+  const user = await getActorUser();
+  if (!user) return { ok: false, response: authRequiredResponse() };
+  if (!user.canModerate) {
+    return { ok: false, response: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+  }
+  return { ok: true, user };
 }
 
 export type PublicUser = {
