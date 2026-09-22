@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-health-extensions",
+    date: "2026-09-22",
+    title: "Health: SQLite + Discord/TG probes",
+    items: [
+      "Админ health и /status проверяют, что SQLite открывается, и показывают размер БД на диске",
+      "Discord и Telegram: только факт «токен задан» — без вызовов Bot API и без утечки секретов",
+    ],
+  },
+  {
     id: "2026-09-22-ci-linux",
     date: "2026-09-22",
     title: "CI: Linux lint / tsc / build",

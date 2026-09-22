@@ -100,6 +100,8 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 22, soft ESLint (`continue-on-error`), `tsc --noEmit`, `next build` (без Playwright). Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`.
+
 ---
 
 ## 4. Архитектура и поток запросов
@@ -136,7 +138,7 @@ AWS VM 16.16.78.165
 8. SEO crawl: `apps/web/src/app/robots.ts` → `/robots.txt` (disallow `/admin`, `/api/`, `/settings`); `sitemap.ts` → `/sitemap.xml` (+ чанки `/sitemap/[id].xml` из `catalog_snapshot.json`, лимит 10k URL/чанк).
 9. SEO metadata (C3): root `metadataBase` из `SITE_URL` / `NEXT_PUBLIC_SITE_URL` (`getSiteOrigin`); anime/watch — `alternates.canonical`, Open Graph, Twitter `summary_large_image`; JSON-LD `TVSeries` на `/anime/[slug]`, `VideoObject` на `/watch/...` (`lib/seo/*`).
 
-Фоновые задачи: `chetmedia-jobs.timer` каждые ~10 минут дергает защищённый `/api/jobs/cron` с `Authorization: Bearer $CRON_SECRET`.
+Фоновые задачи: `chetmedia-jobs.timer` каждые ~10 минут дергает защищённый `/api/jobs/cron` с `Authorization: Bearer $CRON_SECRET`. В 04:00 MSK дополнительно: `db_vacuum`, `shikimori_daily_sync`, `cleanup_expired`.
 
 ---
 
@@ -543,6 +545,17 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild. `build-web.sh` чистит `.next/cache` перед сборкой.
 
+**Политика очистки (C5):**
+
+| Что | Когда | Как |
+|-----|-------|-----|
+| Expired `sessions`, OTP, password/email reset, TOTP/TG 2FA challenges, TG link codes | Ежедневно ~04:00 MSK | job `cleanup_expired` из `/api/jobs/cron` (`lib/jobs/cleanup-expired.ts`) |
+| OTP rows | Также on-read per-email | `email-otp.ts` (локально) |
+| `.next/cache` / `fetch-cache` | Перед каждым prod rebuild | `deploy/oracle/build-web.sh` (`rm -rf …/.next/cache`); вручную — только при остановленном `chetmedia-web` |
+| `db_vacuum` | Тот же 04:00 MSK window | отдельный job рядом с cleanup |
+
+Не удалять `.next/cache` на живом процессе — риск частичных ответов / битых chunk’ов.
+
 ---
 
 ## 13. Auth и роли
@@ -562,9 +575,14 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
   - `getCurrentUser` — effective user (с overlay impersonation); `getActorUser` — реальная cookie-сессия.
   - `getActorUser` обновляет `sessions.last_seen_at` **не чаще чем раз в 10 мин** на сессию (throttle; раньше — на каждый запрос).
   - `requireUser` / `requireMutableUser` — gate для API: auth → 401; impersonation на mutate → `403 forbidden_impersonation`.
-  - `getMutableUserOrGuest` — гости OK, impersonation → 403 (progress POST, rooms).
+  - `getMutableUserOrGuest` — гости OK, impersonation → 403 (progress POST, rooms, vibe, title reports, mega, drop lobby).
   - `requireActorAdmin` / `requireActorModerator` — admin API по реальному актору (без overlay).
-  - High-traffic mute: progress, comments, lists (+ shikimori/prefs), rooms (+ social/mute/invite), friends, follows, ratings.
+  - User-mutate mute (read-only impersonation): progress, comments, lists (+ imports/shikimori/prefs), ratings (+ CSV), rooms (+ social/mute/invite), friends, follows, settings/*, profile banner/avatar, reactions, bookmarks, categories, skip-marks, notifications, search history, reports, account delete, guest merge, support tickets, mega, vibe, challenge, drop lobby.
+  - **Intentional exceptions (no victim mute / not effective-user writes):**
+    - `/api/admin/*` — real actor (`requireActorAdmin` / spot `getActorUser` / `!impersonating`); not victim identity.
+    - Mod threads (`/api/threads*`) + curated collections / drop schedule — staff `canModerate`/`isAdmin` on effective user (non-staff victim → 403; prefer migrate to `requireActorModerator` later).
+    - Anonymous public: `legal/dmca`, `drops/.../join` (no account write).
+    - System: `jobs/cron`, `telegram/webhook`, auth OTP send/verify.
 - Guest progress merge после логина.
 - **Admin audit** (`writeAdminAudit` → `admin_audit_log`): impersonate, mega/maintenance, tickets/DMCA, matching, disk purge, **+** ban/unban, role change, admin password reset (`/api/admin/users`), **db_restore** (после swap файла БД).
 - **Zod validation** (`lib/validation/*`, dep `zod`):

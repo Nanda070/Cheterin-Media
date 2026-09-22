@@ -9,6 +9,7 @@ const VALID_TYPES = new Set<JobType>([
   "notify_new_episodes",
   "db_vacuum",
   "notify_digest",
+  "cleanup_expired",
 ]);
 
 async function requireAdmin() {

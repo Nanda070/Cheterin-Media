@@ -22,7 +22,8 @@ export type JobType =
   | "shikimori_daily_sync"
   | "sample_room_online"
   | "abandoned_title_reminders"
-  | "tg_channel_digest";
+  | "tg_channel_digest"
+  | "cleanup_expired";
 
 const MAX_ATTEMPTS = 3;
 
@@ -212,6 +213,11 @@ async function runJob(type: string): Promise<void> {
       "Онгоинги ChetMedia:\n" +
       top.map((c, i) => `${i + 1}. ${c.title || c.title_en || c.slug}`).join("\n");
     await sendTelegramMessage(channel, text);
+    return;
+  }
+  if (type === "cleanup_expired") {
+    const { cleanupExpiredAuthRows } = await import("@/lib/jobs/cleanup-expired");
+    cleanupExpiredAuthRows();
     return;
   }
   throw new Error(`unknown_job:${type}`);

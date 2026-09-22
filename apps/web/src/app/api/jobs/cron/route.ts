@@ -23,6 +23,7 @@ export async function GET(req: Request) {
   if (hour === 4) {
     enqueueJob("db_vacuum");
     enqueueJob("shikimori_daily_sync");
+    enqueueJob("cleanup_expired");
   }
   const result = await processJobQueue(3);
   return NextResponse.json({ ok: true, ...result });
