@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createSession, getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
+import { DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
 import { absoluteUrl, getDiscordRedirectUri } from "@/lib/site-url";
 
 function redirectTo(path: string) {
@@ -11,12 +13,22 @@ function redirectTo(path: string) {
 }
 
 export async function GET(req: Request) {
-  const code = new URL(req.url).searchParams.get("code");
+  const url = new URL(req.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
   const redirectUri = getDiscordRedirectUri();
 
-  if (!code || !clientId || !clientSecret) {
+  const cookieStore = await cookies();
+  const expected = cookieStore.get(DISCORD_OAUTH_STATE_COOKIE)?.value;
+  cookieStore.delete(DISCORD_OAUTH_STATE_COOKIE);
+
+  if (!code || !state || !expected || state !== expected) {
+    return redirectTo("/login?error=discord_state");
+  }
+
+  if (!clientId || !clientSecret) {
     return redirectTo("/login?error=discord");
   }
 

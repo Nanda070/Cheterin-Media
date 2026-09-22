@@ -272,8 +272,9 @@ export function checkRegistrationOtp(rawEmail: string, rawCode: string): OtpCons
     return { ok: false, error: "Слишком много попыток. Запроси новый код." };
   }
 
+  // Preview only — do not burn attempts (consumeRegistrationOtp does that on register).
   if (hashOtpCode(email, code) !== row.codeHash) {
-    return failAttempt(row);
+    return { ok: false, error: "Неверный код" };
   }
 
   return { ok: true };

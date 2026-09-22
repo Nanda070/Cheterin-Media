@@ -103,6 +103,13 @@ export default function CookiesPolicyPage() {
                     </tr>
                     <tr>
                       <td className="px-3 py-2.5 font-mono text-xs text-white">
+                        chetmedia_discord_oauth_state
+                      </td>
+                      <td className="px-3 py-2.5">CSRF/state для OAuth Discord</td>
+                      <td className="px-3 py-2.5">Короткий</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2.5 font-mono text-xs text-white">
                         chetmedia_impersonate_ro
                       </td>
                       <td className="px-3 py-2.5">Только админ: read-only просмотр «глазами юзера»</td>

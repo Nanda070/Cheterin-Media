@@ -15,6 +15,10 @@
 
 | Id | Item | Status |
 | --- | --- | --- |
+| B1 | Discord OAuth CSRF `state` | **DONE** (2026-09-22, local) |
+| B2 | Telegram webhook fail-closed (prod) | **DONE** (2026-09-22, local) |
+| B3 | `destroyAllSessions` on password change/reset | **DONE** (2026-09-22, local) |
+| B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
 
 ---
@@ -113,7 +117,7 @@ Status legend:
 
 | Item                                 | Status                                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Auth policy layer                    | **Частично** — `requireAdmin`, `getActorUser`, `assertNotImpersonating`; no unified `requireMutableUser` |
+| Auth policy layer                    | **Частично** — A1 shipped: `requireUser` / `requireMutableUser` / `getMutableUserOrGuest` / `requireActorAdmin`; remaining routes still on spot checks |
 | Impersonation mute mutations         | **Частично** (see #2)                                                                                    |
 | Zod in `lib/validation`              | **Верно / дыра**                                                                                         |
 | Unified error handler + request ID   | **Идея / бэклог**                                                                                        |
@@ -206,14 +210,14 @@ Do **not** prioritize these now:
 
 Работа «сделай X один раз → потом A/B/C по одному паттерну дёшево». У каждой задачи явно: **разблокирует**, **зависимости**, старый id волны для трассировки.
 
-### A1. Auth policy: `requireMutableUser` *(бывш. W1.1)*
+### A1. Auth policy: `requireMutableUser` *(бывш. W1.1)* — **DONE 2026-09-22**
 
 - **Goal:** Shared `requireUser` / `requireMutableUser` / actor-admin helpers.
 - **Why:** Close impersonation gaps without copy-paste.
-- **Current:** Spot `if (user.impersonating)` checks; `assertNotImpersonating` only on settings/imports/admin.
-- **Files:** `lib/auth/session.ts`; then all mutating user-facing routes; admin via `getActorUser`.
-- **Steps:** Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms/friends/ratings.
-- **Acceptance:** Impersonation: GET OK, mutate → 403 everywhere.
+- **Current:** Helpers in `lib/auth/session.ts`; wired to progress, comments, lists (+ shikimori/list-preferences), rooms (+ social/mute/invite), friends, follows, ratings. Settings/imports still use spot `if (impersonating)` (compatible).
+- **Files:** `lib/auth/session.ts`; mutating user-facing routes above; admin via `getActorUser` / `requireActorAdmin`.
+- **Steps:** ~~Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms/friends/ratings.~~
+- **Acceptance:** Impersonation: GET OK, mutate → 403 on guarded routes. Residual: remaining mutate APIs (collections, reactions, …) in later sweep.
 - **Effort:** M  
 - **Deps:** none (фундамент).  
 - **Разблокирует:** полный mute impersonation (#2) на progress / comments / lists / rooms / friends / ratings; единообразный guard для всех новых mutating routes; безопасный sweep вместе с Zod (A2) и bounds (B7); Passkeys/WebAuthn в Phase C (после auth policy).  

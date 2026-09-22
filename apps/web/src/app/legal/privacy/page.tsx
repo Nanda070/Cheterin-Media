@@ -138,6 +138,7 @@ export default function PrivacyPage() {
                   "chetmedia_ab — гостевой A/B subject для feature flags (middleware), не реклама;",
                   "chetmedia_sfc — предпочтение сворачивания франшиз в поиске;",
                   "chetmedia_shiki_oauth_state — краткий OAuth state Shikimori;",
+                  "chetmedia_discord_oauth_state — краткий OAuth state Discord;",
                   "legal_ack_vN — подтверждение обновлённых юридических документов;",
                   "chetmedia_cookie_consent — ваш выбор в баннере cookies;",
                   "локальные ключи плеера (провайдер, озвучка, качество, data saver, skip);",

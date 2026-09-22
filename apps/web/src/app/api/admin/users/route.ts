@@ -2,7 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
 import { hashPassword, validatePassword } from "@/lib/auth/password";
-import { getCurrentUser, isAdminUser } from "@/lib/auth/session";
+import { destroyAllSessions, getCurrentUser, isAdminUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
   banAuditLog,
@@ -223,6 +223,10 @@ export async function PATCH(req: Request) {
   }
 
   db.update(users).set(updates).where(eq(users.id, target.id)).run();
+
+  if ("passwordHash" in updates) {
+    destroyAllSessions(target.id);
+  }
 
   let banAudit: BanAuditRow | undefined;
   if (typeof body.banned === "boolean" && body.banned !== Boolean(target.banned)) {

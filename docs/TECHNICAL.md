@@ -450,7 +450,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 - Версия документов: `LEGAL_DOC_VERSION` в `lib/legal/version.ts` → cookie `legal_ack_v{N}` + `LegalAckBanner`.
 - **Cookie consent:** `CookieConsentBanner` в root layout; once-key **`chetmedia_cookie_consent`** (localStorage + cookie, значения `all` \| `necessary`). Не показывается повторно после выбора.
 - Необязательные скрипты: `ConsentGatedScripts` + `hasAnalyticsConsent()` — сейчас **нет** сторонних аналитических пикселей; хук готов для будущих.
-- Essential cookies (в т.ч. `chetmedia_session`, `chetmedia_ab`, `chetmedia_sfc`, OAuth state, consent/ack) документированы в `/legal/cookies` и §privacy.
+- Essential cookies (в т.ч. `chetmedia_session`, `chetmedia_ab`, `chetmedia_sfc`, OAuth state Shikimori/Discord, consent/ack) документированы в `/legal/cookies` и §privacy.
 - Retention/export/delete account в кабинете; футер: Условия / Конфиденциальность / Cookies / DMCA.
 
 ---
@@ -544,7 +544,10 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Роли: `user` | `moderator` | `admin` (`canModerate` = admin∨moderator).
 - Moderator: users/threads/reports/tickets; **не** flags/health DB/matching как full admin.
 - Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
-- Discord OAuth: login или link. Telegram: **только link**, не login.
+- Discord OAuth: login или link; **CSRF `state`** в HttpOnly cookie `chetmedia_discord_oauth_state` (как Shikimori).
+- Telegram: **только link**, не login. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
+- Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
+- Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`.
 - Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
 - Guest progress merge после логина.
 
@@ -579,7 +582,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 | Канал | Роль |
 |-------|------|
-| OAuth (`DISCORD_CLIENT_*`) | Вход / привязка аккаунта |
+| OAuth (`DISCORD_CLIENT_*`) | Вход / привязка; CSRF state cookie `chetmedia_discord_oauth_state` |
 | `DISCORD_BOT_TOKEN` | DM episode notify + Gateway process |
 | `DISCORD_THREADS_WEBHOOK_URL` | Зеркало Чредс |
 | `DISCORD_DROP_WEBHOOK_URL` | Drop Night (отдельный; fallback Threads) |
@@ -600,7 +603,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 | Канал | Роль |
 |-------|------|
 | Bot token + username | Привязка deep-link + notify + 2FA delivery |
-| Webhook | `/api/telegram/webhook` + `TELEGRAM_WEBHOOK_SECRET` |
+| Webhook | `/api/telegram/webhook` + `TELEGRAM_WEBHOOK_SECRET` (prod: empty secret → 503) |
 | `TELEGRAM_CHANNEL_ID` | Optional digest job |
 
 Нет Login Widget / Confirm login.

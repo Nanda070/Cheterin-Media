@@ -149,7 +149,12 @@ async function handleCommand(chatId: string, telegramId: string, text: string) {
 
 export async function POST(req: Request) {
   const expected = webhookSecret();
-  if (expected) {
+  // Fail-closed in production: empty TELEGRAM_WEBHOOK_SECRET must not accept posts.
+  if (!expected) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ ok: false }, { status: 503 });
+    }
+  } else {
     const got = req.headers.get("x-telegram-bot-api-secret-token") || "";
     if (got !== expected) {
       return NextResponse.json({ ok: false }, { status: 401 });

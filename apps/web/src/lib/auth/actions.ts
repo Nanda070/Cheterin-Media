@@ -9,7 +9,7 @@ import {
   verifyPassword,
 } from "@/lib/auth/password";
 import { consumeRegistrationOtp } from "@/lib/auth/email-otp";
-import { createSession } from "@/lib/auth/session";
+import { createSession, destroyAllSessions } from "@/lib/auth/session";
 import {
   consumeTelegramTwoFactorChallenge,
   createTelegramTwoFactorChallenge,
@@ -327,6 +327,8 @@ export async function resetPasswordAction(
     .where(eq(users.id, row.userId))
     .run();
   db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, row.userId)).run();
+  // Password reset must revoke every existing session, then mint a fresh one.
+  destroyAllSessions(row.userId);
   await createSession(row.userId);
   redirect("/");
 }

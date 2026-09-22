@@ -4,7 +4,7 @@ import { and, eq, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hashPassword, validatePassword, verifyPassword } from "@/lib/auth/password";
-import { getCurrentUser } from "@/lib/auth/session";
+import { destroyAllSessions, getCurrentUser } from "@/lib/auth/session";
 import { createTelegramLinkCode } from "@/lib/auth/telegram-link";
 import {
   generateBackupCodes,
@@ -104,6 +104,9 @@ export async function changePasswordAction(
     .set({ passwordHash, updatedAt: new Date() })
     .where(eq(users.id, user.id))
     .run();
+
+  // Invalidate other devices; keep this browser's session.
+  destroyAllSessions(user.id, { keepSessionId: user.sessionId });
 
   return { ok: true, message: "Пароль обновлён" };
 }

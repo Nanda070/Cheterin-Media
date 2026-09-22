@@ -12,6 +12,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-auth-hotfixes-b1-b4",
+    date: "2026-09-22",
+    title: "Auth hotfix: Discord state, Telegram, сессии, OTP",
+    items: [
+      "Discord OAuth: CSRF state в HttpOnly cookie (как у Shikimori)",
+      "Telegram webhook в production без секрета больше не принимает запросы",
+      "Смена и сброс пароля сбрасывают чужие сессии",
+      "Проверка OTP при регистрации больше не сжигает попытки до финального submit",
+    ],
+  },
+  {
     id: "2026-09-22-jobs-atomic-claim",
     date: "2026-09-22",
     title: "Очередь jobs: атомарный claim",
