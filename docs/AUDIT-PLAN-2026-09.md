@@ -18,6 +18,7 @@
 - **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
 - **2026-09-22 — C4 + rate-limit polish (local, not pushed):** GitHub Action CI + unit smoke + rate-limit headers/keys; Redis deferred; Playwright deferred; no production push.
 - **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
+- **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk. C8 mass list edit + C9 Passkeys/side-by-side/trust/quotes deferred (see Phase C).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -43,6 +44,11 @@
 | A2 | Zod `lib/validation/*` (progress/comments/lists/ratings) | **DONE** (2026-09-22, local) |
 | EP-NOTIFY | New-episode detect (listed eps, not season plan) | **DONE** (2026-09-22, local) |
 | C4 | Minimal CI (lint soft / tsc / build / smoke) | **DONE** (2026-09-22, local) |
+| C5 | Cleanup cron (expired auth rows + cache docs) | **DONE** (2026-09-22, local) |
+| C6 | Catalog / because shelf polish | **DONE** (2026-09-22, local; voice filter deferred) |
+| C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
+| C8 | Mass list edit | **DEFERRED** (effort L; no clear pain) |
+| C9 | Social / differentiators | **DEFERRED** (Passkeys/side-by-side/trust/quotes; today partial on home) |
 | RL | Rate-limit headers + key helper + docs (Redis deferred) | **DONE** (2026-09-22, local) |
 
 ---
@@ -128,7 +134,7 @@ Status legend:
 | Error tracking / request IDs / alerts        | **Верно / дыра**                                                                                                 |
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
 | Regular backup restore drill                 | **Идея / бэклог** (UI exists)                                                                                    |
-| Cleanup sessions / OTP / cache               | **Частично** — OTP cleanup on read; no global policy                                                             |
+| Cleanup sessions / OTP / cache               | **Уже есть** — C5: daily `cleanup_expired` + on-read OTP; `.next/cache` in build-web.sh                     |
 | Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke exist; full Playwright / live HTTP smoke still manual (`docs/TEST-PLAN.md`) |
 | Bridge `allow_origins=["*"]`                 | **Частично** — risky only if `:5055` exposed; nginx does not proxy bridge                                        |
 | Redis / Postgres for scale                   | **SKIP** until single-node is insufficient                                                                       |
@@ -164,12 +170,12 @@ Status legend:
 | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Extended catalog filters (genre/year/studio/…) | **Уже есть**                                                                        |
 | Availability by provider/quality matrix        | **Частично / идея**                                                                 |
-| Personal recommendations                       | **Частично** — genre/franchise similar, `/api/catalog/because`                      |
+| Personal recommendations                       | **Уже есть** — C6: home «Потому что…» + shared-genre reasons; voice filter deferred |
 | Release calendar                               | **Уже есть** — `/schedule` (AniLibria); multi-source = idea                         |
 | Watch history / resume position                | **Уже есть** — progress + Continue Watching                                         |
-| Mass list edit                                 | **Идея / бэклог**                                                                   |
+| Mass list edit                                 | **Идея / бэклог** — C8 deferred (effort L)                                          |
 | Import/export AniList/MAL/Shiki/Anixart        | **Частично / Уже есть** — XML Shiki/MAL, Anixart, CSV; full AniList OAuth sync — no |
-| Per-title notifications                        | **Частично** — TG prefs/digest; finer per-title = deepen                            |
+| Per-title notifications                        | **Уже есть** — C7: per-title + bulk notify per list tab                            |
 | Extended stats                                 | **Частично** — monthly recap, streaks, season pass                                  |
 | Full-text search (characters/authors)          | **Идея / бэклог**                                                                   |
 | Public collections                             | **Частично** — collections + clubs                                                  |
@@ -491,55 +497,57 @@ Do **not** prioritize these now:
 
 
 
-### C4. Minimal CI (Linux) *(бывш. W3.4)*
+### C4. Minimal CI (Linux) *(бывш. W3.4)* — **DONE (local)**
 
 - **Goal:** GitHub Action: soft lint, `tsc`, `next build` on Ubuntu — closes myth #18.
+- **Shipped:** `.github/workflows/ci.yml` — Ubuntu soft ESLint + tsc + next build (Playwright SKIP).
 - **Effort:** M  
 - **Deps:** none.  
 - **SKIP:** Full Playwright in v1 CI.
 
 
 
-### C5. Cleanup cron policy *(бывш. W3.5)*
+### C5. Cleanup cron policy *(бывш. W3.5)* — **DONE (local)**
 
 - **Goal:** Expired sessions/OTP/reset-token job; document `.next/cache` cleanup.
+- **Shipped:** `lib/jobs/cleanup-expired.ts` + job `cleanup_expired` at 04:00 MSK; TECHNICAL policy table.
 - **Effort:** S–M  
-- **Deps:** none (после B3 sessions hygiene полезно, но не блокер).
+- **Deps:** none.
 
 
 
-### C6. Catalog / recommendations polish *(бывш. W4.2)*
+### C6. Catalog / recommendations polish *(бывш. W4.2)* — **DONE (local)**
 
-- Improve “because” explanations; voice filter if data allows.
+- **Shipped:** `lib/catalog/because.ts`; home «Потому что…» shelf; API sharedGenres/reason.
+- **Deferred:** voice filter — catalog cards have no voice field.
 - **Effort:** M  
-- **SKIP:** New filters page from scratch — already exists.  
-- **Deps:** none (product; после A4 search по желанию).
+- **SKIP:** New filters page from scratch — already exists.
 
 
 
-### C7. Per-title notification prefs *(бывш. W4.3)*
+### C7. Per-title notification prefs *(бывш. W4.3)* — **DONE (local)**
 
+- **Shipped:** `/api/lists/notify-bulk` + list UI bulk on/off for current status tab.
 - **Effort:** M  
-- **Deps:** none; deepen existing TG prefs.
+- **Deps:** none.
 
 
 
-### C8. Mass list edit *(бывш. W4.4)* — only if it really hurts
+### C8. Mass list edit *(бывш. W4.4)* — **DEFERRED**
 
+- **Reason:** Effort L; no clear UX pain after C7 bulk notify.
 - **Effort:** L → else defer  
-- **Deps:** A1 + A2 желательны (мутации списков).
+- **Deps:** A1 + A2 желательны.
 
 
 
-### C9. Social / differentiators *(бывш. Wave 5)*
+### C9. Social / differentiators *(бывш. Wave 5)* — **DEFERRED (partial)**
 
-Prioritize only what is missing or stubbed:
-
-1. Real Passkeys/WebAuthn (replace stub) — L, **после A1** auth policy.
-2. Side-by-side voice/quality on title page — M–L.
-3. Source trust/uptime — L.
-4. Quotes/mentions in comments — M.
-5. Personal “today” dashboard — M (compose CW + schedule + notifs).
+1. Real Passkeys/WebAuthn — **deferred** (needs browser ceremony + deps).
+2. Side-by-side voice/quality — **deferred**.
+3. Source trust/uptime — **deferred** (needs metrics/infra).
+4. Quotes/mentions — **deferred**.
+5. Personal “today” dashboard — **partial**: home already has CW + «Сегодня выйдет».
 
 **Defer:** reputation gamification, aggressive challenges, Redis/horizontal scale.
 
