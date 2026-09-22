@@ -268,7 +268,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/guest/merge`
 - `/api/avatar/upload`, `/api/avatar/[userId]`
 - `/api/profile/banner`, `/api/profile/banner/[userId]`
-- Upload image validation: magic bytes in `lib/uploads/sniff.ts` (JPEG/PNG/WebP/GIF); spoofed `File.type` rejected; quota still in `lib/uploads/quota.ts`
+- Upload image validation: magic bytes in `lib/uploads/sniff.ts` (JPEG/PNG/WebP/GIF); then `lib/uploads/sanitize.ts` sharp re-encode (strip EXIF/metadata, resize to edge caps, pixel-bomb reject). Spoofed `File.type` → `type_mismatch`. Quota in `lib/uploads/quota.ts`
 - `/api/account/export`, `/api/account/delete`
 
 ### Catalog / watch / player
@@ -316,6 +316,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/jobs/cron` — Bearer `CRON_SECRET`
 - `/api/admin/users`, `/reports`, `/rooms`, `/rooms/online`, `/drops`
 - `/api/admin/flags`, `/jobs`, `/cache`, `/health`, `/disk`
+- **Admin health (B9):** `/api/admin/health` — bridge/catalog/SMTP + **SQLite open + on-disk size** + **Discord/TG token configured** booleans (never secrets; no Bot API calls). Shared probes in `lib/health/probes.ts`. Public `/status` and `GET /api/public?resource=status` expose `sqliteOk` / `sqliteSizeMb` (integrations stay admin-only).
 - `/api/admin/db/backup` — admin-only SQLite snapshot: `better-sqlite3` **online** `.backup()` (Promise — must `await` before `.close()`), stream `.db` from tmp; restore: `/api/admin/db/restore`
 - **DB restore harden (C1):** requires `site_maintenance.enabled`; upload → `PRAGMA integrity_check` + required-table schema probe → stage `.incoming` → rename onto live path (bak + rollback on failure); `x-restore-confirm: yes-restore-db`; `writeAdminAudit(db_restore)` after swap; restart `chetmedia-web` still required.
 - `/api/admin/matching`, `/resolve`, `/tickets`, `/ticket-templates`, `/dmca`
@@ -550,8 +551,9 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Роли: `user` | `moderator` | `admin` (`canModerate` = admin∨moderator).
 - Moderator: users/threads/reports/tickets; **не** flags/health DB/matching как full admin.
 - Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
-- Discord OAuth: login или link; **CSRF `state`** в HttpOnly cookie `chetmedia_discord_oauth_state` (как Shikimori).
-- Telegram: **только link**, не login. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
+- Discord OAuth: login или link; **CSRF `state`** via shared `lib/auth/oauth-state.ts` → HttpOnly cookie `chetmedia_discord_oauth_state` (mint on authorize redirect; timing-safe verify + clear on callback).
+- Shikimori OAuth (link only): same helper → `chetmedia_shiki_oauth_state`. Check: `npx tsx scripts/check-oauth-state.ts`.
+- Telegram: **только link** (bot `/start`), не Login Widget / OAuth. Legacy `/api/auth/telegram*` → redirect to settings. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
 - Login: IP + account fail rate limits (`lib/http/rate-limit.ts`); TOTP 2FA через `login_totp_challenges` (TTL/attempts) — клиент шлёт только `pendingChallengeId`, не `pendingUserId`. Telegram 2FA — `telegram_two_factor_codes` (как раньше).
 - Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
 - Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`.
@@ -775,6 +777,7 @@ cd apps/web && npm run create-admin
 | Same-origin `/api/proxy/hls` | РФ через CF; CORS/hotlink; Alloha остаётся iframe |
 | HLS policy helper (`hls-policy.ts`) | Одна точка allowlist + SSRF soft-guard; без `includes`/слабого `endsWith` |
 | Upload sniff (`uploads/sniff.ts`) | Не доверять `File.type`; magic bytes JPEG/PNG/WebP/GIF на avatar/banner/threads |
+| Upload sanitize (`uploads/sanitize.ts` + sharp) | Re-encode после sniff: strip metadata, resize edge, reject pixel bombs; fail-closed |
 | Порядок anilibria→kodik→… | AL основной HLS; остальные запас |
 | Strict anilibria_id + aired bounds | Меньше франшизных mismatch и «призрачных» серий |
 | Telegram bot link, не Login Widget | Привязка под контролем сайта |
@@ -822,6 +825,7 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/proxy/hls-policy.ts` | HLS proxy allowlist / SSRF / size / Content-Type |
 | `apps/web/src/app/api/proxy/hls/route.ts` | HLS same-origin proxy route |
 | `apps/web/src/lib/uploads/sniff.ts` | Image upload magic-bytes sniff (JPEG/PNG/WebP/GIF) |
+| `apps/web/src/lib/uploads/sanitize.ts` | Sharp re-encode / strip metadata / dimension caps |
 | `apps/web/src/lib/uploads/quota.ts` | Avatar/banner upload throttle / ban |
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
@@ -833,6 +837,11 @@ cd apps/web && npm run create-admin
 | `apps/web/src/components/cookie-consent-banner.tsx` | RU cookie consent плашка |
 | `apps/web/src/components/legal-page.tsx` | Shared legal layout / TOC / LegalAdminBlock |
 | `apps/web/src/lib/legal/version.ts` | `LEGAL_DOC_VERSION` → `legal_ack_v{N}` |
+| `apps/web/src/lib/http/rate-limit.ts` | In-memory sliding-window limiter + header helpers (§22) |
+| `apps/web/scripts/smoke-rate-limit.ts` | Unit smoke for rate-limit (CI) |
+| `.github/workflows/ci.yml` | Lint (soft) / typecheck / smoke / build |
+| `docs/TEST-PLAN.md` | CI + smoke + deferred e2e posture |
+| `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
 | `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
 | `services/anicli/server.py` | Bridge |
@@ -849,6 +858,63 @@ cd apps/web && npm run create-admin
 | `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
 | `.cursor/rules/post-deploy-qa.mdc` | Live QA |
 | `.cursor/rules/post-update-notify.mdc` | Devblog + Discord DM |
+| `.cursor/rules/maintenance-deploy.mdc` | SQLite `site_maintenance` around rebuilds |
+
+---
+
+## 22. Rate limit (in-memory)
+
+Module: `apps/web/src/lib/http/rate-limit.ts`.
+
+| API | Role |
+|-----|------|
+| `clientIpFromHeaders` / `clientIpFromHeaderList` | Prefer `CF-Connecting-IP`, then XFF / X-Real-IP |
+| `rateLimitKey(route, …parts)` | Stable per-route keys (`login:ip:…`, `reports:ip:…`) |
+| `allowRateLimit` / `isRateLimited` | Boolean consume / peek |
+| `consumeRateLimit` / `inspectRateLimit` | Full result (`remaining`, `resetAt`, `retryAfterSec`) |
+| `rateLimitHeaders(result)` | `X-RateLimit-Limit|Remaining|Reset` + `Retry-After` on deny |
+
+**Multi-instance caveat:** buckets are a process-local `Map`. One Node process on the VPS is fine. Multiple workers/replicas ≈ N× softer limits. Coarse abuse can still use Cloudflare / nginx. **Redis shared store is deferred** until real multi-node need (not in runtime deps today).
+
+Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
+
+---
+
+## 23. CI / smoke / test posture
+
+- GitHub Actions: `.github/workflows/ci.yml` — soft lint, hard `tsc`, unit smoke, `next build` on Ubuntu for `apps/web`.
+- Unit smoke (no server): `npm run smoke` → `scripts/smoke-rate-limit.ts`.
+- Practical HTTP smoke (needs local Next + bridge): `python scripts/smoke.py`.
+- Full Playwright e2e / coverage harness: **deferred** — see `docs/TEST-PLAN.md`.
+- This chunk does **not** ship to production by itself; push/deploy remains a separate user-approved ship.
+
+---
+
+## 24. Operational safety: DB restore policy
+
+Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` (C1). Agents must not weaken these gates.
+
+### Required workflow
+
+1. **Enable maintenance** (`site_maintenance.enabled`) before restore — UI mega toggle or SQLite per `maintenance-deploy.mdc`. Users see splash; `/admin` + auth stay reachable.
+2. Admin uploads a `.db` with header `x-restore-confirm: yes-restore-db`.
+3. Server probes the upload: `PRAGMA integrity_check` must be `ok`; required tables must exist (`users`, `sessions`, `episode_progress`, `comments`, `user_lists`, `site_maintenance`, `admin_audit_log`, …).
+4. Stage as `*.incoming` → rename onto live DB path; previous file kept as `.bak` for rollback if swap fails.
+5. `writeAdminAudit(db_restore)` after successful file swap.
+6. **Restart** `chetmedia-web` (and reopen DB handles) so the process loads the new file.
+7. Run live sanity (home + catalog + login if possible), then **disable maintenance**.
+
+### Rollback
+
+- If probe fails: reject upload; live DB untouched.
+- If rename/swap fails: restore from `.bak` sidecars as implemented in the route.
+- If post-restart the site is unhealthy: re-enable maintenance, restore the previous backup via the same path (or copy known-good backup onto the DB path offline), restart, QA, then disable maintenance.
+
+### Out of scope / deferred
+
+- CLI/systemd-only restore path (HTTP admin-only remains).
+- Regular scheduled restore drills (backlog).
+- Tighter nginx `client_max_body_size` scoped only to restore (backlog).
 
 ---
 

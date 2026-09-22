@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { mintOAuthState, redirectWithOAuthState } from "@/lib/auth/oauth-state";
 import { getCurrentUser } from "@/lib/auth/session";
 import { absoluteUrl } from "@/lib/site-url";
 import {
@@ -17,16 +17,7 @@ export async function GET() {
     return NextResponse.redirect(absoluteUrl("/settings?error=shiki_oauth"));
   }
 
-  const state = crypto.randomUUID();
-  const cookieStore = await cookies();
-  cookieStore.set(SHIKIMORI_OAUTH_STATE_COOKIE, state, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 600,
-  });
-
+  const state = mintOAuthState();
   const url = buildShikimoriAuthorizeUrl(state);
-  return NextResponse.redirect(url);
+  return redirectWithOAuthState(url, SHIKIMORI_OAUTH_STATE_COOKIE, state);
 }

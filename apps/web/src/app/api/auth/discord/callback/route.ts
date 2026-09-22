@@ -2,14 +2,20 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createSession, getCurrentUser } from "@/lib/auth/session";
+import {
+  clearOAuthStateCookie,
+  verifyOAuthState,
+} from "@/lib/auth/oauth-state";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
 import { DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
 import { absoluteUrl, getDiscordRedirectUri } from "@/lib/site-url";
 
-function redirectTo(path: string) {
-  return NextResponse.redirect(absoluteUrl(path));
+function redirectClearingState(path: string) {
+  const res = NextResponse.redirect(absoluteUrl(path));
+  clearOAuthStateCookie(res, DISCORD_OAUTH_STATE_COOKIE);
+  return res;
 }
 
 export async function GET(req: Request) {
@@ -22,14 +28,13 @@ export async function GET(req: Request) {
 
   const cookieStore = await cookies();
   const expected = cookieStore.get(DISCORD_OAUTH_STATE_COOKIE)?.value;
-  cookieStore.delete(DISCORD_OAUTH_STATE_COOKIE);
 
-  if (!code || !state || !expected || state !== expected) {
-    return redirectTo("/login?error=discord_state");
+  if (!code || !verifyOAuthState(expected, state)) {
+    return redirectClearingState("/login?error=discord_state");
   }
 
   if (!clientId || !clientSecret) {
-    return redirectTo("/login?error=discord");
+    return redirectClearingState("/login?error=discord");
   }
 
   const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
@@ -45,7 +50,7 @@ export async function GET(req: Request) {
   });
 
   if (!tokenRes.ok) {
-    return redirectTo("/login?error=discord_token");
+    return redirectClearingState("/login?error=discord_token");
   }
 
   const tokenData = (await tokenRes.json()) as { access_token: string };
@@ -53,7 +58,7 @@ export async function GET(req: Request) {
     headers: { Authorization: `Bearer ${tokenData.access_token}` },
   });
   if (!meRes.ok) {
-    return redirectTo("/login?error=discord_user");
+    return redirectClearingState("/login?error=discord_user");
   }
 
   const me = (await meRes.json()) as {
@@ -70,16 +75,16 @@ export async function GET(req: Request) {
       .set({ discordId: me.id, updatedAt: new Date() })
       .where(eq(users.id, current.id))
       .run();
-    return redirectTo("/settings");
+    return redirectClearingState("/settings");
   }
 
   const byDiscord = db.select().from(users).where(eq(users.discordId, me.id)).get();
   if (byDiscord) {
     if (byDiscord.banned) {
-      return redirectTo("/login?error=banned");
+      return redirectClearingState("/login?error=banned");
     }
     await createSession(byDiscord.id);
-    return redirectTo("/");
+    return redirectClearingState("/");
   }
 
   const email = me.email || `${me.id}@discord.chetmedia.local`;
@@ -111,5 +116,5 @@ export async function GET(req: Request) {
     .run();
 
   await createSession(id);
-  return redirectTo("/");
+  return redirectClearingState("/");
 }

@@ -15,6 +15,7 @@
 - **2026-09-22 — B8 + C2 (local, not pushed):** nginx security headers in `deploy/oracle/nginx/chetmedia.conf` (no strict CSP; HSTS via CF note); `robots.ts` + chunked `sitemap.ts` from catalog snapshot. Reality matrix SEO robots/sitemap + nginx headers → закрыты в коде (CSP/HSTS origin still deferred).
 - **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
 - **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
+- **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -22,7 +23,7 @@
 
 | Id | Item | Status |
 | --- | --- | --- |
-| B1 | Discord OAuth CSRF `state` | **DONE** (2026-09-22, local) |
+| B1 | Discord OAuth CSRF `state` | **DONE** + verified (2026-09-22, local; shared helper) |
 | B2 | Telegram webhook fail-closed (prod) | **DONE** (2026-09-22, local) |
 | B3 | `destroyAllSessions` on password change/reset | **DONE** (2026-09-22, local) |
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
@@ -38,6 +39,8 @@
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
 | A2 | Zod `lib/validation/*` (progress/comments/lists/ratings) | **DONE** (2026-09-22, local) |
 | EP-NOTIFY | New-episode detect (listed eps, not season plan) | **DONE** (2026-09-22, local) |
+| C4 | Minimal CI (lint soft / tsc / build / smoke) | **DONE** (2026-09-22, local) |
+| RL | Rate-limit headers + key helper + docs (Redis deferred) | **DONE** (2026-09-22, local) |
 
 ---
 
@@ -84,7 +87,7 @@ Status legend:
 | #   | Item                                             | Status                       | Notes / files                                                                                                                                             |
 | --- | ------------------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 done (local):** `normalizeTitleKey` folds `ё→е` + RU 0–99 words→digits («десять»≡«10»). Check: `apps/web/scripts/check-search-normalize.ts`.      |
-| 1   | Discord OAuth without CSRF `state`               | **Верно / дыра**             | `api/auth/discord/route.ts` — no `state`; callback does not check cookie. Shikimori already has state.                                                    |
+| 1   | Discord OAuth without CSRF `state`               | **Уже есть**                 | **B1 done + verify:** Discord + Shikimori mint/verify via `lib/auth/oauth-state.ts`; cookie on redirect; timing-safe compare. Check: `scripts/check-oauth-state.ts`. |
 | 2   | Impersonation can mutate as victim               | **Частично**                 | A1: `requireMutableUser` + high-traffic sweep (progress/comments/lists/rooms/friends/ratings). Spot `if` still on some settings/imports; full mute = further sweep. |
 | 3   | HLS proxy weak allowlist / relay                 | **Уже есть**                 | A6: exact suffixes in `lib/proxy/hls-policy.ts`; DNS private-IP reject; rate limit; max body; segment Content-Type; one-hop allowlisted redirect.         |
 | 4   | Login / TOTP brute-force                         | **Верно / дыра**             | `loginAction` without IP/account rate limit; TOTP trusts client `pendingUserId`. Telegram 2FA challenge is stronger.                                      |
@@ -94,7 +97,7 @@ Status legend:
 | 8   | Upload trusts MIME                               | **Уже есть**                 | A5: `lib/uploads/sniff.ts` magic bytes JPEG/PNG/WebP/GIF on avatar/banner/threads; spoofed `file.type` → `type_mismatch`. Re-encode (sharp) still optional. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
-| 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; Redis premature. CF-Connecting-IP already used.                                                                          |
+| 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; `rateLimitKey` + `consumeRateLimit` + `Retry-After`/`X-RateLimit-*`; multi-instance caveat documented. **Redis deferred** until multi-node. CF-Connecting-IP already used. |
 | 12  | DB restore over HTTP                             | **Уже есть**                 | **C1 done (local):** maintenance required; `PRAGMA integrity_check`; required-table schema probe; staging `.incoming` → rename + bak rollback; HTTP admin path kept; audit after swap. |
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
 | 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
@@ -123,7 +126,7 @@ Status legend:
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
 | Regular backup restore drill                 | **Идея / бэклог** (UI exists)                                                                                    |
 | Cleanup sessions / OTP / cache               | **Частично** — OTP cleanup on read; no global policy                                                             |
-| Tests SSE / HLS / PWA                        | **Верно / дыра** (almost no tests; no CI workflows)                                                              |
+| Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke exist; full Playwright / live HTTP smoke still manual (`docs/TEST-PLAN.md`) |
 | Bridge `allow_origins=["*"]`                 | **Частично** — risky only if `:5055` exposed; nginx does not proxy bridge                                        |
 | Redis / Postgres for scale                   | **SKIP** until single-node is insufficient                                                                       |
 
@@ -143,7 +146,7 @@ Status legend:
 | Admin audit log                      | **Уже есть** — **B6 done (local):** + ban/unban, role, admin password reset, DB restore; also impersonate/mega/tickets/… |
 | Split user vs ops admin API          | **Идея / бэклог**                                                                                        |
 | Restore → CLI / systemd              | **Идея / бэклог** (keep HTTP admin-only + harden first)                                                  |
-| Unit / integration / Playwright + CI | **Верно / дыра**                                                                                         |
+| Unit / integration / Playwright + CI | **Частично** — C4 CI + rate-limit unit smoke; Playwright suite deferred (`docs/TEST-PLAN.md`) |
 | Media proxy → CDN / separate service | **Идея / бэклог** — after allowlist harden                                                               |
 | Pagination / indexes                 | **Частично**                                                                                             |
 | Debounce progress writes             | **Идея / бэклог**                                                                                        |
@@ -290,11 +293,22 @@ Do **not** prioritize these now:
 - **Why:** Один helper → avatar / banner / threads upload без копипаста MIME-trust.
 - **Files:** `avatar/upload`, `profile/banner`, `threads/upload`, new `lib/uploads/sniff.ts`.
 - **Acceptance:** Spoofed `file.type` + wrong bytes → reject; real images OK.
-- **Done:** `validateImageUpload` / `sniffImageMime` wired on all three routes; extension from sniffed type; sharp not in deps → no re-encode yet.
-- **Effort:** M  
-- **Deps:** none.  
-- **Разблокирует:** закрытие #8 на всех upload endpoints одним вызовом; будущие media uploads.  
+- **Done:** `validateImageUpload` / `sniffImageMime` wired on all three routes; extension from sniffed type; **A5b** added sharp re-encode.
+- **Effort:** M
+- **Deps:** none.
+- **Разблокирует:** закрытие #8 на всех upload endpoints одним вызовом; будущие media uploads.
 - **X →:** A5 → avatar/banner/threads; A5 → любой новый upload.
+
+### A5b. Upload sanitize / re-encode — **DONE (local, 2026-09-22)**
+
+- **Goal:** Beyond magic bytes: decode + re-encode with `sharp`, strip metadata, enforce edge/pixel limits; fail-closed.
+- **Why:** Polyglots / embedded payloads / EXIF leaks / decompression bombs survive sniff-only.
+- **Files:** `lib/uploads/sanitize.ts`; wire avatar / banner / threads; `sharp` direct dep; `serverExternalPackages`.
+- **Acceptance:** Bad bytes / spoof MIME / pixel bomb → 400; normal JPEG/PNG/WebP/GIF OK (oversized edges resized).
+- **Done:** `sanitizeImageUpload` + presets (`avatar` 1024 / `banner` 2560 / `thread` 4096 edge; pixel ceilings); GIF keeps animation via `animated: true`.
+- **Effort:** M
+- **Deps:** A5 sniff.
+- **Residual:** SVG not allowed (good); animated GIF re-encode is best-effort (libvips); no AVIF yet; serving path still trusts stored files.
 
 
 
@@ -337,18 +351,21 @@ Do **not** prioritize these now:
 
 Быстрые независимые hotfix’ы: **не зависят** от каркаса (или effort S после него). Можно делать сразу / параллельно с началом Phase A, особенно B1–B4 (бывш. Wave 0).
 
-### B1. Discord OAuth `state` (CSRF) *(бывш. W0.1)* — #1
+### B1. Discord OAuth `state` (CSRF) *(бывш. W0.1)* — #1 — **DONE** (verify 2026-09-22)
 
 - **Goal:** One-time `state` in HttpOnly cookie; verify in callback.
 - **Why:** Login/link hijack.
-- **Current:** No state on Discord (Shikimori has it).
-- **Files:** `api/auth/discord/route.ts`, `callback/route.ts`; cookie constant analogous to `shikimori/oauth-constants.ts`; privacy cookies copy if needed.
-- **Steps:** generate → Set-Cookie → Discord `state` → callback match → delete cookie; mismatch → `/login?error=discord_state`.
-- **Acceptance:** Missing/wrong state rejected; happy path login + link works.
-- **Risk / rollback:** Low; revert routes.
+- **Done:** Shared `lib/auth/oauth-state.ts` used by Discord + Shikimori start/callback; state cookie set on authorize redirect; timing-safe verify; cookie cleared on every callback exit. Telegram `/api/auth/telegram*` retired (no OAuth).
+- **Coverage checklist:**
+  - [x] Discord start mints `state` + HttpOnly cookie
+  - [x] Discord callback rejects missing/mismatch (`/login?error=discord_state`)
+  - [x] Shikimori start mints `state` + HttpOnly cookie
+  - [x] Shikimori callback rejects missing/mismatch (`/settings?error=shiki_state`)
+  - [x] No other live browser OAuth providers
+- **Check:** `cd apps/web && npx tsx scripts/check-oauth-state.ts`
+- **Risk / rollback:** Low; revert oauth-state + auth routes.
 - **Effort:** S  
-- **Deps:** none  
-- **Каркас?** Нет — копирует уже существующий Shikimori-паттерн; не разблокирует серию других holes.
+- **Deps:** none
 
 
 
