@@ -149,7 +149,7 @@ export async function loadHomeRecommendations(limit = 18): Promise<ShikimoriAnim
       return num(b.score ?? b.rating) - num(a.score ?? a.rating);
     });
 
-    let items = ranked.map(anicliToAnime);
+    const items = ranked.map(anicliToAnime);
     if (items.length >= Math.min(8, cap)) {
       return items.slice(0, cap);
     }

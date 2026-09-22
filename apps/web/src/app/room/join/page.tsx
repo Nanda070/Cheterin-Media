@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -106,9 +107,9 @@ export default function RoomJoinPage() {
         </button>
         <p className="text-center text-xs text-[var(--muted)]">
           Есть постоянный код комнаты? Откройте{" "}
-          <a href="/room/" className="text-[var(--accent)] hover:underline">
+          <Link href="/room/" className="text-[var(--accent)] hover:underline">
             /room/КОД
-          </a>
+          </Link>
         </p>
       </div>
     </div>

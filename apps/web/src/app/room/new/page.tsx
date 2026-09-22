@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { saveRoomHostClaim } from "@/lib/room/host";
@@ -68,9 +69,9 @@ function NewRoomForm() {
         </button>
         <p className="text-center text-xs text-[var(--muted)]">
           Есть гостевой код?{" "}
-          <a href="/room/join" className="text-[var(--accent)] hover:underline">
+          <Link href="/room/join" className="text-[var(--accent)] hover:underline">
             Войти по коду
-          </a>
+          </Link>
         </p>
       </div>
     </div>

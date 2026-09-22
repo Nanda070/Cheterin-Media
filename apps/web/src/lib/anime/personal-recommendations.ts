@@ -112,7 +112,7 @@ export async function loadPersonalRecommendations(
     .filter((row) => row.overlap > 0 && !ownedIds.has(row.sid))
     .sort((a, b) => b.overlap - a.overlap || b.score - a.score);
 
-  let items = scored.map((r) => r.anime).slice(0, limit);
+  const items = scored.map((r) => r.anime).slice(0, limit);
 
   if (items.length < 6) {
     const fallback = await loadHomeRecommendations(limit);

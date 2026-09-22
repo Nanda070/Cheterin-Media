@@ -2605,12 +2605,13 @@ export function WatchPlayer({
     video.muted = compareAudioFocus !== "b" || muted;
     if (compareAudioFocus === "b") video.volume = volume;
 
-    if (shouldPreferNativeHls() && video.canPlayType("application/vnd.apple.mpegurl")) {
+    if (shouldPreferNativeHls(video) && video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url;
       video.addEventListener("loadedmetadata", syncFromPrimary, { once: true });
     } else if (Hls.isSupported()) {
-      const hls = new Hls({ ...HLS_FAST, autoStartLevel: true });
-      compareHlsRef.current = hls;
+      // startLevel -1 = ABR auto-select (hls.js 1.6+; legacy autoStartLevel removed)
+      const hls = new Hls({ ...HLS_FAST, startLevel: -1 });
+      compareHlsRef.current = hls
       hls.loadSource(url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, syncFromPrimary);

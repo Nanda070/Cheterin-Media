@@ -114,7 +114,7 @@ export async function POST(req: Request) {
   const body = parsed.data;
 
   const db = getDb();
-  let quoteOfId: string | null = body.quoteOfId ?? null;
+  const quoteOfId: string | null = body.quoteOfId ?? null;
   let quoteOfUserId: string | null = null;
   let quotePreview: string | null = null;
 

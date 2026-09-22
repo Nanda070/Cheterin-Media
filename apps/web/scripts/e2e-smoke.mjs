@@ -9,7 +9,9 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const appRoot = path.dirname(fileURLToPath(new URL("..", import.meta.url)));
+const appRoot = path.dirname(fileURLToPath(import.meta.url));
+// scripts/ → apps/web
+const webRoot = path.dirname(appRoot);
 
 function skip(msg) {
   console.log(`playwright smoke: skip — ${msg}`);
@@ -37,7 +39,7 @@ if (!executablePath || !fs.existsSync(executablePath)) {
 
 if (
   !process.env.PLAYWRIGHT_BASE_URL &&
-  !fs.existsSync(path.join(appRoot, ".next"))
+  !fs.existsSync(path.join(webRoot, ".next"))
 ) {
   skip("no .next build (run npm run build first, or set PLAYWRIGHT_BASE_URL)");
 }
