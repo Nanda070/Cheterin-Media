@@ -13,6 +13,7 @@ import { WhatsNewBanner } from "@/components/whats-new-banner";
 import { MaintenanceGate } from "@/components/maintenance-gate";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
+import { getSiteOrigin } from "@/lib/site-url";
 import "./globals.css";
 
 // Self-hosted (src/fonts) — avoids next/font Google fetch retries during build on slow/offline VMs.
@@ -61,6 +62,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteOrigin()),
   title: {
     default: "ChetMedia — смотреть аниме онлайн",
     template: "%s · ChetMedia",
@@ -76,6 +78,20 @@ export const metadata: Metadata = {
   },
   formatDetection: {
     telephone: false,
+  },
+  openGraph: {
+    type: "website",
+    siteName: "ChetMedia",
+    locale: "ru_RU",
+    title: "ChetMedia — смотреть аниме онлайн",
+    description:
+      "Смотреть аниме онлайн бесплатно в хорошем качестве на ChetMedia. Каталог Shikimori, плеер AniLibria.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ChetMedia — смотреть аниме онлайн",
+    description:
+      "Смотреть аниме онлайн бесплатно в хорошем качестве на ChetMedia.",
   },
   icons: {
     icon: [

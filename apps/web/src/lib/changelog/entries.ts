@@ -12,6 +12,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-seo-metadata-jsonld",
+    date: "2026-09-22",
+    title: "SEO: canonical, Twitter, JSON-LD",
+    items: [
+      "metadataBase и дефолтные Open Graph / Twitter на всём сайте",
+      "Канонические URL + Twitter cards на страницах аниме и серий",
+      "JSON-LD TVSeries (карточка) и VideoObject (серия) для поисковиков",
+    ],
+  },
+  {
+    id: "2026-09-22-bounds-restore-harden",
+    date: "2026-09-22",
+    title: "API bounds + безопасный restore БД",
+    items: [
+      "Progress/comments: episode≥1, seconds≥0 с жёсткими потолками (Zod) — мусор → 400",
+      "Restore БД только при включённом maintenance; integrity_check + probe схемы; staging→rename с откатом",
+      "Админ UI подсказывает ошибки maintenance / integrity / schema",
+    ],
+  },
+  {
     id: "2026-09-22-seo-nginx-headers",
     date: "2026-09-22",
     title: "SEO + nginx security headers",

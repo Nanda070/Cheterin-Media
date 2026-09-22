@@ -31,6 +31,11 @@ import {
 } from "@/lib/shikimori/client";
 import { absolutePublicUrl } from "@/lib/site-url";
 import {
+  buildVideoObjectJsonLd,
+  JsonLd,
+} from "@/lib/seo/json-ld";
+import { buildContentMetadata } from "@/lib/seo/page-metadata";
+import {
   episodeWithinShikimoriBounds,
   resolveWithTimeout,
   selectableEpisodesTotal,
@@ -74,6 +79,7 @@ export async function generateMetadata({
   let title = "Смотреть";
   let poster: string | null = null;
   let description = `Серия ${episode} на ChetMedia`;
+  let canonicalSlug = slug;
 
   if (parsed.source === "anilibria") {
     const detail = await fetchAnicliRelease(parsed.id);
@@ -81,27 +87,33 @@ export async function generateMetadata({
       const anime = anicliToAnime(detail.release);
       title = `${animeTitle(anime)} · серия ${episode}`;
       poster = animePoster(anime);
-      description = (anime.description ? stripShikiMarkup(anime.description).slice(0, 160) : null) || description;
+      description =
+        (anime.description
+          ? stripShikiMarkup(anime.description).slice(0, 160)
+          : null) || description;
+      canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
     }
   } else if (parsed.source === "shikimori" || /^\d+$/.test(parsed.id)) {
     const anime = await fetchAnimeById(parsed.id);
     if (anime) {
       title = `${animeTitle(anime)} · серия ${episode}`;
       poster = animePoster(anime);
-      description = (anime.description ? stripShikiMarkup(anime.description).slice(0, 160) : null) || description;
+      description =
+        (anime.description
+          ? stripShikiMarkup(anime.description).slice(0, 160)
+          : null) || description;
+      canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
     }
   }
 
   const image = poster ? absolutePublicUrl(poster) : null;
-  return {
+  return buildContentMetadata({
     title,
     description,
-    openGraph: {
-      title,
-      description,
-      images: image ? [{ url: image }] : undefined,
-    },
-  };
+    canonicalPath: `/watch/${canonicalSlug}/${episode}`,
+    image,
+    ogType: "video.other",
+  });
 }
 
 function WatchShell({
@@ -134,8 +146,21 @@ function WatchShell({
   loggedIn: boolean;
   providerOrderV2?: boolean;
 }) {
+  const imageAbs = poster ? absolutePublicUrl(poster) : null;
+  const description = `Серия ${episode} — ${title} на ChetMedia`;
   return (
     <>
+      <JsonLd
+        data={buildVideoObjectJsonLd({
+          name: `${title} · серия ${episode}`,
+          description,
+          image: imageAbs,
+          urlPath: `/watch/${slug}/${episode}`,
+          seriesName: title,
+          episodeNumber: episode,
+          seriesUrlPath: `/anime/${slug}`,
+        })}
+      />
       <WatchPlayer
         /* Remount on title change only — episode soft-nav must keep the same
            shell so document fullscreen survives «Следующая серия». */

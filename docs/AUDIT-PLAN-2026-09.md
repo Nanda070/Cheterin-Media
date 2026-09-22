@@ -13,6 +13,8 @@
 - **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
 - **2026-09-22 — B5 + B6 (local, not pushed):** `getActorUser` throttles `lastSeenAt` to ≤1/10 min; `writeAdminAudit` on ban/unban, role change, admin password reset, DB restore. Reality matrix #14 + admin audit gaps → закрыты в коде.
 - **2026-09-22 — B8 + C2 (local, not pushed):** nginx security headers in `deploy/oracle/nginx/chetmedia.conf` (no strict CSP; HSTS via CF note); `robots.ts` + chunked `sitemap.ts` from catalog snapshot. Reality matrix SEO robots/sitemap + nginx headers → закрыты в коде (CSP/HSTS origin still deferred).
+- **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
+- **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -26,8 +28,11 @@
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
 | B5 | `lastSeenAt` throttle (10 min) | **DONE** (2026-09-22, local) |
 | B6 | Audit gaps (ban/role/password/restore) | **DONE** (2026-09-22, local) |
+| B7 | Progress/comments bounds | **DONE** (2026-09-22, local) |
 | B8 | nginx security headers | **DONE** (2026-09-22, local) |
+| C1 | DB restore harden | **DONE** (2026-09-22, local) |
 | C2 | SEO `robots.ts` + `sitemap.ts` | **DONE** (2026-09-22, local) |
+| C3 | SEO `metadataBase` / canonical / Twitter / JSON-LD | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
 | A3 | Login/TOTP challenge + rate limits | **DONE** (2026-09-22, local) |
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
@@ -90,11 +95,11 @@ Status legend:
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
 | 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; Redis premature. CF-Connecting-IP already used.                                                                          |
-| 12  | DB restore over HTTP                             | **Частично**                 | Admin + confirm + bak + copy; no maintenance lock, integrity_check, schema version, atomic rename/auto-rollback.                                          |
+| 12  | DB restore over HTTP                             | **Уже есть**                 | **C1 done (local):** maintenance required; `PRAGMA integrity_check`; required-table schema probe; staging `.incoming` → rename + bak rollback; HTTP admin path kept; audit after swap. |
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
 | 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
-| 16  | Progress/comments bounds                         | **Частично**                 | A2 schemas: `episode≥1`, `seconds≥0` (soft). Hard clamps / more fields → B7. Impersonation on comments POST closed via A1.                                |
+| 16  | Progress/comments bounds                         | **Уже есть**                 | **B7 done (local):** `lib/validation/bounds.ts` — trunc + `episode∈[1,10000]`, `seconds∈[0,12h]`; bad → 400. Comments GET episode query same.              |
 | 17  | Production lint ~93 errors                       | **Идея / бэклог**            | Tech debt, not a security hole. Fix in waves; do not block hotfixes.                                                                                      |
 | 18  | Build fails on `/clubs` (Windows better-sqlite3) | **SKIP / неактуально**       | Local Windows ABI/antivirus. Prod Ubuntu builds fine.                                                                                                     |
 | 19  | Deprecated middleware → proxy                    | **Идея / бэклог**            | `middleware.ts` is sticky A/B cookie only. Not security-urgent.                                                                                           |
@@ -108,8 +113,8 @@ Status legend:
 | Item                                         | Status                                                                                                           |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | No `robots.ts` / `sitemap.ts`                | **Уже есть** — C2: `app/robots.ts` + chunked `app/sitemap.ts` from catalog snapshot (disallow admin/api/settings) |
-| OG / Twitter / JSON-LD                       | **Частично** — OG on anime/watch/threads; no `metadataBase`, Twitter cards, JSON-LD, explicit canonicals         |
-| Canonical / slug duplicates                  | **Частично** — alias/recover redirects; no `alternates.canonical` in metadata                                    |
+| OG / Twitter / JSON-LD                       | **Уже есть** — C3: root `metadataBase` + OG/Twitter; anime/watch canonical + Twitter; JSON-LD TVSeries / VideoObject |
+| Canonical / slug duplicates                  | **Уже есть** — alias/recover redirects + `alternates.canonical` on anime/watch (C3)                                  |
 | nginx CSP / HSTS / XFO / …                   | **Частично** — B8: XCTO/Referrer/XFO/Permissions-Policy in template; HSTS via CF; CSP deferred (players)         |
 | Quotas / monitoring `/api/proxy/*`           | **Частично** — nginx timeouts; no app quotas / traffic logs                                                      |
 | `client_max_body_size 200m`                  | **Частично** — intentional for restore; tighter restore-only limit = backlog                                     |
@@ -454,9 +459,10 @@ Do **not** prioritize these now:
 
 
 
-### C3. SEO: `metadataBase`, canonical, Twitter, JSON-LD *(бывш. W3.2)*
+### C3. SEO: `metadataBase`, canonical, Twitter, JSON-LD *(бывш. W3.2)* — **DONE (local)**
 
-- **Files:** `layout.tsx`, `anime/[slug]`, `watch/...`.
+- **Goal:** Absolute OG URLs via `metadataBase`; `alternates.canonical` on anime/watch; Twitter cards; JSON-LD TVSeries (title) + VideoObject (episode).
+- **Shipped:** `layout.tsx` `metadataBase` + default OG/Twitter; `lib/seo/page-metadata.ts` + `lib/seo/json-ld.tsx`; wired in `anime/[slug]` and `watch/...`.
 - **Effort:** M  
 - **Deps:** none (логично сразу после/с C2).
 

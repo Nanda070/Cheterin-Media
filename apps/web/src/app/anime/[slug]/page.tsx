@@ -34,6 +34,11 @@ import {
   stripShikiMarkup,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
+import {
+  buildTvSeriesJsonLd,
+  JsonLd,
+} from "@/lib/seo/json-ld";
+import { buildContentMetadata } from "@/lib/seo/page-metadata";
 import { absolutePublicUrl } from "@/lib/site-url";
 
 function displayScore(score?: number | null) {
@@ -206,15 +211,16 @@ export async function generateMetadata({
       ? stripShikiMarkup(loaded.anime.description).slice(0, 160)
       : null) || `${title} на ChetMedia`;
   const image = poster ? absolutePublicUrl(poster) : null;
-  return {
+  const canonicalSlug = preferNavigableCatalogSlug(
+    slug,
+    animeSlug(loaded.anime),
+  );
+  return buildContentMetadata({
     title,
     description,
-    openGraph: {
-      title,
-      description,
-      images: image ? [{ url: image }] : undefined,
-    },
-  };
+    canonicalPath: `/anime/${canonicalSlug}`,
+    image,
+  });
 }
 
 export default async function AnimePage({
@@ -292,9 +298,29 @@ export default async function AnimePage({
     }),
   );
 
+  const descriptionText =
+    stripShikiMarkup(anime.description)?.slice(0, 300) || null;
+  const imageAbs = poster ? absolutePublicUrl(poster) : null;
+  const genreLabels =
+    anime.genres
+      ?.map((g) => g.russian || g.name)
+      .filter((label): label is string => Boolean(label)) ?? [];
+
   return (
     <AgeConfirmGate needsConfirm={needsAgeConfirm}>
     <div>
+      <JsonLd
+        data={buildTvSeriesJsonLd({
+          name: title,
+          description: descriptionText,
+          image: imageAbs,
+          urlPath: `/anime/${canonicalSlug}`,
+          alternativeName: anime.name !== title ? anime.name : null,
+          genre: genreLabels,
+          numberOfEpisodes: episodeCount > 0 ? episodeCount : null,
+          aggregateRating: anime.score,
+        })}
+      />
       <section className="relative min-h-[48vh]">
         <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
           {heroImage ? (

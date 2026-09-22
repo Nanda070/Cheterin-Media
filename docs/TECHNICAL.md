@@ -134,6 +134,7 @@ AWS VM 16.16.78.165
 6. Middleware выставляет sticky guest cookie `chetmedia_ab` для A/B feature flags (если ещё нет).
 7. nginx security headers (шаблон `deploy/oracle/nginx/chetmedia.conf`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` (camera/mic/geo/payment/usb off). **HSTS** обычно на edge Cloudflare — в HTTP-only шаблоне не ставим; при TLS на nginx без CF HSTS — только в HTTPS `server`. **CSP** пока не включён (ломает iframe-плееры/embeds); позже Report-Only. `build-web.sh` не перезаписывает certbot SSL-конфиг этим HTTP-шаблоном — после certbot заголовки нужно продублировать в HTTPS-блок.
 8. SEO crawl: `apps/web/src/app/robots.ts` → `/robots.txt` (disallow `/admin`, `/api/`, `/settings`); `sitemap.ts` → `/sitemap.xml` (+ чанки `/sitemap/[id].xml` из `catalog_snapshot.json`, лимит 10k URL/чанк).
+9. SEO metadata (C3): root `metadataBase` из `SITE_URL` / `NEXT_PUBLIC_SITE_URL` (`getSiteOrigin`); anime/watch — `alternates.canonical`, Open Graph, Twitter `summary_large_image`; JSON-LD `TVSeries` на `/anime/[slug]`, `VideoObject` на `/watch/...` (`lib/seo/*`).
 
 Фоновые задачи: `chetmedia-jobs.timer` каждые ~10 минут дергает защищённый `/api/jobs/cron` с `Authorization: Bearer $CRON_SECRET`.
 
@@ -839,6 +840,8 @@ cd apps/web && npm run create-admin
 | `deploy/oracle/nginx/chetmedia.conf` | nginx site template + security headers (B8) |
 | `apps/web/src/app/robots.ts` | `/robots.txt` (C2) |
 | `apps/web/src/app/sitemap.ts` | `/sitemap.xml` + chunked anime URLs from catalog snapshot (C2) |
+| `apps/web/src/lib/seo/page-metadata.ts` | Shared OG/Twitter/canonical builder (C3) |
+| `apps/web/src/lib/seo/json-ld.tsx` | TVSeries / VideoObject JSON-LD helpers (C3) |
 | `deploy/oracle/.env.production.example` | Env name template |
 | `.cursor/rules/production-access.mdc` | SSH / IP (секреты путей ключей — только там, не в публичном doc) |
 | `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
