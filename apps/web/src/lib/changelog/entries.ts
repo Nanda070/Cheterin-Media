@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-search-normalize-yo-digits",
+    date: "2026-09-22",
+    title: "Поиск: е/ё и цифры↔слова",
+    items: [
+      "В нормализации запроса и названий: ё→е («чёрный» = «черный»)",
+      "Русские числительные 0–99 приводятся к цифрам («десять» = «10», «двадцать пять» = «25»)",
+      "Работает во всём поиске (rank/fuzzy/API), без отдельных алиасов под каждое число",
+    ],
+  },
+  {
     id: "2026-09-22-auth-mutable-policy",
     date: "2026-09-22",
     title: "Impersonation: мутации от имени жертвы закрыты",

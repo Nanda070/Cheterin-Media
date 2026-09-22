@@ -87,7 +87,7 @@ Cheterin-Media/
 |------|------------|
 | Frontend / SSR | **Next.js 16.2.x** (App Router; pin `16.2.12`), **React 19.2.x**, **Tailwind CSS 4** |
 | Сборка | `next build --webpack`; low-RAM: `CHETMEDIA_LOW_RAM_BUILD=1` |
-| Player | **hls.js**; same-origin proxy `/api/proxy/hls` |
+| Player | **hls.js**; same-origin proxy `/api/proxy/hls` (hardened allowlist in `lib/proxy/hls-policy.ts`) |
 | БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** (auto-migrate в `getDb()`) |
 | Валидация | **zod** |
 | Auth | Cookie-сессии в SQLite (`chetmedia_session` = session id); **bcryptjs** (пароли), **otplib** (TOTP), Node `crypto` (OTP/2FA hashes). JWT/`jose` **не** используются |
@@ -127,7 +127,7 @@ AWS VM 16.16.78.165
 **Важные инварианты:**
 
 1. Публичны только HTTP/HTTPS через nginx. Bridge **не** проксируется наружу.
-2. HLS-сегменты для браузера идут через `/api/proxy/hls` (same-origin через CF) — критично для доступности из РФ и CORS/Referer.
+2. HLS-сегменты для браузера идут через `/api/proxy/hls` (same-origin через CF) — критично для доступности из РФ и CORS/Referer. Политика: exact hostname suffixes (`libria.fun`, Kodik CDN, …) в `lib/proxy/hls-policy.ts`; DNS → reject private/loopback; per-IP rate limit; max playlist/segment body; Content-Type gate для сегментов; один hop redirect только на allowlist.
 3. Alloha iframe **не** проксируется — запасной iframe-источник.
 4. Post-login redirects строятся из `SITE_URL`, не из `req.url` (иначе за nginx получится `127.0.0.1:3000`).
 5. Cloudflare: Rocket Loader **Off** (ломает hls.js); cache bypass для `/api/`; WebSockets On.
@@ -356,6 +356,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 - Discover hub, curated collections, «потому что закончили», hide completed, quiet catalog, blacklist genres/titles, schedule day subs.
 - Жанр «Мультфильм» скрыт из избранных фильтров UI; dedicated 18+/hentai-каталога **нет** (`/hentai*` → `/catalog`).
 - Поиск: fuzzy + **алиасы** (`lib/search/fuzzy.ts`: jjk, aot, …) и опциональное **схлопывание франшиз** (`lib/search/franchise-collapse.ts` + pref `searchFranchiseCollapse`).
+- Нормализация ключа (`lib/search/rank.ts` → `normalizeTitleKey`): `ё→е`; RU числительные 0–99 → цифры («десять»≡«10», «двадцать пять»≡«25») на query и titles. Инварианты: `npx tsx scripts/check-search-normalize.ts`.
 
 ### 10.1a Алиасы каталога и франшизы
 
@@ -750,6 +751,7 @@ cd apps/web && npm run create-admin
 |---------|--------|
 | On-disk catalog snapshot | Маленький диск VPS; Next fetch-cache растёт без контроля |
 | Same-origin `/api/proxy/hls` | РФ через CF; CORS/hotlink; Alloha остаётся iframe |
+| HLS policy helper (`hls-policy.ts`) | Одна точка allowlist + SSRF soft-guard; без `includes`/слабого `endsWith` |
 | Порядок anilibria→kodik→… | AL основной HLS; остальные запас |
 | Strict anilibria_id + aired bounds | Меньше франшизных mismatch и «призрачных» серий |
 | Telegram bot link, не Login Widget | Привязка под контролем сайта |
@@ -788,10 +790,14 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/catalog/aliases.ts` | Slug redirects, suppress, franchise mainline seeds |
 | `apps/web/src/lib/anime/franchise-cour.ts` | Cour/part parse + `sameAnime` / season-card filter for franchise rails |
 | `apps/web/src/lib/anime/related.ts` | Soft-load franchise rail (AL + Shiki + seeds); remap respects cour parts |
+| `apps/web/src/lib/search/rank.ts` | `normalizeTitleKey` (ё→е, RU 0–99 words↔digits) + title rank |
 | `apps/web/src/lib/search/fuzzy.ts` | Search aliases (jjk, aot, …) |
 | `apps/web/src/lib/search/franchise-collapse.ts` | Collapse seasons in search/top |
+| `apps/web/scripts/check-search-normalize.ts` | Invariants for search normalize |
 | `apps/web/src/lib/lists/xml-import.ts` | Shiki/MAL XML import |
 | `apps/web/src/lib/lists/anixart-import.ts` | Anixart bookmarks import |
+| `apps/web/src/lib/proxy/hls-policy.ts` | HLS proxy allowlist / SSRF / size / Content-Type |
+| `apps/web/src/app/api/proxy/hls/route.ts` | HLS same-origin proxy route |
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
 | `apps/web/scripts/register-discord-commands.mjs` | Slash registration |

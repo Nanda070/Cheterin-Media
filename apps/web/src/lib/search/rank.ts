@@ -7,13 +7,100 @@ export type SearchSuggestion = {
   groupedCount?: number;
 };
 
-/** Normalize titles for comparison (ru/en, punctuation-insensitive). */
+/** RU cardinals 0–99 → digit string (longest phrases first when matching tokens). */
+const RU_NUMBER_WORDS: Record<string, string> = (() => {
+  const ones: Record<string, number> = {
+    ноль: 0,
+    нуль: 0,
+    один: 1,
+    одна: 1,
+    одно: 1,
+    два: 2,
+    две: 2,
+    три: 3,
+    четыре: 4,
+    пять: 5,
+    шесть: 6,
+    семь: 7,
+    восемь: 8,
+    девять: 9,
+  };
+  const teens: Record<string, number> = {
+    десять: 10,
+    одиннадцать: 11,
+    двенадцать: 12,
+    тринадцать: 13,
+    четырнадцать: 14,
+    пятнадцать: 15,
+    шестнадцать: 16,
+    семнадцать: 17,
+    восемнадцать: 18,
+    девятнадцать: 19,
+  };
+  const tens: Record<string, number> = {
+    двадцать: 20,
+    тридцать: 30,
+    сорок: 40,
+    пятьдесят: 50,
+    шестьдесят: 60,
+    семьдесят: 70,
+    восемьдесят: 80,
+    девяносто: 90,
+  };
+
+  const map: Record<string, string> = {};
+  for (const [w, n] of Object.entries({ ...ones, ...teens, ...tens })) {
+    map[w] = String(n);
+  }
+  // Compounds: «двадцать пять» → 25 (not «двадцать» + «пять»).
+  for (const [tensWord, tensVal] of Object.entries(tens)) {
+    for (const [onesWord, onesVal] of Object.entries(ones)) {
+      if (onesVal === 0) continue;
+      map[`${tensWord} ${onesWord}`] = String(tensVal + onesVal);
+    }
+  }
+  return map;
+})();
+
+/** Replace RU number-word tokens with digits so «десять» and «10» share a key. */
+function canonicalizeRuNumberTokens(tokens: string[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    if (i + 1 < tokens.length) {
+      const two = `${tokens[i]} ${tokens[i + 1]}`;
+      const compound = RU_NUMBER_WORDS[two];
+      if (compound !== undefined) {
+        out.push(compound);
+        i += 2;
+        continue;
+      }
+    }
+    const one = RU_NUMBER_WORDS[tokens[i]];
+    if (one !== undefined) {
+      out.push(one);
+      i += 1;
+      continue;
+    }
+    out.push(tokens[i]);
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Normalize titles/queries for comparison (ru/en, punctuation-insensitive).
+ * Folds ё→е and expands RU number words 0–99 to digits («десять»→«10»).
+ */
 export function normalizeTitleKey(value: string) {
-  return value
+  const base = value
     .toLowerCase()
-    .replace(/[^a-z0-9а-яё]+/gi, " ")
+    .replace(/ё/g, "е")
+    .replace(/[^a-z0-9а-я]+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
+  if (!base) return "";
+  return canonicalizeRuNumberTokens(base.split(" ").filter(Boolean)).join(" ");
 }
 
 /**
