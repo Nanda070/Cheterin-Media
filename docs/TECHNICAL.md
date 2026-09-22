@@ -100,7 +100,7 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
-**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 22, soft ESLint (`continue-on-error`), `tsc --noEmit`, `next build` (без Playwright). Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`.
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, soft ESLint (`continue-on-error`), `tsc --noEmit`, unit smoke, `next build`; optional Playwright smoke (`test:e2e:ci`, skips if Chromium missing / `continue-on-error`). Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required (`REDIS_URL` unset in CI).
 
 ---
 

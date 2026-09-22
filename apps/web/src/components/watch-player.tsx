@@ -78,6 +78,9 @@ import {
   WatchStampModal,
   type WatchStampPayload,
 } from "@/components/watch-stamp";
+import { SourceCompareBar } from "@/components/source-compare-bar";
+import { SourceTrustBadge } from "@/components/source-trust-badge";
+import type { ProviderTrust } from "@/lib/watch/source-trust-shared";
 import {
   applyNativeSubtitleTrack,
   armMediaGestureUnlock,
@@ -471,6 +474,8 @@ export function WatchPlayer({
   const providerOrder = providerOrderV2 ? PROVIDER_ORDER_V2 : PROVIDER_ORDER;
   const shellRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const compareVideoRef = useRef<HTMLVideoElement | null>(null);
+  const compareHlsRef = useRef<Hls | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hlsRecoveryRef = useRef<HlsRecovery | null>(null);
   // Wait for room state before autoplay when joined via ?room=
@@ -546,9 +551,27 @@ export function WatchPlayer({
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    const ac = new AbortController();
+    void fetch("/api/watch/source-trust", { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { providers?: ProviderTrust[] } | null) => {
+        if (!data?.providers?.length) return;
+        setTrustByProvider(new Map(data.providers.map((p) => [p.provider, p])));
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
+  }, []);
+
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
   const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder));
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareBIndex, setCompareBIndex] = useState<number | null>(null);
+  const [compareAudioFocus, setCompareAudioFocus] = useState<"a" | "b">("a");
+  const [trustByProvider, setTrustByProvider] = useState<Map<string, ProviderTrust>>(
+    () => new Map(),
+  );
   const [error, setError] = useState<string | null>(null);
   const [buffering, setBufferingState] = useState(true);
   const bufferingRef = useRef(true);
@@ -1750,6 +1773,35 @@ export function WatchPlayer({
     if (next) changeProvider(next);
   }, [sources, active, changeProvider, changeSource, providerOrder]);
 
+  const flipCompareSources = useCallback(() => {
+    if (compareBIndex == null || compareBIndex < 0 || compareBIndex >= sources.length) {
+      return;
+    }
+    const video = videoRef.current;
+    if (video) seekResumeRef.current = video.currentTime;
+    const prevA = active;
+    setActive(compareBIndex);
+    setCompareBIndex(prevA);
+    setCompareAudioFocus((f) => (f === "a" ? "b" : "a"));
+  }, [active, compareBIndex, sources.length]);
+
+  const setCompareFocus = useCallback((pane: "a" | "b") => {
+    setCompareAudioFocus(pane);
+    const primary = videoRef.current;
+    const secondary = compareVideoRef.current;
+    if (!primary) return;
+    if (pane === "a") {
+      primary.muted = muted;
+      if (secondary) secondary.muted = true;
+    } else {
+      primary.muted = true;
+      if (secondary) {
+        secondary.muted = muted;
+        secondary.volume = volume;
+      }
+    }
+  }, [muted, volume]);
+
   const onCastClick = useCallback(async () => {
     if (castBusy || iframeMode || !source?.hlsUrl) return;
     setCastBusy(true);
@@ -2507,6 +2559,101 @@ export function WatchPlayer({
     return subscribeAirPlayAvailability(video, setAirplayAvailable);
   }, [iframeMode, mediaReloadNonce, source?.hlsUrl]);
 
+  // Side-by-side B pane: muted secondary HLS (not iframe), synced to primary time.
+  const compareSource =
+    compareMode && compareBIndex != null ? sources[compareBIndex] : null;
+  const compareSideBySide = Boolean(
+    compareSource &&
+      source &&
+      !isIframe(source) &&
+      !isIframe(compareSource) &&
+      compareSource.hlsUrl &&
+      compareSource.hlsUrl !== source.hlsUrl,
+  );
+
+  useEffect(() => {
+    if (!compareSideBySide || !compareSource) {
+      destroyHls(compareHlsRef.current);
+      compareHlsRef.current = null;
+      const el = compareVideoRef.current;
+      if (el) {
+        el.removeAttribute("src");
+        el.load();
+      }
+      return;
+    }
+    const video = compareVideoRef.current;
+    if (!video) return;
+    destroyHls(compareHlsRef.current);
+    compareHlsRef.current = null;
+
+    const url = compareSource.hlsUrl;
+    const syncFromPrimary = () => {
+      const primary = videoRef.current;
+      if (!primary || !Number.isFinite(primary.currentTime)) return;
+      if (Math.abs((video.currentTime || 0) - primary.currentTime) > 0.45) {
+        try {
+          video.currentTime = primary.currentTime;
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!primary.paused && video.paused) void video.play().catch(() => undefined);
+      if (primary.paused && !video.paused) video.pause();
+    };
+
+    video.muted = compareAudioFocus !== "b" || muted;
+    if (compareAudioFocus === "b") video.volume = volume;
+
+    if (shouldPreferNativeHls() && video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = url;
+      video.addEventListener("loadedmetadata", syncFromPrimary, { once: true });
+    } else if (Hls.isSupported()) {
+      const hls = new Hls({ ...HLS_FAST, autoStartLevel: true });
+      compareHlsRef.current = hls;
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, syncFromPrimary);
+    } else {
+      video.src = url;
+    }
+
+    const primary = videoRef.current;
+    let raf = 0;
+    const onTime = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        syncFromPrimary();
+      });
+    };
+    primary?.addEventListener("timeupdate", onTime);
+    primary?.addEventListener("play", syncFromPrimary);
+    primary?.addEventListener("pause", syncFromPrimary);
+    primary?.addEventListener("seeked", syncFromPrimary);
+
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      primary?.removeEventListener("timeupdate", onTime);
+      primary?.removeEventListener("play", syncFromPrimary);
+      primary?.removeEventListener("pause", syncFromPrimary);
+      primary?.removeEventListener("seeked", syncFromPrimary);
+      destroyHls(compareHlsRef.current);
+      compareHlsRef.current = null;
+    };
+  }, [
+    compareSideBySide,
+    compareSource?.hlsUrl,
+    compareAudioFocus,
+    muted,
+    volume,
+  ]);
+
+  useEffect(() => {
+    if (!compareMode) return;
+    setCompareFocus(compareAudioFocus);
+  }, [compareMode, compareAudioFocus, setCompareFocus]);
+
   // Iframe hint: if the iframe-based player has been active for 60 s with no
   // explicit provider switch by the user, show a soft hint once per session
   // per title so they know alternatives may be available.
@@ -3062,7 +3209,7 @@ export function WatchPlayer({
 
       <div
         ref={shellRef}
-        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""}`}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""}`}
         onMouseMove={revealUi}
         onTouchStart={revealUi}
         onMouseLeave={() => {
@@ -3086,16 +3233,36 @@ export function WatchPlayer({
             sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
           />
         ) : (
-          <video
-            ref={videoRef}
-            className="cm-player-video"
-            playsInline
-            preload="auto"
-            poster={poster || undefined}
-            disableRemotePlayback={false}
-            onClick={togglePause}
-            onDoubleClick={toggleFs}
-          />
+          <div className={`cm-player-stage ${compareSideBySide ? "is-compare" : ""}`}>
+            <div className="cm-player-pane" data-pane="a">
+              {compareSideBySide ? (
+                <span className="cm-compare-pane-label">A</span>
+              ) : null}
+              <video
+                ref={videoRef}
+                className="cm-player-video"
+                playsInline
+                preload="auto"
+                poster={poster || undefined}
+                disableRemotePlayback={false}
+                onClick={togglePause}
+                onDoubleClick={toggleFs}
+              />
+            </div>
+            {compareSideBySide ? (
+              <div className="cm-player-pane" data-pane="b">
+                <span className="cm-compare-pane-label">B</span>
+                <video
+                  ref={compareVideoRef}
+                  className="cm-player-video cm-player-video-compare"
+                  playsInline
+                  preload="auto"
+                  muted={compareAudioFocus !== "b"}
+                  onClick={() => setCompareFocus("b")}
+                />
+              </div>
+            ) : null}
+          </div>
         )}
 
         <div className="cm-player-gradient" />
@@ -3281,6 +3448,7 @@ export function WatchPlayer({
                         {providers.map((p) => {
                           const on = p === activeProvider;
                           const loaded = loadedProviders.includes(p);
+                          const trust = trustByProvider.get(p);
                           return (
                             <button
                               key={p}
@@ -3291,9 +3459,12 @@ export function WatchPlayer({
                               disabled={providersLoading && !loaded && emptyPreferProvider === p}
                               onClick={() => changeProvider(p)}
                             >
-                              <span>
+                              <span className="inline-flex items-center gap-2">
                                 {PROVIDER_LABEL[p] || p}
                                 {!loaded ? " · поиск" : ""}
+                                {trust ? (
+                                  <SourceTrustBadge level={trust.level} uptime={trust.uptime} />
+                                ) : null}
                               </span>
                               {on ? <span className="cm-q-check">✓</span> : null}
                             </button>
@@ -3737,6 +3908,35 @@ export function WatchPlayer({
           </button>
         </div>
       ) : null}
+
+      <SourceCompareBar
+        sources={sources}
+        activeIndex={active}
+        compareBIndex={compareBIndex}
+        compareMode={compareMode}
+        trustByProvider={trustByProvider}
+        audioFocus={compareAudioFocus}
+        onToggleCompare={() => {
+          setCompareMode((v) => {
+            const next = !v;
+            if (!next) {
+              setCompareBIndex(null);
+              setCompareAudioFocus("a");
+              const primary = videoRef.current;
+              if (primary) primary.muted = muted;
+            } else if (compareBIndex == null) {
+              const alt = sources.findIndex(
+                (s, i) => i !== active && !isIframe(s) && s.hlsUrl !== source?.hlsUrl,
+              );
+              if (alt >= 0) setCompareBIndex(alt);
+            }
+            return next;
+          });
+        }}
+        onPickB={(idx) => setCompareBIndex(idx)}
+        onFlip={flipCompareSources}
+        onFocusPane={setCompareFocus}
+      />
 
       {castHint ? (
         <p className="mt-2 text-sm text-[var(--muted)]">{castHint}</p>

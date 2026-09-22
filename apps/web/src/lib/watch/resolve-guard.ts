@@ -1,13 +1,20 @@
 import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
-import { catalogMetrics, resolveCache, resolveMetrics } from "@/lib/db/schema";
+import {
+  catalogMetrics,
+  providerSlaSamples,
+  resolveCache,
+  resolveMetrics,
+} from "@/lib/db/schema";
+import { normalizeTrustProvider } from "@/lib/watch/source-trust-shared";
 
 /** Keep resolve hits warm longer so repeat watches skip bridge round-trips. */
 const RESOLVE_TTL_MS = 5 * 60_000;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_IP = 80;
 const METRICS_KEEP_MS = 24 * 60 * 60 * 1000;
+const SLA_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** In-memory rate bucket (per process). */
 const ipHits = new Map<string, number[]>();
@@ -104,10 +111,11 @@ export function recordResolveMetric(
 ) {
   const db = getDb();
   const now = new Date();
+  const latency = Math.max(0, Math.round(latencyMs));
   db.insert(resolveMetrics)
     .values({
       id: crypto.randomUUID(),
-      latencyMs: Math.max(0, Math.round(latencyMs)),
+      latencyMs: latency,
       status,
       createdAt: now,
       provider: extra?.provider || null,
@@ -122,6 +130,25 @@ export function recordResolveMetric(
   // Keep last 24h only.
   const cutoff = new Date(Date.now() - METRICS_KEEP_MS);
   db.delete(resolveMetrics).where(lt(resolveMetrics.createdAt, cutoff)).run();
+
+  // Feed public source-trust / admin SLA from the same resolve outcome.
+  const trustProvider = normalizeTrustProvider(extra?.provider);
+  if (trustProvider) {
+    const ok = status >= 200 && status < 400;
+    db.insert(providerSlaSamples)
+      .values({
+        id: crypto.randomUUID(),
+        provider: trustProvider,
+        ok,
+        latencyMs: latency,
+        createdAt: now,
+      })
+      .run();
+    const slaCutoff = new Date(Date.now() - SLA_KEEP_MS);
+    db.delete(providerSlaSamples)
+      .where(lt(providerSlaSamples.createdAt, slaCutoff))
+      .run();
+  }
 }
 
 function ensureCatalogMetrics() {

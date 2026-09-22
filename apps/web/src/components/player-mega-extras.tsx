@@ -1,6 +1,17 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { SourceTrustBadge } from "@/components/source-trust-badge";
+import type { ProviderTrust } from "@/lib/watch/source-trust-shared";
+import { trustLevelLabel } from "@/lib/watch/source-trust-shared";
+
+const PROVIDER_LABEL: Record<string, string> = {
+  anilibria: "AniLibria",
+  alloha: "Alloha",
+  collaps: "Collaps",
+  kodik: "Kodik",
+  animevost: "AnimeVost",
+};
 
 /** Player tools behind a single «Ещё» control — not a default chrome button row. */
 export function PlayerMegaExtras({
@@ -17,6 +28,7 @@ export function PlayerMegaExtras({
   const [seconds, setSeconds] = useState(0);
   const [dualSubs, setDualSubs] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [trust, setTrust] = useState<ProviderTrust[]>([]);
 
   useEffect(() => {
     try {
@@ -24,6 +36,17 @@ export function PlayerMegaExtras({
     } catch {
       /* ignore */
     }
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    void fetch("/api/watch/source-trust", { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { providers?: ProviderTrust[] } | null) => {
+        if (data?.providers) setTrust(data.providers);
+      })
+      .catch(() => undefined);
+    return () => ac.abort();
   }, []);
 
   useEffect(() => {
@@ -95,7 +118,11 @@ export function PlayerMegaExtras({
       } catch {
         /* ignore */
       }
-      setMsg(next ? "Двойные субтитры RU+EN включены (если есть дорожки)" : "Двойные субтитры выкл");
+      setMsg(
+        next
+          ? "Двойные субтитры RU+EN включены (если есть дорожки)"
+          : "Двойные субтитры выкл",
+      );
       return next;
     });
   }
@@ -172,13 +199,48 @@ export function PlayerMegaExtras({
                 <button
                   type="button"
                   className={`rounded-md px-2.5 py-1.5 text-left text-xs ${
-                    dualSubs ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "hover:bg-white/5"
+                    dualSubs
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "hover:bg-white/5"
                   }`}
                   onClick={toggleDualSubs}
                 >
                   Двойные субтитры RU+EN
                 </button>
+                <p className="px-2.5 py-1 text-[11px] text-[var(--muted)]">
+                  Сравнение озвучек A|B — кнопка под плеером (таймкод общий).
+                </p>
               </div>
+            </div>
+
+            <div className="border-t border-white/10 pt-3">
+              <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">
+                Доверие источников (7д)
+              </p>
+              {trust.length ? (
+                <ul className="space-y-1.5 px-1">
+                  {trust.map((p) => (
+                    <li
+                      key={p.provider}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <SourceTrustBadge level={p.level} />
+                        {PROVIDER_LABEL[p.provider] || p.provider}
+                      </span>
+                      <span className="tabular-nums text-[var(--muted)]">
+                        {p.samples < 5
+                          ? trustLevelLabel(p.level)
+                          : `${p.uptime}% · ${p.samples}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-2.5 text-xs text-[var(--muted)]">
+                  Пока мало проб — появится после просмотров.
+                </p>
+              )}
             </div>
 
             <div className="border-t border-white/10 pt-3">
@@ -212,7 +274,10 @@ export function PlayerMegaExtras({
             </div>
 
             {msg ? (
-              <p className="border-t border-white/10 pt-2 text-xs text-[var(--accent)]" role="status">
+              <p
+                className="border-t border-white/10 pt-2 text-xs text-[var(--accent)]"
+                role="status"
+              >
                 {msg}
               </p>
             ) : null}

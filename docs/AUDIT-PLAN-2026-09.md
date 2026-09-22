@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-22  
 **Scope:** Security / infra holes still real on production shape (single-node SQLite on AWS Ubuntu), plus SEO / architecture / product backlog triage.  
-**Constraints:** No Redis/Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
+**Constraints:** Redis optional via `REDIS_URL` (not required to boot); no Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
 **This document:** research + plan only. Shipping still requires user approval, then push → maintenance → deploy → live QA → notify.
 
 ## Прогресс
@@ -18,7 +18,7 @@
 - **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
 - **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
 - **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
-- **2026-09-22 — Infra deferred gaps (local, not pushed):** Optional Redis rate-limit when `REDIS_URL` set (else memory; fail-open to memory); Playwright smoke scaffold (`e2e/smoke.spec.ts`) + optional CI step that skips if browsers missing. C8/C9 still deferred.
+- **2026-09-22 — Infra deferred gaps (local, not pushed):** Optional Redis rate-limit when `REDIS_URL` set (else memory; fail-open to memory); Playwright smoke scaffold (`e2e/smoke.spec.ts`) + optional CI step that skips if browsers missing. Residual: full Playwright suite / catalog title e2e; Redis not required in prod.
 - **2026-09-22 — C4 + rate-limit polish (local, not pushed):** GitHub Action CI + unit smoke + rate-limit headers/keys; Redis deferred; Playwright deferred; no production push.
 - **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
 - **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk.
@@ -55,7 +55,8 @@
 | C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
 | C8 | Mass list edit | **DONE** (2026-09-22, local) |
 | C9 | Social / differentiators | **PARTIAL** (quotes + SxS/trust done; Passkeys TBD; today OK) |
-| RL | Rate-limit headers + key helper + docs (Redis deferred) | **DONE** (2026-09-22, local) |
+| RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
+| E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
 
 ---
 
@@ -112,7 +113,7 @@ Status legend:
 | 8   | Upload trusts MIME                               | **Уже есть**                 | A5 + **A5b**: magic bytes + `sanitize.ts` sharp re-encode (strip EXIF), edge resize, pixel-bomb reject; spoofed MIME → `type_mismatch`. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
-| 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; `rateLimitKey` + `consumeRateLimit` + `Retry-After`/`X-RateLimit-*`; multi-instance caveat documented. **Redis deferred** until multi-node. CF-Connecting-IP already used. |
+| 11  | Rate limiter in-memory                           | **Ок / pluggable**           | `rate-limit.ts` memory by default; optional Redis when `REDIS_URL` set (async APIs; fail-open to memory). `rateLimitKey` + headers. CF-Connecting-IP. |
 | 12  | DB restore over HTTP                             | **Уже есть**                 | **C1 done (local):** maintenance required; `PRAGMA integrity_check`; required-table schema probe; staging `.incoming` → rename + bak rollback; HTTP admin path kept; audit after swap. |
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
 | 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
@@ -141,9 +142,9 @@ Status legend:
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
 | Regular backup restore drill                 | **Идея / бэклог** (UI exists)                                                                                    |
 | Cleanup sessions / OTP / cache               | **Уже есть** — C5: daily `cleanup_expired` + on-read OTP; `.next/cache` in build-web.sh                     |
-| Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke exist; full Playwright / live HTTP smoke still manual (`docs/TEST-PLAN.md`) |
+| Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke + Playwright smoke scaffold (`e2e/`); full suite / live HTTP still manual (`docs/TEST-PLAN.md`) |
 | Bridge `allow_origins=["*"]`                 | **Частично** — risky only if `:5055` exposed; nginx does not proxy bridge                                        |
-| Redis / Postgres for scale                   | **SKIP** until single-node is insufficient                                                                       |
+| Redis / Postgres for scale                   | **PARTIAL** — optional `REDIS_URL` rate-limit store; Postgres still SKIP until needed                            |
 
 
 
@@ -161,7 +162,7 @@ Status legend:
 | Admin audit log                      | **Уже есть** — **B6 done (local):** + ban/unban, role, admin password reset, DB restore; also impersonate/mega/tickets/… |
 | Split user vs ops admin API          | **Идея / бэклог**                                                                                        |
 | Restore → CLI / systemd              | **Идея / бэклог** (keep HTTP admin-only + harden first)                                                  |
-| Unit / integration / Playwright + CI | **Частично** — C4 CI + rate-limit unit smoke; Playwright suite deferred (`docs/TEST-PLAN.md`) |
+| Unit / integration / Playwright + CI | **Частично** — C4 CI + rate-limit unit smoke + Playwright smoke scaffold (CI optional/skip if no browsers) |
 | Media proxy → CDN / separate service | **Идея / бэклог** — after allowlist harden                                                               |
 | Pagination / indexes                 | **Частично**                                                                                             |
 | Debounce progress writes             | **Идея / бэклог**                                                                                        |
@@ -225,7 +226,7 @@ Do **not** prioritize these now:
 | Item                                            | Why                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------- |
 | #18 Windows `better-sqlite3` / `/clubs` build   | Local Windows only; Linux prod OK                               |
-| Redis-backed rate limiter                       | **Deferred** — premature on single VPS; TECHNICAL §22. |
+| Redis-backed rate limiter                       | **DONE (optional)** — `REDIS_URL` enables shared store; default memory. TECHNICAL §22. |
 | Postgres migration                              | Premature; SQLite fits current scale                            |
 | Full middleware → Next `proxy` migration        | Not a security hole                                             |
 | Full media CDN / separate proxy service         | After HLS allowlist harden                                      |
@@ -233,7 +234,7 @@ Do **not** prioritize these now:
 | AniList OAuth sync                              | Product backlog, not a hole                                     |
 | Full WebAuthn (replace stub)                    | After auth policy layer (A1)                                    |
 | Full Drizzle Kit rewrite of schema              | Optional later `schema_migrations` table; not Phase A/B blocker |
-| Full Playwright suite in v1 CI                  | Start with lint/tsc/build on Ubuntu only                        |
+| Full Playwright suite in v1 CI                  | Smoke scaffold exists; full suite / chromium install still optional |
 | Reputation gamification / aggressive challenges | Defer after stability                                           |
 | Invented legal entity / ИНН                     | Out of scope                                                    |
 
@@ -463,7 +464,7 @@ Do **not** prioritize these now:
 
 ---
 
-**SKIP в Phase B:** Redis rate limiter, Postgres, full versioned Drizzle rewrite (optional minimal `schema_migrations` later).
+**SKIP в Phase B:** Postgres, full versioned Drizzle rewrite (optional minimal `schema_migrations` later). Redis rate-limit is optional via `REDIS_URL` (see TECHNICAL §22).
 
 ---
 
@@ -506,10 +507,10 @@ Do **not** prioritize these now:
 ### C4. Minimal CI (Linux) *(бывш. W3.4)* — **DONE (local)**
 
 - **Goal:** GitHub Action: soft lint, `tsc`, `next build` on Ubuntu — closes myth #18.
-- **Shipped:** `.github/workflows/ci.yml` — Ubuntu soft ESLint + tsc + next build (Playwright SKIP).
+- **Shipped:** `.github/workflows/ci.yml` — Ubuntu soft ESLint + tsc + unit smoke + next build; optional Playwright smoke step (`test:e2e:ci`, skips if Chromium missing / `continue-on-error`).
 - **Effort:** M  
 - **Deps:** none.  
-- **SKIP:** Full Playwright in v1 CI.
+- **Residual:** Full Playwright suite + default chromium install in CI still optional (`docs/TEST-PLAN.md`).
 
 
 
