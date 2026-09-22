@@ -12,6 +12,7 @@ import {
 } from "@/lib/anicli/client";
 import { loadPersonalRecommendations } from "@/lib/anime/personal-recommendations";
 import { getCurrentUser } from "@/lib/auth/session";
+import { loadBecauseShelf } from "@/lib/catalog/because";
 import { listUpcomingDrops } from "@/lib/drops/lifecycle";
 import { getUserStreak } from "@/lib/streaks/record";
 import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
@@ -36,7 +37,7 @@ export default async function HomePage() {
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
   // Avoid enrichAnicliBackdrops N+1 /release calls — hero already falls back to posters.
-  const [popularShiki, topShiki, personal, upcomingDrops, streak] =
+  const [popularShiki, topShiki, personal, upcomingDrops, streak, because] =
     await Promise.all([
       catalog.length
         ? Promise.resolve([])
@@ -45,6 +46,15 @@ export default async function HomePage() {
       loadPersonalRecommendations(user?.id, { limit: 18 }),
       Promise.resolve(listUpcomingDrops(3)),
       user ? Promise.resolve(getUserStreak(user.id)) : Promise.resolve(null),
+      user
+        ? Promise.resolve(
+            loadBecauseShelf({
+              userId: user.id,
+              hideCompleted: Boolean(user.hideCompletedCatalog),
+              limit: 18,
+            }),
+          )
+        : Promise.resolve(null),
     ]);
 
   const heroItems = (catalog.length ? catalog : popularShiki).slice(0, 8);
@@ -150,6 +160,18 @@ export default async function HomePage() {
         </section>
       ) : null}
       {user ? <FriendsWatchingRail /> : null}
+
+      {because && because.items.length ? (
+        <AnimeCarousel
+          title={`Потому что «${because.becauseOf.title}»`}
+          subtitle={
+            because.reasonGenres.length
+              ? `Общие жанры: ${because.reasonGenres.join(", ")}`
+              : "Похожие жанры из вашего завершённого тайтла"
+          }
+          items={because.items.map((row) => row.anime)}
+        />
+      ) : null}
 
       <section className="page-wrap mt-10 md:mt-12">
         <div className="mb-2 flex items-end justify-between gap-3">

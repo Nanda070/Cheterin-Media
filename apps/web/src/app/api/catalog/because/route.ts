@@ -1,115 +1,55 @@
-import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { anilibriaSlug } from "@/lib/anicli/client";
-import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
+import { loadBecauseShelf } from "@/lib/catalog/because";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
-import { userLists } from "@/lib/db/schema";
+import { animePoster, animeSlug } from "@/lib/shikimori/types";
 
 export const dynamic = "force-dynamic";
 
-/** Smart shelf: because you finished X → similar genres. */
+/** Smart shelf: because you finished X → similar genres (+ shared-genre reasons). */
 export async function GET(req: Request) {
   const user = await getCurrentUser();
   const url = new URL(req.url);
   const slugHint = url.searchParams.get("slug")?.trim() || "";
-  const snap = readCatalogSnapshot();
-  const results = snap?.results || [];
-  if (!results.length) {
+
+  const shelf = loadBecauseShelf({
+    userId: user?.id,
+    slugHint: slugHint || null,
+    hideCompleted: Boolean(user?.hideCompletedCatalog),
+    limit: 12,
+  });
+
+  if (!shelf) {
     return NextResponse.json({ shelves: [] });
   }
 
-  let seed = results.find((c) => c.slug === slugHint) || null;
-  if (!seed && user) {
-    const finished = getDb()
-      .select()
-      .from(userLists)
-      .where(and(eq(userLists.userId, user.id), eq(userLists.status, "completed")))
-      .orderBy(desc(userLists.updatedAt))
-      .limit(1)
-      .get();
-    if (finished) {
-      seed =
-        results.find(
-          (c) =>
-            c.slug === finished.slug ||
-            Number((c as { shikimori_id?: number }).shikimori_id) === finished.shikimoriId,
-        ) || null;
-    }
-  }
-  if (!seed) {
-    seed = results[0]!;
-  }
-
-  const seedGenres = (seed.genres || []).map((g) => String(g).toLowerCase());
-  const completedSlugs = new Set<string>();
-  if (user) {
-    for (const row of getDb()
-      .select({ slug: userLists.slug, status: userLists.status })
-      .from(userLists)
-      .where(eq(userLists.userId, user.id))
-      .all()) {
-      if (row.status === "completed") completedSlugs.add(row.slug);
-    }
-  }
-
-  const hideCompleted = Boolean(user?.hideCompletedCatalog);
-  const because = results
-    .filter((c) => {
-      const cSlug = typeof c.slug === "string" ? c.slug : "";
-      if (cSlug && cSlug === seed!.slug) return false;
-      if (hideCompleted && cSlug && completedSlugs.has(cSlug)) return false;
-      const genres = (c.genres || []).map((g) => String(g).toLowerCase());
-      return seedGenres.some((g) => genres.includes(g));
-    })
-    .slice(0, 12)
-    .map(cardOut);
-
-  const seedSlug =
-    typeof seed.slug === "string" && seed.slug
-      ? seed.slug
-      : anilibriaSlug({
-          id: (seed.id as string | number | null | undefined) ?? "0",
-          title: seed.title ?? undefined,
-          title_en: seed.title_en ?? undefined,
-        });
+  const reason =
+    shelf.reasonGenres.length > 0
+      ? `общие жанры: ${shelf.reasonGenres.join(", ")}`
+      : "похожие жанры";
 
   return NextResponse.json({
     becauseOf: {
-      slug: seedSlug,
-      title: String(seed.title || seed.title_en || "Тайтл"),
+      slug: shelf.becauseOf.slug,
+      title: shelf.becauseOf.title,
+      genres: shelf.becauseOf.genres,
     },
+    reason,
     shelves: [
       {
         id: "because",
-        title: `Потому что вы закончили «${seed.title || seed.title_en || "…"}»`,
-        items: because,
+        title: `Потому что вы закончили «${shelf.becauseOf.title}»`,
+        subtitle: reason,
+        items: shelf.items.map((row) => ({
+          slug: animeSlug(row.anime),
+          title: row.anime.russian || row.anime.name || animeSlug(row.anime),
+          poster: animePoster(row.anime),
+          genres: (row.anime.genres || []).map((g) => g.russian || g.name),
+          sharedGenres: row.sharedGenres,
+          reason: row.sharedGenres.length
+            ? `как «${shelf.becauseOf.title}»: ${row.sharedGenres.join(", ")}`
+            : reason,
+        })),
       },
     ],
   });
-}
-
-function cardOut(c: {
-  slug?: string | null;
-  title?: string | null;
-  title_en?: string | null;
-  poster?: string | null;
-  id?: unknown;
-  shikimori_id?: unknown;
-  genres?: unknown;
-}) {
-  const slug =
-    typeof c.slug === "string" && c.slug
-      ? c.slug
-      : anilibriaSlug({
-          id: (c.id as string | number | null | undefined) ?? "0",
-          title: c.title ?? undefined,
-          title_en: c.title_en ?? undefined,
-        });
-  return {
-    slug,
-    title: c.title || c.title_en || slug,
-    poster: c.poster || null,
-    genres: c.genres || [],
-  };
 }
