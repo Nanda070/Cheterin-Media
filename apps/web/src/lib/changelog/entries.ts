@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-hls-proxy-harden",
+    date: "2026-09-22",
+    title: "HLS-прокси: жёсткий allowlist CDN",
+    items: [
+      "Точный список хостов CDN (AniLibria/Kodik и др.) в одном месте — без слабых includes",
+      "Прокси отклоняет localhost/private IP и чужие домены; лимит частоты и размера ответа",
+      "Проверка Content-Type сегментов; воспроизведение AniLibria/Kodik без смены URL плеера",
+    ],
+  },
+  {
     id: "2026-09-22-search-normalize-yo-digits",
     date: "2026-09-22",
     title: "Поиск: е/ё и цифры↔слова",

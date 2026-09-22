@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-search-normalize-yo-digits",
+  id: "2026-09-22-hls-proxy-harden",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Поиск: е и ё считаются одним — «чёрный» найдёт «Черный»",
-    "Цифры и слова: «10» и «десять» — один запрос",
+    "Плеер: жёстче защита HLS-прокси (только CDN источников)",
+    "AniLibria и Kodik по-прежнему идут через тот же прокси",
   ],
 };
 

@@ -68,7 +68,7 @@ Status legend:
 | —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 done (local):** `normalizeTitleKey` folds `ё→е` + RU 0–99 words→digits («десять»≡«10»). Check: `apps/web/scripts/check-search-normalize.ts`.      |
 | 1   | Discord OAuth without CSRF `state`               | **Верно / дыра**             | `api/auth/discord/route.ts` — no `state`; callback does not check cookie. Shikimori already has state.                                                    |
 | 2   | Impersonation can mutate as victim               | **Частично**                 | A1: `requireMutableUser` + high-traffic sweep (progress/comments/lists/rooms/friends/ratings). Spot `if` still on some settings/imports; full mute = further sweep. |
-| 3   | HLS proxy weak allowlist / relay                 | **Верно / дыра** (softened)  | `api/proxy/hls/route.ts`: `endsWith`/`includes`; no DNS-rebinding/private-IP; no quota/size/concurrency. Timeouts + ad-filter exist.                      |
+| 3   | HLS proxy weak allowlist / relay                 | **Уже есть**                 | A6: exact suffixes in `lib/proxy/hls-policy.ts`; DNS private-IP reject; rate limit; max body; segment Content-Type; one-hop allowlisted redirect.         |
 | 4   | Login / TOTP brute-force                         | **Верно / дыра**             | `loginAction` without IP/account rate limit; TOTP trusts client `pendingUserId`. Telegram 2FA challenge is stronger.                                      |
 | 5   | OTP preview burns attempts                       | **Верно / дыра**             | `checkRegistrationOtp` → `failAttempt`; preview `/api/auth/otp/verify` increments attempts.                                                               |
 | 6   | Telegram webhook fail-open                       | **Верно / дыра**             | Empty `TELEGRAM_WEBHOOK_SECRET` accepts posts (`telegram/webhook/route.ts`).                                                                              |
@@ -278,15 +278,16 @@ Do **not** prioritize these now:
 
 
 
-### A6. HLS allowlist / proxy policy *(бывш. W1.3)*
+### A6. HLS allowlist / proxy policy *(бывш. W1.3)* — **DONE (local, 2026-09-22)**
 
 - **Goal:** Exact hostname allowlist; block private IP after resolve; rate limit; max body; Content-Type allowlist for segments.
 - **Why:** Одна точка политики для `/api/proxy/hls` (и позже других proxy).
-- **Files:** `api/proxy/hls/route.ts`; optional nginx rate for `/api/proxy/`.
+- **Files:** `lib/proxy/hls-policy.ts`, `api/proxy/hls/route.ts`; optional nginx rate for `/api/proxy/` (still backlog).
 - **Acceptance:** `http://127.0.0.1/...` and non-CDN hosts → 400; normal AniLibria/Kodik play works.
 - **Risk:** Rare CDN breakage — keep allowlist in one place.
 - **Effort:** M  
 - **Deps:** none.  
+- **Shipped:** exact suffix match (`host === base || endsWith('.'+base)`); DNS lookup rejects private/loopback/link-local/CGNAT; 240 req/min/IP; playlist ≤2MiB / segment ≤48MiB; segment Content-Type allowlist; manual one-hop redirect re-checked.
 - **Разблокирует:** закрытие #3; квоты/мониторинг proxy; позже CDN/separate service (SKIP сейчас) строится на жёстком allowlist.  
 - **X →:** A6 → #3; A6 → proxy quotas; A6 → future CDN (после harden).
 

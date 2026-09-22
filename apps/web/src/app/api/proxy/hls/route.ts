@@ -1,108 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
+import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
+import {
+  HLS_AD_PATH_RE,
+  HLS_MAX_PLAYLIST_BYTES,
+  HLS_MAX_SEGMENT_BYTES,
+  HLS_RATE_LIMIT,
+  assertResolvedPublic,
+  limitedBodyStream,
+  looksLikePlaylist,
+  parseAllowedHlsUrl,
+  playlistContentTypeAllowed,
+  readBodyLimited,
+  segmentContentTypeAllowed,
+  upstreamHeadersFor,
+} from "@/lib/proxy/hls-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_UPSTREAM_HEADERS: Record<string, string> = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-  Accept: "*/*",
-};
-
-/** Path fragments that typically belong to ad/preroll CDNs — drop from rewritten playlists. */
-const AD_PATH_RE =
-  /(?:^|\/)(?:ads?|advert|advertisement|preroll|midroll|postroll|vast|vmap|promo|banner|tracker)(?:\/|$)/i;
-
-function upstreamHeadersFor(hostname: string): Record<string, string> {
-  const headers = { ...DEFAULT_UPSTREAM_HEADERS };
-  if (hostname.endsWith("animetop.info") || hostname.endsWith("animevost.org")) {
-    headers.Referer = "https://animevost.org/";
-    headers.Origin = "https://animevost.org";
-  } else if (
-    hostname.includes("kodik") ||
-    hostname.endsWith("aniqit.com") ||
-    hostname.includes("kodik-storage") ||
-    hostname.endsWith("solodcdn.com")
-  ) {
-    headers.Referer = "https://kodikplayer.com/";
-    headers.Origin = "https://kodikplayer.com";
-  } else if (
-    hostname.endsWith("bhcesh.me") ||
-    hostname.endsWith("luxembd.ws") ||
-    hostname.includes("collaps")
-  ) {
-    headers.Referer = "https://kinokrad.my/";
-    headers.Origin = "https://kinokrad.my";
-  } else if (hostname.includes("alloha") || hostname.includes("apbugall")) {
-    headers.Referer = "https://alloha.tv/";
-    headers.Origin = "https://alloha.tv";
-  } else {
-    headers.Referer = "https://anilibria.top/";
-    headers.Origin = "https://anilibria.top";
-  }
-  return headers;
-}
-
-function hostAllowed(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  return (
-    h.endsWith(".libria.fun") ||
-    h === "libria.fun" ||
-    h.endsWith(".anilibria.tv") ||
-    h.endsWith(".anilibria.top") ||
-    h.endsWith(".aniliberty.top") ||
-    h === "anilibria.tv" ||
-    h === "anilibria.top" ||
-    h === "aniliberty.top" ||
-    h === "www.anilibria.tv" ||
-    // AnimeVost progressive MP4
-    h === "video.animetop.info" ||
-    h.endsWith(".animetop.info") ||
-    h === "animetop.info" ||
-    // Kodik CDN / player storage
-    h.endsWith("kodik-storage.com") ||
-    h.endsWith(".kodik-storage.com") ||
-    h.endsWith("kodik.info") ||
-    h.endsWith("kodik.biz") ||
-    h.endsWith("kodikplayer.com") ||
-    h.endsWith("aniqit.com") ||
-    h.endsWith("solodcdn.com") ||
-    h.endsWith("kodik-cdn.com") ||
-    // Collaps / Alloha related CDNs (resolved URLs only)
-    h.endsWith("bhcesh.me") ||
-    h.endsWith("luxembd.ws") ||
-    h.endsWith("alloha.tv") ||
-    h.endsWith("apbugall.org") ||
-    h.includes("videocdn") ||
-    h.includes("cdnfilms") ||
-    h.includes("svetacdn")
-  );
-}
-
-function isAllowed(raw: string) {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-    if (AD_PATH_RE.test(u.pathname)) return false;
-    return hostAllowed(u.hostname);
-  } catch {
-    return false;
-  }
-}
-
-function looksLikePlaylist(raw: string, contentType: string) {
-  const path = raw.split("?")[0].toLowerCase();
-  return (
-    path.endsWith(".m3u8") ||
-    contentType.includes("mpegurl") ||
-    contentType.includes("m3u8")
-  );
-}
-
 function isAdSegmentLine(absolute: string) {
   try {
     const u = new URL(absolute);
-    return AD_PATH_RE.test(u.pathname) || /[?&](?:ad|vast|promo)=/i.test(u.search);
+    return HLS_AD_PATH_RE.test(u.pathname) || /[?&](?:ad|vast|promo)=/i.test(u.search);
   } catch {
     return false;
   }
@@ -120,7 +39,6 @@ function rewritePlaylist(body: string, playlistUrl: string) {
       continue;
     }
     if (trimmed.startsWith("#")) {
-      // Drop ad-marker tags when present
       if (/EXT-X-DATERANGE/i.test(trimmed) && /CLASS="?ad/i.test(trimmed)) {
         skipNextUri = true;
         continue;
@@ -137,7 +55,8 @@ function rewritePlaylist(body: string, playlistUrl: string) {
     }
     try {
       const absolute = new URL(trimmed, base).toString();
-      if (isAdSegmentLine(absolute) || !isAllowed(absolute)) {
+      const allowed = parseAllowedHlsUrl(absolute);
+      if (isAdSegmentLine(absolute) || !allowed.ok) {
         continue;
       }
       out.push(`/api/proxy/hls?url=${encodeURIComponent(absolute)}`);
@@ -148,31 +67,76 @@ function rewritePlaylist(body: string, playlistUrl: string) {
   return out.join("\n");
 }
 
+function deny(reason: string, status = 400) {
+  return NextResponse.json(
+    { error: reason },
+    {
+      status,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
+}
+
 export async function GET(req: NextRequest) {
-  const raw = req.nextUrl.searchParams.get("url");
-  if (!raw || !isAllowed(raw)) {
-    return NextResponse.json({ error: "bad_url" }, { status: 400 });
+  const ip = clientIpFromHeaders(req);
+  if (!allowRateLimit(`proxy:hls:${ip}`, HLS_RATE_LIMIT)) {
+    return deny("rate_limited", 429);
   }
 
+  const raw = req.nextUrl.searchParams.get("url");
+  if (!raw) return deny("bad_url");
+
+  const parsed = parseAllowedHlsUrl(raw);
+  if (!parsed.ok) return deny(parsed.reason);
+
+  const dnsCheck = await assertResolvedPublic(parsed.url.hostname);
+  if (!dnsCheck.ok) return deny(dnsCheck.reason);
+
   try {
-    const target = new URL(raw);
+    const target = parsed.url;
     const range = req.headers.get("range");
     const upstreamHeaders: Record<string, string> = upstreamHeadersFor(target.hostname);
     if (range) upstreamHeaders.Range = range;
 
-    const looksPlaylist = looksLikePlaylist(raw, "");
-    const timeoutMs = looksPlaylist ? 15000 : 20000;
+    const expectPlaylist = looksLikePlaylist(raw, "");
+    const timeoutMs = expectPlaylist ? 15000 : 20000;
     const upstream = await fetch(raw, {
       headers: upstreamHeaders,
       cache: "no-store",
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
 
-    if (!upstream.ok && upstream.status !== 206) {
+    // Follow one hop only if Location stays on allowlist + public DNS
+    let final = upstream;
+    let finalUrl = raw;
+    if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+      const loc = upstream.headers.get("location");
+      if (!loc) return deny("upstream_redirect", 502);
+      const abs = new URL(loc, raw).toString();
+      const reParsed = parseAllowedHlsUrl(abs);
+      if (!reParsed.ok) return deny(reParsed.reason);
+      const reDns = await assertResolvedPublic(reParsed.url.hostname);
+      if (!reDns.ok) return deny(reDns.reason);
+      const reHeaders = upstreamHeadersFor(reParsed.url.hostname);
+      if (range) reHeaders.Range = range;
+      final = await fetch(abs, {
+        headers: reHeaders,
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      finalUrl = abs;
+      if ([301, 302, 303, 307, 308].includes(final.status)) {
+        return deny("upstream_redirect", 502);
+      }
+    }
+
+    if (!final.ok && final.status !== 206) {
       return NextResponse.json(
-        { error: "upstream", status: upstream.status },
+        { error: "upstream", status: final.status },
         {
-          status: upstream.status === 403 || upstream.status === 410 ? upstream.status : 502,
+          status: final.status === 403 || final.status === 410 ? final.status : 502,
           headers: {
             "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
@@ -181,16 +145,19 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const contentType = upstream.headers.get("content-type") || "";
+    const contentType = final.headers.get("content-type") || "";
 
-    if (looksLikePlaylist(raw, contentType)) {
-      const text = await upstream.text();
-      const rewritten = rewritePlaylist(text, raw);
+    if (looksLikePlaylist(finalUrl, contentType)) {
+      if (!playlistContentTypeAllowed(contentType)) {
+        return deny("bad_content_type");
+      }
+      const limited = await readBodyLimited(final, HLS_MAX_PLAYLIST_BYTES);
+      if (!limited.ok) return deny("body_too_large", 413);
+      const rewritten = rewritePlaylist(limited.text, finalUrl);
       return new NextResponse(rewritten, {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.apple.mpegurl",
-          // Never let Cloudflare/edge cache playlists (stale keys break seekers).
           "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
           "X-Accel-Buffering": "no",
           "Access-Control-Allow-Origin": "*",
@@ -198,29 +165,37 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (!segmentContentTypeAllowed(contentType)) {
+      return deny("bad_content_type");
+    }
+
+    const stream = limitedBodyStream(final, HLS_MAX_SEGMENT_BYTES);
+    if (!stream) return deny("body_too_large", 413);
+
     const headers: Record<string, string> = {
       "Content-Type": contentType || "video/mp2t",
-      // no-store: CF must not cache Range/HLS segments (breaks scrubbing / partial responses).
       "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
       "X-Accel-Buffering": "no",
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
     };
-    const len = upstream.headers.get("content-length");
-    const cr = upstream.headers.get("content-range");
-    const ar = upstream.headers.get("accept-ranges");
+    const len = final.headers.get("content-length");
+    const cr = final.headers.get("content-range");
+    const ar = final.headers.get("accept-ranges");
     if (len) headers["Content-Length"] = len;
     if (cr) headers["Content-Range"] = cr;
     if (ar) headers["Accept-Ranges"] = ar;
 
-    return new NextResponse(upstream.body, {
-      status: upstream.status,
+    return new NextResponse(stream, {
+      status: final.status,
       headers,
     });
   } catch (e) {
+    const msg = e instanceof Error ? e.message : "proxy_failed";
+    if (msg === "body_too_large") return deny("body_too_large", 413);
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "proxy_failed" },
-      { status: 502 },
+      { error: msg },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
 }
