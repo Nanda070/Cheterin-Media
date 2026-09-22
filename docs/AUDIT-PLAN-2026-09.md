@@ -16,6 +16,7 @@
 - **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
 - **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
 - **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
+- **2026-09-22 — C4 + rate-limit polish (local, not pushed):** GitHub Action CI + unit smoke + rate-limit headers/keys; Redis deferred; Playwright deferred; no production push.
 - **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
@@ -212,7 +213,7 @@ Do **not** prioritize these now:
 | Item                                            | Why                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------- |
 | #18 Windows `better-sqlite3` / `/clubs` build   | Local Windows only; Linux prod OK                               |
-| Redis-backed rate limiter                       | Premature on single VPS                                         |
+| Redis-backed rate limiter                       | **Deferred** — premature on single VPS; TECHNICAL §22. |
 | Postgres migration                              | Premature; SQLite fits current scale                            |
 | Full middleware → Next `proxy` migration        | Not a security hole                                             |
 | Full media CDN / separate proxy service         | After HLS allowlist harden                                      |

@@ -8,6 +8,8 @@
     "build:low-ram": "CHETMEDIA_LOW_RAM_BUILD=1 next build --webpack",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "smoke": "tsx scripts/smoke-rate-limit.ts",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
     "create-admin": "tsx scripts/create-admin.ts"
   },

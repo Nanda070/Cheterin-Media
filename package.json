@@ -6,6 +6,8 @@
     "build": "npm run build --prefix apps/web",
     "start": "npm run start --prefix apps/web",
     "lint": "npm run lint --prefix apps/web",
+    "typecheck": "npm run typecheck --prefix apps/web",
+    "smoke": "npm run smoke --prefix apps/web",
     "anicli": "python services/anicli/server.py"
   }
 }
