@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-phase-c-product",
+    date: "2026-09-22",
+    title: "Phase C: because-полка и уведомления списков",
+    items: [
+      "На главной — «Потому что…» с объяснением общих жанров",
+      "В списке: массово вкл/выкл уведомления по вкладке (notify-bulk)",
+      "Ночной cleanup_expired для sessions/OTP; CI Ubuntu уже в репозитории",
+    ],
+  },
+  {
     id: "2026-09-22-search-normalize-verify",
     date: "2026-09-22",
     title: "Поиск: нормализация и лимит запроса",
