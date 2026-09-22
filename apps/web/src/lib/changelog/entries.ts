@@ -12,6 +12,43 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-audit-wave-ship",
+    date: "2026-09-22",
+    title: "Большой релиз: аудит-волна A/B/C",
+    items: [
+      "Безопасность: impersonation mute, Discord/Shikimori OAuth state, Telegram webhook fail-closed, сброс сессий при смене пароля, OTP preview без сжигания попыток",
+      "Вход: лимиты по IP/аккаунту + серверный TOTP challenge; Passkeys (WebAuthn) в настройках и на /login",
+      "Загрузки: magic bytes + sharp-перекодирование (EXIF срезается, pixel-bomb отказ) для аватара/баннера/Чредс",
+      "HLS-прокси: точный CDN allowlist, SSRF-guard, лимиты; Zod на progress/comments/lists/ratings; bounds episode/seconds",
+      "Jobs: атомарный claim; nightly cleanup_expired (sessions/OTP); rate-limit headers + опциональный Redis (REDIS_URL)",
+      "Уведомления о новых сериях: детект по реально выложенным ординалам, а не по плану сезона 12/13/24",
+      "Поиск: ё→е, цифры↔слова, мягкие склонения, clamp 120 символов",
+      "SEO: robots/sitemap, metadataBase, canonical, Twitter, JSON-LD; nginx XCTO/Referrer/XFO/Permissions-Policy",
+      "Health: SQLite open+size, Discord/TG «токен задан»; CI Ubuntu (lint/tsc/build/smoke) + Playwright smoke scaffold",
+      "Продукт: «Потому что…» с жанрами; массовые notify и edit списков; цитаты/@упоминания; плеер A|B + доверие источников",
+      "Списки: экспорт JSON/CSV снова подключён; админ-аудит ban/role/password/restore; restore БД только в maintenance + integrity",
+      "lastSeenAt throttle 10 мин; DB restore staging→rename с откатом",
+    ],
+  },
+  {
+    id: "2026-09-22-lists-export-wire",
+    date: "2026-09-22",
+    title: "Списки: экспорт JSON/CSV",
+    items: [
+      "Кнопки экспорта списка снова ведут на рабочий `/api/lists/export`",
+      "Форматы JSON и CSV; локальный QA-смоук покрывает маршруты",
+    ],
+  },
+  {
+    id: "2026-09-22-redis-playwright",
+    date: "2026-09-22",
+    title: "Инфра: Redis rate-limit + Playwright smoke",
+    items: [
+      "При REDIS_URL — общий store для rate-limit; без него — память (как раньше)",
+      "Playwright: дымовой e2e (home + public status); в CI шаг пропускается, если нет браузеров",
+    ],
+  },
+  {
     id: "2026-09-22-c9-passkeys",
     date: "2026-09-22",
     title: "Passkeys: вход без пароля",

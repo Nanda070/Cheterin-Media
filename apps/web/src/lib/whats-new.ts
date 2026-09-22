@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-c9-passkeys",
+  id: "2026-09-22-audit-wave-ship",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Passkeys: добавь в настройках и входи без пароля",
-    "На странице входа — кнопка «Войти с Passkey»",
+    "Большой апдейт безопасности и продукта: Passkeys, списки, плеер A|B, SEO",
+    "Уведомления о сериях починены; загрузки и вход стали жёстче",
   ],
 };
 
