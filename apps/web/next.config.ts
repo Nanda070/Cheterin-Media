@@ -9,7 +9,7 @@ dns.setDefaultResultOrder("ipv4first");
 const lowRamBuild = process.env.CHETMEDIA_LOW_RAM_BUILD === "1";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3", "otplib"],
+  serverExternalPackages: ["better-sqlite3", "otplib", "sharp"],
   // Types are verified on a normal local/CI build; skipping here avoids OOM on ~1GB VMs.
   ...(lowRamBuild
     ? {

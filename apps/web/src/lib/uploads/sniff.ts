@@ -1,7 +1,7 @@
 /**
  * Magic-byte sniff for image uploads (avatar / banner / threads).
  * Do not trust `File.type` alone — clients can spoof MIME.
- * Re-encode via sharp is optional later if the dep is added.
+ * Prefer `sanitizeImageUpload` (re-encode + dimension caps) on write paths.
  */
 
 export type AllowedImageMime =

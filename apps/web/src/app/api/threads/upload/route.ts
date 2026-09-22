@@ -3,7 +3,11 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getUploadsDir } from "@/lib/db";
-import { validateImageUpload } from "@/lib/uploads/sniff";
+import {
+  sanitizeErrorStatus,
+  sanitizeImageUpload,
+  UPLOAD_SANITIZE_LIMITS,
+} from "@/lib/uploads/sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -26,19 +30,17 @@ export async function POST(req: Request) {
   }
 
   const buf = Buffer.from(await file.arrayBuffer());
-  const checked = validateImageUpload(buf, file.type);
-  if (!checked.ok) {
-    return NextResponse.json(
-      { error: checked.error === "type_mismatch" ? "type_mismatch" : "only_images" },
-      { status: 400 },
-    );
+  const sanitized = await sanitizeImageUpload(buf, file.type, UPLOAD_SANITIZE_LIMITS.thread);
+  if (!sanitized.ok) {
+    const { error, status } = sanitizeErrorStatus(sanitized.error);
+    return NextResponse.json({ error }, { status });
   }
-  const { ext } = checked.image;
+  const { ext } = sanitized.image;
 
   const dir = getUploadsDir("threads");
   const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
   const abs = path.join(dir, filename);
-  fs.writeFileSync(abs, buf);
+  fs.writeFileSync(abs, sanitized.buffer);
 
   const url = `/api/threads/file/${filename}`;
   return NextResponse.json({ ok: true, url });

@@ -10,6 +10,7 @@
 - **2026-09-22 — A4 verify (local, not pushed):** Search normalize edge cases — soft RU declension rank, `clampSearchQuery` (120) + history reject over-length, extended `check-search-normalize.ts`. Code in `88c7097` (+ changelog); no push.
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
+- **2026-09-22 — A5b (local, not pushed):** `lib/uploads/sanitize.ts` + `sharp` — re-encode / strip metadata / edge+pixel caps on avatar / banner / threads; fail-closed. Note: earlier commit `88c7097` had A5b message but only search files (staging race); real A5b code lands in this follow-up commit.
 - **2026-09-22 — A2 (local, not pushed):** `lib/validation/*` Zod каркас + `parseJsonBody` / `parseSearchParams`; wired progress / comments / lists / ratings. Invalid body → 400 `{ error, issues? }`. Rooms / further routes — iterate. Reality matrix #10 → частично.
 - **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
 - **2026-09-22 — B5 + B6 (local, not pushed):** `getActorUser` throttles `lastSeenAt` to ≤1/10 min; `writeAdminAudit` on ban/unban, role change, admin password reset, DB restore. Reality matrix #14 + admin audit gaps → закрыты в коде.
@@ -42,6 +43,7 @@
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
 | A3 | Login/TOTP challenge + rate limits | **DONE** (2026-09-22, local) |
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
+| A5b | Upload sanitize/re-encode (`sanitize.ts` + sharp) | **DONE** (2026-09-22, local) |
 | A2 | Zod `lib/validation/*` (progress/comments/lists/ratings) | **DONE** (2026-09-22, local) |
 | EP-NOTIFY | New-episode detect (listed eps, not season plan) | **DONE** (2026-09-22, local) |
 | C4 | Minimal CI (lint soft / tsc / build / smoke) | **DONE** (2026-09-22, local) |
@@ -104,7 +106,7 @@ Status legend:
 | 5   | OTP preview burns attempts                       | **Верно / дыра**             | `checkRegistrationOtp` → `failAttempt`; preview `/api/auth/otp/verify` increments attempts.                                                               |
 | 6   | Telegram webhook fail-open                       | **Верно / дыра**             | Empty `TELEGRAM_WEBHOOK_SECRET` accepts posts (`telegram/webhook/route.ts`).                                                                              |
 | 7   | Sessions survive password change/reset           | **Верно / дыра**             | `changePasswordAction` / `resetPasswordAction` do not call `destroyAllSessions` (helper exists for settings sessions UI).                                 |
-| 8   | Upload trusts MIME                               | **Уже есть**                 | A5: `lib/uploads/sniff.ts` magic bytes JPEG/PNG/WebP/GIF on avatar/banner/threads; spoofed `file.type` → `type_mismatch`. Re-encode (sharp) still optional. |
+| 8   | Upload trusts MIME                               | **Уже есть**                 | A5 + **A5b**: magic bytes + `sanitize.ts` sharp re-encode (strip EXIF), edge resize, pixel-bomb reject; spoofed MIME → `type_mismatch`. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
 | 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; `rateLimitKey` + `consumeRateLimit` + `Retry-After`/`X-RateLimit-*`; multi-instance caveat documented. **Redis deferred** until multi-node. CF-Connecting-IP already used. |
