@@ -1,0 +1,42 @@
+---
+description: Large multi-agent plan execution — parallel agents, local commits only, status tracking
+alwaysApply: true
+---
+
+# Big plan: multi-agent execution
+
+When implementing a **large plan** (e.g. `docs/AUDIT-PLAN-*` or similar multi-wave audits/refactors), follow this instead of the usual single-task ship flow.
+
+## Override vs normal ship
+
+- **`post-approval-deploy.mdc` does NOT apply** for plan chunks: **commits are allowed; NO `git push` and NO production deploy** unless the user **explicitly** asks to push/deploy.
+- Skip Discord / live QA / maintenance toggles until the user requests a ship.
+
+## Agents
+
+1. Use **multiple agents** for different tasks with **non-overlapping file ownership** (avoid two agents editing the same paths).
+2. Prefer order from the plan: **каркас / leverage first**, then **лёгкие точечные фиксы** (see AUDIT-PLAN Phase A → B → rest).
+3. Parent checks agents are **alive every ~5 minutes**; if stuck/silent, **interrupt and resume** with clear next step.
+
+## Docs as pieces land (local commits)
+
+Keep these **up to date** when a chunk lands (commit locally with the work):
+
+- Devblog (`apps/web/src/lib/changelog/entries.ts`)
+- What’s new (`apps/web/src/lib/whats-new.ts`)
+- `TECHNICAL.md` (if the chunk changes architecture/ops)
+- The plan doc **progress** section (e.g. checkboxes / status in `docs/AUDIT-PLAN-*`)
+
+## Status table (required)
+
+Whenever **any** agent finishes a plan chunk, the **parent** posts a **status table of ALL agents**, e.g.:
+
+| Agent | Title | Status | Last step | Commits |
+|-------|-------|--------|-----------|---------|
+| … | … | running / done / stuck | … | hashes or “—” |
+
+## Git coordination
+
+- Before commit: `git status`; rebase/merge onto **latest local HEAD** so siblings’ commits aren’t lost.
+- **No force push**; don’t rewrite shared history.
+- Don’t clobber siblings’ files — stick to owned paths; if conflict, stop and coordinate in the parent.
