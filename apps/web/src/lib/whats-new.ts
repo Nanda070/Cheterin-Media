@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-legal-cookies-pack",
+  id: "2026-09-22-jobs-atomic-claim",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Баннер cookies: один раз запомнит выбор, без повторных плашек",
-    "Обновлены юридические страницы и отдельная политика cookies",
+    "Фоновые задачи: один воркер не заберёт чужой job (атомарный claim)",
+    "Стабильнее каталог и уведомления при параллельных cron-тиках",
   ],
 };
 

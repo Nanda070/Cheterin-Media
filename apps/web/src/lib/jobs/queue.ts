@@ -1,4 +1,4 @@
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import { fetchAnicliOngoing } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
@@ -217,6 +217,26 @@ async function runJob(type: string): Promise<void> {
   throw new Error(`unknown_job:${type}`);
 }
 
+/**
+ * Atomically claim a pending job (closes SELECT→UPDATE race across workers).
+ * Returns attempts after claim, or null if another worker already took it.
+ */
+function claimPendingJob(jobId: string, previousAttempts: number): number | null {
+  const claimed = getDb()
+    .update(backgroundJobs)
+    .set({
+      status: "running",
+      startedAt: new Date(),
+      attempts: sql`${backgroundJobs.attempts} + 1`,
+    })
+    .where(
+      and(eq(backgroundJobs.id, jobId), eq(backgroundJobs.status, "pending")),
+    )
+    .run();
+  if (!claimed.changes) return null;
+  return previousAttempts + 1;
+}
+
 /** Process up to `limit` pending jobs. Safe to call from cron tick. */
 export async function processJobQueue(limit = 2): Promise<{
   processed: number;
@@ -235,20 +255,17 @@ export async function processJobQueue(limit = 2): Promise<{
     .limit(limit)
     .all();
 
+  let processed = 0;
   let done = 0;
   let failed = 0;
 
   for (const job of pending) {
-    db.update(backgroundJobs)
-      .set({
-        status: "running",
-        startedAt: new Date(),
-        attempts: job.attempts + 1,
-      })
-      .where(eq(backgroundJobs.id, job.id))
-      .run();
+    const attempts = claimPendingJob(job.id, job.attempts);
+    if (attempts == null) continue;
+    processed += 1;
 
     try {
+      // Handlers should stay safe if a job is ever retried (dedupe keys, snapshot refresh).
       await runJob(job.type);
       db.update(backgroundJobs)
         .set({
@@ -261,7 +278,6 @@ export async function processJobQueue(limit = 2): Promise<{
       done += 1;
     } catch (err) {
       const message = err instanceof Error ? err.message : "job_failed";
-      const attempts = job.attempts + 1;
       const giveUp = attempts >= MAX_ATTEMPTS;
       db.update(backgroundJobs)
         .set({
@@ -278,7 +294,7 @@ export async function processJobQueue(limit = 2): Promise<{
     }
   }
 
-  return { processed: pending.length, done, failed };
+  return { processed, done, failed };
 }
 
 export function listRecentJobs(limit = 20) {

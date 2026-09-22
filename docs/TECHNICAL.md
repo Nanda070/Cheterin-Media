@@ -569,6 +569,8 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 `MAX_ATTEMPTS = 3`, backoff `attempts * 30s`. Cron без `CRON_SECRET` → 401.
 
+**Claim:** `processJobQueue` делает `UPDATE … SET status='running' WHERE id=? AND status='pending'` и пропускает job, если `changes=0` (два воркера не берут один job). Attempts инкрементируются в том же UPDATE (`attempts = attempts + 1`).
+
 ---
 
 ## 15. Discord и Telegram

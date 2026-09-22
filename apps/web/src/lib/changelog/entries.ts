@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-jobs-atomic-claim",
+    date: "2026-09-22",
+    title: "Очередь jobs: атомарный claim",
+    items: [
+      "Claim pending-job через UPDATE … WHERE status='pending'; пропуск если уже взяли",
+      "Два cron/воркера больше не запускают один и тот же job параллельно",
+    ],
+  },
+  {
     id: "2026-09-22-legal-cookies-pack",
     date: "2026-09-22",
     title: "Cookies-баннер и юридические документы",
