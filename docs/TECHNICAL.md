@@ -4,7 +4,7 @@
 > Файл только в git (`docs/TECHNICAL.md`). **Не** публикуется как страница сайта, **не** лежит в `apps/web/public/`, **не** имеет маршрута на chetmedia.com.  
 > Идентификаторы кода, пути, env-переменные и API-маршруты — на английском, как в репозитории.
 
-Последняя сверка с кодовой базой: **сентябрь 2026** (кабинет/админ/mega + Discord slash + franchise/aliases + импорты XML/Anixart). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
+Последняя сверка с кодовой базой: **сентябрь 2026** (кабинет/админ/mega + Discord slash + franchise/aliases + импорты XML/Anixart + cookie consent / legal pack). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
 
 ---
 
@@ -173,9 +173,12 @@ AWS VM 16.16.78.165
 | `/forgot-password`, `/reset-password` | Сброс пароля; **exempt** из `MaintenanceGate` |
 | `/settings` | Кабинет: **9 вкладок** (`?tab=`) |
 | `/settings/confirm-email` | Подтверждение смены email |
-| `/legal/terms`, `/legal/privacy`, `/legal/dmca` | Юридические |
+| `/legal/terms` | Условия пользования |
+| `/legal/privacy` | Политика конфиденциальности |
+| `/legal/cookies` | Политика cookies (+ баннер согласия) |
 | `/legal/community` | Правила сообщества |
 | `/legal/attribution` | Источники / атрибуция |
+| `/legal/dmca` | DMCA / жалобы правообладателей |
 
 ### Auth / legacy redirects
 
@@ -430,9 +433,25 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 - DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
 - Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
-### 10.10 Legal
+### 10.10 Legal / cookies consent
 
-- `/legal/*` + retention/export/delete account; footer «Условия».
+Публичные документы (RU, layout `LegalPage` + TOC):
+
+| Путь | Документ |
+|------|----------|
+| `/legal/terms` | Условия пользования |
+| `/legal/privacy` | Политика конфиденциальности |
+| `/legal/cookies` | Политика cookies |
+| `/legal/community` | Правила сообщества |
+| `/legal/attribution` | Источники / атрибуция |
+| `/legal/dmca` | DMCA + форма тикета |
+
+- Реквизиты администрации: `LegalAdminBlock` (без выдуманных INN).
+- Версия документов: `LEGAL_DOC_VERSION` в `lib/legal/version.ts` → cookie `legal_ack_v{N}` + `LegalAckBanner`.
+- **Cookie consent:** `CookieConsentBanner` в root layout; once-key **`chetmedia_cookie_consent`** (localStorage + cookie, значения `all` \| `necessary`). Не показывается повторно после выбора.
+- Необязательные скрипты: `ConsentGatedScripts` + `hasAnalyticsConsent()` — сейчас **нет** сторонних аналитических пикселей; хук готов для будущих.
+- Essential cookies (в т.ч. `chetmedia_session`, `chetmedia_ab`, `chetmedia_sfc`, OAuth state, consent/ack) документированы в `/legal/cookies` и §privacy.
+- Retention/export/delete account в кабинете; футер: Условия / Конфиденциальность / Cookies / DMCA.
 
 ---
 
@@ -768,6 +787,10 @@ cd apps/web && npm run create-admin
 | `apps/web/scripts/discord-dm.mjs` | One-shot UTF-8 release DM (agent notify) |
 | `apps/web/src/lib/changelog/entries.ts` | Devblog |
 | `apps/web/src/lib/whats-new.ts` | One-time «Что нового» banner |
+| `apps/web/src/lib/cookies/consent.ts` | Cookie consent once-key + helpers |
+| `apps/web/src/components/cookie-consent-banner.tsx` | RU cookie consent плашка |
+| `apps/web/src/components/legal-page.tsx` | Shared legal layout / TOC / LegalAdminBlock |
+| `apps/web/src/lib/legal/version.ts` | `LEGAL_DOC_VERSION` → `legal_ack_v{N}` |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
 | `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
 | `services/anicli/server.py` | Bridge |

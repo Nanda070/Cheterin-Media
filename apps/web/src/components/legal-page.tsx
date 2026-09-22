@@ -10,6 +10,7 @@ export type LegalSection = {
 const legalNav = [
   { href: "/legal/terms", label: "Условия" },
   { href: "/legal/privacy", label: "Конфиденциальность" },
+  { href: "/legal/cookies", label: "Cookies" },
   { href: "/legal/community", label: "Сообщество" },
   { href: "/legal/attribution", label: "Источники" },
   { href: "/legal/dmca", label: "DMCA" },

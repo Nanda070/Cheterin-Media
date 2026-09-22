@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { hasAnyCookieConsent } from "@/lib/cookies/consent";
 import { LEGAL_DOC_VERSION, legalAckCookieName } from "@/lib/legal/version";
 
 function readAck(): boolean {
@@ -13,10 +14,20 @@ function readAck(): boolean {
 
 export function LegalAckBanner() {
   const [show, setShow] = useState(false);
+  /** Cookie consent takes the bottom slot first; ack waits until consent is stored. */
+  const [cookieReady, setCookieReady] = useState(false);
+
   useEffect(() => {
-    setShow(!readAck());
+    const refresh = () => {
+      setCookieReady(hasAnyCookieConsent());
+      setShow(!readAck() && hasAnyCookieConsent());
+    };
+    refresh();
+    window.addEventListener("chetmedia:cookie-consent", refresh);
+    return () => window.removeEventListener("chetmedia:cookie-consent", refresh);
   }, []);
-  if (!show) return null;
+
+  if (!show || !cookieReady) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[70] px-3 md:bottom-4">
       <div className="pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[.1] bg-[#121212]/95 px-4 py-3 text-sm shadow-xl backdrop-blur">
@@ -28,6 +39,10 @@ export function LegalAckBanner() {
           ,{" "}
           <a href="/legal/privacy" className="text-[var(--accent)] hover:underline">
             политика
+          </a>
+          ,{" "}
+          <a href="/legal/cookies" className="text-[var(--accent)] hover:underline">
+            cookies
           </a>{" "}
           и{" "}
           <a href="/legal/community" className="text-[var(--accent)] hover:underline">

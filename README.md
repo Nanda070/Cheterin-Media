@@ -45,7 +45,7 @@
 | Каталог · Топ · Расписание | [catalog](https://chetmedia.com/catalog) · [top](https://chetmedia.com/top) · [schedule](https://chetmedia.com/schedule) |
 | Профиль · Списки · Комнаты | [settings](https://chetmedia.com/settings) · [list](https://chetmedia.com/list) · [room/join](https://chetmedia.com/room/join) |
 | Сообщество | [threads](https://chetmedia.com/threads) · [community](https://chetmedia.com/community) · [authors](https://chetmedia.com/authors) |
-| Сервис · Правовое | [status](https://chetmedia.com/status) · [terms](https://chetmedia.com/legal/terms) · [privacy](https://chetmedia.com/legal/privacy) · [DMCA](https://chetmedia.com/legal/dmca) |
+| Сервис · Правовое | [status](https://chetmedia.com/status) · [terms](https://chetmedia.com/legal/terms) · [privacy](https://chetmedia.com/legal/privacy) · [cookies](https://chetmedia.com/legal/cookies) · [DMCA](https://chetmedia.com/legal/dmca) |
 
 ## Техническая документация
 

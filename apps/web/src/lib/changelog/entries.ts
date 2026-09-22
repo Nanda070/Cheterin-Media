@@ -12,6 +12,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-legal-cookies-pack",
+    date: "2026-09-22",
+    title: "Cookies-баннер и юридические документы",
+    items: [
+      "Плашка согласия на cookies (RU): один раз, ключ chetmedia_cookie_consent",
+      "Новая страница /legal/cookies; обновлены условия, privacy, сообщество, источники, DMCA",
+      "Необязательная аналитика только после «Принять все» (пока сторонних счётчиков нет)",
+      "В футере — ссылки на условия, конфиденциальность, cookies и DMCA",
+    ],
+  },
+  {
     id: "2026-09-18-player-resolve-pack",
     date: "2026-09-18",
     title: "Плеер и resolve: скорость, OP/ED, следующая серия, AniLibria",

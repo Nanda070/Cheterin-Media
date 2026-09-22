@@ -4,6 +4,8 @@ import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { MobileTabbar } from "@/components/mobile-tabbar";
 import { NavProgress } from "@/components/nav-progress";
 import { PwaRegister } from "@/components/pwa-register";
+import { ConsentGatedScripts } from "@/components/consent-gated-scripts";
+import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { LegalAckBanner } from "@/components/legal-ack-banner";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -131,7 +133,9 @@ export default async function RootLayout({
         <SiteFooter />
         <MobileTabbar threadsEnabled={threadsEnabled} />
         <WhatsNewBanner />
+        <CookieConsentBanner />
         <LegalAckBanner />
+        <ConsentGatedScripts />
         <PwaRegister />
       </body>
     </html>

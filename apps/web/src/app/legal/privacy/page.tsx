@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       activePath="/legal/privacy"
       title="Политика конфиденциальности"
       subtitle="Документ описывает обработку персональных и технических данных на chetmedia.com. Он составлен с учётом принципов прозрачности, минимизации данных и применимых требований (включая логику 152-ФЗ РФ, если вы находитесь в российской юрисдикции). Для видеоплееров и Discord действуют политики соответствующих сервисов."
-      updatedAt="30 августа 2026"
+      updatedAt="22 сентября 2026"
       sections={[
         {
           id: "controller",
@@ -122,12 +122,24 @@ export default function PrivacyPage() {
           title: "5. Cookies и локальное хранение",
           content: (
             <>
-              <p>Необходимые cookies/сессии нужны, чтобы вы оставались в аккаунте и не теряли защиту форм.</p>
+              <p>
+                Необходимые cookies нужны для входа, безопасности форм и стабильной работы
+                функций. Подробная таблица имён и сроков — в отдельной{" "}
+                <a href="/legal/cookies" className="text-[var(--accent)] hover:underline">
+                  Политике cookies
+                </a>
+                . Баннер согласия (ключ <code className="text-white">chetmedia_cookie_consent</code>
+                ) показывается один раз; необязательная аналитика загружается только после
+                «Принять все».
+              </p>
               <LegalList
                 items={[
-                  "session cookie — вход; удаляется при выходе или истечении срока;",
-                  "chetmedia_ab — гостевой A/B subject (middleware);",
-                  "legal_ack_vN — подтверждение обновлённых документов;",
+                  "chetmedia_session — вход (httpOnly); удаляется при выходе или истечении срока;",
+                  "chetmedia_ab — гостевой A/B subject для feature flags (middleware), не реклама;",
+                  "chetmedia_sfc — предпочтение сворачивания франшиз в поиске;",
+                  "chetmedia_shiki_oauth_state — краткий OAuth state Shikimori;",
+                  "legal_ack_vN — подтверждение обновлённых юридических документов;",
+                  "chetmedia_cookie_consent — ваш выбор в баннере cookies;",
                   "локальные ключи плеера (провайдер, озвучка, качество, data saver, skip);",
                   "гостевой прогресс и «Что нового» — только на устройстве;",
                   "мы не используем стороннюю рекламную слежку и не продаём профили рекламным сетям.",

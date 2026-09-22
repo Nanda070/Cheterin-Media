@@ -2625,3 +2625,22 @@ a {
   background: linear-gradient(135deg, color-mix(in oklab, var(--danger) 8%, var(--card)), var(--card));
   padding: 1.25rem;
 }
+
+/* Legal document prose */
+.legal-prose p {
+  margin: 0;
+}
+.legal-prose strong {
+  color: #fff;
+  font-weight: 700;
+}
+.legal-prose code {
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 0.35rem;
+  background: #ffffff0d;
+  color: #fff;
+}
+.legal-prose a {
+  font-weight: 600;
+}

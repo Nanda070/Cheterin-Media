@@ -12,7 +12,7 @@ export default function DmcaPage() {
       activePath="/legal/dmca"
       title="DMCA / жалобы"
       subtitle="Процедура для правообладателей: как сообщить о нарушении, что указать в заявке и что происходит после проверки. ChetMedia не хостит видеофайлы."
-      updatedAt="30 августа 2026"
+      updatedAt="22 сентября 2026"
       sections={[
         {
           id: "position",

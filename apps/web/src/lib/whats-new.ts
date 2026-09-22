@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-18-player-resolve-pack",
-  title: "Что нового · 18.09",
-  publishedAt: "2026-09-18",
+  id: "2026-09-22-legal-cookies-pack",
+  title: "Что нового · 22.09",
+  publishedAt: "2026-09-22",
   items: [
-    "Скорость плеера и пропуск опенинга снова работают как надо",
-    "В конце серии — «Следующая серия»; AniLibria не цепляет чужой тайтл",
+    "Баннер cookies: один раз запомнит выбор, без повторных плашек",
+    "Обновлены юридические страницы и отдельная политика cookies",
   ],
 };
 
