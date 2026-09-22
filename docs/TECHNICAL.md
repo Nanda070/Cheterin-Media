@@ -389,6 +389,8 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 - `watch-player.tsx` + hls.js; качества, озвучки, PiP, скорость, субтитры, Chromecast/AirPlay (best-effort), hotkeys, custom keybinds.
 - Playback rate из prefs переприменяется на `playing` / после attach HLS (иначе сброс на 1× при смене серии).
 - Auto-failover источника, skip ED, data saver, subtitle offset, franchise voice memory, double-tap seek.
+- **A|B сравнение озвучек/качеств** (`SourceCompareBar`): общий таймкод, flip A↔B; dual HLS panes когда оба источника не iframe.
+- **Source trust:** `GET /api/watch/source-trust` (7д из `provider_sla_samples`, fallback `resolve_metrics`); resolve пишет SLA samples; зелёный/жёлтый/красный бейдж у провайдеров + блок в mega-extras.
 - Skip: оверлей OP и кнопка в control bar — оба только в диапазоне OP (`showOp`); в конце серии — «Следующая серия» при `episode < total` (автопереход через ~4.5с сохранён).
 - Skip marks + **OP/ED markers** на таймлайне; community votes → promote.
 - Bookmarks с заметкой (`episode_bookmarks`), `?t=` seek, why-match, bad-episode marks, rebuffer stats.

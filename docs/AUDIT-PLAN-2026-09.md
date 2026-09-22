@@ -24,6 +24,8 @@
 - **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk.
 - **2026-09-22 — C8 (local, not pushed):** Mass list edit — `/api/lists/bulk-edit` (setStatus/delete by ids or tab) + list UI multi-select move/delete.
 - **2026-09-22 — C9 quotes/mentions (local, not pushed):** `comments.quote_of_id` + @username mentions; in-app `comment_quote` / `comment_mention` notifications; UI on episode + anime comments. «Today» stays partial (home CW + «Сегодня выйдет»). Passkeys / side-by-side / trust — other agents.
+- **2026-09-22 — C9 side-by-side + source trust (local, not pushed):** A|B compare under watch player (shared timecode, optional dual HLS panes); `GET /api/watch/source-trust` + resolve→`provider_sla_samples`; trust badges in player menu / «Ещё». Passkeys still other agent.
+- **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -54,7 +56,7 @@
 | C6 | Catalog / because shelf polish | **DONE** (2026-09-22, local; voice filter deferred) |
 | C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
 | C8 | Mass list edit | **DONE** (2026-09-22, local) |
-| C9 | Social / differentiators | **PARTIAL** (quotes + SxS/trust done; Passkeys TBD; today OK) |
+| C9 | Social / differentiators | **PARTIAL** (Passkeys + quotes done local; SxS/trust other agents / WIP; today OK) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
 
@@ -552,10 +554,12 @@ Do **not** prioritize these now:
 ### C9. Social / differentiators *(бывш. Wave 5)* — **PARTIAL**
 
 1. Real Passkeys/WebAuthn — **deferred / other agent** (needs browser ceremony + deps).
-2. Side-by-side voice/quality — **deferred / other agent**.
-3. Source trust/uptime — **deferred / other agent** (needs metrics/infra).
+2. Side-by-side voice/quality — **DONE** (2026-09-22, local): `SourceCompareBar` + dual HLS panes when both non-iframe; A↔B flip keeps timecode via existing seek-resume.
+3. Source trust/uptime — **DONE** (2026-09-22, local): resolve metrics feed `provider_sla_samples`; `GET /api/watch/source-trust`; badges in player provider menu + mega-extras «Доверие источников».
 4. Quotes/mentions — **DONE** (2026-09-22, local): `comments.quote_of_id`, @username parse/link, notify `comment_quote` / `comment_mention`; UI on `/watch` episode comments + anime page social.
 5. Personal “today” dashboard — **accepted partial**: home already has CW + «Сегодня выйдет» (no dedicated dashboard).
+
+**Residual (SxS/trust):** iframe sources skip dual-pane (A|B flip + cards only); «Авто» pick-by-trust not wired into default source selection; trust needs enough SLA samples (≥5) for non-unknown levels.
 
 **Defer:** reputation gamification, aggressive challenges, Redis/horizontal scale.
 
