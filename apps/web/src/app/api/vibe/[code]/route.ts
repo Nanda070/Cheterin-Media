@@ -2,7 +2,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { anilibriaSlug } from "@/lib/anicli/client";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { vibeSessionMembers, vibeSessions } from "@/lib/db/schema";
 
@@ -90,7 +90,9 @@ export async function POST(
   }
   const action = (body.action || "join").trim();
   const db = getDb();
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const now = new Date();
 
   if (action === "create") {

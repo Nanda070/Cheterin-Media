@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireMutableUser } from "@/lib/auth/session";
 import { setNotifyPrefs } from "@/lib/notify/quiet-hours";
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   let body: {
     notifyMuted?: boolean;
     notifyDigestEnabled?: boolean;

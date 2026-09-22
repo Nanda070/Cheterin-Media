@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { createReport } from "@/lib/reports/create";
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
+
   if (
     !allowRateLimit(`reports:title:${user?.id || "anon"}`, {
       max: 10,

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireMutableUser } from "@/lib/auth/session";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { ratings } from "@/lib/db/schema";
@@ -21,11 +21,9 @@ function resolveShikimoriId(slugOrId: string): number | null {
 
 /** CSV: shikimori_id,score OR slug,score (header optional). Score 1–10. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   let body: { csv?: string };
   try {

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireMutableUser } from "@/lib/auth/session";
 import { getDb, getUploadsDir } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { checkUploadGate, recordUploadAttempt } from "@/lib/uploads/quota";
@@ -11,11 +11,9 @@ import { validateImageUpload } from "@/lib/uploads/sniff";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  const auth = await requireMutableUser();
+  if (!auth.ok) return auth.response;
+  const user = auth.user;
 
   const gate = checkUploadGate(user.id);
   if (!gate.ok) {

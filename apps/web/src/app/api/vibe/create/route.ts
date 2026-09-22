@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { vibeSessionMembers, vibeSessions } from "@/lib/db/schema";
 
@@ -8,7 +8,9 @@ function makeCode() {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   let body: { displayLabel?: string; mood?: string };
   try {
     body = (await req.json()) as typeof body;

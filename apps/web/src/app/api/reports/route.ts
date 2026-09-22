@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireMutableUser } from "@/lib/auth/session";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { createReport } from "@/lib/reports/create";
 import type { ReportTargetType } from "@/lib/reports/reasons";
@@ -7,10 +7,9 @@ import type { ReportTargetType } from "@/lib/reports/reasons";
 const TARGETS = new Set<ReportTargetType>(["thread", "comment"]);
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  }
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   if (
     !allowRateLimit(`reports:${user.id}`, { max: 15, windowMs: 10 * 60 * 1000 })

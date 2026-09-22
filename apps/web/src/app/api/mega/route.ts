@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
   accountProfiles,
@@ -139,7 +139,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   let body: Record<string, unknown>;
   try {
     body = (await req.json()) as Record<string, unknown>;

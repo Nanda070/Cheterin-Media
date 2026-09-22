@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { supportTickets } from "@/lib/db/schema";
 
@@ -9,11 +9,10 @@ function publicId() {
 }
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  // Ticket bodies are private — block under impersonation.
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const rows = getDb()
     .select()
     .from(supportTickets)
@@ -35,11 +34,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   let body: { subject?: string; body?: string };
   try {

@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropLobbyMessages, dropLobbyVotes, dropNights } from "@/lib/db/schema";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";
@@ -72,9 +72,12 @@ export async function POST(
   req: Request,
   ctx: { params: Promise<{ publicId: string }> },
 ) {
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
+
   const { publicId } = await ctx.params;
   syncDropLifecycle();
-  const user = await getCurrentUser();
   const db = getDb();
   const drop = db.select().from(dropNights).where(eq(dropNights.publicId, publicId)).get();
   if (!drop || drop.status === "cancelled") {

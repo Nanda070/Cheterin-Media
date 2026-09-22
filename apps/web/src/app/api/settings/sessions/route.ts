@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import {
   SESSION_COOKIE,
   destroyAllSessions,
-  getCurrentUser,
+  requireMutableUser,
 } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
@@ -12,11 +12,10 @@ import { cookies } from "next/headers";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  // Sessions list exposes UA/IP — block under impersonation (not a public read).
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const cookieStore = await cookies();
   const currentId = cookieStore.get(SESSION_COOKIE)?.value || user.sessionId;
@@ -47,11 +46,9 @@ export async function GET() {
 }
 
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-  if (user.impersonating) {
-    return NextResponse.json({ error: "forbidden_impersonation" }, { status: 403 });
-  }
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   let body: { all?: boolean; id?: string };
   try {
