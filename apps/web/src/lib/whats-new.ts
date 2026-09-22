@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-hls-proxy-harden",
+  id: "2026-09-22-upload-magic-sniff",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Плеер: жёстче защита HLS-прокси (только CDN источников)",
-    "AniLibria и Kodik по-прежнему идут через тот же прокси",
+    "Загрузки аватара/баннера: проверка реальных байтов изображения",
+    "Поддельный MIME больше не проходит",
   ],
 };
 

@@ -265,6 +265,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/guest/merge`
 - `/api/avatar/upload`, `/api/avatar/[userId]`
 - `/api/profile/banner`, `/api/profile/banner/[userId]`
+- Upload image validation: magic bytes in `lib/uploads/sniff.ts` (JPEG/PNG/WebP/GIF); spoofed `File.type` rejected; quota still in `lib/uploads/quota.ts`
 - `/api/account/export`, `/api/account/delete`
 
 ### Catalog / watch / player
@@ -581,6 +582,15 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 **Claim:** `processJobQueue` делает `UPDATE … SET status='running' WHERE id=? AND status='pending'` и пропускает job, если `changes=0` (два воркера не берут один job). Attempts инкрементируются в том же UPDATE (`attempts = attempts + 1`).
 
+**New-episode detect** (`lib/notifications/new-episodes.ts`):
+
+- Cron `chetmedia-jobs.timer` (~10 мин) → `notify_new_episodes` (also after `catalog_refresh` / `catalog_warmup`).
+- Cursor table `anime_episode_cursors` (`shikimori:{id}` preferred; legacy `anicli:{id}`).
+- **Signal = max listed ordinal** from AniLibria `/release/{id}` (and `/resolve` `episodes_available` for subscribed titles). **Never** seed/advance from declared season `episodes_total` (12/13/24) — that froze prod cursors and produced **0** `new_episode` rows.
+- Inflated cursors are healed down to listed count (no spam). Shikimori id resolved via card / snapshot `source_ids.anilibria` / unified search — AniLibria id is **not** treated as Shikimori id.
+- Delivery: in-app always (if list opt-in); Telegram/Discord via prefs + link; browser = client poll of in-app. **No email channel.**
+- Check: `npx tsx scripts/check-new-episode-detect.ts`.
+
 ---
 
 ## 15. Discord и Telegram
@@ -752,6 +762,7 @@ cd apps/web && npm run create-admin
 | On-disk catalog snapshot | Маленький диск VPS; Next fetch-cache растёт без контроля |
 | Same-origin `/api/proxy/hls` | РФ через CF; CORS/hotlink; Alloha остаётся iframe |
 | HLS policy helper (`hls-policy.ts`) | Одна точка allowlist + SSRF soft-guard; без `includes`/слабого `endsWith` |
+| Upload sniff (`uploads/sniff.ts`) | Не доверять `File.type`; magic bytes JPEG/PNG/WebP/GIF на avatar/banner/threads |
 | Порядок anilibria→kodik→… | AL основной HLS; остальные запас |
 | Strict anilibria_id + aired bounds | Меньше франшизных mismatch и «призрачных» серий |
 | Telegram bot link, не Login Widget | Привязка под контролем сайта |
@@ -798,6 +809,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/lists/anixart-import.ts` | Anixart bookmarks import |
 | `apps/web/src/lib/proxy/hls-policy.ts` | HLS proxy allowlist / SSRF / size / Content-Type |
 | `apps/web/src/app/api/proxy/hls/route.ts` | HLS same-origin proxy route |
+| `apps/web/src/lib/uploads/sniff.ts` | Image upload magic-bytes sniff (JPEG/PNG/WebP/GIF) |
+| `apps/web/src/lib/uploads/quota.ts` | Avatar/banner upload throttle / ban |
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
 | `apps/web/scripts/register-discord-commands.mjs` | Slash registration |

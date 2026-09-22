@@ -8,6 +8,8 @@
 ## Прогресс
 
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
+- **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
+- **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -20,6 +22,8 @@
 | B3 | `destroyAllSessions` on password change/reset | **DONE** (2026-09-22, local) |
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
+| A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
+| EP-NOTIFY | New-episode detect (listed eps, not season plan) | **DONE** (2026-09-22, local) |
 
 ---
 
@@ -73,7 +77,7 @@ Status legend:
 | 5   | OTP preview burns attempts                       | **Верно / дыра**             | `checkRegistrationOtp` → `failAttempt`; preview `/api/auth/otp/verify` increments attempts.                                                               |
 | 6   | Telegram webhook fail-open                       | **Верно / дыра**             | Empty `TELEGRAM_WEBHOOK_SECRET` accepts posts (`telegram/webhook/route.ts`).                                                                              |
 | 7   | Sessions survive password change/reset           | **Верно / дыра**             | `changePasswordAction` / `resetPasswordAction` do not call `destroyAllSessions` (helper exists for settings sessions UI).                                 |
-| 8   | Upload trusts MIME                               | **Верно / дыра**             | Avatar/banner/etc. check `file.type` + size/quota; no magic bytes / re-encode.                                                                            |
+| 8   | Upload trusts MIME                               | **Уже есть**                 | A5: `lib/uploads/sniff.ts` magic bytes JPEG/PNG/WebP/GIF on avatar/banner/threads; spoofed `file.type` → `type_mismatch`. Re-encode (sharp) still optional. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Верно / дыра**             | Zod unused; widespread `as {…}` casts; some manual checks.                                                                                                |
 | 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; Redis premature. CF-Connecting-IP already used.                                                                          |
@@ -265,12 +269,13 @@ Do **not** prioritize these now:
 
 
 
-### A5. Upload sniff helper *(бывш. W1.4 — каркас uploads)*
+### A5. Upload sniff helper *(бывш. W1.4 — каркас uploads)* — **DONE (local, 2026-09-22)**
 
 - **Goal:** `lib/uploads/sniff.ts` — magic bytes JPEG/PNG/WebP/GIF; reject mismatch; optional re-encode (sharp) if already in deps.
 - **Why:** Один helper → avatar / banner / threads upload без копипаста MIME-trust.
 - **Files:** `avatar/upload`, `profile/banner`, `threads/upload`, new `lib/uploads/sniff.ts`.
 - **Acceptance:** Spoofed `file.type` + wrong bytes → reject; real images OK.
+- **Done:** `validateImageUpload` / `sniffImageMime` wired on all three routes; extension from sniffed type; sharp not in deps → no re-encode yet.
 - **Effort:** M  
 - **Deps:** none.  
 - **Разблокирует:** закрытие #8 на всех upload endpoints одним вызовом; будущие media uploads.  

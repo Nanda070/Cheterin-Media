@@ -12,6 +12,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-upload-magic-sniff",
+    date: "2026-09-22",
+    title: "Загрузки: проверка magic bytes",
+    items: [
+      "Аватар, баннер и картинки Чредс больше не доверяют только MIME от браузера",
+      "Сервер сверяет сигнатуру JPEG/PNG/WebP/GIF; подмена типа → отказ",
+      "Расширение файла берётся из реальных байтов, не из заявленного Content-Type",
+    ],
+  },
+  {
+    id: "2026-09-22-episode-notify-detect",
+    date: "2026-09-22",
+    title: "Уведомления о новых сериях: починен детект",
+    items: [
+      "Детект смотрит на реально выложенные серии (список ординалов), а не на план сезона 12/13/24",
+      "Курсоры, раздутые планом, лечатся без спама; матч со списками — по Shikimori id",
+      "In-app / Telegram / Discord / browser снова получают события после деплоя",
+    ],
+  },
+  {
     id: "2026-09-22-hls-proxy-harden",
     date: "2026-09-22",
     title: "HLS-прокси: жёсткий allowlist CDN",
