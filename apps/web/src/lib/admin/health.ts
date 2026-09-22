@@ -2,6 +2,11 @@ import fs from "node:fs";
 import { checkAnicliHealth } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import type { AdminHealth } from "@/lib/admin/types";
+import {
+  discordBotConfigured,
+  probeSqlite,
+  telegramBotConfigured,
+} from "@/lib/health/probes";
 import { getSmtpConfig } from "@/lib/mail/smtp";
 import { getResolveMetricsSummary } from "@/lib/watch/resolve-guard";
 
@@ -68,11 +73,16 @@ export async function getAdminHealth(): Promise<AdminHealth> {
   }
 
   const resolveMetrics = getResolveMetricsSummary();
+  const sqlite = probeSqlite();
 
   return {
     bridgeOk,
     catalogTotal,
     smtpConfigured,
+    sqliteOk: sqlite.ok,
+    sqliteSizeMb: sqlite.sizeMb,
+    discordConfigured: discordBotConfigured(),
+    telegramConfigured: telegramBotConfigured(),
     processRssMb,
     processUptime,
     ramUsedMb: mem.ramUsedMb,

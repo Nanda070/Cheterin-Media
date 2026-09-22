@@ -33,6 +33,14 @@ export type AdminHealth = {
   bridgeOk: boolean;
   catalogTotal: number | null;
   smtpConfigured: boolean;
+  /** SQLite opens and answers SELECT 1. */
+  sqliteOk: boolean;
+  /** On-disk size (`.db` + WAL/SHM) in MB; null if unreadable. */
+  sqliteSizeMb: number | null;
+  /** `DISCORD_BOT_TOKEN` set — never the token itself. */
+  discordConfigured: boolean;
+  /** Telegram bot token + username set — never secrets. */
+  telegramConfigured: boolean;
   processRssMb: number;
   processUptime: string;
   ramUsedMb: number | null;

@@ -16,6 +16,7 @@
 - **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
 - **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
 - **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
+- **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -31,6 +32,7 @@
 | B6 | Audit gaps (ban/role/password/restore) | **DONE** (2026-09-22, local) |
 | B7 | Progress/comments bounds | **DONE** (2026-09-22, local) |
 | B8 | nginx security headers | **DONE** (2026-09-22, local) |
+| B9 | Health extensions (SQLite + Discord/TG configured) | **DONE** (2026-09-22, local) |
 | C1 | DB restore harden | **DONE** (2026-09-22, local) |
 | C2 | SEO `robots.ts` + `sitemap.ts` | **DONE** (2026-09-22, local) |
 | C3 | SEO `metadataBase` / canonical / Twitter / JSON-LD | **DONE** (2026-09-22, local) |
@@ -121,7 +123,7 @@ Status legend:
 | nginx CSP / HSTS / XFO / …                   | **Частично** — B8: XCTO/Referrer/XFO/Permissions-Policy in template; HSTS via CF; CSP deferred (players)         |
 | Quotas / monitoring `/api/proxy/*`           | **Частично** — nginx timeouts; no app quotas / traffic logs                                                      |
 | `client_max_body_size 200m`                  | **Частично** — intentional for restore; tighter restore-only limit = backlog                                     |
-| Health SQLite / SMTP / AniCLI / Discord / TG | **Частично** — `/status`, admin health; not full Discord/TG/integrity                                            |
+| Health SQLite / SMTP / AniCLI / Discord / TG | **Уже есть** — **B9:** SQLite open+size; Discord/TG `*Configured` booleans (no API spam); SMTP/AniCLI already in admin health + `/status` |
 | Error tracking / request IDs / alerts        | **Верно / дыра**                                                                                                 |
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
 | Regular backup restore drill                 | **Идея / бэклог** (UI exists)                                                                                    |
@@ -439,9 +441,10 @@ Do **not** prioritize these now:
 
 
 
-### B9. Health extensions *(бывш. W3.3)*
+### B9. Health extensions *(бывш. W3.3)* — **DONE (local)**
 
 - **Goal:** SQLite open + size; optional Discord/TG “token configured” checks (no spam APIs).
+- **Shipped:** `lib/health/probes.ts` — `probeSqlite` (`SELECT 1` + `.db`/`-wal`/`-shm` size), `discordBotConfigured` / `telegramBotConfigured` (env presence only). Wired into `getAdminHealth` → `/api/admin/health` + admin Health panel; `getPublicStatus` → `/status` + `?resource=status` (sqlite ok/size; Discord/TG stay admin-only).
 - **Effort:** S  
 - **Deps:** none.
 

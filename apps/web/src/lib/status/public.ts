@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { checkAnicliHealth } from "@/lib/anicli/client";
 import { getDb } from "@/lib/db";
 import { backgroundJobs } from "@/lib/db/schema";
+import { probeSqlite } from "@/lib/health/probes";
 import { WHATS_NEW } from "@/lib/whats-new";
 
 export type PublicStatusLevel = "green" | "yellow" | "red";
@@ -16,6 +17,10 @@ export type PublicStatus = {
   bridges: {
     anicli: PublicStatusLevel;
   };
+  /** SQLite open probe — no path/secrets. */
+  sqliteOk: boolean;
+  /** On-disk size in MB (`.db` + WAL/SHM); null if unreadable. */
+  sqliteSizeMb: number | null;
   jobsPending: number;
   whatsNewId: string;
   snapshotAgeSec: number | null;
@@ -52,26 +57,30 @@ function worst(...levels: PublicStatusLevel[]): PublicStatusLevel {
 /** Public status — no secrets, safe for unauthenticated /status. */
 export async function getPublicStatus(): Promise<PublicStatus> {
   const anicliOk = await checkAnicliHealth().catch(() => false);
+  const sqlite = probeSqlite();
 
   let jobsPending = 0;
-  try {
-    jobsPending = getDb()
-      .select()
-      .from(backgroundJobs)
-      .where(eq(backgroundJobs.status, "pending"))
-      .all().length;
-  } catch {
-    jobsPending = 0;
+  if (sqlite.ok) {
+    try {
+      jobsPending = getDb()
+        .select()
+        .from(backgroundJobs)
+        .where(eq(backgroundJobs.status, "pending"))
+        .all().length;
+    } catch {
+      jobsPending = 0;
+    }
   }
 
   const age = snapshotAgeSec();
   const anicli: PublicStatusLevel = anicliOk ? "green" : "red";
+  const sqliteLevel: PublicStatusLevel = sqlite.ok ? "green" : "red";
   const snapshotLevel: PublicStatusLevel =
     age == null ? "yellow" : age < 3600 ? "green" : age < 6 * 3600 ? "yellow" : "red";
   const jobsLevel: PublicStatusLevel =
     jobsPending > 80 ? "red" : jobsPending > 20 ? "yellow" : "green";
 
-  const overall = worst(anicli, snapshotLevel, jobsLevel);
+  const overall = worst(anicli, sqliteLevel, snapshotLevel, jobsLevel);
 
   return {
     overall,
@@ -79,6 +88,8 @@ export async function getPublicStatus(): Promise<PublicStatus> {
     webUptime: formatUptime(process.uptime()),
     processRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     bridges: { anicli },
+    sqliteOk: sqlite.ok,
+    sqliteSizeMb: sqlite.sizeMb,
     jobsPending,
     whatsNewId: WHATS_NEW.id,
     snapshotAgeSec: age,

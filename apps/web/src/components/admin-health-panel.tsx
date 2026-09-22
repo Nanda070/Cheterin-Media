@@ -113,6 +113,27 @@ export function AdminHealthPanel() {
           ok={health.smtpConfigured}
         />
         <Status
+          label="SQLite"
+          value={
+            health.sqliteOk
+              ? health.sqliteSizeMb != null
+                ? `ok · ${health.sqliteSizeMb} МБ`
+                : "ok"
+              : "недоступна"
+          }
+          ok={health.sqliteOk}
+        />
+        <Status
+          label="Discord bot"
+          value={health.discordConfigured ? "токен задан" : "не задан"}
+          ok={health.discordConfigured}
+        />
+        <Status
+          label="Telegram bot"
+          value={health.telegramConfigured ? "токен задан" : "не задан"}
+          ok={health.telegramConfigured}
+        />
+        <Status
           label="Resolve p95 (24 ч)"
           value={health.resolveP95Ms != null ? `${health.resolveP95Ms} мс` : "—"}
           ok={health.resolveP95Ms != null ? health.resolveP95Ms < 4000 : null}

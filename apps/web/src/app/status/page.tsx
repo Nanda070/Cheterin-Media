@@ -47,6 +47,15 @@ export default async function StatusPage() {
       level: s.bridges.anicli,
     },
     {
+      label: "SQLite",
+      value: s.sqliteOk
+        ? s.sqliteSizeMb != null
+          ? `ok · ${s.sqliteSizeMb} МБ`
+          : "ok"
+        : "down",
+      level: s.sqliteOk ? "green" : "red",
+    },
+    {
       label: "Очередь джоб",
       value: String(s.jobsPending),
       level: s.jobsPending > 80 ? "red" : s.jobsPending > 20 ? "yellow" : "green",
