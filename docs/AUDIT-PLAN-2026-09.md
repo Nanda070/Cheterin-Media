@@ -7,6 +7,7 @@
 
 ## Прогресс
 
+- **2026-09-22 — A4 verify (local, not pushed):** Search normalize edge cases — soft RU declension rank, `clampSearchQuery` (120) + history reject over-length, extended `check-search-normalize.ts`. Code in `88c7097` (+ changelog); no push.
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
 - **2026-09-22 — A2 (local, not pushed):** `lib/validation/*` Zod каркас + `parseJsonBody` / `parseSearchParams`; wired progress / comments / lists / ratings. Invalid body → 400 `{ error, issues? }`. Rooms / further routes — iterate. Reality matrix #10 → частично.
