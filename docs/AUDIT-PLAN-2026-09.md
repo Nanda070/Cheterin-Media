@@ -5,6 +5,22 @@
 **Constraints:** No Redis/Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
 **This document:** research + plan only. Shipping still requires user approval, then push → maintenance → deploy → live QA → notify.
 
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
+
+---
+
+## Оглавление структуры
+
+| Раздел | Содержание |
+|--------|------------|
+| **A)** Reality matrix | Статус всех пунктов аудита (дыры / частично / уже есть / SKIP) |
+| **B)** Explicit SKIP / defer | Что сознательно не трогаем сейчас |
+| **C)** Phase A — Каркас / leverage | Фундаменты с явным «разблокирует: …» и зависимостями X → A/C |
+| **D)** Phase B — Лёгкие точечные фиксы | Быстрые независимые hotfix’ы (effort S после или без каркаса) |
+| **E)** Phase C — Остальные волны | SEO, ops, product, social / differentiators |
+| **F)** Граф зависимостей + календарь | X → A/C, рекомендуемый порядок 2–4 недели |
+| **G)** Summary verdict | Краткий итог |
+
 ---
 
 ## A) Reality matrix
@@ -132,19 +148,109 @@ Do **not** prioritize these now:
 | Full media CDN / separate proxy service | After HLS allowlist harden |
 | Automated perf budget | Nice-to-have |
 | AniList OAuth sync | Product backlog, not a hole |
-| Full WebAuthn (replace stub) | After auth policy layer (Wave 5) |
-| Full Drizzle Kit rewrite of schema | Optional later `schema_migrations` table; not Wave 0–2 blocker |
+| Full WebAuthn (replace stub) | After auth policy layer (A1) |
+| Full Drizzle Kit rewrite of schema | Optional later `schema_migrations` table; not Phase A/B blocker |
 | Full Playwright suite in v1 CI | Start with lint/tsc/build on Ubuntu only |
 | Reputation gamification / aggressive challenges | Defer after stability |
 | Invented legal entity / ИНН | Out of scope |
 
 ---
 
-## C) Implementation plan — Wave 0–5
+## C) Phase A — Каркас / leverage (сначала)
 
-### Wave 0 — Hotfix security (1–3 days)
+Работа «сделай X один раз → потом A/B/C по одному паттерну дёшево». У каждой задачи явно: **разблокирует**, **зависимости**, старый id волны для трассировки.
 
-#### W0.1 Discord OAuth `state` (CSRF)
+### A1. Auth policy: `requireMutableUser` *(бывш. W1.1)*
+
+- **Goal:** Shared `requireUser` / `requireMutableUser` / actor-admin helpers.
+- **Why:** Close impersonation gaps without copy-paste.
+- **Current:** Spot `if (user.impersonating)` checks; `assertNotImpersonating` only on settings/imports/admin.
+- **Files:** `lib/auth/session.ts`; then all mutating user-facing routes; admin via `getActorUser`.
+- **Steps:** Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms/friends/ratings.
+- **Acceptance:** Impersonation: GET OK, mutate → 403 everywhere.
+- **Effort:** M  
+- **Deps:** none (фундамент).  
+- **Разблокирует:** полный mute impersonation (#2) на progress / comments / lists / rooms / friends / ratings; единообразный guard для всех новых mutating routes; безопасный sweep вместе с Zod (A2) и bounds (B7); Passkeys/WebAuthn в Phase C (после auth policy).  
+- **X →:** A1 → #2 full close; A1 → sweep + Zod на тех же routes; A1 → C5 WebAuthn.
+
+### A2. Zod layer: `lib/validation/*` *(бывш. W2.1)*
+
+- **Goal:** Runtime schemas for progress, comments, lists, ratings, rooms PATCH (и дальше по трафику).
+- **Why:** Один слой вместо `as {…}` и разрозненных manual checks (#10).
+- **Files:** новый `lib/validation/*`; критические API routes.
+- **Acceptance:** Invalid body → 400 с предсказуемой формой; happy path без регрессий.
+- **Effort:** M–L (iterate: high-traffic first).  
+- **Deps:** Легче и безопаснее **после A1** (один sweep: auth + schema). Можно начать schemas параллельно, подключать к routes после A1.  
+- **Разблокирует:** валидацию многих routes одним паттерном; жёсткие bounds progress/comments (B7) как часть schema; меньше lint/`as` шума на этих путях.  
+- **X →:** A2 → validate progress/comments/lists/ratings/rooms; A2 → B7 bounds.
+
+### A3. Auth challenge pattern (login / TOTP) *(бывш. W1.2)*
+
+- **Goal:** IP + account rate limits; TOTP challenge id с TTL (SQLite/memory) вместо голого `pendingUserId`.
+- **Why:** Telegram 2FA challenge уже сильнее; вынести общий паттерн challenge + rate-limit.
+- **Files:** `auth/actions.ts`, `auth-form.tsx`, optional challenges table; `rate-limit.ts`.
+- **Acceptance:** >N fails → 429; foreign `pendingUserId` without challenge cannot log in.
+- **Effort:** M  
+- **Deps:** Пара с B4 (OTP preview) — challenge/rate-limit не должен ломать preview-path; логично после или рядом с B4.  
+- **Разблокирует:** закрытие #4; переиспользование challenge+TTL для будущих 2FA/step-up; согласованность с Telegram challenge.  
+- **X →:** A3 → #4 closed; A3 → future step-up auth.
+
+### A4. Shared search normalize (`normalizeTitleKey`) *(бывш. W4.1 — каркас поиска)*
+
+- **Goal:** В `normalizeTitleKey` (query + titles): `ё→е`; expand «10»↔«десять» (RU 0–99 или частый словарь).
+- **Why:** Один нормализатор → все search surfaces (API/UI/rank/fuzzy) выигрывают сразу.
+- **Files:** `lib/search/rank.ts`, `fuzzy.ts`, search API/UI.
+- **Acceptance:** «тетради смерти» / «Тетрадь смерти» / «10» vs «десять» находят одно и то же где релевантно.
+- **Effort:** M  
+- **Deps:** none (не блокирует security; можно // с A1–A3 после Phase B hotfix’ов или параллельно).  
+- **Разблокирует:** е/ё и digits↔words на всём поиске; дальнейшие alias/FTS без дублирования нормализации.  
+- **X →:** A4 → search UX hole closed; A4 → future FTS/aliases cheaper.
+
+### A5. Upload sniff helper *(бывш. W1.4 — каркас uploads)*
+
+- **Goal:** `lib/uploads/sniff.ts` — magic bytes JPEG/PNG/WebP/GIF; reject mismatch; optional re-encode (sharp) if already in deps.
+- **Why:** Один helper → avatar / banner / threads upload без копипаста MIME-trust.
+- **Files:** `avatar/upload`, `profile/banner`, `threads/upload`, new `lib/uploads/sniff.ts`.
+- **Acceptance:** Spoofed `file.type` + wrong bytes → reject; real images OK.
+- **Effort:** M  
+- **Deps:** none.  
+- **Разблокирует:** закрытие #8 на всех upload endpoints одним вызовом; будущие media uploads.  
+- **X →:** A5 → avatar/banner/threads; A5 → любой новый upload.
+
+### A6. HLS allowlist / proxy policy *(бывш. W1.3)*
+
+- **Goal:** Exact hostname allowlist; block private IP after resolve; rate limit; max body; Content-Type allowlist for segments.
+- **Why:** Одна точка политики для `/api/proxy/hls` (и позже других proxy).
+- **Files:** `api/proxy/hls/route.ts`; optional nginx rate for `/api/proxy/`.
+- **Acceptance:** `http://127.0.0.1/...` and non-CDN hosts → 400; normal AniLibria/Kodik play works.
+- **Risk:** Rare CDN breakage — keep allowlist in one place.
+- **Effort:** M  
+- **Deps:** none.  
+- **Разблокирует:** закрытие #3; квоты/мониторинг proxy; позже CDN/separate service (SKIP сейчас) строится на жёстком allowlist.  
+- **X →:** A6 → #3; A6 → proxy quotas; A6 → future CDN (после harden).
+
+### A7. Atomic job claim pattern *(бывш. W1.5)*
+
+- **Goal:** `UPDATE … WHERE id=? AND status='pending'` / transaction; skip if 0 rows.
+- **Why:** Один атомарный claim → нет гонки на любом job type.
+- **Files:** `lib/jobs/queue.ts`.
+- **Acceptance:** Concurrent workers не берут один job дважды.
+- **Effort:** S–M  
+- **Deps:** none.  
+- **Разблокирует:** #9; безопасный фон для будущих job types / DLQ.  
+- **X →:** A7 → #9; A7 → future DLQ/job types.
+
+---
+
+**Итог Phase A:** после A1–A7 дешёвеет весь sweep impersonation, Zod на routes, auth challenges, search, uploads, HLS, jobs. Точечные фиксы ниже либо независимы, либо становятся S после каркаса.
+
+---
+
+## D) Phase B — Лёгкие точечные фиксы
+
+Быстрые независимые hotfix’ы: **не зависят** от каркаса (или effort S после него). Можно делать сразу / параллельно с началом Phase A, особенно B1–B4 (бывш. Wave 0).
+
+### B1. Discord OAuth `state` (CSRF) *(бывш. W0.1)* — #1
 
 - **Goal:** One-time `state` in HttpOnly cookie; verify in callback.
 - **Why:** Login/link hijack.
@@ -154,226 +260,236 @@ Do **not** prioritize these now:
 - **Acceptance:** Missing/wrong state rejected; happy path login + link works.
 - **Risk / rollback:** Low; revert routes.
 - **Effort:** S  
-- **Deps:** none
+- **Deps:** none  
+- **Каркас?** Нет — копирует уже существующий Shikimori-паттерн; не разблокирует серию других holes.
 
-#### W0.2 Telegram webhook fail-closed in production
+### B2. Telegram webhook fail-closed in production *(бывш. W0.2)* — #6
 
 - **Goal:** Empty `TELEGRAM_WEBHOOK_SECRET` in prod → 503/401 on all POST.
 - **Files:** `api/telegram/webhook/route.ts`; confirm secret in prod `.env.local` (never commit).
 - **Acceptance:** Empty secret + `NODE_ENV=production` → reject; with secret → OK.
 - **Effort:** S  
+- **Deps:** none  
 - **Ops:** Ensure secret already set on Telegram `setWebhook`.
 
-#### W0.3 `destroyAllSessions` after password change/reset
+### B3. `destroyAllSessions` after password change/reset *(бывш. W0.3)* — #7
 
 - **Goal:** Password change/reset invalidates other sessions (keep current on change).
 - **Files:** `settings-actions.ts` (`changePasswordAction`), `auth/actions.ts` (`resetPasswordAction`); admin password patch if applicable.
 - **Acceptance:** Old session cookies → 401; current session remains after change.
-- **Effort:** S
+- **Effort:** S  
+- **Deps:** none (helper `destroyAllSessions` already exists).
 
-#### W0.4 OTP preview must not burn attempts
+### B4. OTP preview must not burn attempts *(бывш. W0.4)* — #5
 
 - **Goal:** `checkRegistrationOtp` does not call `failAttempt`; consume only on register.
 - **Files:** `email-otp.ts`, `api/auth/otp/verify/route.ts`, register path.
 - **Acceptance:** N wrong previews do not lock; consume path still rate-limits.
-- **Effort:** S
+- **Effort:** S  
+- **Deps:** none; **парить с A3** (login/TOTP) чтобы preview и challenge не конфликтовали.
+
+### B5. `lastSeenAt` throttle (5–15 min) *(бывш. W2.3)* — #14
+
+- **Files:** `session.ts` (`getActorUser`).
+- **Acceptance:** Write at most every N minutes per session/user.
+- **Effort:** S  
+- **Deps:** none (можно сразу; рядом с A1 в том же файле — удобно, но не обязательно).
+
+### B6. Audit coverage gaps *(бывш. W2.5)*
+
+- **Goal:** Audit restore, ban/unban, role change, admin password reset.
+- **Files:** `admin/users`, restore, `writeAdminAudit`.
+- **Effort:** S  
+- **Deps:** none (`writeAdminAudit` уже есть — точечные вызовы).
+
+### B7. Progress/comments bounds *(бывш. W2.2)* — #16
+
+- **Acceptance:** `episode>=1`, `seconds>=0`, clamp; bad → 400. Impersonation на comments — через A1 если ещё не закрыто.
+- **Effort:** S  
+- **Deps:** **После A1** для impersonation; **после/внутри A2** если bounds живут в Zod schema. Без каркаса — только manual clamps (хуже).  
+- **X →:** A1 + A2 → B7 дешёвый.
+
+### B8. nginx security headers (+ Cloudflare) *(бывш. W2.6)*
+
+- **Goal:** `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`, `Permissions-Policy`; HSTS if not only CF. CSP carefully (players/embeds) — start report-only or without strict CSP.
+- **Files:** `deploy/oracle/nginx/chetmedia.conf`.
+- **Effort:** S–M  
+- **Deps:** none (ops/config).  
+- **Risk:** Strict CSP can break player.
+
+### B9. Health extensions *(бывш. W3.3)*
+
+- **Goal:** SQLite open + size; optional Discord/TG “token configured” checks (no spam APIs).
+- **Effort:** S  
+- **Deps:** none.
 
 ---
 
-### Wave 1 — Security core (~1 week)
-
-#### W1.1 Auth policy: `requireMutableUser`
-
-- **Goal:** Shared `requireUser` / `requireMutableUser` / actor-admin helpers.
-- **Why:** Close impersonation gaps without copy-paste.
-- **Current:** Spot `if (user.impersonating)` checks.
-- **Files:** `lib/auth/session.ts`; then all mutating user-facing routes; admin via `getActorUser`.
-- **Steps:** Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms.
-- **Acceptance:** Impersonation: GET OK, mutate → 403 everywhere.
-- **Effort:** M  
-- **Deps:** Blocks full close of #2.
-
-#### W1.2 Login/TOTP rate limit + server challenge
-
-- **Goal:** IP + account limits; TOTP challenge id with TTL (SQLite/memory) instead of bare `pendingUserId`.
-- **Files:** `auth/actions.ts`, `auth-form.tsx`, optional challenges table; `rate-limit.ts`.
-- **Acceptance:** >N fails → 429; foreign `pendingUserId` without challenge cannot log in.
-- **Effort:** M  
-- **Deps:** Pair with W0.4.
-
-#### W1.3 HLS proxy harden
-
-- **Goal:** Exact hostname allowlist; block private IP after resolve; rate limit; max body; Content-Type allowlist for segments.
-- **Files:** `api/proxy/hls/route.ts`; optional nginx rate for `/api/proxy/`.
-- **Acceptance:** `http://127.0.0.1/...` and non-CDN hosts → 400; normal AniLibria/Kodik play works.
-- **Risk:** Rare CDN breakage — keep allowlist in one place.
-- **Effort:** M
-
-#### W1.4 Upload magic bytes
-
-- **Goal:** Sniff JPEG/PNG/WebP/GIF; reject mismatch; optional re-encode (sharp) if already in deps.
-- **Files:** `avatar/upload`, `profile/banner`, `threads/upload`, new `lib/uploads/sniff.ts`.
-- **Effort:** M
-
-#### W1.5 Atomic job claim
-
-- **Goal:** `UPDATE … WHERE id=? AND status='pending'` / transaction; skip if 0 rows.
-- **Files:** `lib/jobs/queue.ts`.
-- **Effort:** S–M
+**SKIP в Phase B:** Redis rate limiter, Postgres, full versioned Drizzle rewrite (optional minimal `schema_migrations` later).
 
 ---
 
-### Wave 2 — Hardening (~1 week after W1)
+## E) Phase C — Остальные волны (после каркаса и лёгких фиксов)
 
-#### W2.1 Zod schemas for critical APIs
+Крупнее / не leverage-first / product-SEO-ops. Делать когда A+B security-зелёные или параллельно только если не мешают.
 
-- **Goal:** `lib/validation/*` for progress, comments, lists, ratings, rooms PATCH.
-- **Deps:** Easier after W1.1.
-- **Effort:** M–L (iterate: high-traffic first).
-
-#### W2.2 Progress/comments bounds (+ impersonation if not closed by W1.1)
-
-- **Acceptance:** `episode>=1`, `seconds>=0`, clamp; bad → 400.
-- **Effort:** S
-
-#### W2.3 `lastSeenAt` throttle (5–15 min)
-
-- **Files:** `session.ts`.
-- **Effort:** S
-
-#### W2.4 DB restore harden (HTTP admin remains)
+### C1. DB restore harden (HTTP admin remains) *(бывш. W2.4)* — #12
 
 - **Goal:** Require maintenance on; `PRAGMA integrity_check`; probe schema; copy → verify → swap; audit log.
 - **Not** moving to CLI in this wave (optional parallel script OK).
 - **Files:** `admin/db/restore`, maintenance toggle docs.
 - **Effort:** M  
+- **Deps:** B6 (audit) желателен рядом; ops `maintenance-deploy`.  
 - **Constraint:** Follow `maintenance-deploy` ops.
 
-#### W2.5 Audit coverage gaps
-
-- **Goal:** Audit restore, ban/unban, role change, admin password reset.
-- **Files:** `admin/users`, restore, `writeAdminAudit`.
-- **Effort:** S
-
-#### W2.6 nginx security headers (+ Cloudflare)
-
-- **Goal:** `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`, `Permissions-Policy`; HSTS if not only CF. CSP carefully (players/embeds) — start report-only or without strict CSP.
-- **Files:** `deploy/oracle/nginx/chetmedia.conf`.
-- **Effort:** S–M  
-- **Risk:** Strict CSP can break player.
-
-**SKIP in Wave 2:** Redis rate limiter, Postgres, full versioned Drizzle rewrite (optional minimal `schema_migrations` later).
-
----
-
-### Wave 3 — SEO + ops (~1 week)
-
-#### W3.1 `robots.ts` + `sitemap.ts`
+### C2. SEO: `robots.ts` + `sitemap.ts` *(бывш. W3.1)*
 
 - **Goal:** Index anime/catalog/schedule; disallow admin/api/settings. Sitemap from catalog snapshot (chunk/limit).
-- **Effort:** M
+- **Effort:** M  
+- **Deps:** none.
 
-#### W3.2 `metadataBase`, canonical, Twitter, JSON-LD
+### C3. SEO: `metadataBase`, canonical, Twitter, JSON-LD *(бывш. W3.2)*
 
 - **Files:** `layout.tsx`, `anime/[slug]`, `watch/...`.
-- **Effort:** M
+- **Effort:** M  
+- **Deps:** none (логично сразу после/с C2).
 
-#### W3.3 Health extensions
-
-- **Goal:** SQLite open + size; optional Discord/TG “token configured” checks (no spam APIs).
-- **Effort:** S
-
-#### W3.4 Minimal CI (Linux)
+### C4. Minimal CI (Linux) *(бывш. W3.4)*
 
 - **Goal:** GitHub Action: soft lint, `tsc`, `next build` on Ubuntu — closes myth #18.
 - **Effort:** M  
+- **Deps:** none.  
 - **SKIP:** Full Playwright in v1 CI.
 
-#### W3.5 Cleanup cron policy
+### C5. Cleanup cron policy *(бывш. W3.5)*
 
 - **Goal:** Expired sessions/OTP/reset-token job; document `.next/cache` cleanup.
-- **Effort:** S–M
+- **Effort:** S–M  
+- **Deps:** none (после B3 sessions hygiene полезно, но не блокер).
 
----
-
-### Wave 4 — Product UX (search early)
-
-#### W4.1 Search: е/ё + digits↔words *(early product)*
-
-- **Goal:** In `normalizeTitleKey` (query + titles): `ё→е`; expand «10»↔«десять» (RU 0–99 or frequent dictionary).
-- **Files:** `lib/search/rank.ts`, `fuzzy.ts`, search API/UI.
-- **Acceptance:** «тетради смерти» / «Тетрадь смерти» / «10» vs «десять» find the same where relevant.
-- **Effort:** M  
-- **When:** Can run parallel to Wave 1 after Wave 0; does not block security.
-
-#### W4.2 Catalog / recommendations polish (not greenfield)
+### C6. Catalog / recommendations polish *(бывш. W4.2)*
 
 - Improve “because” explanations; voice filter if data allows.
 - **Effort:** M  
-- **SKIP:** New filters page from scratch — already exists.
+- **SKIP:** New filters page from scratch — already exists.  
+- **Deps:** none (product; после A4 search по желанию).
 
-#### W4.3 Per-title notification prefs (if still thin)
+### C7. Per-title notification prefs *(бывш. W4.3)*
 
-- **Effort:** M
+- **Effort:** M  
+- **Deps:** none; deepen existing TG prefs.
 
-#### W4.4 Mass list edit — only if it really hurts
+### C8. Mass list edit *(бывш. W4.4)* — only if it really hurts
 
-- **Effort:** L → else defer
+- **Effort:** L → else defer  
+- **Deps:** A1 + A2 желательны (мутации списков).
 
----
-
-### Wave 5 — Social / differentiators (after stability)
+### C9. Social / differentiators *(бывш. Wave 5)*
 
 Prioritize only what is missing or stubbed:
 
-1. Real Passkeys/WebAuthn (replace stub) — L, after W1 auth.
-2. Side-by-side voice/quality on title page — M–L.
-3. Source trust/uptime — L.
-4. Quotes/mentions in comments — M.
+1. Real Passkeys/WebAuthn (replace stub) — L, **после A1** auth policy.  
+2. Side-by-side voice/quality on title page — M–L.  
+3. Source trust/uptime — L.  
+4. Quotes/mentions in comments — M.  
 5. Personal “today” dashboard — M (compose CW + schedule + notifs).
 
 **Defer:** reputation gamification, aggressive challenges, Redis/horizontal scale.
 
 ---
 
-## D) Dependency graph
+### Справочник: старые Wave 0–5 → новые фазы
 
-```
-W0.1–W0.4 (parallel)
-    ↓
-W1.1 requireMutableUser ──→ full impersonation mute
-    ↓
-W1.2 TOTP challenge, W1.3 HLS, W1.4 uploads, W1.5 jobs
-    ↓
-W2 Zod + restore + nginx headers + audit gaps
-    ↓
-W3 SEO / CI
-W4.1 search (can // with W1 after W0)
-W5 differentiators
-```
+| Было | Стало |
+|------|--------|
+| W0.1 Discord state | **B1** |
+| W0.2 TG webhook | **B2** |
+| W0.3 destroyAllSessions | **B3** |
+| W0.4 OTP preview | **B4** |
+| W1.1 requireMutableUser | **A1** (каркас) |
+| W1.2 Login/TOTP challenge | **A3** (каркас) |
+| W1.3 HLS harden | **A6** (каркас) |
+| W1.4 Upload magic bytes | **A5** (каркас) |
+| W1.5 Atomic job claim | **A7** (каркас) |
+| W2.1 Zod | **A2** (каркас) |
+| W2.2 Progress/comments bounds | **B7** |
+| W2.3 lastSeenAt throttle | **B5** |
+| W2.4 DB restore | **C1** |
+| W2.5 Audit gaps | **B6** |
+| W2.6 nginx headers | **B8** |
+| W3.1–W3.2 SEO | **C2–C3** |
+| W3.3 Health | **B9** |
+| W3.4 CI | **C4** |
+| W3.5 Cleanup cron | **C5** |
+| W4.1 Search normalize | **A4** (каркас) |
+| W4.2–W4.4 Product | **C6–C8** |
+| W5 Differentiators | **C9** |
 
 ---
 
-## E) Recommended 2–4 week order
+## F) Граф зависимостей + календарь
+
+### Зависимости (X → A/C)
+
+```
+Phase A — каркас (параллельно где нет стрелок):
+  A1 requireMutableUser ──→ #2 full mute; sweep routes; C9 WebAuthn; дешёвый B7
+  A2 Zod (лучше после A1) ──→ validate many routes; B7 bounds-in-schema
+  A3 challenge pattern ──→ #4; future step-up  (пара с B4)
+  A4 normalizeTitleKey ──→ весь search е/ё + digits
+  A5 sniff.ts ──→ все uploads (#8)
+  A6 HLS allowlist ──→ #3; proxy quotas; future CDN
+  A7 atomic claim ──→ #9; future jobs/DLQ
+
+Phase B — лёгкие (часто без deps):
+  B1–B4 hotfix auth (// сразу)
+  B5 lastSeenAt, B6 audit, B8 nginx, B9 health (//)
+  B7 bounds ← A1 (+ A2)
+
+Phase C — остальное:
+  C1 restore (рядом B6)
+  C2–C5 SEO / CI / cleanup
+  C6–C8 product
+  C9 differentiators ← A1 для Passkeys
+```
+
+Краткий поток:
+
+```
+B1–B4 (parallel hotfixes)
+    +
+A1 + A3 + A5 + A6 + A7 (каркас //)
+    ↓
+A2 Zod на routes (после A1)
+A4 search (// с security после B1–B4)
+    ↓
+B5–B9 точечные (B7 после A1/A2)
+    ↓
+C1–C5 SEO/ops, C6–C8 product, C9 diff
+```
+
+### Рекомендуемый порядок 2–4 недели
 
 | Week | Focus |
 |------|--------|
-| **1** | Wave 0 complete + W1.1 + W1.2 + W1.5 + start W4.1 (search) |
-| **2** | W1.3 HLS + W1.4 uploads + finish impersonation coverage + W2.3 lastSeenAt |
-| **3** | W2.4 restore + W2.6 nginx headers + W2.1 Zod (progress/comments) + W2.5 audit |
-| **4** | W3.1–W3.2 SEO + W3.4 CI Linux build + finish search; social/diff only if security is green |
+| **1** | Phase B hotfixes B1–B4 + каркас **A1** + **A3** + **A7** + старт **A4** (search) |
+| **2** | **A6** HLS + **A5** uploads + добить impersonation coverage (A1 sweep) + **B5** lastSeenAt |
+| **3** | **C1** restore + **B8** nginx + **A2** Zod (progress/comments) + **B6** audit + **B7** bounds |
+| **4** | **C2–C3** SEO + **C4** CI Linux + добить search (A4); social/diff (C9) only if security green |
 
-**Priority for a single-node anime site:**
+**Приоритет для single-node anime site (leverage-first):**
 
-1. Security hotfix (OAuth / TG / sessions / OTP / impersonation / HLS)
-2. UX search е/ё + digits
-3. SEO robots / sitemap / OG
-4. Social nice-to-haves
+1. **Каркас:** A1 auth policy → A3 challenge → A5/A6/A7 uploads/HLS/jobs → A2 Zod → A4 search normalize  
+2. **Лёгкие:** B1–B4 OAuth/TG/sessions/OTP (+ B5–B9 по пути)  
+3. **SEO / ops:** C2–C5  
+4. **Product / social:** C6–C9  
 
 After each user-approved ship: push → maintenance → deploy → QA on https://chetmedia.com → maintenance off → Devblog / whats-new → Discord DM via UTF-8 script — per project ops rules.
 
 ---
 
-## F) Summary verdict (2026-09-22)
+## G) Summary verdict (2026-09-22)
 
-Of the 19 listed “bugs,” the live hot set is mostly **auth / proxy / OTP / sessions**. Impersonation is **partially** closed. Windows-build and Redis/Postgres are **not** priorities. Many “feature” bullets from the original backlog are **already on the site**; treat them as polish, not greenfield.
+Of the 19 listed “bugs,” the live hot set is mostly **auth / proxy / OTP / sessions**. Impersonation is **partially** closed — полный mute дешевле через **A1**, не через точечные `if` везде. Windows-build and Redis/Postgres are **not** priorities. Many “feature” bullets from the original backlog are **already on the site**; treat them as polish, not greenfield.
+
+**Как читать план:** сначала Phase A (разблокирует серии фиксов), затем Phase B (быстрые дыры), затем Phase C. Reality matrix (раздел A) — источник правды по статусам; SKIP — раздел B.
