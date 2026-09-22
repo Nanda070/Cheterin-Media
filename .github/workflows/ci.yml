@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: lint / typecheck / build / smoke
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      # Minimal build-time env (no secrets). Matches .env.example shape.
+      DATABASE_URL: file:./data/ci-chetmedia.db
+      AUTH_SECRET: ci-auth-secret-not-for-prod
+      SITE_URL: http://127.0.0.1:3000
+      SHIKIMORI_USER_AGENT: ChetMedia/0.1 (ci; https://chetmedia.com)
+      ANICLI_API_URL: http://127.0.0.1:5055
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (soft)
+        # Soft: report issues but do not fail the job (AUDIT C4).
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit smoke (rate-limit)
+        run: npm run smoke
+
+      - name: Build
+        run: npm run build
+        env:
+          # Low-RAM-friendly on GitHub runners if needed.
+          NODE_OPTIONS: --max-old-space-size=4096

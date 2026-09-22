@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-ci-linux",
+    date: "2026-09-22",
+    title: "CI: Linux lint / tsc / build",
+    items: [
+      "GitHub Action на Ubuntu: soft ESLint, tsc и next build на каждый push/PR в main",
+      "Сборка с CI SQLite и SITE_URL — без секретов; Playwright в v1 CI не входит",
+    ],
+  },
+  {
     id: "2026-09-22-seo-metadata-jsonld",
     date: "2026-09-22",
     title: "SEO: canonical, Twitter, JSON-LD",
