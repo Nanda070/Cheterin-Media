@@ -2,6 +2,7 @@
 
 import Hls from "hls.js";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -25,8 +26,10 @@ import {
   type ResumeOffer,
 } from "@/lib/watch/resume";
 import {
+  clearRestoreFullscreenNav,
+  isPlayerFullscreenActive,
   markInPlayerNextEpisodeNav,
-  takeRestoreFullscreenNav,
+  peekRestoreFullscreenNav,
   takeSkipResumeNav,
 } from "@/lib/watch/player-nav";
 import { diagnosePlayerEmpty } from "@/lib/player/diagnostics";
@@ -464,6 +467,7 @@ export function WatchPlayer({
   /** A/B: Kodik-first provider chain when true. */
   providerOrderV2?: boolean;
 }) {
+  const router = useRouter();
   const providerOrder = providerOrderV2 ? PROVIDER_ORDER_V2 : PROVIDER_ORDER;
   const shellRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -546,7 +550,13 @@ export function WatchPlayer({
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
   const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder));
   const [error, setError] = useState<string | null>(null);
-  const [buffering, setBuffering] = useState(true);
+  const [buffering, setBufferingState] = useState(true);
+  const bufferingRef = useRef(true);
+  const bufferShowTimerRef = useRef<number | null>(null);
+  const setBuffering = useCallback((v: boolean) => {
+    bufferingRef.current = v;
+    setBufferingState(v);
+  }, []);
   const [paused, setPaused] = useState(true);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -1148,38 +1158,54 @@ export function WatchPlayer({
     };
   }, [shikimoriId, episode, slug, roomCode]);
 
-  /** Re-enter fullscreen after next-episode remount when user was already fullscreen. */
+  /** Re-enter fullscreen after hard-nav remount when user was already fullscreen.
+   * Soft next-episode nav keeps the same shell (key=slug) so FS usually never exits.
+   * Hard-nav / gesture-policy: peek flag (Strict Mode safe), retry, then arm gesture. */
   useEffect(() => {
-    if (!takeRestoreFullscreenNav()) return;
+    if (!peekRestoreFullscreenNav()) return;
     let cancelled = false;
     let armed = false;
+    let gestureShell: HTMLElement | null = null;
 
-    const tryEnter = () => {
+    const tryEnter = async () => {
       if (cancelled) return;
-      if (document.fullscreenElement) return;
-      void enterMediaFullscreen({
+      if (isPlayerFullscreenActive()) {
+        clearRestoreFullscreenNav();
+        return;
+      }
+      const result = await enterMediaFullscreen({
         shell: shellRef.current,
         video: videoRef.current,
       });
+      if (result === "entered" || isPlayerFullscreenActive()) {
+        clearRestoreFullscreenNav();
+      }
+    };
+
+    const disarmGestureFallback = () => {
+      gestureShell?.removeEventListener("pointerdown", onGesture);
+      window.removeEventListener("keydown", onGesture);
+      gestureShell = null;
+    };
+
+    const onGesture = () => {
+      void tryEnter();
+      disarmGestureFallback();
     };
 
     const armGestureFallback = () => {
       if (armed || cancelled) return;
+      if (!peekRestoreFullscreenNav()) return;
       armed = true;
-      const shell = shellRef.current;
-      const onGesture = () => {
-        tryEnter();
-        shell?.removeEventListener("pointerdown", onGesture);
-        window.removeEventListener("keydown", onGesture);
-      };
-      shell?.addEventListener("pointerdown", onGesture, { once: true });
+      gestureShell = shellRef.current;
+      gestureShell?.addEventListener("pointerdown", onGesture, { once: true });
       window.addEventListener("keydown", onGesture, { once: true });
     };
 
-    const t0 = window.setTimeout(tryEnter, 0);
-    const t1 = window.setTimeout(tryEnter, 400);
+    const t0 = window.setTimeout(() => void tryEnter(), 0);
+    const t1 = window.setTimeout(() => void tryEnter(), 400);
     const t2 = window.setTimeout(() => {
-      tryEnter();
+      void tryEnter();
       // Browsers often block FS without a fresh gesture after full navigation.
       armGestureFallback();
     }, 1200);
@@ -1189,6 +1215,7 @@ export function WatchPlayer({
       window.clearTimeout(t0);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      disarmGestureFallback();
     };
   }, [slug, episode]);
 
@@ -1222,19 +1249,35 @@ export function WatchPlayer({
     [shikimoriId, slug, title, episode, poster],
   );
 
-  /** Full document navigation avoids App Router soft-nav races with empty SSR sources. */
+  /**
+   * Episode navigation.
+   * Hard document assign avoids App Router soft-nav races with empty SSR sources.
+   * While fullscreen, soft-push instead so the same player shell (key=slug) stays
+   * mounted and browser fullscreen is not torn down.
+   */
   const goToEpisode = useCallback(
     (target: number, opts?: { fromNextEpisode?: boolean }) => {
       if (!Number.isFinite(target) || target < 1) return;
       const total = episodesTotalRef.current;
       if (total > 0 && target > total) return;
-      if (opts?.fromNextEpisode) markInPlayerNextEpisodeNav();
+      const fromNext = Boolean(opts?.fromNextEpisode);
+      if (fromNext) markInPlayerNextEpisodeNav();
       const room = roomCodeRef.current;
       const q = room ? `?room=${encodeURIComponent(room)}` : "";
-      window.location.assign(`/watch/${slugRef.current}/${target}${q}`);
+      const url = `/watch/${slugRef.current}/${target}${q}`;
+      // Soft-nav whenever FS is active so the shell (fullscreen element) survives.
+      if (isPlayerFullscreenActive()) {
+        if (!fromNext) markInPlayerNextEpisodeNav();
+        router.push(url);
+        return;
+      }
+      window.location.assign(url);
     },
-    [],
+    [router],
   );
+
+  const goToEpisodeRef = useRef(goToEpisode);
+  goToEpisodeRef.current = goToEpisode;
 
   /**
    * Re-fetch resolve and swap the active source URL when CDN/proxy links die
@@ -1849,8 +1892,31 @@ export function WatchPlayer({
     const streamUrl =
       mediaReloadNonce > 0 ? withCacheBust(source.hlsUrl) : source.hlsUrl;
 
+    const clearBufferShowTimer = () => {
+      if (bufferShowTimerRef.current != null) {
+        window.clearTimeout(bufferShowTimerRef.current);
+        bufferShowTimerRef.current = null;
+      }
+    };
+    const hideBuffering = () => {
+      clearBufferShowTimer();
+      setBuffering(false);
+    };
+    /** Debounce waiting/stalled — HLS often fires these while frames still advance. */
+    const showBufferingSoon = () => {
+      if (userPausedRef.current || video.ended) return;
+      clearBufferShowTimer();
+      bufferShowTimerRef.current = window.setTimeout(() => {
+        bufferShowTimerRef.current = null;
+        if (userPausedRef.current || video.ended) return;
+        // Already producing frames → false positive; skip overlay.
+        if (!video.paused && video.readyState >= 3) return;
+        setBuffering(true);
+      }, 280);
+    };
+
     const onWaiting = () => {
-      if (!userPausedRef.current && !video.ended) setBuffering(true);
+      showBufferingSoon();
     };
     const onPlaying = () => {
       // HLS / src attach often resets rate to 1; keep saved preference applied.
@@ -1858,18 +1924,18 @@ export function WatchPlayer({
         video.playbackRate = playbackRateRef.current;
       }
       setPaused(false);
-      setBuffering(false);
+      hideBuffering();
     };
     const onPause = () => {
       // Do NOT set userPausedRef here — buffer stalls / tab freezes also fire pause.
       // Intentional pauses go through togglePause / resume hold.
       setPaused(true);
       setUiVisible(true);
-      if (video.ended || userPausedRef.current) setBuffering(false);
+      if (video.ended || userPausedRef.current) hideBuffering();
     };
     const onStalled = () => {
       if (userPausedRef.current || video.ended) return;
-      setBuffering(true);
+      showBufferingSoon();
       hlsRecoveryRef.current?.nudge();
       try {
         hlsRef.current?.startLoad();
@@ -1878,14 +1944,15 @@ export function WatchPlayer({
       }
     };
     const onCanPlay = () => {
-      if (!video.paused) setBuffering(false);
+      if (!video.paused) hideBuffering();
     };
     const onSeeking = () => {
       if (userPausedRef.current || video.ended) return;
+      clearBufferShowTimer();
       setBuffering(true);
     };
     const onSeeked = () => {
-      if (!video.paused && video.readyState >= 2) setBuffering(false);
+      if (!video.paused && video.readyState >= 2) hideBuffering();
     };
     const onMeta = () => setDuration(video.duration || 0);
     const onVol = () => {
@@ -1906,6 +1973,10 @@ export function WatchPlayer({
 
     const onTime = () => {
       const t = video.currentTime || 0;
+      // Clear stuck waiting/stalled UI while frames are actually advancing.
+      if (bufferingRef.current && !video.paused && video.readyState >= 2) {
+        hideBuffering();
+      }
       setCurrent(t);
       setShowOp(inOpeningRange(t, source.opening, video.duration || 0, crowdOpeningEnd));
 
@@ -1937,10 +2008,7 @@ export function WatchPlayer({
           ep < total
         ) {
           autoSkipEdDoneRef.current = true;
-          markInPlayerNextEpisodeNav();
-          const room = roomCodeRef.current;
-          const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
-          window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
+          goToEpisodeRef.current(ep + 1, { fromNextEpisode: true });
           return;
         }
       } else {
@@ -2012,10 +2080,7 @@ export function WatchPlayer({
       const total = episodesTotalRef.current;
       if (!(ep < total)) return;
       autoNextArmedRef.current = false;
-      markInPlayerNextEpisodeNav();
-      const room = roomCodeRef.current;
-      const roomQ = room ? `?room=${encodeURIComponent(room)}` : "";
-      window.location.assign(`/watch/${slugRef.current}/${ep + 1}${roomQ}`);
+      goToEpisodeRef.current(ep + 1, { fromNextEpisode: true });
     };
 
     const onEnded = () => {
@@ -2109,17 +2174,12 @@ export function WatchPlayer({
         const ep = episodeRef.current;
         const total = episodesTotalRef.current;
         if (ep < total) {
-          markInPlayerNextEpisodeNav();
-          const room = roomCodeRef.current;
-          const q = room ? `?room=${encodeURIComponent(room)}` : "";
-          window.location.assign(`/watch/${slugRef.current}/${ep + 1}${q}`);
+          goToEpisodeRef.current(ep + 1, { fromNextEpisode: true });
         }
       } else if (keybindMatches(e, kb.prev_episode)) {
         const ep = episodeRef.current;
         if (ep > 1) {
-          const room = roomCodeRef.current;
-          const q = room ? `?room=${encodeURIComponent(room)}` : "";
-          window.location.assign(`/watch/${slugRef.current}/${ep - 1}${q}`);
+          goToEpisodeRef.current(ep - 1, { fromNextEpisode: true });
         }
       } else if (keybindMatches(e, kb.skip_opening)) {
         skipOpeningRef.current();
@@ -2383,6 +2443,10 @@ export function WatchPlayer({
 
     return () => {
       window.clearTimeout(loadTimeout);
+      if (bufferShowTimerRef.current != null) {
+        window.clearTimeout(bufferShowTimerRef.current);
+        bufferShowTimerRef.current = null;
+      }
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("waiting", onWaiting);
       video.removeEventListener("playing", onPlaying);
@@ -2421,6 +2485,7 @@ export function WatchPlayer({
     source?.ending?.start,
     mediaReloadNonce,
     autoSkipOpening,
+    setBuffering,
   ]);
 
   useEffect(() => subscribeFullscreenChange(setIsFs), []);

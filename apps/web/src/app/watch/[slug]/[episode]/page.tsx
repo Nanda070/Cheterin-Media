@@ -137,7 +137,9 @@ function WatchShell({
   return (
     <>
       <WatchPlayer
-        key={`${slug}-${episode}`}
+        /* Remount on title change only — episode soft-nav must keep the same
+           shell so document fullscreen survives «Следующая серия». */
+        key={slug}
         shikimoriId={shikimoriId}
         slug={slug}
         title={title}

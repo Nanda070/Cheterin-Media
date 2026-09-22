@@ -1467,27 +1467,40 @@ a {
   opacity: 1;
 }
 
+/* Buffering: small corner chip — never dim / center-block the picture. */
 .cm-player-loading {
   pointer-events: none;
   position: absolute;
-  inset: 0;
+  left: 12px;
+  bottom: 76px;
   z-index: 4;
-  display: grid;
-  place-items: center;
-  background: #00000055;
+  display: flex;
+  align-items: center;
+  background: transparent;
+}
+.cm-player.is-fs .cm-player-loading {
+  bottom: 88px;
 }
 .cm-player-loading-inner {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.4rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 999px;
+  background: #00000088;
 }
 .cm-player-loading-label {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #fff;
-  text-shadow: 0 1px 10px #000;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  color: #ffffffd0;
+  text-shadow: 0 1px 6px #000;
+}
+.cm-player-loading .cm-spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
 }
 .cm-spinner {
   width: 36px;
