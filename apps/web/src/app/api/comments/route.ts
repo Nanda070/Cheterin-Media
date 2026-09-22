@@ -3,6 +3,11 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
+import {
+  commentDeleteBodySchema,
+  commentPostBodySchema,
+  parseJsonBody,
+} from "@/lib/validation";
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
@@ -60,26 +65,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as {
-    shikimoriId: number;
-    body: string;
-    episode?: number | null;
-    timestampSeconds?: number | null;
-    slug?: string | null;
-    isSpoiler?: boolean;
-  };
-  const text = (body.body || "").trim();
-  if (!body.shikimoriId || text.length < 2 || text.length > 2000) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const episode =
-    body.episode != null && Number.isFinite(body.episode) ? body.episode : null;
-  const timestampSeconds =
-    body.timestampSeconds != null && Number.isFinite(body.timestampSeconds)
-      ? body.timestampSeconds
-      : null;
-  const slug = body.slug?.trim() || null;
+  const parsed = await parseJsonBody(req, commentPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   getDb()
     .insert(comments)
@@ -87,10 +75,10 @@ export async function POST(req: Request) {
       id: crypto.randomUUID(),
       userId: user.id,
       shikimoriId: body.shikimoriId,
-      body: text,
-      episode,
-      timestampSeconds,
-      slug,
+      body: body.body,
+      episode: body.episode ?? null,
+      timestampSeconds: body.timestampSeconds ?? null,
+      slug: body.slug || null,
       isSpoiler: Boolean(body.isSpoiler),
       createdAt: new Date(),
     })
@@ -104,9 +92,9 @@ export async function DELETE(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as { id?: string };
-  const id = (body.id || "").trim();
-  if (!id) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const parsed = await parseJsonBody(req, commentDeleteBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const { id } = parsed.data;
 
   const db = getDb();
   const row = db.select().from(comments).where(eq(comments.id, id)).get();

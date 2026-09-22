@@ -3,10 +3,17 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { ratings } from "@/lib/db/schema";
+import {
+  parseJsonBody,
+  parseSearchParams,
+  ratingPostBodySchema,
+  shikimoriIdQuerySchema,
+} from "@/lib/validation";
 
 export async function GET(req: Request) {
-  const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
-  if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const q = parseSearchParams(req.url, shikimoriIdQuerySchema);
+  if (!q.ok) return q.response;
+  const { shikimoriId } = q.data;
 
   const db = getDb();
   const avg = db
@@ -41,10 +48,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as { shikimoriId: number; score: number };
-  if (!body.shikimoriId || body.score < 1 || body.score > 10) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, ratingPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const now = new Date();

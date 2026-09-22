@@ -6,6 +6,13 @@ import { userLists } from "@/lib/db/schema";
 import { syncListEntryToShikimori, removeListEntryFromShikimori } from "@/lib/shikimori/lists-sync";
 import { DEFAULT_LIST_STATUS_SET } from "@/lib/lists/defaults";
 import { recordListActivity } from "@/lib/lists/activity";
+import {
+  isListNotifyOnlyToggle,
+  listPostBodySchema,
+  parseJsonBody,
+  parseSearchParams,
+  shikimoriIdQuerySchema,
+} from "@/lib/validation";
 
 const STATUSES = DEFAULT_LIST_STATUS_SET
 
@@ -32,16 +39,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as {
-    shikimoriId: number;
-    slug?: string;
-    title?: string;
-    poster?: string | null;
-    status?: string;
-    score?: number | null;
-    episodesWatched?: number;
-    episodeNotifications?: boolean;
-  };
+  const parsed = await parseJsonBody(req, listPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const now = new Date();
@@ -52,13 +52,10 @@ export async function POST(req: Request) {
     .get();
 
   // Toggle-only update for per-title notification preference.
-  if (
-    existing &&
-    body.episodeNotifications !== undefined &&
-    body.status === undefined &&
-    !body.slug &&
-    !body.title
-  ) {
+  if (isListNotifyOnlyToggle(body)) {
+    if (!existing) {
+      return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    }
     db.update(userLists)
       .set({
         episodeNotifications: Boolean(body.episodeNotifications),
@@ -69,19 +66,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (!body.shikimoriId || !body.slug || !body.title || !body.status || !STATUSES.has(body.status)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  // Schema guarantees status/slug/title on non-notify paths.
+  const status = body.status!;
+  const slug = body.slug!;
+  const title = body.title!;
 
   if (existing) {
     const prevStatus = existing.status;
     db.update(userLists)
       .set({
-        status: body.status,
+        status,
         score: body.score ?? existing.score,
         episodesWatched: body.episodesWatched ?? existing.episodesWatched,
-        title: body.title,
-        slug: body.slug,
+        title,
+        slug,
         poster: body.poster || existing.poster,
         episodeNotifications:
           body.episodeNotifications !== undefined
@@ -91,14 +89,14 @@ export async function POST(req: Request) {
       })
       .where(eq(userLists.id, existing.id))
       .run();
-    if (prevStatus !== body.status) {
+    if (prevStatus !== status) {
       recordListActivity({
         userId: user.id,
-        action: body.status === "completed" ? "finished" : "status",
-        status: body.status,
+        action: status === "completed" ? "finished" : "status",
+        status,
         shikimoriId: body.shikimoriId,
-        slug: body.slug,
-        title: body.title,
+        slug,
+        title,
         poster: body.poster || existing.poster,
       });
     }
@@ -108,10 +106,10 @@ export async function POST(req: Request) {
         id: crypto.randomUUID(),
         userId: user.id,
         shikimoriId: body.shikimoriId,
-        slug: body.slug,
-        title: body.title,
+        slug,
+        title,
         poster: body.poster || null,
-        status: body.status,
+        status,
         score: body.score ?? null,
         episodesWatched: body.episodesWatched || 0,
         episodeNotifications: body.episodeNotifications !== false,
@@ -122,17 +120,17 @@ export async function POST(req: Request) {
     recordListActivity({
       userId: user.id,
       action: "added",
-      status: body.status,
+      status,
       shikimoriId: body.shikimoriId,
-      slug: body.slug,
-      title: body.title,
+      slug,
+      title,
       poster: body.poster || null,
     });
   }
 
   void syncListEntryToShikimori(user.id, {
     shikimoriId: body.shikimoriId,
-    status: body.status,
+    status,
     score: body.score,
     episodesWatched: body.episodesWatched,
   }).catch(() => undefined);
@@ -144,8 +142,9 @@ export async function DELETE(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
-  if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const q = parseSearchParams(req.url, shikimoriIdQuerySchema);
+  if (!q.ok) return q.response;
+  const { shikimoriId } = q.data;
 
   getDb()
     .delete(userLists)

@@ -13,6 +13,12 @@ import {
   isMeaningfulWatchProgress,
   recordWatchStreak,
 } from "@/lib/streaks/record";
+import {
+  parseJsonBody,
+  parseSearchParams,
+  progressPostBodySchema,
+  shikimoriIdQuerySchema,
+} from "@/lib/validation";
 
 function isOngoingAnime(shikimoriId: number, slug: string): boolean {
   const snap = readCatalogSnapshot();
@@ -119,18 +125,9 @@ export async function POST(req: Request) {
   const user = gate.user;
   if (!user) return NextResponse.json({ ok: true, guest: true });
 
-  const body = (await req.json()) as {
-    shikimoriId: number;
-    slug: string;
-    title: string;
-    poster?: string | null;
-    episode: number;
-    seconds?: number;
-  };
-
-  if (!body.shikimoriId || !body.slug || !body.title || !body.episode) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, progressPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const now = new Date();
@@ -200,10 +197,9 @@ export async function DELETE(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const shikimoriId = Number(new URL(req.url).searchParams.get("shikimoriId"));
-  if (!shikimoriId || !Number.isFinite(shikimoriId)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const q = parseSearchParams(req.url, shikimoriIdQuerySchema);
+  if (!q.ok) return q.response;
+  const { shikimoriId } = q.data;
 
   getDb()
     .delete(episodeProgress)
