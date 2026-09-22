@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-search-normalize-verify",
+    date: "2026-09-22",
+    title: "Поиск: нормализация и лимит запроса",
+    items: [
+      "Лёгкий учёт склонений в ранжировании («тетради смерти» ≈ «Тетрадь смерти») без полного стемминга",
+      "Запросы длиннее 120 символов обрезаются; история отклоняет слишком длинные",
+      "Расширены проверки: ё/е, числительные, фразы, пустые/мусорные запросы",
+    ],
+  },
+  {
     id: "2026-09-22-health-extensions",
     date: "2026-09-22",
     title: "Health: SQLite + Discord/TG probes",
@@ -23,10 +33,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     id: "2026-09-22-ci-linux",
     date: "2026-09-22",
-    title: "CI: Linux lint / tsc / build",
+    title: "CI: Linux lint / tsc / build / smoke",
     items: [
-      "GitHub Action на Ubuntu: soft ESLint, tsc и next build на каждый push/PR в main",
-      "Сборка с CI SQLite и SITE_URL — без секретов; Playwright в v1 CI не входит",
+      "GitHub Action на Ubuntu: soft ESLint, tsc, unit smoke (rate-limit) и next build на push/PR",
+      "Rate-limit: ключи по роутам, Retry-After / X-RateLimit-* helpers; Redis shared store отложен",
+      "Документы: TEST-PLAN, policy restore БД; Playwright e2e в v1 CI не входит",
     ],
   },
   {
@@ -87,6 +98,16 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Общий слой lib/validation: parseJsonBody / parseSearchParams → 400 с issues",
       "Подключены progress, комментарии, списки и рейтинги",
       "Меньше as-кастов и разрозненных ручных проверок на горячих маршрутах",
+    ],
+  },
+  {
+    id: "2026-09-22-upload-sanitize-reencode",
+    date: "2026-09-22",
+    title: "Загрузки: санация изображений",
+    items: [
+      "Аватар, баннер и картинки Чредс перекодируются на сервере (sharp) — EXIF/метаданные срезаются",
+      "Слишком большие стороны ужимаются; «бомбы» по пикселям отклоняются",
+      "Битые или поддельные файлы по-прежнему fail-closed после magic bytes",
     ],
   },
   {

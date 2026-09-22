@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
+import {
+  clampSearchQuery,
+  isUsableSearchQuery,
+  MAX_SEARCH_QUERY_LENGTH,
+} from "@/lib/search/rank";
 import {
   clearSearchHistoryForUser,
   listSearchHistory,
@@ -15,12 +20,17 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const body = (await req.json()) as { query?: string };
-  const query = (body.query || "").trim();
-  if (query.length < 2) {
+  const raw = String(body.query ?? "").trim();
+  if (raw.length > MAX_SEARCH_QUERY_LENGTH) {
+    return NextResponse.json({ error: "query_too_long" }, { status: 400 });
+  }
+  const query = clampSearchQuery(raw);
+  if (!isUsableSearchQuery(query)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
@@ -30,8 +40,9 @@ export async function POST(req: Request) {
 
 /** Clear all history, or one query via ?q= / body.query. */
 export async function DELETE(req: Request) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+  const gate = await requireMutableUser();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
 
   const url = new URL(req.url);
   let query = (url.searchParams.get("q") || "").trim();

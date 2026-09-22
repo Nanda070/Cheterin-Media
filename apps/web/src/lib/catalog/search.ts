@@ -5,6 +5,7 @@ import {
 import { filterSuppressedCatalogCards } from "@/lib/catalog/aliases";
 import { getCatalogIndex, type CatalogSnapshotCard } from "@/lib/catalog/snapshot";
 import { expandSearchQueries, sortByFuzzyTitleMatch } from "@/lib/search/fuzzy";
+import { clampSearchQuery, isUsableSearchQuery } from "@/lib/search/rank";
 
 /** Need a real dump (not a single browse page) before trusting local search alone. */
 const MIN_LOCAL_TITLES = 200;
@@ -31,8 +32,8 @@ export function searchCatalogSnapshot(
   query: string,
   limit: number,
 ): CatalogSnapshotCard[] {
-  const q = query.trim();
-  if (q.length < 2) return [];
+  const q = clampSearchQuery(query);
+  if (!isUsableSearchQuery(q)) return [];
   const items = filterSuppressedCatalogCards(getCatalogIndex());
   if (!items.length) return [];
   // Always rank whatever we have — aliases need titles present. Callers decide
@@ -48,8 +49,8 @@ export async function searchCatalogFast(
   query: string,
   limit: number,
 ): Promise<AnicliReleaseCard[]> {
-  const q = query.trim();
-  if (q.length < 2) return [];
+  const q = clampSearchQuery(query);
+  if (!isUsableSearchQuery(q)) return [];
 
   const indexSize = getCatalogIndex().length;
   const local = searchCatalogSnapshot(q, limit);

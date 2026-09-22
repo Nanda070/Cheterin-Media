@@ -8,6 +8,7 @@ import {
   FRANCHISE_COLLAPSE_COOKIE,
   resolveSearchFranchiseCollapse,
 } from "@/lib/search/franchise-pref";
+import { clampSearchQuery, isUsableSearchQuery } from "@/lib/search/rank";
 import {
   animePoster,
   animeSlug,
@@ -27,7 +28,7 @@ export default async function SearchPage({
     searchParams,
     cookies(),
   ]);
-  const query = params.q?.trim();
+  const query = params.q ? clampSearchQuery(params.q) : undefined;
   const studio = params.studio?.trim();
 
   const collapse = resolveSearchFranchiseCollapse({
@@ -38,7 +39,7 @@ export default async function SearchPage({
 
   let items: (ShikimoriAnime & { seasonBadge?: string | null })[] = [];
 
-  if (query) {
+  if (query && isUsableSearchQuery(query)) {
     const unified = await searchCatalogFast(query, 48);
     let mapped = unified.map(anicliToAnime);
     if (studio) {

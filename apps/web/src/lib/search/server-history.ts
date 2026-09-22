@@ -1,12 +1,13 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { searchHistory } from "@/lib/db/schema";
+import { clampSearchQuery, isUsableSearchQuery } from "@/lib/search/rank";
 
 const MAX_PER_USER = 20;
 
 export function rememberSearchQuery(userId: string, query: string) {
-  const q = query.trim().slice(0, 120);
-  if (q.length < 2) return;
+  const q = clampSearchQuery(query);
+  if (!isUsableSearchQuery(q)) return;
   const db = getDb();
   const existing = db
     .select()

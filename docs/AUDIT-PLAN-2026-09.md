@@ -88,7 +88,7 @@ Status legend:
 
 | #   | Item                                             | Status                       | Notes / files                                                                                                                                             |
 | --- | ------------------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 done (local):** `normalizeTitleKey` folds `ё→е` + RU 0–99 words→digits («десять»≡«10»). Check: `apps/web/scripts/check-search-normalize.ts`.      |
+| —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 verified (local):** `normalizeTitleKey` ё→е + RU 0–99; soft declension rank; query clamp 120 + reject history over-length. Check: `apps/web/scripts/check-search-normalize.ts`. |
 | 1   | Discord OAuth without CSRF `state`               | **Уже есть**                 | **B1 done + verify:** Discord + Shikimori mint/verify via `lib/auth/oauth-state.ts`; cookie on redirect; timing-safe compare. Check: `scripts/check-oauth-state.ts`. |
 | 2   | Impersonation can mutate as victim               | **Частично**                 | A1: `requireMutableUser` + high-traffic sweep (progress/comments/lists/rooms/friends/ratings). Spot `if` still on some settings/imports; full mute = further sweep. |
 | 3   | HLS proxy weak allowlist / relay                 | **Уже есть**                 | A6: exact suffixes in `lib/proxy/hls-policy.ts`; DNS private-IP reject; rate limit; max body; segment Content-Type; one-hop allowlisted redirect.         |
@@ -275,13 +275,13 @@ Do **not** prioritize these now:
 
 
 
-### A4. Shared search normalize (`normalizeTitleKey`) *(бывш. W4.1 — каркас поиска)* — **DONE (local)**
+### A4. Shared search normalize (`normalizeTitleKey`) *(бывш. W4.1 — каркас поиска)* — **DONE (local, verified 2026-09-22)**
 
 - **Goal:** В `normalizeTitleKey` (query + titles): `ё→е`; expand «10»↔«десять» (RU 0–99 или частый словарь).
 - **Why:** Один нормализатор → все search surfaces (API/UI/rank/fuzzy) выигрывают сразу.
-- **Files:** `lib/search/rank.ts`, `fuzzy.ts`, search API/UI.
+- **Files:** `lib/search/rank.ts`, `fuzzy.ts`, search API/UI, `scripts/check-search-normalize.ts`.
 - **Acceptance:** «тетради смерти» / «Тетрадь смерти» / «10» vs «десять» находят одно и то же где релевантно.
-- **Shipped:** `normalizeTitleKey` folds `ё→е` and canonicalizes RU cardinals 0–99 to digits (compounds like «двадцать пять»→`25`). Both query and titles go through the same key → «10»≡«десять», «чёрный»≡«черный». Invariants: `npx tsx scripts/check-search-normalize.ts`. Stemming (тетрадь/тетради) is out of scope.
+- **Shipped:** `normalizeTitleKey` folds `ё→е` and canonicalizes RU cardinals 0–99 to digits (compounds like «двадцать пять»→`25`). Soft word match (rank 50) for light declensions (тетрадь/тетради) without full stemming. `clampSearchQuery` / `MAX_SEARCH_QUERY_LENGTH=120` on API/catalog/history; pathological normalize input capped at 512. Invariants: `npx tsx scripts/check-search-normalize.ts`.
 - **Effort:** M  
 - **Deps:** none (не блокирует security; можно // с A1–A3 после Phase B hotfix’ов или параллельно).  
 - **Разблокирует:** е/ё и digits↔words на всём поиске; дальнейшие alias/FTS без дублирования нормализации.  

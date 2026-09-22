@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { searchCatalogFast } from "@/lib/catalog/search";
-import { type SearchSuggestion } from "@/lib/search/rank";
+import {
+  clampSearchQuery,
+  isUsableSearchQuery,
+  type SearchSuggestion,
+} from "@/lib/search/rank";
 import { collapseSearchFranchises } from "@/lib/search/franchise-collapse";
 import {
   FRANCHISE_COLLAPSE_COOKIE,
@@ -38,13 +42,13 @@ function cardSlug(card: {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const q = (searchParams.get("q") || "").trim();
+  const q = clampSearchQuery(searchParams.get("q"));
   const studio = (searchParams.get("studio") || "").trim().toLowerCase();
   const limitRaw = Number(searchParams.get("limit") || "8");
   const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 8, 1), 16);
   const forceMode = searchParams.get("franchise"); // flat | collapse | omit=pref
 
-  if (q.length < 2) {
+  if (!isUsableSearchQuery(q)) {
     return NextResponse.json({
       results: [] as SearchSuggestion[],
       characterHints: [] as CharacterHint[],

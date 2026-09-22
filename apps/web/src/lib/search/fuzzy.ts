@@ -1,4 +1,9 @@
-import { normalizeTitleKey, titleMatchRank } from "@/lib/search/rank";
+import {
+  clampSearchQuery,
+  isUsableSearchQuery,
+  normalizeTitleKey,
+  titleMatchRank,
+} from "@/lib/search/rank";
 
 /** Simple Levenshtein distance for short typo tolerance. */
 export function editDistance(a: string, b: string): number {
@@ -40,8 +45,8 @@ const ALIASES: Record<string, string[]> = {
 
 /** Short alias + full titles for a query (e.g. jjk → jujutsu kaisen). */
 export function expandSearchQueries(query: string): string[] {
-  const q = query.trim();
-  if (!q) return [];
+  const q = clampSearchQuery(query);
+  if (!isUsableSearchQuery(q)) return [];
   const needle = normalizeTitleKey(q);
   const out: string[] = [q];
   const seen = new Set<string>([needle]);

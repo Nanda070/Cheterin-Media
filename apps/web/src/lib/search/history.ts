@@ -1,3 +1,8 @@
+import {
+  clampSearchQuery,
+  isUsableSearchQuery,
+} from "@/lib/search/rank";
+
 const STORAGE_KEY = "chetmedia.search.history";
 const MAX_ITEMS = 10;
 
@@ -14,7 +19,8 @@ export function getSearchHistory(): string[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-      .map((x) => x.trim())
+      .map((x) => clampSearchQuery(x))
+      .filter((x) => isUsableSearchQuery(x))
       .slice(0, MAX_ITEMS);
   } catch {
     return [];
@@ -23,8 +29,8 @@ export function getSearchHistory(): string[] {
 
 export function pushSearchHistory(query: string) {
   if (!canUseStorage()) return;
-  const q = query.trim();
-  if (!q) return;
+  const q = clampSearchQuery(query);
+  if (!isUsableSearchQuery(q)) return;
   const next = [q, ...getSearchHistory().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(
     0,
     MAX_ITEMS,
