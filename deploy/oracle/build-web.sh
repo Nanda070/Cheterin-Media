@@ -78,6 +78,16 @@ systemctl stop "${SERVICES[@]}" || true
 echo "==> clean Next cache ($WEB_DIR/.next/cache)"
 rm -rf "$WEB_DIR/.next/cache"
 
+echo "==> npm ci (lockfile deps)"
+set +e
+run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm ci"
+NPM_RC=$?
+set -e
+if [[ $NPM_RC -ne 0 ]]; then
+  echo "npm ci failed (exit=$NPM_RC) — services left stopped." >&2
+  exit 1
+fi
+
 echo "==> build (npm run build)"
 set +e
 run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run build"
