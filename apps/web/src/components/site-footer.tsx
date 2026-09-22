@@ -41,15 +41,6 @@ export function SiteFooter() {
           <Link href="/legal/terms" className="hover:text-white">
             Условия
           </Link>
-          <Link href="/legal/privacy" className="hover:text-white">
-            Конфиденциальность
-          </Link>
-          <Link href="/legal/cookies" className="hover:text-white">
-            Cookies
-          </Link>
-          <Link href="/legal/dmca" className="hover:text-white">
-            DMCA
-          </Link>
         </div>
       </div>
       <div className="page-wrap mt-8 text-xs text-[var(--muted)]">
