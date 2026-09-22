@@ -258,6 +258,30 @@ export default function ListPage() {
     }
   }
 
+  async function bulkNotify(enabled: boolean) {
+    if (busyId || status === "custom" || status === "history") return;
+    if (!DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus)) return;
+    setBusyId("__bulk_notify__");
+    try {
+      const res = await fetch("/api/lists/notify-bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          episodeNotifications: enabled,
+        }),
+      });
+      if (!res.ok) return;
+      setItems((prev) =>
+        prev.map((x) =>
+          x.status === status ? { ...x, episodeNotifications: enabled } : x,
+        ),
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function removeDefault(item: ListItem & { memberIds?: string[] }) {
     if (busyId) return;
     setBusyId(item.id);
@@ -368,10 +392,34 @@ export default function ListPage() {
       </div>
 
       {managing && error !== "auth" ? (
-        <p className="mb-4 text-sm text-[var(--muted)]">
-          Нажми «Убрать», чтобы удалить тайтл из текущего списка. Колокольчик — уведомления о
-          новых сериях для этого тайтла.
-        </p>
+        <div className="mb-4 space-y-2">
+          <p className="text-sm text-[var(--muted)]">
+            Нажми «Убрать», чтобы удалить тайтл из текущего списка. Колокольчик — уведомления о
+            новых сериях для этого тайтла.
+          </p>
+          {status !== "custom" &&
+          status !== "history" &&
+          DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus) ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost !rounded-xl text-sm"
+                disabled={busyId === "__bulk_notify__"}
+                onClick={() => void bulkNotify(true)}
+              >
+                Вкл. уведомления для вкладки
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost !rounded-xl text-sm"
+                disabled={busyId === "__bulk_notify__"}
+                onClick={() => void bulkNotify(false)}
+              >
+                Выкл. уведомления для вкладки
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {error === "auth" ? (

@@ -47,3 +47,31 @@ export function isListNotifyOnlyToggle(body: ListPostBody): boolean {
     !body.title
   );
 }
+
+/**
+ * POST /api/lists/notify-bulk — set episodeNotifications for many rows
+ * (by shikimoriIds) or all rows in a list status.
+ */
+export const listNotifyBulkBodySchema = z
+  .object({
+    episodeNotifications: z.boolean(),
+    status: listStatusSchema.optional(),
+    shikimoriIds: z
+      .array(shikimoriIdSchema)
+      .min(1)
+      .max(500)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasIds = Boolean(data.shikimoriIds?.length);
+    const hasStatus = data.status !== undefined;
+    if (hasIds === hasStatus) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Provide either status or shikimoriIds (not both, not neither)",
+      });
+    }
+  });
+
+export type ListNotifyBulkBody = z.infer<typeof listNotifyBulkBodySchema>;
+

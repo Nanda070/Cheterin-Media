@@ -31,8 +31,8 @@ export type {
   CommentGetQuery,
 } from "./comments";
 
-export { listPostBodySchema, isListNotifyOnlyToggle } from "./lists";
-export type { ListPostBody } from "./lists";
+export { listPostBodySchema, isListNotifyOnlyToggle, listNotifyBulkBodySchema } from "./lists";
+export type { ListPostBody, ListNotifyBulkBody } from "./lists";
 
 export { ratingPostBodySchema } from "./ratings";
 export type { RatingPostBody } from "./ratings";
