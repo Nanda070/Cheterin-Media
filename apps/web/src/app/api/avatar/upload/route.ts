@@ -5,11 +5,10 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb, getUploadsDir } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-
 import { checkUploadGate, recordUploadAttempt } from "@/lib/uploads/quota";
+import { validateImageUpload } from "@/lib/uploads/sniff";
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -31,22 +30,19 @@ export async function POST(req: Request) {
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "file_required" }, { status: 400 });
   }
-
-  if (!ALLOWED.has(file.type)) {
-    return NextResponse.json({ error: "only_images" }, { status: 400 });
-  }
   if (file.size > MAX_BYTES) {
     return NextResponse.json({ error: "too_large", maxMb: 2 }, { status: 400 });
   }
 
-  const ext =
-    file.type === "image/png"
-      ? "png"
-      : file.type === "image/webp"
-        ? "webp"
-        : file.type === "image/gif"
-          ? "gif"
-          : "jpg";
+  const buf = Buffer.from(await file.arrayBuffer());
+  const checked = validateImageUpload(buf, file.type);
+  if (!checked.ok) {
+    return NextResponse.json(
+      { error: checked.error === "type_mismatch" ? "type_mismatch" : "only_images" },
+      { status: 400 },
+    );
+  }
+  const { ext } = checked.image;
 
   const dir = getUploadsDir("avatars");
   const filename = `${user.id}.${ext}`;
@@ -63,7 +59,6 @@ export async function POST(req: Request) {
     }
   }
 
-  const buf = Buffer.from(await file.arrayBuffer());
   fs.writeFileSync(abs, buf);
 
   const avatarUrl = `/api/avatar/${user.id}?v=${Date.now()}`;
