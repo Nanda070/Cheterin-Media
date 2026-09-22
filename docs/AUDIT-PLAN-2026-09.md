@@ -97,7 +97,7 @@ Status legend:
 | --- | ------------------------------------------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | —   | Search: е/ё + digits↔words                       | **Уже есть**                 | **A4 verified (local):** `normalizeTitleKey` ё→е + RU 0–99; soft declension rank; query clamp 120 + reject history over-length. Check: `apps/web/scripts/check-search-normalize.ts`. |
 | 1   | Discord OAuth without CSRF `state`               | **Уже есть**                 | **B1 done + verify:** Discord + Shikimori mint/verify via `lib/auth/oauth-state.ts`; cookie on redirect; timing-safe compare. Check: `scripts/check-oauth-state.ts`. |
-| 2   | Impersonation can mutate as victim               | **Частично**                 | A1: `requireMutableUser` + high-traffic sweep (progress/comments/lists/rooms/friends/ratings). Spot `if` still on some settings/imports; full mute = further sweep. |
+| 2   | Impersonation can mutate as victim               | **Уже есть** (local sweep)   | A1 + full user-mutate sweep: settings/profile/imports/reactions/bookmarks/categories/skip-marks/reports/mega/vibe/guest-merge/… → `requireMutableUser` / `getMutableUserOrGuest`. Exceptions: admin/mod actor paths, anon DMCA/drop-join, OTP/cron/webhook. |
 | 3   | HLS proxy weak allowlist / relay                 | **Уже есть**                 | A6: exact suffixes in `lib/proxy/hls-policy.ts`; DNS private-IP reject; rate limit; max body; segment Content-Type; one-hop allowlisted redirect.         |
 | 4   | Login / TOTP brute-force                         | **Верно / дыра**             | `loginAction` without IP/account rate limit; TOTP trusts client `pendingUserId`. Telegram 2FA challenge is stronger.                                      |
 | 5   | OTP preview burns attempts                       | **Верно / дыра**             | `checkRegistrationOtp` → `failAttempt`; preview `/api/auth/otp/verify` increments attempts.                                                               |
@@ -147,8 +147,8 @@ Status legend:
 
 | Item                                 | Status                                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Auth policy layer                    | **Частично** — A1 shipped: `requireUser` / `requireMutableUser` / `getMutableUserOrGuest` / `requireActorAdmin`; remaining routes still on spot checks |
-| Impersonation mute mutations         | **Частично** (see #2)                                                                                    |
+| Auth policy layer                    | **Done (local)** — A1 + impersonation mute sweep on user mutations; admin/mod still prefer `requireActorAdmin`/`requireActorModerator` where not yet migrated |
+| Impersonation mute mutations         | **Done (local)** — see #2 / TECHNICAL §13 exceptions                                                                             |
 | Zod in `lib/validation`              | **Частично** — A2: helpers + high-traffic schemas; rooms / remaining APIs still backlog                  |
 | Unified error handler + request ID   | **Идея / бэклог**                                                                                        |
 | Jobs atomic claim / DLQ              | **Частично** — atomic claim (#9 / A7) done; DLQ still backlog                                            |
@@ -244,10 +244,10 @@ Do **not** prioritize these now:
 
 - **Goal:** Shared `requireUser` / `requireMutableUser` / actor-admin helpers.
 - **Why:** Close impersonation gaps without copy-paste.
-- **Current:** Helpers in `lib/auth/session.ts`; wired to progress, comments, lists (+ shikimori/list-preferences), rooms (+ social/mute/invite), friends, follows, ratings. Settings/imports still use spot `if (impersonating)` (compatible).
+- **Current:** Helpers in `lib/auth/session.ts`; high-traffic + residual user-mutate sweep (settings, profile/avatar/banner, imports, reactions, bookmarks, categories, skip-marks, notifications, search history, reports, account delete, guest merge, support tickets, mega, vibe, challenge, drop lobby).
 - **Files:** `lib/auth/session.ts`; mutating user-facing routes above; admin via `getActorUser` / `requireActorAdmin`.
-- **Steps:** ~~Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms/friends/ratings.~~
-- **Acceptance:** Impersonation: GET OK, mutate → 403 on guarded routes. Residual: remaining mutate APIs (collections, reactions, …) in later sweep.
+- **Steps:** ~~Add helpers → sweep POST/PATCH/PUT/DELETE → smoke progress/comments/lists/rooms/friends/ratings.~~ ~~Residual user-mutate mute sweep.~~
+- **Acceptance:** Impersonation: GET OK, mutate → 403 on guarded routes. Intentional exceptions documented in TECHNICAL §13 (admin/mod, anon public forms, system webhooks).
 - **Effort:** M  
 - **Deps:** none (фундамент).  
 - **Разблокирует:** полный mute impersonation (#2) на progress / comments / lists / rooms / friends / ratings; единообразный guard для всех новых mutating routes; безопасный sweep вместе с Zod (A2) и bounds (B7); Passkeys/WebAuthn в Phase C (после auth policy).  

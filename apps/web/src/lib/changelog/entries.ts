@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-search-normalize-verify",
+    date: "2026-09-22",
+    title: "Поиск: нормализация и лимит запроса",
+    items: [
+      "Лёгкий учёт склонений в ранжировании («тетради смерти» ≈ «Тетрадь смерти») без полного стемминга",
+      "Запросы длиннее 120 символов обрезаются; история отклоняет слишком длинные",
+      "Расширены проверки: ё/е, числительные, фразы, пустые/мусорные запросы",
+    ],
+  },
+  {
     id: "2026-09-22-health-extensions",
     date: "2026-09-22",
     title: "Health: SQLite + Discord/TG probes",
@@ -136,7 +146,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     title: "Impersonation: мутации от имени жертвы закрыты",
     items: [
       "Общий guard requireMutableUser: при просмотре «глазами юзера» запись запрещена (403)",
-      "Закрыты progress, комментарии, списки, комнаты, друзья/фоллоу, рейтинги",
+      "Mute на settings/профиль/импорты/реакции/закладки/категории/репорты/mega/vibe и др.",
       "Чтение (GET) под impersonation по-прежнему работает",
     ],
   },
