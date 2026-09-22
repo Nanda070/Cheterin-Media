@@ -13,6 +13,8 @@ export const commentPostBodySchema = z.object({
   timestampSeconds: optionalNullableSecondsBoundSchema,
   slug: z.string().trim().max(500).nullable().optional(),
   isSpoiler: z.boolean().optional(),
+  /** Quote another comment in the same title/episode thread. */
+  quoteOfId: z.string().trim().min(1).max(128).nullable().optional(),
 });
 
 export type CommentPostBody = z.infer<typeof commentPostBodySchema>;

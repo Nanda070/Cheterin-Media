@@ -308,6 +308,8 @@ export const comments = sqliteTable("comments", {
   slug: text("slug"),
   /** Spoiler: blur until click. */
   isSpoiler: integer("is_spoiler", { mode: "boolean" }).notNull().default(false),
+  /** Quoted comment id (reply-with-quote); soft ref — missing parent → null in API. */
+  quoteOfId: text("quote_of_id"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 

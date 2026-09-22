@@ -414,6 +414,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 - Чредс + Discord mirror webhook (только Threads).
 - Spoilers: `comments.is_spoiler` + blur UI.
+- Quotes / mentions: `comments.quote_of_id` (same title/episode); `@username` in body (max 5); in-app notifications `comment_quote` / `comment_mention`; UI «Цитировать» on episode + anime comments.
 - Shadow-ban комментов: `users.commentsShadowBanned` (пост виден автору/модам, не остальным).
 - Weekly editorial challenge: `editorial_challenges` + `challengeCompletions` + admin tab.
 - Season battle pass: `season_pass_progress`.

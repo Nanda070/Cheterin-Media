@@ -18,9 +18,12 @@
 - **2026-09-22 — C3 (local, not pushed):** `metadataBase` + root OG/Twitter; anime/watch `alternates.canonical` + Twitter cards; JSON-LD `TVSeries` / `VideoObject`. Reality matrix OG/Twitter/JSON-LD + canonical → закрыты в коде.
 - **2026-09-22 — B7 + C1 (local, not pushed):** Zod hard bounds `episode≥1` / `seconds≥0` (+ caps) for progress/comments; DB restore requires maintenance, `PRAGMA integrity_check`, schema probe, staging→rename with rollback. Reality matrix #16 + #12 → закрыты в коде.
 - **2026-09-22 — B1 verify (local, not pushed):** Shared `lib/auth/oauth-state.ts` for Discord + Shikimori (mint on redirect response, timing-safe verify, clear cookie on callback). Telegram Login Widget routes retired (redirect only). Check: `npx tsx scripts/check-oauth-state.ts`. Reality matrix #1 → закрыт в коде.
+- **2026-09-22 — Infra deferred gaps (local, not pushed):** Optional Redis rate-limit when `REDIS_URL` set (else memory; fail-open to memory); Playwright smoke scaffold (`e2e/smoke.spec.ts`) + optional CI step that skips if browsers missing. C8/C9 still deferred.
 - **2026-09-22 — C4 + rate-limit polish (local, not pushed):** GitHub Action CI + unit smoke + rate-limit headers/keys; Redis deferred; Playwright deferred; no production push.
 - **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
 - **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk. C8 mass list edit + C9 Passkeys/side-by-side/trust/quotes deferred (see Phase C).
+- **2026-09-22 — C8 (local, not pushed):** Mass list edit — `/api/lists/bulk-edit` (setStatus/delete by ids or tab) + list UI multi-select move/delete.
+- **2026-09-22 — C9 quotes/mentions (local, not pushed):** `comments.quote_of_id` + @username mentions; in-app `comment_quote` / `comment_mention` notifications; UI on episode + anime comments. «Today» stays partial (home CW + «Сегодня выйдет»). Passkeys / side-by-side / trust — other agents.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -50,8 +53,8 @@
 | C5 | Cleanup cron (expired auth rows + cache docs) | **DONE** (2026-09-22, local) |
 | C6 | Catalog / because shelf polish | **DONE** (2026-09-22, local; voice filter deferred) |
 | C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
-| C8 | Mass list edit | **DEFERRED** (effort L; no clear pain) |
-| C9 | Social / differentiators | **DEFERRED** (Passkeys/side-by-side/trust/quotes; today partial on home) |
+| C8 | Mass list edit | **DONE** (2026-09-22, local) |
+| C9 | Social / differentiators | **PARTIAL** (quotes/mentions + today OK; Passkeys/SxS/trust TBD) |
 | RL | Rate-limit headers + key helper + docs (Redis deferred) | **DONE** (2026-09-22, local) |
 
 ---
@@ -176,7 +179,7 @@ Status legend:
 | Personal recommendations                       | **Уже есть** — C6: home «Потому что…» + shared-genre reasons; voice filter deferred |
 | Release calendar                               | **Уже есть** — `/schedule` (AniLibria); multi-source = idea                         |
 | Watch history / resume position                | **Уже есть** — progress + Continue Watching                                         |
-| Mass list edit                                 | **Идея / бэклог** — C8 deferred (effort L)                                          |
+| Mass list edit                                 | **Уже есть** — C8: `/api/lists/bulk-edit` + multi-select move/delete on `/list` |
 | Import/export AniList/MAL/Shiki/Anixart        | **Частично / Уже есть** — XML Shiki/MAL, Anixart, CSV; full AniList OAuth sync — no |
 | Per-title notifications                        | **Уже есть** — C7: per-title + bulk notify per list tab                            |
 | Extended stats                                 | **Частично** — monthly recap, streaks, season pass                                  |
@@ -197,7 +200,7 @@ Status legend:
 | Friends feed                    | **Уже есть**                                         |
 | Follows                         | **Уже есть**                                         |
 | Spoiler zones                   | **Уже есть**                                         |
-| Reactions / quotes / mentions   | **Частично** — reactions API; quotes/mentions = idea |
+| Reactions / quotes / mentions   | **Есть** — reactions API; quotes (`quote_of_id`) + @mentions + in-app notify |
 | Public profiles                 | **Уже есть**                                         |
 | Groups / clubs                  | **Частично**                                         |
 | Reputation / moderation reasons | **Частично** — reports, shadow ban, tickets          |
@@ -536,21 +539,22 @@ Do **not** prioritize these now:
 
 
 
-### C8. Mass list edit *(бывш. W4.4)* — **DEFERRED**
+### C8. Mass list edit *(бывш. W4.4)* — **DONE (local)**
 
-- **Reason:** Effort L; no clear UX pain after C7 bulk notify.
-- **Effort:** L → else defer  
-- **Deps:** A1 + A2 желательны.
+- **Goal:** Multi-select titles on `/list` and bulk move status or delete (beyond C7 notify-bulk).
+- **Shipped:** `POST /api/lists/bulk-edit` (`setStatus` | `delete`, by `shikimoriIds` or `fromStatus`); Zod `listBulkEditBodySchema`; list manage mode with checkboxes, move selected/tab, delete selected; Shikimori sync + list activity best-effort.
+- **Effort:** L
+- **Deps:** A1 + A2 (used).
 
 
 
-### C9. Social / differentiators *(бывш. Wave 5)* — **DEFERRED (partial)**
+### C9. Social / differentiators *(бывш. Wave 5)* — **PARTIAL**
 
-1. Real Passkeys/WebAuthn — **deferred** (needs browser ceremony + deps).
-2. Side-by-side voice/quality — **deferred**.
-3. Source trust/uptime — **deferred** (needs metrics/infra).
-4. Quotes/mentions — **deferred**.
-5. Personal “today” dashboard — **partial**: home already has CW + «Сегодня выйдет».
+1. Real Passkeys/WebAuthn — **deferred / other agent** (needs browser ceremony + deps).
+2. Side-by-side voice/quality — **deferred / other agent**.
+3. Source trust/uptime — **deferred / other agent** (needs metrics/infra).
+4. Quotes/mentions — **DONE** (2026-09-22, local): `comments.quote_of_id`, @username parse/link, notify `comment_quote` / `comment_mention`; UI on `/watch` episode comments + anime page social.
+5. Personal “today” dashboard — **accepted partial**: home already has CW + «Сегодня выйдет» (no dedicated dashboard).
 
 **Defer:** reputation gamification, aggressive challenges, Redis/horizontal scale.
 

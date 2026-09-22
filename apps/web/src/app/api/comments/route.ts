@@ -1,6 +1,7 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
+import { notifyCommentSocial } from "@/lib/comments/notify";
 import { getDb } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
 import {
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
       timestampSeconds: comments.timestampSeconds,
       slug: comments.slug,
       isSpoiler: comments.isSpoiler,
+      quoteOfId: comments.quoteOfId,
       createdAt: comments.createdAt,
       username: users.username,
       displayName: users.displayName,
@@ -43,16 +45,61 @@ export async function GET(req: Request) {
     .orderBy(desc(comments.createdAt))
     .all();
 
-  const items = rows
-    .filter((r) => {
-      if (!r.shadowBanned) return true;
-      if (me && (me.id === r.userId || me.canModerate)) return true;
-      return false;
-    })
-    .map(({ shadowBanned: _s, userId: _u, ...rest }) => ({
-      ...rest,
-      isSpoiler: Boolean(rest.isSpoiler),
-    }));
+  const visible = rows.filter((r) => {
+    if (!r.shadowBanned) return true;
+    if (me && (me.id === r.userId || me.canModerate)) return true;
+    return false;
+  });
+
+  const quoteIds = [
+    ...new Set(
+      visible
+        .map((r) => r.quoteOfId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const quoteMap = new Map<
+    string,
+    { id: string; username: string; body: string; isSpoiler: boolean }
+  >();
+
+  if (quoteIds.length) {
+    const quoted = getDb()
+      .select({
+        id: comments.id,
+        body: comments.body,
+        isSpoiler: comments.isSpoiler,
+        username: users.username,
+        userId: comments.userId,
+        shadowBanned: users.commentsShadowBanned,
+      })
+      .from(comments)
+      .innerJoin(users, eq(comments.userId, users.id))
+      .where(inArray(comments.id, quoteIds))
+      .all();
+
+    for (const qRow of quoted) {
+      if (qRow.shadowBanned) {
+        const allow =
+          me && (me.id === qRow.userId || me.canModerate);
+        if (!allow) continue;
+      }
+      quoteMap.set(qRow.id, {
+        id: qRow.id,
+        username: qRow.username,
+        body: qRow.body,
+        isSpoiler: Boolean(qRow.isSpoiler),
+      });
+    }
+  }
+
+  const items = visible.map(({ shadowBanned: _s, userId: _u, quoteOfId, ...rest }) => ({
+    ...rest,
+    isSpoiler: Boolean(rest.isSpoiler),
+    quoteOfId: quoteOfId || null,
+    quote: quoteOfId ? quoteMap.get(quoteOfId) || null : null,
+  }));
 
   return NextResponse.json({ items });
 }
@@ -66,10 +113,43 @@ export async function POST(req: Request) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  getDb()
-    .insert(comments)
+  const db = getDb();
+  let quoteOfId: string | null = body.quoteOfId ?? null;
+  let quoteOfUserId: string | null = null;
+  let quotePreview: string | null = null;
+
+  if (quoteOfId) {
+    const quoted = db
+      .select({
+        id: comments.id,
+        userId: comments.userId,
+        body: comments.body,
+        shikimoriId: comments.shikimoriId,
+        episode: comments.episode,
+      })
+      .from(comments)
+      .where(eq(comments.id, quoteOfId))
+      .get();
+
+    if (!quoted) {
+      return NextResponse.json({ error: "quote_not_found" }, { status: 400 });
+    }
+    if (quoted.shikimoriId !== body.shikimoriId) {
+      return NextResponse.json({ error: "quote_mismatch" }, { status: 400 });
+    }
+    const wantEpisode = body.episode ?? null;
+    const gotEpisode = quoted.episode ?? null;
+    if (wantEpisode !== gotEpisode) {
+      return NextResponse.json({ error: "quote_mismatch" }, { status: 400 });
+    }
+    quoteOfUserId = quoted.userId;
+    quotePreview = quoted.body;
+  }
+
+  const id = crypto.randomUUID();
+  db.insert(comments)
     .values({
-      id: crypto.randomUUID(),
+      id,
       userId: user.id,
       shikimoriId: body.shikimoriId,
       body: body.body,
@@ -77,11 +157,23 @@ export async function POST(req: Request) {
       timestampSeconds: body.timestampSeconds ?? null,
       slug: body.slug || null,
       isSpoiler: Boolean(body.isSpoiler),
+      quoteOfId,
       createdAt: new Date(),
     })
     .run();
 
-  return NextResponse.json({ ok: true });
+  notifyCommentSocial({
+    commentId: id,
+    authorId: user.id,
+    authorUsername: user.username,
+    body: body.body,
+    episode: body.episode ?? null,
+    slug: body.slug || null,
+    quoteOfUserId,
+    quotePreview,
+  });
+
+  return NextResponse.json({ ok: true, id });
 }
 
 export async function DELETE(req: Request) {

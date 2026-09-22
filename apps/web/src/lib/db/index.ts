@@ -1044,6 +1044,10 @@ function ensureSchema(sqlite: Database.Database) {
     "comments_shadow_banned INTEGER NOT NULL DEFAULT 0",
   );
   addColumnIfMissing(sqlite, "comments", "is_spoiler", "is_spoiler INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(sqlite, "comments", "quote_of_id", "quote_of_id TEXT");
+  sqlite.exec(
+    `CREATE INDEX IF NOT EXISTS idx_comments_quote_of ON comments(quote_of_id)`,
+  );
   addColumnIfMissing(sqlite, "rooms", "visibility", "visibility TEXT NOT NULL DEFAULT 'public'");
   addColumnIfMissing(sqlite, "rooms", "roles_json", "roles_json TEXT");
 

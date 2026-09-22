@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { CommentBody, type CommentQuote } from "@/components/comment-body";
 import { ReportButton } from "@/components/report-button";
 
 type CommentRow = {
@@ -12,6 +13,8 @@ type CommentRow = {
   displayName: string | null;
   timestampSeconds?: number | null;
   isSpoiler?: boolean;
+  quoteOfId?: string | null;
+  quote?: CommentQuote | null;
 };
 
 function formatTime(sec: number) {
@@ -19,27 +22,6 @@ function formatTime(sec: number) {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, "0")}`;
-}
-
-function SpoilerBody({ body }: { body: string }) {
-  const [open, setOpen] = useState(false);
-  if (open) {
-    return <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{body}</p>;
-  }
-  return (
-    <button
-      type="button"
-      className="mt-1 w-full rounded-xl border border-white/[.08] bg-white/[.03] px-3 py-3 text-left"
-      onClick={() => setOpen(true)}
-    >
-      <span className="block blur-sm select-none whitespace-pre-wrap text-sm text-[var(--muted-2)]">
-        {body}
-      </span>
-      <span className="mt-2 block text-xs font-semibold text-[var(--accent)]">
-        Спойлер — нажми, чтобы показать
-      </span>
-    </button>
-  );
 }
 
 export function EpisodeComments({
@@ -57,6 +39,7 @@ export function EpisodeComments({
   const [body, setBody] = useState("");
   const [atTime, setAtTime] = useState(true);
   const [spoiler, setSpoiler] = useState(false);
+  const [quoteOf, setQuoteOf] = useState<CommentRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,6 +82,7 @@ export function EpisodeComments({
           body: text,
           timestampSeconds,
           isSpoiler: spoiler,
+          quoteOfId: quoteOf?.id || null,
         }),
       });
       if (res.status === 401) {
@@ -111,6 +95,7 @@ export function EpisodeComments({
       }
       setBody("");
       setSpoiler(false);
+      setQuoteOf(null);
       await reload();
     } finally {
       setBusy(false);
@@ -123,6 +108,15 @@ export function EpisodeComments({
     );
   }
 
+  function startQuote(c: CommentRow) {
+    setQuoteOf(c);
+    setBody((prev) => {
+      const mention = `@${c.username} `;
+      if (prev.includes(mention) || prev.startsWith(`@${c.username}`)) return prev;
+      return `${mention}${prev}`;
+    });
+  }
+
   return (
     <section className="mt-8 space-y-4">
       <div>
@@ -130,14 +124,36 @@ export function EpisodeComments({
           <span className="section-bar" />
           Комментарии к серии
         </h2>
-        <p className="section-sub">С меткой времени — клик перематывает плеер</p>
+        <p className="section-sub">
+          С меткой времени — клик перематывает плеер. Цитата и @упоминание шлют
+          уведомление.
+        </p>
       </div>
 
       {loggedIn ? (
         <form onSubmit={(e) => void submit(e)} className="card-panel space-y-3 p-4">
+          {quoteOf ? (
+            <div className="flex items-start justify-between gap-2 rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[var(--accent)]">
+                  Цитата @{quoteOf.username}
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted)]">
+                  {quoteOf.isSpoiler ? "Спойлер (скрыто)" : quoteOf.body}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="shrink-0 text-xs text-[var(--muted)] hover:text-white"
+                onClick={() => setQuoteOf(null)}
+              >
+                Сбросить
+              </button>
+            </div>
+          ) : null}
           <textarea
             className="input min-h-[88px] w-full resize-y"
-            placeholder="Комментарий…"
+            placeholder="Комментарий… Можно @username"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             maxLength={2000}
@@ -181,7 +197,12 @@ export function EpisodeComments({
           <div key={c.id} className="card-panel p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2">
-                <span className="font-semibold">@{c.username}</span>
+                <Link
+                  href={`/u/${encodeURIComponent(c.username)}`}
+                  className="font-semibold hover:text-[var(--accent)]"
+                >
+                  @{c.username}
+                </Link>
                 {c.isSpoiler ? (
                   <span className="rounded-md bg-white/[.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                     спойлер
@@ -197,15 +218,22 @@ export function EpisodeComments({
                   </button>
                 ) : null}
               </div>
-              {loggedIn ? (
-                <ReportButton targetType="comment" targetId={c.id} compact />
-              ) : null}
+              <div className="flex items-center gap-2">
+                {loggedIn ? (
+                  <button
+                    type="button"
+                    className="text-[11px] text-[var(--muted)] hover:text-[var(--accent)]"
+                    onClick={() => startQuote(c)}
+                  >
+                    Цитировать
+                  </button>
+                ) : null}
+                {loggedIn ? (
+                  <ReportButton targetType="comment" targetId={c.id} compact />
+                ) : null}
+              </div>
             </div>
-            {c.isSpoiler ? (
-              <SpoilerBody body={c.body} />
-            ) : (
-              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--muted-2)]">{c.body}</p>
-            )}
+            <CommentBody body={c.body} isSpoiler={c.isSpoiler} quote={c.quote} />
           </div>
         ))}
         {!items.length ? (

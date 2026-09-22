@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CommentBody, type CommentQuote } from "@/components/comment-body";
 
 type Comment = {
   id: string;
@@ -9,10 +10,14 @@ type Comment = {
   username: string;
   displayName: string | null;
   createdAt: string | Date;
+  isSpoiler?: boolean;
+  quoteOfId?: string | null;
+  quote?: CommentQuote | null;
 };
 
 export function AnimeSocial({
   shikimoriId,
+  slug,
   loggedIn,
   currentUsername,
 }: {
@@ -30,6 +35,7 @@ export function AnimeSocial({
   const [count, setCount] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [reported, setReported] = useState<Record<string, boolean>>({});
+  const [quoteOf, setQuoteOf] = useState<Comment | null>(null);
 
   async function reload() {
     const [cRes, rRes] = await Promise.all([
@@ -57,10 +63,16 @@ export function AnimeSocial({
     const res = await fetch("/api/comments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ shikimoriId, body: text }),
+      body: JSON.stringify({
+        shikimoriId,
+        slug,
+        body: text,
+        quoteOfId: quoteOf?.id || null,
+      }),
     });
     if (res.ok) {
       setText("");
+      setQuoteOf(null);
       await reload();
     } else setMsg("Нужен вход для комментария");
   }
@@ -96,6 +108,15 @@ export function AnimeSocial({
       const data = (await res.json().catch(() => ({}))) as { message?: string };
       setMsg(data.message || "Не удалось отправить жалобу");
     }
+  }
+
+  function startQuote(c: Comment) {
+    setQuoteOf(c);
+    setText((prev) => {
+      const mention = `@${c.username} `;
+      if (prev.includes(mention) || prev.startsWith(`@${c.username}`)) return prev;
+      return `${mention}${prev}`;
+    });
   }
 
   return (
@@ -140,6 +161,9 @@ export function AnimeSocial({
           <span className="section-bar" />
           Комментарии
         </h2>
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Цитата и @упоминание — уведомление в колокольчик
+        </p>
         <div className="mt-4 space-y-3">
           {comments.length ? (
             comments.map((c) => {
@@ -151,19 +175,35 @@ export function AnimeSocial({
                   className="rounded-xl border border-[var(--card-border)] bg-[#ffffff06] p-3"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-bold text-[var(--accent)]">@{c.username}</p>
-                    {canReport ? (
-                      <button
-                        type="button"
-                        className="shrink-0 text-[11px] text-[var(--muted)] transition hover:text-[var(--danger)]"
-                        disabled={reported[c.id]}
-                        onClick={() => void reportComment(c.id)}
-                      >
-                        {reported[c.id] ? "Отправлено" : "Жалоба"}
-                      </button>
-                    ) : null}
+                    <Link
+                      href={`/u/${encodeURIComponent(c.username)}`}
+                      className="text-xs font-bold text-[var(--accent)] hover:underline"
+                    >
+                      @{c.username}
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {loggedIn ? (
+                        <button
+                          type="button"
+                          className="text-[11px] text-[var(--muted)] transition hover:text-[var(--accent)]"
+                          onClick={() => startQuote(c)}
+                        >
+                          Цитировать
+                        </button>
+                      ) : null}
+                      {canReport ? (
+                        <button
+                          type="button"
+                          className="text-[11px] text-[var(--muted)] transition hover:text-[var(--danger)]"
+                          disabled={reported[c.id]}
+                          onClick={() => void reportComment(c.id)}
+                        >
+                          {reported[c.id] ? "Отправлено" : "Жалоба"}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <p className="mt-1 text-sm text-[var(--muted-2)]">{c.body}</p>
+                  <CommentBody body={c.body} isSpoiler={c.isSpoiler} quote={c.quote} />
                 </div>
               );
             })
@@ -173,11 +213,30 @@ export function AnimeSocial({
         </div>
         {loggedIn ? (
           <div className="mt-4 space-y-2">
+            {quoteOf ? (
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-[var(--card-border)] bg-[#ffffff06] px-3 py-2">
+                <div>
+                  <p className="text-[11px] font-semibold text-[var(--accent)]">
+                    Цитата @{quoteOf.username}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted)]">
+                    {quoteOf.body}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 text-xs text-[var(--muted)] hover:text-white"
+                  onClick={() => setQuoteOf(null)}
+                >
+                  Сбросить
+                </button>
+              </div>
+            ) : null}
             <textarea
               className="input min-h-24"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Твой комментарий…"
+              placeholder="Твой комментарий… Можно @username"
             />
             <button type="button" className="btn btn-primary" onClick={() => void sendComment()}>
               Отправить
