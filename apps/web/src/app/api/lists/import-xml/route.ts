@@ -11,14 +11,14 @@ export async function POST(req: Request) {
   const user = gate.user;
 
   if (
-    !allowRateLimit(`lists:xml:${user.id}`, {
+    !(await allowRateLimit(`lists:xml:${user.id}`, {
       max: 5,
       windowMs: 15 * 60 * 1000,
-    }) ||
-    !allowRateLimit(`lists:xml:ip:${clientIpFromHeaders(req)}`, {
+    })) ||
+    !(await allowRateLimit(`lists:xml:ip:${clientIpFromHeaders(req)}`, {
       max: 12,
       windowMs: 15 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много импортов. Подождите." },

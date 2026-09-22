@@ -9,14 +9,14 @@ export async function POST(req: Request) {
   const user = gate.user;
 
   if (
-    !allowRateLimit(`reports:title:${user?.id || "anon"}`, {
+    !(await allowRateLimit(`reports:title:${user?.id || "anon"}`, {
       max: 10,
       windowMs: 10 * 60 * 1000,
-    }) ||
-    !allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
+    })) ||
+    !(await allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
       max: 40,
       windowMs: 10 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

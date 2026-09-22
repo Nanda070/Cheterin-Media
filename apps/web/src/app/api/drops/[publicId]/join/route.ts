@@ -14,7 +14,10 @@ type Ctx = { params: Promise<{ publicId: string }> };
 export async function POST(req: Request, ctx: Ctx) {
   const ip = clientIpFromHeaders(req);
   if (
-    !allowRateLimit(`drop-join:${ip}`, { max: 30, windowMs: 10 * 60 * 1000 })
+    !(await allowRateLimit(`drop-join:${ip}`, {
+      max: 30,
+      windowMs: 10 * 60 * 1000,
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много попыток. Подождите." },

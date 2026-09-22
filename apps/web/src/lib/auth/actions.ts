@@ -144,7 +144,7 @@ export async function loginAction(
 
   // Second step: Telegram or TOTP challenge (password already verified server-side).
   if (pendingChallengeId && totpCode) {
-    if (!allowRateLimit(ipKey, LOGIN_IP_RATE)) return RATE_LIMITED;
+    if (!(await allowRateLimit(ipKey, LOGIN_IP_RATE))) return RATE_LIMITED;
 
     if (twoFactorMethod === "telegram") {
       const userId = consumeTelegramTwoFactorChallenge(pendingChallengeId, totpCode);
@@ -189,11 +189,11 @@ export async function loginAction(
     return { error: "Заполни логин и пароль" };
   }
 
-  if (!allowRateLimit(ipKey, LOGIN_IP_RATE)) return RATE_LIMITED;
+  if (!(await allowRateLimit(ipKey, LOGIN_IP_RATE))) return RATE_LIMITED;
 
   const normalized = login.toLowerCase();
   const accountKey = `login:acct:${normalized}`;
-  if (isRateLimited(accountKey, LOGIN_ACCOUNT_FAIL_RATE)) {
+  if (await isRateLimited(accountKey, LOGIN_ACCOUNT_FAIL_RATE)) {
     return {
       error: "Слишком много попыток для этого аккаунта. Подожди немного.",
       rateLimited: true,
@@ -213,7 +213,7 @@ export async function loginAction(
     .get();
 
   if (!user) {
-    allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
+    await allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
     return { error: "Неверный логин или пароль" };
   }
 
@@ -223,7 +223,7 @@ export async function loginAction(
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
-    allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
+    await allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
     return { error: "Неверный логин или пароль" };
   }
 

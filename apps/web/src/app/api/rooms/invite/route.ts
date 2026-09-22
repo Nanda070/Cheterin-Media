@@ -44,7 +44,7 @@ export async function POST(req: Request) {
   }
 
   const createKey = user?.id || clientIpFromHeaders(req);
-  if (!rateLimitInviteCreate(createKey)) {
+  if (!(await rateLimitInviteCreate(createKey))) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много кодов. Подождите." },
       { status: 429 },
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
 
 /** Guest redeems invite code → room code. */
 export async function PUT(req: Request) {
-  if (!rateLimitInviteGuess(clientIpFromHeaders(req))) {
+  if (!(await rateLimitInviteGuess(clientIpFromHeaders(req)))) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много попыток. Подождите." },
       { status: 429 },

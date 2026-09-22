@@ -56,7 +56,7 @@
 | C6 | Catalog / because shelf polish | **DONE** (2026-09-22, local; voice filter deferred) |
 | C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
 | C8 | Mass list edit | **DONE** (2026-09-22, local) |
-| C9 | Social / differentiators | **PARTIAL** (Passkeys + quotes done local; SxS/trust other agents / WIP; today OK) |
+| C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
 
@@ -551,13 +551,15 @@ Do **not** prioritize these now:
 
 
 
-### C9. Social / differentiators *(бывш. Wave 5)* — **PARTIAL**
+### C9. Social / differentiators *(бывш. Wave 5)* — **DONE** (today accepted partial)
 
-1. Real Passkeys/WebAuthn — **deferred / other agent** (needs browser ceremony + deps).
+1. Real Passkeys/WebAuthn — **DONE** (2026-09-22, local): `@simplewebauthn/*`; `POST /api/auth/passkey/register/{options,verify}`, `login/{options,verify}`, `GET|DELETE /api/auth/passkey`; settings link/list/delete; login button; `webauthn_challenges` + credential transports/backed_up. **Residual:** no automated browser ceremony e2e in this slice; discoverable login needs platform resident key; `SITE_URL` origin/rpID must match the browser host.
 2. Side-by-side voice/quality — **DONE** (2026-09-22, local): `SourceCompareBar` + dual HLS panes when both non-iframe; A↔B flip keeps timecode via existing seek-resume.
 3. Source trust/uptime — **DONE** (2026-09-22, local): resolve metrics feed `provider_sla_samples`; `GET /api/watch/source-trust`; badges in player provider menu + mega-extras «Доверие источников».
 4. Quotes/mentions — **DONE** (2026-09-22, local): `comments.quote_of_id`, @username parse/link, notify `comment_quote` / `comment_mention`; UI on `/watch` episode comments + anime page social.
 5. Personal “today” dashboard — **accepted partial**: home already has CW + «Сегодня выйдет» (no dedicated dashboard).
+
+**Residual (Passkeys):** no CI browser ceremony; RP must match `SITE_URL`.
 
 **Residual (SxS/trust):** iframe sources skip dual-pane (A|B flip + cards only); «Авто» pick-by-trust not wired into default source selection; trust needs enough SLA samples (≥5) for non-unknown levels.
 

@@ -6,10 +6,10 @@ import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 
 export async function POST(req: Request) {
   if (
-    !allowRateLimit(`dmca:${clientIpFromHeaders(req)}`, {
+    !(await allowRateLimit(`dmca:${clientIpFromHeaders(req)}`, {
       max: 8,
       windowMs: 60 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

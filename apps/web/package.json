@@ -11,9 +11,13 @@
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/smoke-rate-limit.ts",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "create-admin": "tsx scripts/create-admin.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:ci": "node scripts/e2e-smoke.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.0.2",
     "@tailwindcss/postcss": "^4",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.0.2",
@@ -27,12 +31,14 @@
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "redis": "^4.7.1",
     "sharp": "^0.34.5",
     "tailwindcss": "^4",
     "typescript": "^5",
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",

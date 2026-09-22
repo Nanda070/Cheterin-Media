@@ -11,14 +11,14 @@ export async function POST(req: Request) {
   const user = gate.user;
 
   if (
-    !allowRateLimit(`lists:anixart:${user.id}`, {
+    !(await allowRateLimit(`lists:anixart:${user.id}`, {
       max: 5,
       windowMs: 15 * 60 * 1000,
-    }) ||
-    !allowRateLimit(`lists:anixart:ip:${clientIpFromHeaders(req)}`, {
+    })) ||
+    !(await allowRateLimit(`lists:anixart:ip:${clientIpFromHeaders(req)}`, {
       max: 12,
       windowMs: 15 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много импортов. Подождите." },

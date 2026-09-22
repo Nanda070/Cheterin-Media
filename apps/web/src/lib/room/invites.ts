@@ -19,7 +19,7 @@ function makeInviteCode() {
   return out;
 }
 
-export function rateLimitInviteGuess(ip: string): boolean {
+export async function rateLimitInviteGuess(ip: string): Promise<boolean> {
   return allowRateLimit(`invite:guess:${ip || "unknown"}`, {
     max: MAX_GUESSES_PER_IP,
     windowMs: GUESS_WINDOW_MS,
@@ -27,7 +27,7 @@ export function rateLimitInviteGuess(ip: string): boolean {
 }
 
 /** Limit invite minting per host user or IP. */
-export function rateLimitInviteCreate(key: string): boolean {
+export async function rateLimitInviteCreate(key: string): Promise<boolean> {
   return allowRateLimit(`invite:create:${key || "unknown"}`, {
     max: MAX_CREATES_PER_KEY,
     windowMs: CREATE_WINDOW_MS,

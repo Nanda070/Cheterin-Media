@@ -79,7 +79,7 @@ function deny(reason: string, status = 400) {
 
 export async function GET(req: NextRequest) {
   const ip = clientIpFromHeaders(req);
-  if (!allowRateLimit(`proxy:hls:${ip}`, HLS_RATE_LIMIT)) {
+  if (!(await allowRateLimit(`proxy:hls:${ip}`, HLS_RATE_LIMIT))) {
     return deny("rate_limited", 429);
   }
 

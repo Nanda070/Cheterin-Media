@@ -12,7 +12,10 @@ export async function POST(req: Request) {
   const user = gate.user;
 
   if (
-    !allowRateLimit(`reports:${user.id}`, { max: 15, windowMs: 10 * 60 * 1000 })
+    !(await allowRateLimit(`reports:${user.id}`, {
+      max: 15,
+      windowMs: 10 * 60 * 1000,
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много жалоб. Подождите." },
@@ -21,10 +24,10 @@ export async function POST(req: Request) {
   }
   // Extra IP cap in case of shared accounts / token theft spam.
   if (
-    !allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
+    !(await allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
       max: 40,
       windowMs: 10 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много жалоб. Подождите." },

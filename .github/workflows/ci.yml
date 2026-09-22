@@ -52,3 +52,10 @@ jobs:
         env:
           # Low-RAM-friendly on GitHub runners if needed.
           NODE_OPTIONS: --max-old-space-size=4096
+
+      # Optional: skips cleanly if Chromium binary missing (no install in default CI).
+      # To enable: add `npx playwright install --with-deps chromium` before this step.
+      # Force skip: PLAYWRIGHT_SKIP=1 (repo variable or env).
+      - name: Playwright smoke (optional)
+        continue-on-error: true
+        run: npm run test:e2e:ci

@@ -10,11 +10,14 @@ export async function POST(req: Request) {
   const user = gate.user;
 
   if (
-    !allowRateLimit(`reports:${user.id}`, { max: 15, windowMs: 10 * 60 * 1000 }) ||
-    !allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
+    !(await allowRateLimit(`reports:${user.id}`, {
+      max: 15,
+      windowMs: 10 * 60 * 1000,
+    })) ||
+    !(await allowRateLimit(`reports:ip:${clientIpFromHeaders(req)}`, {
       max: 40,
       windowMs: 10 * 60 * 1000,
-    })
+    }))
   ) {
     return NextResponse.json(
       { error: "rate_limited", message: "Слишком много жалоб. Подождите." },

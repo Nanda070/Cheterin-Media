@@ -1,13 +1,14 @@
 /**
- * In-memory sliding-window rate limiter (per Node process).
+ * Sliding-window rate limiter with pluggable store.
  *
- * Fine for the current single-VPS / single `chetmedia-web` process shape.
+ * Default: process-local in-memory `Map` (single VPS / single Node process).
+ * Optional shared store: set `REDIS_URL` — async APIs use Redis when reachable;
+ * if Redis is unset, connect fails, or times out, they fall back to memory.
+ * The site never requires Redis to boot.
  *
- * Multi-instance caveat: buckets live in a process-local `Map` and are **not**
- * shared across Node processes, workers, or hosts. With N processes, effective
- * limits become roughly N× looser. Prefer Cloudflare / nginx edge limits for
- * coarse abuse; switch to a shared store (Redis) only when we actually run
- * multi-node — Redis is intentionally deferred (not in the runtime stack).
+ * Prefer the async APIs (`consumeRateLimit`, `allowRateLimit`, …) so a configured
+ * Redis backend is actually shared across processes. Sync `*Memory` helpers stay
+ * available for unit smoke and rare sync call sites.
  *
  * Key convention: use {@link rateLimitKey} so scopes stay consistent, e.g.
  * `rateLimitKey("login", "ip", ip)` → `login:ip:<ip>`.
@@ -26,15 +27,55 @@ export type RateLimitResult = {
   limit: number;
 };
 
+export type RateLimitBackend = "memory" | "redis";
+
 type Bucket = { hits: number[] };
 
 const buckets = new Map<string, Bucket>();
+const REDIS_KEY_PREFIX = "chetmedia:rl:";
+const REDIS_CONNECT_TIMEOUT_MS = 2_000;
 
 /** Cap Map growth; prune empty/stale buckets periodically. */
 const MAX_BUCKETS = 20_000;
 let pruneCounter = 0;
 
 type HeaderGetter = { get(name: string): string | null };
+
+type RedisClient = {
+  connect(): Promise<unknown>;
+  quit(): Promise<unknown>;
+  isOpen: boolean;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  eval(
+    script: string,
+    options: { keys: string[]; arguments: string[] },
+  ): Promise<unknown>;
+};
+
+let redisClient: RedisClient | null = null;
+let redisInit: Promise<RedisClient | null> | null = null;
+/** Sticky disable after connect/runtime failure (avoid reconnect storms). */
+let redisDisabled = false;
+let redisWarned = false;
+
+function redisUrl(): string | undefined {
+  const u = process.env.REDIS_URL?.trim();
+  return u || undefined;
+}
+
+function warnRedis(msg: string, err?: unknown) {
+  if (redisWarned) return;
+  redisWarned = true;
+  const detail = err instanceof Error ? err.message : err ? String(err) : "";
+  console.warn(
+    `[rate-limit] ${msg}${detail ? `: ${detail}` : ""} — using in-memory store`,
+  );
+}
+
+/** Which backend async APIs will attempt (env only; not a live probe). */
+export function rateLimitBackendConfigured(): RateLimitBackend {
+  return redisUrl() ? "redis" : "memory";
+}
 
 /** Prefer CF-Connecting-IP, then XFF / X-Real-IP (works with Request or next/headers). */
 export function clientIpFromHeaderList(h: HeaderGetter): string {
@@ -117,8 +158,29 @@ function toResult(
   };
 }
 
-/** Inspect without recording a hit. */
-export function inspectRateLimit(
+function toResultFromCount(
+  count: number,
+  oldest: number,
+  opts: RateLimitOpts,
+  allowed: boolean,
+  now: number,
+): RateLimitResult {
+  const resetAt = oldest + opts.windowMs;
+  const remaining = Math.max(0, opts.max - count);
+  const retryAfterSec = allowed
+    ? 0
+    : Math.max(1, Math.ceil((resetAt - now) / 1000));
+  return {
+    allowed,
+    remaining,
+    resetAt,
+    retryAfterSec,
+    limit: opts.max,
+  };
+}
+
+/** Inspect without recording a hit (memory only). */
+export function inspectRateLimitMemory(
   key: string,
   opts: RateLimitOpts,
 ): RateLimitResult {
@@ -128,19 +190,8 @@ export function inspectRateLimit(
   return toResult(bucket.hits, opts, !atCap, now);
 }
 
-/** True when the key is already at/over max (does not record a hit). */
-export function isRateLimited(
-  key: string,
-  opts: RateLimitOpts,
-): boolean {
-  return !inspectRateLimit(key, opts).allowed;
-}
-
-/**
- * Record a hit when under the limit. Prefer this when you need Retry-After /
- * X-RateLimit-* headers on 429 responses.
- */
-export function consumeRateLimit(
+/** Record a hit when under the limit (memory only). */
+export function consumeRateLimitMemory(
   key: string,
   opts: RateLimitOpts,
 ): RateLimitResult {
@@ -154,12 +205,156 @@ export function consumeRateLimit(
   return toResult(bucket.hits, opts, true, now);
 }
 
-/** Returns true if the request is allowed (records a hit when under the limit). */
-export function allowRateLimit(
+async function getRedisClient(): Promise<RedisClient | null> {
+  if (!redisUrl() || redisDisabled) return null;
+  if (redisClient?.isOpen) return redisClient;
+  if (redisInit) return redisInit;
+
+  redisInit = (async () => {
+    try {
+      const { createClient } = await import("redis");
+      const client = createClient({ url: redisUrl() }) as unknown as RedisClient;
+      client.on("error", (err: unknown) => {
+        warnRedis("redis client error", err);
+        redisDisabled = true;
+        redisClient = null;
+      });
+      await Promise.race([
+        client.connect(),
+        new Promise<never>((_, reject) => {
+          setTimeout(
+            () => reject(new Error("connect timeout")),
+            REDIS_CONNECT_TIMEOUT_MS,
+          );
+        }),
+      ]);
+      redisClient = client;
+      return client;
+    } catch (err) {
+      warnRedis("redis unavailable", err);
+      redisDisabled = true;
+      redisClient = null;
+      return null;
+    } finally {
+      redisInit = null;
+    }
+  })();
+
+  return redisInit;
+}
+
+/**
+ * Atomic sliding-window consume via Redis ZSET.
+ * Returns null when Redis is unavailable (caller falls back to memory).
+ */
+async function redisConsume(
   key: string,
   opts: RateLimitOpts,
-): boolean {
-  return consumeRateLimit(key, opts).allowed;
+  peekOnly: boolean,
+): Promise<RateLimitResult | null> {
+  const client = await getRedisClient();
+  if (!client) return null;
+
+  const now = Date.now();
+  const redisKey = REDIS_KEY_PREFIX + key;
+  const windowStart = String(now - opts.windowMs);
+  // Lua: prune → count → optional ZADD → return {allowed, count, oldest}
+  const script = `
+local key = KEYS[1]
+local window_start = tonumber(ARGV[1])
+local max = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local ttl = tonumber(ARGV[4])
+local peek = tonumber(ARGV[5])
+redis.call('ZREMRANGEBYSCORE', key, 0, window_start)
+local n = redis.call('ZCARD', key)
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+local oldest_score = now
+if oldest[2] ~= nil then
+  oldest_score = tonumber(oldest[2])
+end
+if n >= max then
+  return {0, n, oldest_score}
+end
+if peek == 0 then
+  redis.call('ZADD', key, now, now .. '-' .. n)
+  n = n + 1
+  redis.call('PEXPIRE', key, ttl)
+  if n == 1 then
+    oldest_score = now
+  end
+else
+  redis.call('PEXPIRE', key, ttl)
+end
+return {1, n, oldest_score}
+`;
+
+  try {
+    const raw = (await client.eval(script, {
+      keys: [redisKey],
+      arguments: [
+        windowStart,
+        String(opts.max),
+        String(now),
+        String(Math.max(opts.windowMs, 1000)),
+        peekOnly ? "1" : "0",
+      ],
+    })) as [number | string, number | string, number | string];
+
+    const allowed = Number(raw[0]) === 1;
+    const count = Number(raw[1]);
+    const oldest = Number(raw[2]) || now;
+    return toResultFromCount(count, oldest, opts, allowed, now);
+  } catch (err) {
+    warnRedis("redis eval failed", err);
+    redisDisabled = true;
+    redisClient = null;
+    return null;
+  }
+}
+
+/** Inspect without recording a hit (Redis when configured, else memory). */
+export async function inspectRateLimit(
+  key: string,
+  opts: RateLimitOpts,
+): Promise<RateLimitResult> {
+  if (redisUrl()) {
+    const fromRedis = await redisConsume(key, opts, true);
+    if (fromRedis) return fromRedis;
+  }
+  return inspectRateLimitMemory(key, opts);
+}
+
+/** True when the key is already at/over max (does not record a hit). */
+export async function isRateLimited(
+  key: string,
+  opts: RateLimitOpts,
+): Promise<boolean> {
+  return !(await inspectRateLimit(key, opts)).allowed;
+}
+
+/**
+ * Record a hit when under the limit. Prefer this when you need Retry-After /
+ * X-RateLimit-* headers on 429 responses.
+ * Uses Redis when `REDIS_URL` is set and reachable; otherwise memory.
+ */
+export async function consumeRateLimit(
+  key: string,
+  opts: RateLimitOpts,
+): Promise<RateLimitResult> {
+  if (redisUrl()) {
+    const fromRedis = await redisConsume(key, opts, false);
+    if (fromRedis) return fromRedis;
+  }
+  return consumeRateLimitMemory(key, opts);
+}
+
+/** Returns true if the request is allowed (records a hit when under the limit). */
+export async function allowRateLimit(
+  key: string,
+  opts: RateLimitOpts,
+): Promise<boolean> {
+  return (await consumeRateLimit(key, opts)).allowed;
 }
 
 /**
@@ -180,10 +375,14 @@ export function rateLimitHeaders(
   return headers;
 }
 
-/** Test helper — clears all buckets. Not for production request paths. */
+/** Test helper — clears memory buckets. Not for production request paths. */
 export function resetRateLimitStoreForTests(): void {
   buckets.clear();
   pruneCounter = 0;
+  redisDisabled = false;
+  redisWarned = false;
+  redisInit = null;
+  // Do not quit a live redis client mid-process; tests use memory only.
 }
 
 /** Login: all password / 2FA posts per IP. */
