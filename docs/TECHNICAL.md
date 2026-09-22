@@ -860,10 +860,12 @@ cd apps/web && npm run create-admin
 | `apps/web/src/components/cookie-consent-banner.tsx` | RU cookie consent плашка |
 | `apps/web/src/components/legal-page.tsx` | Shared legal layout / TOC / LegalAdminBlock |
 | `apps/web/src/lib/legal/version.ts` | `LEGAL_DOC_VERSION` → `legal_ack_v{N}` |
-| `apps/web/src/lib/http/rate-limit.ts` | In-memory sliding-window limiter + header helpers (§22) |
+| `apps/web/src/lib/http/rate-limit.ts` | Sliding-window limiter: memory default; optional Redis via `REDIS_URL` (§22) |
 | `apps/web/scripts/smoke-rate-limit.ts` | Unit smoke for rate-limit (CI) |
-| `.github/workflows/ci.yml` | Lint (soft) / typecheck / smoke / build |
-| `docs/TEST-PLAN.md` | CI + smoke + deferred e2e posture |
+| `apps/web/playwright.config.ts` + `e2e/` | Playwright smoke scaffold (optional CI) |
+| `apps/web/scripts/e2e-smoke.mjs` | Skip-friendly Playwright runner |
+| `.github/workflows/ci.yml` | Lint (soft) / typecheck / smoke / build / optional e2e |
+| `docs/TEST-PLAN.md` | CI + smoke + e2e posture |
 | `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
 | `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
@@ -885,7 +887,7 @@ cd apps/web && npm run create-admin
 
 ---
 
-## 22. Rate limit (in-memory)
+## 22. Rate limit (memory + optional Redis)
 
 Module: `apps/web/src/lib/http/rate-limit.ts`.
 
@@ -893,11 +895,14 @@ Module: `apps/web/src/lib/http/rate-limit.ts`.
 |-----|------|
 | `clientIpFromHeaders` / `clientIpFromHeaderList` | Prefer `CF-Connecting-IP`, then XFF / X-Real-IP |
 | `rateLimitKey(route, …parts)` | Stable per-route keys (`login:ip:…`, `reports:ip:…`) |
-| `allowRateLimit` / `isRateLimited` | Boolean consume / peek |
-| `consumeRateLimit` / `inspectRateLimit` | Full result (`remaining`, `resetAt`, `retryAfterSec`) |
+| `allowRateLimit` / `isRateLimited` / `consumeRateLimit` / `inspectRateLimit` | Async; Redis when `REDIS_URL` set and reachable, else memory |
+| `consumeRateLimitMemory` / `inspectRateLimitMemory` | Sync in-memory helpers (unit smoke) |
+| `rateLimitBackendConfigured()` | `"redis"` if `REDIS_URL` set, else `"memory"` (env only) |
 | `rateLimitHeaders(result)` | `X-RateLimit-Limit|Remaining|Reset` + `Retry-After` on deny |
 
-**Multi-instance caveat:** buckets are a process-local `Map`. One Node process on the VPS is fine. Multiple workers/replicas ≈ N× softer limits. Coarse abuse can still use Cloudflare / nginx. **Redis shared store is deferred** until real multi-node need (not in runtime deps today).
+**Env:** `REDIS_URL` optional. Unset → process-local `Map`. Set but Redis down / connect timeout → warn once and fall back to memory (site still boots).
+
+**Multi-instance:** Without Redis, N processes ≈ N× softer limits. With Redis, async APIs share a sliding-window ZSET store. Coarse abuse can still use Cloudflare / nginx.
 
 Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
 
@@ -908,7 +913,8 @@ Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
 - GitHub Actions: `.github/workflows/ci.yml` — soft lint, hard `tsc`, unit smoke, `next build` on Ubuntu for `apps/web`.
 - Unit smoke (no server): `npm run smoke` → `scripts/smoke-rate-limit.ts`.
 - Practical HTTP smoke (needs local Next + bridge): `python scripts/smoke.py`.
-- Full Playwright e2e / coverage harness: **deferred** — see `docs/TEST-PLAN.md`.
+- Playwright smoke scaffold: `e2e/smoke.spec.ts` (home + `/api/public?resource=status`). Local: `npx playwright install chromium` then `npm run test:e2e`. CI: `npm run test:e2e:ci` skips if Chromium missing (`continue-on-error`).
+- Residual: broader catalog/title Playwright suite, default chromium install in CI.
 - This chunk does **not** ship to production by itself; push/deploy remains a separate user-approved ship.
 
 ---
