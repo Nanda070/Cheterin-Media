@@ -548,6 +548,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
 - Discord OAuth: login или link; **CSRF `state`** в HttpOnly cookie `chetmedia_discord_oauth_state` (как Shikimori).
 - Telegram: **только link**, не login. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
+- Login: IP + account fail rate limits (`lib/http/rate-limit.ts`); TOTP 2FA через `login_totp_challenges` (TTL/attempts) — клиент шлёт только `pendingChallengeId`, не `pendingUserId`. Telegram 2FA — `telegram_two_factor_codes` (как раньше).
 - Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
 - Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`.
 - Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
@@ -558,6 +559,10 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
   - `requireActorAdmin` / `requireActorModerator` — admin API по реальному актору (без overlay).
   - High-traffic mute: progress, comments, lists (+ shikimori/prefs), rooms (+ social/mute/invite), friends, follows, ratings.
 - Guest progress merge после логина.
+- **Zod validation** (`lib/validation/*`, dep `zod`):
+  - `parseJsonBody` / `parseSearchParams` — invalid → `400 { error: "bad_request", issues?: [{ path, message }] }`.
+  - Wired first: `/api/progress`, `/api/comments`, `/api/lists`, `/api/ratings` (bodies + key query params).
+  - Extend same helpers to rooms / imports / other mutating APIs as needed.
 
 ---
 

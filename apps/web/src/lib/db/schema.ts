@@ -711,6 +711,20 @@ export const telegramTwoFactorCodes = sqliteTable("telegram_two_factor_codes", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
+/**
+ * Short-lived login challenges after password OK for app TOTP / backup codes.
+ * Client holds only the challenge id — never a bare user id for 2FA.
+ */
+export const loginTotpChallenges = sqliteTable("login_totp_challenges", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
 /** One-time deep-link tokens to bind Telegram via the bot (no Login Widget). */
 export const telegramLinkCodes = sqliteTable("telegram_link_codes", {
   id: text("id").primaryKey(),

@@ -26,9 +26,7 @@ export function AuthForm({
   const [cooldown, setCooldown] = useState(0);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const needs2fa = Boolean(
-    state.needs2fa && (state.pendingUserId || state.pendingChallengeId),
-  );
+  const needs2fa = Boolean(state.needs2fa && state.pendingChallengeId);
   const showPasswordHints =
     mode === "register" && !needs2fa && (passwordFocused || password.length > 0);
   const passwordChecks = passwordRequirementStatus(password);
@@ -119,11 +117,13 @@ export function AuthForm({
 
       {needs2fa ? (
         <>
-          {state.pendingUserId ? (
-            <input type="hidden" name="pendingUserId" value={state.pendingUserId} />
-          ) : null}
-          {state.pendingChallengeId ? (
-            <input type="hidden" name="pendingChallengeId" value={state.pendingChallengeId} />
+          <input
+            type="hidden"
+            name="pendingChallengeId"
+            value={state.pendingChallengeId ?? ""}
+          />
+          {state.twoFactorMethod ? (
+            <input type="hidden" name="twoFactorMethod" value={state.twoFactorMethod} />
           ) : null}
           <label className="block space-y-1.5 text-sm">
             <span className="text-[var(--muted)]">

@@ -9,6 +9,7 @@
 
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
+- **2026-09-22 — A2 (local, not pushed):** `lib/validation/*` Zod каркас + `parseJsonBody` / `parseSearchParams`; wired progress / comments / lists / ratings. Invalid body → 400 `{ error, issues? }`. Rooms / further routes — iterate. Reality matrix #10 → частично.
 - **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
@@ -22,7 +23,9 @@
 | B3 | `destroyAllSessions` on password change/reset | **DONE** (2026-09-22, local) |
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
+| A3 | Login/TOTP challenge + rate limits | **DONE** (2026-09-22, local) |
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
+| A2 | Zod `lib/validation/*` (progress/comments/lists/ratings) | **DONE** (2026-09-22, local) |
 | EP-NOTIFY | New-episode detect (listed eps, not season plan) | **DONE** (2026-09-22, local) |
 
 ---
@@ -79,13 +82,13 @@ Status legend:
 | 7   | Sessions survive password change/reset           | **Верно / дыра**             | `changePasswordAction` / `resetPasswordAction` do not call `destroyAllSessions` (helper exists for settings sessions UI).                                 |
 | 8   | Upload trusts MIME                               | **Уже есть**                 | A5: `lib/uploads/sniff.ts` magic bytes JPEG/PNG/WebP/GIF on avatar/banner/threads; spoofed `file.type` → `type_mismatch`. Re-encode (sharp) still optional. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
-| 10  | No Zod runtime validation                        | **Верно / дыра**             | Zod unused; widespread `as {…}` casts; some manual checks.                                                                                                |
+| 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
 | 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; Redis premature. CF-Connecting-IP already used.                                                                          |
 | 12  | DB restore over HTTP                             | **Частично**                 | Admin + confirm + bak + copy; no maintenance lock, integrity_check, schema version, atomic rename/auto-rollback.                                          |
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
 | 14  | `lastSeenAt` every request                       | **Верно / дыра**             | `getActorUser` writes every time (`session.ts`).                                                                                                          |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
-| 16  | Progress/comments bounds                         | **Частично**                 | Basic checks; no hard bounds (`episode>=1`, `seconds>=0`, clamp). Impersonation on comments POST closed via A1; bounds → B7.                                |
+| 16  | Progress/comments bounds                         | **Частично**                 | A2 schemas: `episode≥1`, `seconds≥0` (soft). Hard clamps / more fields → B7. Impersonation on comments POST closed via A1.                                |
 | 17  | Production lint ~93 errors                       | **Идея / бэклог**            | Tech debt, not a security hole. Fix in waves; do not block hotfixes.                                                                                      |
 | 18  | Build fails on `/clubs` (Windows better-sqlite3) | **SKIP / неактуально**       | Local Windows ABI/antivirus. Prod Ubuntu builds fine.                                                                                                     |
 | 19  | Deprecated middleware → proxy                    | **Идея / бэклог**            | `middleware.ts` is sticky A/B cookie only. Not security-urgent.                                                                                           |
@@ -123,7 +126,7 @@ Status legend:
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | Auth policy layer                    | **Частично** — A1 shipped: `requireUser` / `requireMutableUser` / `getMutableUserOrGuest` / `requireActorAdmin`; remaining routes still on spot checks |
 | Impersonation mute mutations         | **Частично** (see #2)                                                                                    |
-| Zod in `lib/validation`              | **Верно / дыра**                                                                                         |
+| Zod in `lib/validation`              | **Частично** — A2: helpers + high-traffic schemas; rooms / remaining APIs still backlog                  |
 | Unified error handler + request ID   | **Идея / бэклог**                                                                                        |
 | Jobs atomic claim / DLQ              | **Частично** — atomic claim (#9 / A7) done; DLQ still backlog                                            |
 | Admin audit log                      | **Частично** — `writeAdminAudit` on impersonate/mega/tickets/…; gaps on ban/role/restore                 |
@@ -229,12 +232,13 @@ Do **not** prioritize these now:
 
 
 
-### A2. Zod layer: `lib/validation/*` *(бывш. W2.1)*
+### A2. Zod layer: `lib/validation/*` *(бывш. W2.1)* — **DONE (local, high-traffic first)**
 
 - **Goal:** Runtime schemas for progress, comments, lists, ratings, rooms PATCH (и дальше по трафику).
 - **Why:** Один слой вместо `as {…}` и разрозненных manual checks (#10).
 - **Files:** новый `lib/validation/`*; критические API routes.
 - **Acceptance:** Invalid body → 400 с предсказуемой формой; happy path без регрессий.
+- **Shipped:** `parseJsonBody` / `parseSearchParams` → `{ error: "bad_request", issues? }`; schemas for progress / comments / lists / ratings. Rooms PATCH and remaining routes = iterate. Soft bounds in schemas (positive episode, nonnegative seconds); hard B7 clamps still separate.
 - **Effort:** M–L (iterate: high-traffic first).  
 - **Deps:** Легче и безопаснее **после A1** (один sweep: auth + schema). Можно начать schemas параллельно, подключать к routes после A1.  
 - **Разблокирует:** валидацию многих routes одним паттерном; жёсткие bounds progress/comments (B7) как часть schema; меньше lint/`as` шума на этих путях.  

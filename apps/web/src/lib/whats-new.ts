@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-upload-magic-sniff",
+  id: "2026-09-22-login-totp-challenge",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Загрузки аватара/баннера: проверка реальных байтов изображения",
-    "Поддельный MIME больше не проходит",
+    "Вход: лимит попыток по IP и аккаунту — сложнее подобрать пароль",
+    "2FA (TOTP) только через серверный challenge, без доверия к user id с клиента",
   ],
 };
 

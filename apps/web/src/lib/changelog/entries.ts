@@ -12,6 +12,26 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-login-totp-challenge",
+    date: "2026-09-22",
+    title: "Вход: лимиты и challenge для 2FA",
+    items: [
+      "Лимит попыток входа по IP и по аккаунту — меньше брутфорса пароля",
+      "TOTP после пароля только через серверный challenge (не user id с клиента)",
+      "Чужой pendingUserId больше не открывает сессию",
+    ],
+  },
+  {
+    id: "2026-09-22-zod-validation-layer",
+    date: "2026-09-22",
+    title: "API: Zod-валидация тел запросов",
+    items: [
+      "Общий слой lib/validation: parseJsonBody / parseSearchParams → 400 с issues",
+      "Подключены progress, комментарии, списки и рейтинги",
+      "Меньше as-кастов и разрозненных ручных проверок на горячих маршрутах",
+    ],
+  },
+  {
     id: "2026-09-22-upload-magic-sniff",
     date: "2026-09-22",
     title: "Загрузки: проверка magic bytes",

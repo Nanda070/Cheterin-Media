@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, gt, or, sql } from "drizzle-orm";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   hashPassword,
@@ -9,14 +10,24 @@ import {
   verifyPassword,
 } from "@/lib/auth/password";
 import { consumeRegistrationOtp } from "@/lib/auth/email-otp";
+import {
+  consumeLoginTotpChallenge,
+  createLoginTotpChallenge,
+} from "@/lib/auth/login-totp-challenge";
 import { createSession, destroyAllSessions } from "@/lib/auth/session";
 import {
   consumeTelegramTwoFactorChallenge,
   createTelegramTwoFactorChallenge,
 } from "@/lib/auth/telegram-two-factor";
-import { consumeBackupCode, verifyTotpCode } from "@/lib/auth/totp";
 import { getDb } from "@/lib/db";
 import { passwordResetTokens, users } from "@/lib/db/schema";
+import {
+  LOGIN_ACCOUNT_FAIL_RATE,
+  LOGIN_IP_RATE,
+  allowRateLimit,
+  clientIpFromHeaderList,
+  isRateLimited,
+} from "@/lib/http/rate-limit";
 import { sendMail, getSmtpConfig } from "@/lib/mail/smtp";
 import { absoluteUrl } from "@/lib/site-url";
 
@@ -26,10 +37,25 @@ export type AuthState = {
   message?: string;
   resetUrl?: string;
   needs2fa?: boolean;
-  pendingUserId?: string;
+  /** Server-minted challenge id (TOTP or Telegram). Never trust a client user id for 2FA. */
   pendingChallengeId?: string;
   twoFactorMethod?: "totp" | "telegram";
+  /** Set when IP/account rate limit blocks login (form-level stand-in for HTTP 429). */
+  rateLimited?: boolean;
 };
+
+const RATE_LIMITED: AuthState = {
+  error: "Слишком много попыток входа. Подожди немного.",
+  rateLimited: true,
+};
+
+async function loginClientIp(): Promise<string> {
+  try {
+    return clientIpFromHeaderList(await headers());
+  } catch {
+    return "unknown";
+  }
+}
 
 export async function registerAction(
   _prev: AuthState,
@@ -108,68 +134,73 @@ export async function loginAction(
   const login = String(formData.get("login") || "").trim();
   const password = String(formData.get("password") || "");
   const totpCode = String(formData.get("totpCode") || "").trim();
-  const pendingUserId = String(formData.get("pendingUserId") || "").trim();
   const pendingChallengeId = String(formData.get("pendingChallengeId") || "").trim();
+  const twoFactorMethod = String(formData.get("twoFactorMethod") || "").trim();
+  // Legacy client field — must never grant a session without a server challenge.
+  const legacyPendingUserId = String(formData.get("pendingUserId") || "").trim();
 
+  const ip = await loginClientIp();
+  const ipKey = `login:ip:${ip}`;
+
+  // Second step: Telegram or TOTP challenge (password already verified server-side).
   if (pendingChallengeId && totpCode) {
-    const userId = consumeTelegramTwoFactorChallenge(pendingChallengeId, totpCode);
-    if (!userId) {
-      return {
-        error: "Неверный или истёкший код Telegram",
-        needs2fa: true,
-        pendingChallengeId,
-        twoFactorMethod: "telegram",
-      };
+    if (!allowRateLimit(ipKey, LOGIN_IP_RATE)) return RATE_LIMITED;
+
+    if (twoFactorMethod === "telegram") {
+      const userId = consumeTelegramTwoFactorChallenge(pendingChallengeId, totpCode);
+      if (!userId) {
+        return {
+          error: "Неверный или истёкший код Telegram",
+          needs2fa: true,
+          pendingChallengeId,
+          twoFactorMethod: "telegram",
+        };
+      }
+      const user = getDb().select().from(users).where(eq(users.id, userId)).get();
+      if (!user || user.banned || !user.telegram2faEnabled) {
+        return { error: "Сессия 2FA истекла — войди снова" };
+      }
+      await createSession(user.id);
+      redirect("/");
     }
-    const user = getDb().select().from(users).where(eq(users.id, userId)).get();
-    if (!user || user.banned || !user.telegram2faEnabled) {
-      return { error: "Сессия 2FA истекла — войди снова" };
+
+    if (twoFactorMethod === "totp") {
+      const userId = consumeLoginTotpChallenge(pendingChallengeId, totpCode);
+      if (!userId) {
+        return {
+          error: "Неверный код 2FA",
+          needs2fa: true,
+          pendingChallengeId,
+          twoFactorMethod: "totp",
+        };
+      }
+      await createSession(userId);
+      redirect("/");
     }
-    await createSession(user.id);
-    redirect("/");
+
+    return { error: "Сессия 2FA истекла — войди снова" };
   }
 
-  // Second step: 2FA after password already verified.
-  if (pendingUserId && totpCode) {
-    const db = getDb();
-    const user = db.select().from(users).where(eq(users.id, pendingUserId)).get();
-    if (!user || !user.totpEnabled || !user.totpSecret) {
-      return { error: "Сессия 2FA истекла — войди снова" };
-    }
-    if (user.banned) {
-      return { error: "Аккаунт заблокирован. Обратитесь к администрации." };
-    }
-
-    const okTotp = verifyTotpCode(user.totpSecret, totpCode);
-    if (okTotp) {
-      await createSession(user.id);
-      redirect("/");
-    }
-
-    const nextBackup = consumeBackupCode(user.totpBackupCodes, totpCode);
-    if (nextBackup !== null) {
-      db.update(users)
-        .set({ totpBackupCodes: nextBackup, updatedAt: new Date() })
-        .where(eq(users.id, user.id))
-        .run();
-      await createSession(user.id);
-      redirect("/");
-    }
-
-    return {
-      error: "Неверный код 2FA",
-      needs2fa: true,
-      pendingUserId: user.id,
-      twoFactorMethod: "totp",
-    };
+  if (legacyPendingUserId && totpCode) {
+    return { error: "Сессия 2FA истекла — войди снова" };
   }
 
   if (!login || !password) {
     return { error: "Заполни логин и пароль" };
   }
 
-  const db = getDb();
+  if (!allowRateLimit(ipKey, LOGIN_IP_RATE)) return RATE_LIMITED;
+
   const normalized = login.toLowerCase();
+  const accountKey = `login:acct:${normalized}`;
+  if (isRateLimited(accountKey, LOGIN_ACCOUNT_FAIL_RATE)) {
+    return {
+      error: "Слишком много попыток для этого аккаунта. Подожди немного.",
+      rateLimited: true,
+    };
+  }
+
+  const db = getDb();
   const user = db
     .select()
     .from(users)
@@ -182,6 +213,7 @@ export async function loginAction(
     .get();
 
   if (!user) {
+    allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
     return { error: "Неверный логин или пароль" };
   }
 
@@ -191,6 +223,7 @@ export async function loginAction(
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
+    allowRateLimit(accountKey, LOGIN_ACCOUNT_FAIL_RATE);
     return { error: "Неверный логин или пароль" };
   }
 
@@ -209,9 +242,10 @@ export async function loginAction(
   }
 
   if (user.totpEnabled && user.totpSecret) {
+    const challenge = createLoginTotpChallenge(user.id);
     return {
       needs2fa: true,
-      pendingUserId: user.id,
+      pendingChallengeId: challenge.id,
       twoFactorMethod: "totp",
       message: "Введи код из приложения-аутентификатора",
     };
