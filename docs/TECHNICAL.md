@@ -288,6 +288,8 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 ### Lists / social / settings
 
 - `/api/lists`, `/export`, `/shikimori`, `/anixart`
+- `/api/lists/notify-bulk` — bulk episodeNotifications per status or ids
+- `/api/lists/bulk-edit` — mass setStatus / delete (ids or fromStatus tab)
 - `/api/lists/import-xml` — Shikimori / MyAnimeList XML
 - `/api/lists/import-diff` — последний diff/snapshot импорта
 - `/api/list-preferences`, `/api/categories`

@@ -21,7 +21,7 @@
 - **2026-09-22 — Infra deferred gaps (local, not pushed):** Optional Redis rate-limit when `REDIS_URL` set (else memory; fail-open to memory); Playwright smoke scaffold (`e2e/smoke.spec.ts`) + optional CI step that skips if browsers missing. C8/C9 still deferred.
 - **2026-09-22 — C4 + rate-limit polish (local, not pushed):** GitHub Action CI + unit smoke + rate-limit headers/keys; Redis deferred; Playwright deferred; no production push.
 - **2026-09-22 — B9 (local, not pushed):** Health extensions — SQLite open + on-disk size; Discord/TG token-configured booleans (no Bot API spam, no secrets). Wired into `/api/admin/health`, `/status`, `?resource=status`. Reality matrix Health SQLite/Discord/TG → закрыт в коде (SMTP/AniCLI уже были).
-- **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk. C8 mass list edit + C9 Passkeys/side-by-side/trust/quotes deferred (see Phase C).
+- **2026-09-22 — C4–C7 (local, not pushed):** CI Ubuntu workflow; cleanup_expired job; because-shelf with genre reasons; list notify-bulk.
 - **2026-09-22 — C8 (local, not pushed):** Mass list edit — `/api/lists/bulk-edit` (setStatus/delete by ids or tab) + list UI multi-select move/delete.
 - **2026-09-22 — C9 quotes/mentions (local, not pushed):** `comments.quote_of_id` + @username mentions; in-app `comment_quote` / `comment_mention` notifications; UI on episode + anime comments. «Today» stays partial (home CW + «Сегодня выйдет»). Passkeys / side-by-side / trust — other agents.
 
@@ -54,7 +54,7 @@
 | C6 | Catalog / because shelf polish | **DONE** (2026-09-22, local; voice filter deferred) |
 | C7 | Per-title notify bulk deepen | **DONE** (2026-09-22, local) |
 | C8 | Mass list edit | **DONE** (2026-09-22, local) |
-| C9 | Social / differentiators | **PARTIAL** (quotes/mentions + today OK; Passkeys/SxS/trust TBD) |
+| C9 | Social / differentiators | **PARTIAL** (quotes + SxS/trust done; Passkeys TBD; today OK) |
 | RL | Rate-limit headers + key helper + docs (Redis deferred) | **DONE** (2026-09-22, local) |
 
 ---

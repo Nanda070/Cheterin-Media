@@ -75,3 +75,46 @@ export const listNotifyBulkBodySchema = z
 
 export type ListNotifyBulkBody = z.infer<typeof listNotifyBulkBodySchema>;
 
+/**
+ * POST /api/lists/bulk-edit — mass move (setStatus) or delete list rows
+ * by shikimoriIds or all rows in a fromStatus tab.
+ */
+export const listBulkEditBodySchema = z
+  .object({
+    action: z.enum(["setStatus", "delete"]),
+    toStatus: listStatusSchema.optional(),
+    fromStatus: listStatusSchema.optional(),
+    shikimoriIds: z
+      .array(shikimoriIdSchema)
+      .min(1)
+      .max(500)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasIds = Boolean(data.shikimoriIds?.length);
+    const hasFrom = data.fromStatus !== undefined;
+    if (hasIds === hasFrom) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Provide either fromStatus or shikimoriIds (not both, not neither)",
+      });
+    }
+    if (data.action === "setStatus") {
+      if (!data.toStatus) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["toStatus"],
+          message: "Required for setStatus",
+        });
+      } else if (data.fromStatus && data.fromStatus === data.toStatus) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["toStatus"],
+          message: "toStatus must differ from fromStatus",
+        });
+      }
+    }
+  });
+
+export type ListBulkEditBody = z.infer<typeof listBulkEditBodySchema>;
+

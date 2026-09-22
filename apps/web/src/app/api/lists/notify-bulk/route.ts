@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Bulk toggle episodeNotifications for many list rows (or all in a status).
- * Deepens per-title prefs (C7) without full mass list status edit (C8).
+ * Status/delete mass edit lives at POST /api/lists/bulk-edit (C8).
  */
 export async function POST(req: Request) {
   const gate = await requireMutableUser();

@@ -80,6 +80,9 @@ export default function ListPage() {
   const [managing, setManaging] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  /** Selected shikimoriIds for mass edit (default list tabs only). */
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkTarget, setBulkTarget] = useState<DefaultListStatus>("completed");
 
   const tabs = useMemo(() => {
     const hidden = new Set(hiddenDefaults);
@@ -148,6 +151,7 @@ export default function ListPage() {
   useEffect(() => {
     if (!prefsReady) return;
     setPage(1);
+    setSelectedIds([]);
     if (status === "custom") {
       void loadCategories();
       return;
@@ -220,6 +224,11 @@ export default function ListPage() {
     return catItems.slice(start, start + PAGE_SIZE);
   }, [catItems, page]);
 
+  const allTabShikiIds = useMemo(
+    () => items.map((x) => x.shikimoriId),
+    [items],
+  );
+
   const totalPages = useMemo(() => {
     const count =
       status === "custom"
@@ -233,6 +242,16 @@ export default function ListPage() {
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
+
+  useEffect(() => {
+    if (
+      DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus) &&
+      bulkTarget === status
+    ) {
+      const next = DEFAULT_LIST_STATUSES.find((s) => s !== status);
+      if (next) setBulkTarget(next);
+    }
+  }, [status, bulkTarget]);
 
   async function toggleNotify(item: ListItem) {
     if (busyId) return;
@@ -277,6 +296,91 @@ export default function ListPage() {
           x.status === status ? { ...x, episodeNotifications: enabled } : x,
         ),
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const canMassEdit =
+    managing &&
+    error !== "auth" &&
+    status !== "custom" &&
+    status !== "history" &&
+    DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus);
+
+  function toggleSelectIds(ids: number[]) {
+    setSelectedIds((prev) => {
+      const set = new Set(prev);
+      const allOn = ids.every((id) => set.has(id));
+      if (allOn) {
+        for (const id of ids) set.delete(id);
+      } else {
+        for (const id of ids) set.add(id);
+      }
+      return [...set];
+    });
+  }
+
+  function selectAllTab() {
+    setSelectedIds(allTabShikiIds);
+  }
+
+  function clearSelection() {
+    setSelectedIds([]);
+  }
+
+  async function bulkEdit(action: "setStatus" | "delete", scope: "selected" | "tab") {
+    if (busyId || !canMassEdit) return;
+    const fromStatus = status as DefaultListStatus;
+    if (scope === "selected" && !selectedIds.length) return;
+    if (action === "setStatus" && bulkTarget === fromStatus) return;
+
+    setBusyId("__bulk_edit__");
+    try {
+      const body =
+        action === "setStatus"
+          ? scope === "selected"
+            ? {
+                action: "setStatus" as const,
+                toStatus: bulkTarget,
+                shikimoriIds: selectedIds,
+              }
+            : {
+                action: "setStatus" as const,
+                toStatus: bulkTarget,
+                fromStatus,
+              }
+          : scope === "selected"
+            ? {
+                action: "delete" as const,
+                shikimoriIds: selectedIds,
+              }
+            : {
+                action: "delete" as const,
+                fromStatus,
+              };
+
+      const res = await fetch("/api/lists/bulk-edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return;
+
+      if (action === "delete") {
+        const removeSet =
+          scope === "tab" ? new Set(allTabShikiIds) : new Set(selectedIds);
+        setItems((prev) => prev.filter((x) => !removeSet.has(x.shikimoriId)));
+        setSelectedIds([]);
+        return;
+      }
+
+      const moveSet =
+        scope === "tab" ? new Set(allTabShikiIds) : new Set(selectedIds);
+      setItems((prev) =>
+        prev.filter((x) => !moveSet.has(x.shikimoriId)),
+      );
+      setSelectedIds([]);
     } finally {
       setBusyId(null);
     }
@@ -351,7 +455,10 @@ export default function ListPage() {
                 managing ? "btn-primary" : "btn-ghost"
               }`}
               aria-pressed={managing}
-              onClick={() => setManaging((v) => !v)}
+              onClick={() => {
+                setManaging((v) => !v);
+                setSelectedIds([]);
+              }}
             >
               {managing ? "Готово" : "Управление тайтлами"}
             </button>
@@ -392,31 +499,112 @@ export default function ListPage() {
       </div>
 
       {managing && error !== "auth" ? (
-        <div className="mb-4 space-y-2">
+        <div className="mb-4 space-y-3">
           <p className="text-sm text-[var(--muted)]">
-            Нажми «Убрать», чтобы удалить тайтл из текущего списка. Колокольчик — уведомления о
-            новых сериях для этого тайтла.
+            Выбери тайтлы галочками для массового переноса или удаления. «Убрать» — один тайтл.
+            Колокольчик — уведомления о новых сериях.
           </p>
-          {status !== "custom" &&
-          status !== "history" &&
-          DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus) ? (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn btn-ghost !rounded-xl text-sm"
-                disabled={busyId === "__bulk_notify__"}
-                onClick={() => void bulkNotify(true)}
-              >
-                Вкл. уведомления для вкладки
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost !rounded-xl text-sm"
-                disabled={busyId === "__bulk_notify__"}
-                onClick={() => void bulkNotify(false)}
-              >
-                Выкл. уведомления для вкладки
-              </button>
+          {canMassEdit ? (
+            <div className="space-y-2 rounded-xl border border-[var(--card-border)] bg-[var(--background-second)]/40 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm"
+                  disabled={!items.length || busyId === "__bulk_edit__"}
+                  onClick={selectAllTab}
+                >
+                  Выбрать все ({items.length})
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm"
+                  disabled={!selectedIds.length || busyId === "__bulk_edit__"}
+                  onClick={clearSelection}
+                >
+                  Снять выбор
+                </button>
+                <span className="text-xs text-[var(--muted)]">
+                  Выбрано: {selectedIds.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                  Перенести в
+                  <select
+                    className="rounded-lg border border-[var(--card-border)] bg-[var(--background)] px-2 py-1.5 text-sm text-[var(--foreground)]"
+                    value={bulkTarget}
+                    onChange={(e) =>
+                      setBulkTarget(e.target.value as DefaultListStatus)
+                    }
+                    disabled={busyId === "__bulk_edit__"}
+                  >
+                    {DEFAULT_LIST_STATUSES.filter((s) => s !== status).map((s) => (
+                      <option key={s} value={s}>
+                        {DEFAULT_LIST_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary !rounded-xl text-sm"
+                  disabled={
+                    !selectedIds.length ||
+                    busyId === "__bulk_edit__" ||
+                    bulkTarget === status
+                  }
+                  onClick={() => void bulkEdit("setStatus", "selected")}
+                >
+                  Перенести выбранные
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm"
+                  disabled={
+                    !items.length ||
+                    busyId === "__bulk_edit__" ||
+                    bulkTarget === status
+                  }
+                  onClick={() => void bulkEdit("setStatus", "tab")}
+                >
+                  Перенести всю вкладку
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm text-red-400 hover:text-red-300"
+                  disabled={!selectedIds.length || busyId === "__bulk_edit__"}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `Удалить выбранные тайтлы (${selectedIds.length}) из списка?`,
+                      )
+                    ) {
+                      return;
+                    }
+                    void bulkEdit("delete", "selected");
+                  }}
+                >
+                  Удалить выбранные
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 border-t border-[var(--card-border)] pt-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm"
+                  disabled={busyId === "__bulk_notify__"}
+                  onClick={() => void bulkNotify(true)}
+                >
+                  Вкл. уведомления для вкладки
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-xl text-sm"
+                  disabled={busyId === "__bulk_notify__"}
+                  onClick={() => void bulkNotify(false)}
+                >
+                  Выкл. уведомления для вкладки
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
@@ -549,31 +737,44 @@ export default function ListPage() {
       ) : items.length ? (
         <>
           <AnimeGrid
-            items={pagedItems.map((item) => ({
-              id: item.id,
-              slug: item.slug,
-              title: item.title,
-              poster: item.poster,
-              shikimoriId: item.shikimoriId,
-              notify: item.episodeNotifications !== false,
-              showNotify:
-                status === "watching" ||
-                status === "planned" ||
-                status === "rewatching",
-              meta: [
-                (() => {
-                  const n =
-                    "groupedCount" in item && typeof item.groupedCount === "number"
-                      ? item.groupedCount
-                      : 1;
-                  return n > 1 ? `${n} сезона` : null;
-                })() ??
-                  (item.episodesWatched > 0 ? `эп ${item.episodesWatched}` : null),
-                item.score ? `★ ${item.score}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ") || null,
-            }))}
+            items={pagedItems.map((item) => {
+              const groupedIds = (item as { memberIds?: string[] }).memberIds;
+              const members =
+                Array.isArray(groupedIds) && groupedIds.length > 1
+                  ? items.filter((x) => groupedIds.includes(x.id))
+                  : [item];
+              const memberShikiIds = members.map((m) => m.shikimoriId);
+              const selected =
+                memberShikiIds.length > 0 &&
+                memberShikiIds.every((id) => selectedIds.includes(id));
+              return {
+                id: item.id,
+                slug: item.slug,
+                title: item.title,
+                poster: item.poster,
+                shikimoriId: item.shikimoriId,
+                selectIds: memberShikiIds,
+                selected,
+                notify: item.episodeNotifications !== false,
+                showNotify:
+                  status === "watching" ||
+                  status === "planned" ||
+                  status === "rewatching",
+                meta: [
+                  (() => {
+                    const n =
+                      "groupedCount" in item && typeof item.groupedCount === "number"
+                        ? item.groupedCount
+                        : 1;
+                    return n > 1 ? `${n} сезона` : null;
+                  })() ??
+                    (item.episodesWatched > 0 ? `эп ${item.episodesWatched}` : null),
+                  item.score ? `★ ${item.score}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || null,
+              };
+            })}
             managing={managing}
             busyId={busyId}
             onRemove={(id) => {
@@ -584,6 +785,7 @@ export default function ListPage() {
               const item = items.find((x) => x.id === id);
               if (item) void toggleNotify(item);
             }}
+            onToggleSelect={(ids) => toggleSelectIds(ids)}
           />
           <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
         </>
@@ -641,6 +843,7 @@ function AnimeGrid({
   busyId = null,
   onRemove,
   onToggleNotify,
+  onToggleSelect,
 }: {
   items: Array<{
     id: string;
@@ -648,6 +851,8 @@ function AnimeGrid({
     title: string;
     poster: string | null;
     shikimoriId?: number;
+    selectIds?: number[];
+    selected?: boolean;
     notify?: boolean;
     showNotify?: boolean;
     meta: string | null;
@@ -656,14 +861,29 @@ function AnimeGrid({
   busyId?: string | null;
   onRemove?: (id: string) => void;
   onToggleNotify?: (id: string) => void;
+  onToggleSelect?: (ids: number[]) => void;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item) => (
         <div
           key={item.id}
-          className="card-panel relative flex gap-3 p-3 transition hover:border-[var(--accent)]/40"
+          className={`card-panel relative flex gap-3 p-3 transition hover:border-[var(--accent)]/40 ${
+            item.selected ? "border-[var(--accent)]/60 bg-[var(--accent-soft)]/30" : ""
+          }`}
         >
+          {managing && item.selectIds?.length && onToggleSelect ? (
+            <label className="flex shrink-0 items-start pt-1">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[var(--accent)]"
+                checked={Boolean(item.selected)}
+                disabled={busyId === "__bulk_edit__"}
+                onChange={() => onToggleSelect(item.selectIds!)}
+                aria-label={`Выбрать ${item.title}`}
+              />
+            </label>
+          ) : null}
           <Link
             href={`/anime/${item.slug}`}
             className="flex min-w-0 flex-1 gap-3"
