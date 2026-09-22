@@ -401,9 +401,10 @@ Do **not** prioritize these now:
 
 
 
-### B7. Progress/comments bounds *(бывш. W2.2)* — #16
+### B7. Progress/comments bounds *(бывш. W2.2)* — #16 — **DONE (local)**
 
 - **Acceptance:** `episode>=1`, `seconds>=0`, clamp; bad → 400. Impersonation на comments — через A1 если ещё не закрыто.
+- **Shipped:** `lib/validation/bounds.ts` — trunc + hard caps (`episode≤10000`, `seconds≤12h`); wired in progress/comments Zod schemas + comments GET query.
 - **Effort:** S  
 - **Deps:** **После A1** для impersonation; **после/внутри A2** если bounds живут в Zod schema. Без каркаса — только manual clamps (хуже).  
 - **X →:** A1 + A2 → B7 дешёвый.
@@ -439,9 +440,10 @@ Do **not** prioritize these now:
 
 Крупнее / не leverage-first / product-SEO-ops. Делать когда A+B security-зелёные или параллельно только если не мешают.
 
-### C1. DB restore harden (HTTP admin remains) *(бывш. W2.4)* — #12
+### C1. DB restore harden (HTTP admin remains) *(бывш. W2.4)* — #12 — **DONE (local)**
 
 - **Goal:** Require maintenance on; `PRAGMA integrity_check`; probe schema; copy → verify → swap; audit log.
+- **Shipped:** `admin/db/restore` — `maintenance_required`; integrity + required-table probe; `.incoming` staging → rename; bak rollback; HTTP path kept; audit after swap.
 - **Not** moving to CLI in this wave (optional parallel script OK).
 - **Files:** `admin/db/restore`, maintenance toggle docs.
 - **Effort:** M  

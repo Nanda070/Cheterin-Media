@@ -317,6 +317,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/admin/users`, `/reports`, `/rooms`, `/rooms/online`, `/drops`
 - `/api/admin/flags`, `/jobs`, `/cache`, `/health`, `/disk`
 - `/api/admin/db/backup` — admin-only SQLite snapshot: `better-sqlite3` **online** `.backup()` (Promise — must `await` before `.close()`), stream `.db` from tmp; restore: `/api/admin/db/restore`
+- **DB restore harden (C1):** requires `site_maintenance.enabled`; upload → `PRAGMA integrity_check` + required-table schema probe → stage `.incoming` → rename onto live path (bak + rollback on failure); `x-restore-confirm: yes-restore-db`; `writeAdminAudit(db_restore)` after swap; restart `chetmedia-web` still required.
 - `/api/admin/matching`, `/resolve`, `/tickets`, `/ticket-templates`, `/dmca`
 - `/api/admin/challenge`, `/notify`, `/ops`, `/mega`, `/impersonate`
 
@@ -435,7 +436,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 - Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
 - Tickets (support + DMCA), reply templates, audit log (incl. ban/unban, role, admin password reset, DB restore), impersonation (read-only «глазами юзера» + banner + audit).
-- DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, `writeAdminAudit(db_restore)` after file swap, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
+- DB backup/restore (backup: await online API → stream octet-stream; restore: maintenance on + integrity/schema probe + staging rename + `x-restore-confirm`, `writeAdminAudit(db_restore)` after file swap, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
 - Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
 ### 10.10 Legal / cookies consent
@@ -567,6 +568,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - **Zod validation** (`lib/validation/*`, dep `zod`):
   - `parseJsonBody` / `parseSearchParams` — invalid → `400 { error: "bad_request", issues?: [{ path, message }] }`.
   - Wired first: `/api/progress`, `/api/comments`, `/api/lists`, `/api/ratings` (bodies + key query params).
+  - **B7 bounds:** `lib/validation/bounds.ts` — trunc + `episode∈[1,10000]`, `seconds∈[0,12h]` on progress/comments (incl. GET `episode` query).
   - Extend same helpers to rooms / imports / other mutating APIs as needed.
 
 ---

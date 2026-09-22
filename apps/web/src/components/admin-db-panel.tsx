@@ -75,7 +75,18 @@ export function AdminDbPanel() {
         });
         const data = (await res.json()) as { error?: string; message?: string };
         if (!res.ok) {
-          setError(data.error || "Восстановление не удалось");
+          const err = data.error || "restore_failed";
+          setError(
+            err === "maintenance_required"
+              ? "Сначала включите режим техработ (maintenance)"
+              : err === "integrity_failed"
+                ? "Файл БД не прошёл integrity_check"
+                : err === "schema_probe_failed"
+                  ? "В файле нет нужных таблиц схемы"
+                  : err === "confirmation_required"
+                    ? "Нужно подтверждение восстановления"
+                    : data.error || "Восстановление не удалось",
+          );
           return;
         }
         setMsg(data.message || "Готово — перезапустите сервис");
@@ -92,7 +103,8 @@ export function AdminDbPanel() {
       <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--danger)]">Зона риска</p>
       <h2 className="mt-1 font-logo text-xl font-bold">Резервная копия и восстановление БД</h2>
       <p className="mt-1 text-sm text-white/45">
-        Только для админов. Восстановление заменяет chetmedia.db — нужен restart chetmedia-web.
+        Только для админов. Сначала включите maintenance (mega-ops). Восстановление проверяет
+        integrity/schema, затем заменяет chetmedia.db — нужен restart chetmedia-web.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button

@@ -5,25 +5,22 @@ import { getDb } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
 import {
   commentDeleteBodySchema,
+  commentGetQuerySchema,
   commentPostBodySchema,
   parseJsonBody,
+  parseSearchParams,
 } from "@/lib/validation";
 
 export async function GET(req: Request) {
-  const params = new URL(req.url).searchParams;
-  const shikimoriId = Number(params.get("shikimoriId"));
-  if (!shikimoriId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const q = parseSearchParams(req.url, commentGetQuerySchema);
+  if (!q.ok) return q.response;
+  const { shikimoriId, episode } = q.data;
+  const hasEpisodeFilter = episode != null;
 
   const me = await getCurrentUser();
-  const episodeRaw = params.get("episode");
-  const hasEpisodeFilter = episodeRaw != null && episodeRaw !== "";
-  const episode = hasEpisodeFilter ? Number(episodeRaw) : null;
-  if (hasEpisodeFilter && !Number.isFinite(episode)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
 
   const where = hasEpisodeFilter
-    ? and(eq(comments.shikimoriId, shikimoriId), eq(comments.episode, episode!))
+    ? and(eq(comments.shikimoriId, shikimoriId), eq(comments.episode, episode))
     : and(eq(comments.shikimoriId, shikimoriId), isNull(comments.episode));
 
   const rows = getDb()
