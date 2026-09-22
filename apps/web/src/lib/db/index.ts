@@ -1154,8 +1154,23 @@ function ensureSchema(sqlite: Database.Database) {
       public_key TEXT NOT NULL,
       counter INTEGER NOT NULL DEFAULT 0,
       device_name TEXT,
+      transports TEXT,
+      backed_up INTEGER NOT NULL DEFAULT 0,
+      device_type TEXT,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS webauthn_challenges (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      challenge TEXT NOT NULL,
+      type TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_webauthn_challenges_expires
+      ON webauthn_challenges(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_webauthn_credentials_user
+      ON webauthn_credentials(user_id);
     CREATE TABLE IF NOT EXISTS schedule_day_subs (
       id TEXT PRIMARY KEY NOT NULL,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1335,6 +1350,14 @@ function ensureSchema(sqlite: Database.Database) {
     "priority",
     "priority INTEGER NOT NULL DEFAULT 0",
   );
+  addColumnIfMissing(sqlite, "webauthn_credentials", "transports", "transports TEXT");
+  addColumnIfMissing(
+    sqlite,
+    "webauthn_credentials",
+    "backed_up",
+    "backed_up INTEGER NOT NULL DEFAULT 0",
+  );
+  addColumnIfMissing(sqlite, "webauthn_credentials", "device_type", "device_type TEXT");
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS list_import_snapshots (

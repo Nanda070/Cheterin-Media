@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
+import { listUserPasskeys } from "@/lib/auth/webauthn";
 import { getDb } from "@/lib/db";
 import {
   accountProfiles,
@@ -13,7 +14,6 @@ import {
   stampCards,
   ratingSeasons,
   users,
-  webauthnCredentials,
   fanApiKeys,
   badEpisodeMarks,
 } from "@/lib/db/schema";
@@ -100,15 +100,7 @@ export async function GET(req: Request) {
       .from(scheduleDaySubs)
       .where(eq(scheduleDaySubs.userId, user.id))
       .all();
-    const passkeys = db
-      .select({
-        id: webauthnCredentials.id,
-        deviceName: webauthnCredentials.deviceName,
-        createdAt: webauthnCredentials.createdAt,
-      })
-      .from(webauthnCredentials)
-      .where(eq(webauthnCredentials.userId, user.id))
-      .all();
+    const passkeys = listUserPasskeys(user.id);
     return NextResponse.json({
       profiles,
       stamps,
@@ -286,28 +278,6 @@ export async function POST(req: Request) {
       .values({ id, userId: user.id, name, kind, avatarUrl: null, createdAt: now })
       .run();
     return NextResponse.json({ ok: true, id });
-  }
-
-  if (action === "register_passkey_stub") {
-    if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-    // MVP: store placeholder credential until full WebAuthn ceremony is wired in UI.
-    const credId = randomBytes(16).toString("base64url");
-    db.insert(webauthnCredentials)
-      .values({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        credentialId: credId,
-        publicKey: "pending",
-        counter: 0,
-        deviceName: String(body.deviceName || "Passkey").slice(0, 64),
-        createdAt: now,
-      })
-      .run();
-    return NextResponse.json({
-      ok: true,
-      credentialId: credId,
-      note: "Заготовка WebAuthn — регистрация через браузерный API в следующем шаге UI",
-    });
   }
 
   if (action === "create_clan") {

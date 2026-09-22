@@ -1169,7 +1169,7 @@ export const clans = sqliteTable("clans", {
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
-/** WebAuthn / passkey credentials. */
+/** WebAuthn / passkey credentials (public_key = base64url COSE key). */
 export const webauthnCredentials = sqliteTable("webauthn_credentials", {
   id: text("id").primaryKey(),
   userId: text("user_id")
@@ -1179,6 +1179,22 @@ export const webauthnCredentials = sqliteTable("webauthn_credentials", {
   publicKey: text("public_key").notNull(),
   counter: integer("counter").notNull().default(0),
   deviceName: text("device_name"),
+  /** JSON string[] of AuthenticatorTransport. */
+  transports: text("transports"),
+  backedUp: integer("backed_up", { mode: "boolean" }).notNull().default(false),
+  /** `singleDevice` | `multiDevice` */
+  deviceType: text("device_type"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Short-lived WebAuthn ceremony challenges (register / authenticate). */
+export const webauthnChallenges = sqliteTable("webauthn_challenges", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+  challenge: text("challenge").notNull(),
+  /** `registration` | `authentication` */
+  type: text("type").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 

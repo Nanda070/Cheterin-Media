@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-c9-sxs-trust",
+  id: "2026-09-22-c9-passkeys",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Сравнение озвучек A|B под плеером — таймкод общий",
-    "Доверие источников: стабильность провайдеров за 7 дней",
+    "Passkeys: добавь в настройках и входи без пароля",
+    "На странице входа — кнопка «Войти с Passkey»",
   ],
 };
 

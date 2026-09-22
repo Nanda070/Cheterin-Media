@@ -301,7 +301,9 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/challenge`
 - `/api/support/tickets`
 - `/api/legal/dmca`
-- `/api/mega` (user mega prefs: parental PIN, passkey stub, profiles, …)
+- `/api/auth/otp/send`, `/verify`
+- `/api/auth/passkey/register/options|verify`, `/api/auth/passkey/login/options|verify`, `GET|DELETE /api/auth/passkey` — WebAuthn Passkeys (`@simplewebauthn/*`; RP from `SITE_URL`)
+- `/api/mega` (user mega prefs: parental PIN, profiles, …; passkey list on `?kind=me`)
 - `/api/public` (public status/changelog-ish surface)
 
 ### Rooms / Drop / vibe
@@ -484,7 +486,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 | Smart continue, spoilers, shadow-ban, weekly challenge, CSV/XML/Anixart import, quiet catalog, OP/ED timeline | **Solid** | |
 | Battle pass / wrapped / clubs / vibe-random | **Working MVP** | UI+tables; не «AAA season system» |
 | Player mega extras (quiet ED / lecture / prefetch / corner gestures) | **Thin MVP** | Часть prefs / extras bar без полного wiring в WatchPlayer |
-| Passkey | **Stub** | `register_passkey_stub` пишет placeholder credential |
+| Passkey | **Working** | WebAuthn register/login/delete; needs HTTPS or localhost + matching `SITE_URL` |
 | White-label / Drop boost / Discord forum widget | **Stub / config-only** | Admin/UI surfaces, не полноценный продукт |
 | Fan API keys / patron badge / referral | **Thin** | Хранение + флаги; не публичный developer portal |
 | Auto-quarantine on error spike | **Simple MVP** | Порог по последним SLA samples |
@@ -524,7 +526,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 | `episode_bookmarks`, `rebuffer_stats`, `bad_episode_marks` | Player extras |
 | `room_queue_votes`, `room_highlights` | Rooms extras |
 | `drop_tournaments` | Drop турниры (MVP) |
-| `account_profiles`, `clans`, `webauthn_credentials` | Multi-profile / clan / passkey stub |
+| `account_profiles`, `clans`, `webauthn_credentials`, `webauthn_challenges` | Multi-profile / clan / Passkeys (COSE key + ceremony challenges) |
 | `schedule_day_subs` | Подписка на день расписания |
 | `status_incidents`, `site_maintenance` | Status / maintenance |
 | `finish_sparks`, `stamp_cards`, `rating_seasons` | Profile gamification |

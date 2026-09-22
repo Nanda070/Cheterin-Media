@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { AuthState } from "@/lib/auth/actions";
+import { passkeysSupported, runPasskeyLogin } from "@/lib/auth/passkey-client";
 import { passwordRequirementStatus } from "@/lib/auth/password-rules";
 
 type Mode = "login" | "register";
@@ -16,6 +17,7 @@ export function AuthForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [email, setEmail] = useState("");
+  const [loginHint, setLoginHint] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [passwordFocused, setPasswordFocused] = useState(false);
@@ -23,8 +25,11 @@ export function AuthForm({
   const [otpSending, setOtpSending] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
   const [otpError, setOtpError] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [canPasskey, setCanPasskey] = useState(false);
 
   const needs2fa = Boolean(state.needs2fa && state.pendingChallengeId);
   const showPasswordHints =
@@ -36,6 +41,10 @@ export function AuthForm({
     (confirmFocused || passwordConfirm.length > 0) &&
     passwordConfirm.length > 0 &&
     password !== passwordConfirm;
+
+  useEffect(() => {
+    setCanPasskey(passkeysSupported());
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -96,6 +105,23 @@ export function AuthForm({
     }
   }
 
+  async function onPasskeyLogin() {
+    setPasskeyError(null);
+    setPasskeyBusy(true);
+    try {
+      const result = await runPasskeyLogin(loginHint.trim() || undefined);
+      if ("error" in result) {
+        setPasskeyError(result.error);
+        return;
+      }
+      window.location.href = "/";
+    } catch {
+      setPasskeyError("Не удалось войти по Passkey");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
+
   return (
     <form action={formAction} className="card-panel mx-auto w-full max-w-md space-y-4 p-6 sm:p-8">
       <div>
@@ -110,7 +136,7 @@ export function AuthForm({
           {needs2fa
             ? state.message || "Введи код из приложения-аутентификатора или резервный код."
             : mode === "login"
-              ? "Email или юзернейм + пароль. Можно продолжать как гость."
+              ? "Email или юзернейм + пароль, либо Passkey. Можно продолжать как гость."
               : "Подтверди email кодом из письма, затем создай аккаунт."}
         </p>
       </div>
@@ -143,7 +169,14 @@ export function AuthForm({
       ) : mode === "login" ? (
         <label className="block space-y-1.5 text-sm">
           <span className="text-[var(--muted)]">Email или юзернейм</span>
-          <input className="input" name="login" autoComplete="username" required />
+          <input
+            className="input"
+            name="login"
+            autoComplete="username"
+            required
+            value={loginHint}
+            onChange={(e) => setLoginHint(e.target.value)}
+          />
         </label>
       ) : (
         <>
@@ -298,6 +331,11 @@ export function AuthForm({
           {state.error}
         </p>
       ) : null}
+      {passkeyError ? (
+        <p className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)]">
+          {passkeyError}
+        </p>
+      ) : null}
 
       <button type="submit" className="btn btn-primary w-full !rounded-xl" disabled={pending}>
         {pending
@@ -311,6 +349,16 @@ export function AuthForm({
 
       {!needs2fa ? (
         <div className="grid gap-2">
+          {mode === "login" && canPasskey ? (
+            <button
+              type="button"
+              className="btn btn-ghost w-full !rounded-xl"
+              disabled={passkeyBusy || pending}
+              onClick={() => void onPasskeyLogin()}
+            >
+              {passkeyBusy ? "Passkey…" : "Войти с Passkey"}
+            </button>
+          ) : null}
           <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
             Войти через Discord
           </a>

@@ -214,7 +214,7 @@ Status legend:
 
 ### Differentiators
 
-Most items are **идеи / усиление уже существующего** (side-by-side voice/quality compare, source trust/uptime, full Passkeys/WebAuthn — currently stub `register_passkey_stub`, “what to watch today” dashboard — partially via CW/schedule).
+Most items are **идеи / усиление уже существующего** (side-by-side voice/quality compare, source trust/uptime, full Passkeys/WebAuthn — now real `@simplewebauthn/*` paths, “what to watch today” dashboard — partially via CW/schedule).
 
 ---
 

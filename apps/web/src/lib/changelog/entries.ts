@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-c9-passkeys",
+    date: "2026-09-22",
+    title: "Passkeys: вход без пароля",
+    items: [
+      "В настройках можно добавить и удалить Passkey (Face ID / отпечаток / ключ)",
+      "На странице входа — кнопка «Войти с Passkey»",
+      "Старая заготовка Passkey убрана — только настоящий WebAuthn",
+    ],
+  },
+  {
     id: "2026-09-22-c9-sxs-trust",
     date: "2026-09-22",
     title: "Плеер: сравнение A|B и доверие источников",

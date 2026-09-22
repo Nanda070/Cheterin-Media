@@ -8,6 +8,7 @@ import {
   sessions,
   telegramLinkCodes,
   telegramTwoFactorCodes,
+  webauthnChallenges,
 } from "@/lib/db/schema";
 
 export type CleanupExpiredResult = {
@@ -18,6 +19,7 @@ export type CleanupExpiredResult = {
   loginTotpChallenges: number;
   telegramTwoFactorCodes: number;
   telegramLinkCodes: number;
+  webauthnChallenges: number;
 };
 
 /**
@@ -55,6 +57,9 @@ export function cleanupExpiredAuthRows(now = new Date()): CleanupExpiredResult {
     ),
     telegramLinkCodes: del(() =>
       db.delete(telegramLinkCodes).where(lt(telegramLinkCodes.expiresAt, now)).run(),
+    ),
+    webauthnChallenges: del(() =>
+      db.delete(webauthnChallenges).where(lt(webauthnChallenges.expiresAt, now)).run(),
     ),
   };
 }

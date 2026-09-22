@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  browserSupportsWebAuthn,
+  startRegistration,
+} from "@simplewebauthn/browser";
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
+import {
   SettingsActionButton,
   SettingsCard,
   SettingsRow,
@@ -19,6 +27,12 @@ type Prefs = {
   earnedTitles?: string[];
 };
 
+type PasskeyRow = {
+  id: string;
+  deviceName: string | null;
+  createdAt: string;
+};
+
 export type MegaPanelSection = "player" | "security" | "privacy" | "extras";
 
 type Props = {
@@ -27,20 +41,27 @@ type Props = {
 
 export function SettingsMegaPanel({ sections }: Props) {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
+  const [passkeys, setPasskeys] = useState<PasskeyRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [cap, setCap] = useState("");
   const [apiKey, setApiKey] = useState<string | null>(null);
+  const [webauthnOk, setWebauthnOk] = useState(false);
 
   const show = (s: MegaPanelSection) => sections.includes(s);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/mega?kind=me");
     if (!res.ok) return;
-    const data = (await res.json()) as { prefs?: Prefs };
+    const data = (await res.json()) as { prefs?: Prefs; passkeys?: PasskeyRow[] };
     setPrefs(data.prefs || {});
+    setPasskeys(data.passkeys || []);
     setCap(data.prefs?.trafficCapGb != null ? String(data.prefs.trafficCapGb) : "");
+  }, []);
+
+  useEffect(() => {
+    setWebauthnOk(browserSupportsWebAuthn());
   }, []);
 
   useEffect(() => {
@@ -61,6 +82,83 @@ export function SettingsMegaPanel({ sections }: Props) {
       await load();
     } catch {
       setMsg("Ошибка");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function registerPasskey() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (!browserSupportsWebAuthn()) {
+        setMsg("Браузер не поддерживает Passkeys / WebAuthn");
+        return;
+      }
+      const optRes = await fetch("/api/auth/passkey/register/options", { method: "POST" });
+      const optData = (await optRes.json()) as {
+        error?: string;
+        challengeId?: string;
+        options?: PublicKeyCredentialCreationOptionsJSON;
+      };
+      if (!optRes.ok || !optData.challengeId || !optData.options) {
+        setMsg(
+          optData.error === "rate_limited"
+            ? "Слишком много попыток — подожди"
+            : "Не удалось начать регистрацию Passkey",
+        );
+        return;
+      }
+
+      let attestation: RegistrationResponseJSON;
+      try {
+        attestation = await startRegistration({ optionsJSON: optData.options });
+      } catch {
+        setMsg("Регистрация отменена или недоступна на этом устройстве");
+        return;
+      }
+
+      const verifyRes = await fetch("/api/auth/passkey/register/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: optData.challengeId,
+          response: attestation,
+          deviceName: "Это устройство",
+        }),
+      });
+      const verifyData = (await verifyRes.json()) as { error?: string };
+      if (!verifyRes.ok) {
+        setMsg(
+          verifyData.error === "already_registered"
+            ? "Этот Passkey уже привязан"
+            : "Не удалось сохранить Passkey",
+        );
+        return;
+      }
+      setMsg("Passkey добавлен");
+      await load();
+    } catch {
+      setMsg("Ошибка Passkey");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removePasskey(id: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/auth/passkey", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error("fail");
+      setMsg("Passkey удалён");
+      await load();
+    } catch {
+      setMsg("Не удалось удалить Passkey");
     } finally {
       setBusy(false);
     }
@@ -160,22 +258,49 @@ export function SettingsMegaPanel({ sections }: Props) {
                 Сохранить PIN
               </SettingsActionButton>
             </div>
-            <SettingsActionButton
-              variant="ghost"
-              onClick={async () => {
-                await fetch("/api/mega", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    action: "register_passkey_stub",
-                    deviceName: "Это устройство",
-                  }),
-                });
-                setMsg("Passkey-заготовка создана");
-              }}
-            >
-              Passkey (MVP)
-            </SettingsActionButton>
+            <div className="space-y-3 rounded-2xl border border-[var(--card-border)] bg-[var(--background)]/40 p-3.5">
+              <div>
+                <p className="text-sm font-medium">Passkeys</p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                  Вход без пароля через Face ID / отпечаток / ключ безопасности. Нужен HTTPS (или
+                  localhost).
+                </p>
+              </div>
+              {passkeys.length ? (
+                <ul className="space-y-2">
+                  {passkeys.map((pk) => (
+                    <li
+                      key={pk.id}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
+                      <span className="min-w-0 truncate">
+                        {pk.deviceName || "Passkey"}
+                        <span className="ml-2 text-xs text-[var(--muted)]">
+                          {new Date(pk.createdAt).toLocaleDateString("ru-RU")}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 text-xs text-[var(--danger)] hover:underline"
+                        disabled={busy}
+                        onClick={() => void removePasskey(pk.id)}
+                      >
+                        Удалить
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[var(--muted)]">Пока нет привязанных Passkey</p>
+              )}
+              <SettingsActionButton
+                variant="ghost"
+                disabled={busy || !webauthnOk}
+                onClick={() => void registerPasskey()}
+              >
+                {webauthnOk ? "Добавить Passkey" : "Passkey недоступен в этом браузере"}
+              </SettingsActionButton>
+            </div>
           </div>
         </SettingsCard>
       ) : null}
