@@ -431,8 +431,8 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 ### 10.9 Админ / trust / ops
 
 - Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
-- Tickets (support + DMCA), reply templates, audit log, impersonation (read-only «глазами юзера» + banner + audit).
-- DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
+- Tickets (support + DMCA), reply templates, audit log (incl. ban/unban, role, admin password reset, DB restore), impersonation (read-only «глазами юзера» + banner + audit).
+- DB backup/restore (backup: await online API → stream octet-stream; restore: upload `.db` + `x-restore-confirm`, `writeAdminAudit(db_restore)` after file swap, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
 - Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
 ### 10.10 Legal / cookies consent
@@ -554,11 +554,13 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
 - **Auth policy** (`lib/auth/session.ts`):
   - `getCurrentUser` — effective user (с overlay impersonation); `getActorUser` — реальная cookie-сессия.
+  - `getActorUser` обновляет `sessions.last_seen_at` **не чаще чем раз в 10 мин** на сессию (throttle; раньше — на каждый запрос).
   - `requireUser` / `requireMutableUser` — gate для API: auth → 401; impersonation на mutate → `403 forbidden_impersonation`.
   - `getMutableUserOrGuest` — гости OK, impersonation → 403 (progress POST, rooms).
   - `requireActorAdmin` / `requireActorModerator` — admin API по реальному актору (без overlay).
   - High-traffic mute: progress, comments, lists (+ shikimori/prefs), rooms (+ social/mute/invite), friends, follows, ratings.
 - Guest progress merge после логина.
+- **Admin audit** (`writeAdminAudit` → `admin_audit_log`): impersonate, mega/maintenance, tickets/DMCA, matching, disk purge, **+** ban/unban, role change, admin password reset (`/api/admin/users`), **db_restore** (после swap файла БД).
 - **Zod validation** (`lib/validation/*`, dep `zod`):
   - `parseJsonBody` / `parseSearchParams` — invalid → `400 { error: "bad_request", issues?: [{ path, message }] }`.
   - Wired first: `/api/progress`, `/api/comments`, `/api/lists`, `/api/ratings` (bodies + key query params).

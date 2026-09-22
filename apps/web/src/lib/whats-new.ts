@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-zod-validation-layer",
+  id: "2026-09-22-lastseen-admin-audit",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Надёжнее сохранение прогресса, списков, комментариев и оценок",
-    "Некорректные запросы к API отклоняются сразу с понятной ошибкой",
+    "Сессии: lastSeen обновляется реже — меньше нагрузки на БД",
+    "Админ-аудит: бан, роли, сброс пароля и restore БД пишутся в журнал",
   ],
 };
 

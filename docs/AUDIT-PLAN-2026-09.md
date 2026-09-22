@@ -11,6 +11,7 @@
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
 - **2026-09-22 — A2 (local, not pushed):** `lib/validation/*` Zod каркас + `parseJsonBody` / `parseSearchParams`; wired progress / comments / lists / ratings. Invalid body → 400 `{ error, issues? }`. Rooms / further routes — iterate. Reality matrix #10 → частично.
 - **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
+- **2026-09-22 — B5 + B6 (local, not pushed):** `getActorUser` throttles `lastSeenAt` to ≤1/10 min; `writeAdminAudit` on ban/unban, role change, admin password reset, DB restore. Reality matrix #14 + admin audit gaps → закрыты в коде.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -22,6 +23,8 @@
 | B2 | Telegram webhook fail-closed (prod) | **DONE** (2026-09-22, local) |
 | B3 | `destroyAllSessions` on password change/reset | **DONE** (2026-09-22, local) |
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
+| B5 | `lastSeenAt` throttle (10 min) | **DONE** (2026-09-22, local) |
+| B6 | Audit gaps (ban/role/password/restore) | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
 | A3 | Login/TOTP challenge + rate limits | **DONE** (2026-09-22, local) |
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
@@ -86,7 +89,7 @@ Status legend:
 | 11  | Rate limiter in-memory                           | **Ок / single-node**         | `rate-limit.ts` Map per process; Redis premature. CF-Connecting-IP already used.                                                                          |
 | 12  | DB restore over HTTP                             | **Частично**                 | Admin + confirm + bak + copy; no maintenance lock, integrity_check, schema version, atomic rename/auto-rollback.                                          |
 | 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
-| 14  | `lastSeenAt` every request                       | **Верно / дыра**             | `getActorUser` writes every time (`session.ts`).                                                                                                          |
+| 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
 | 16  | Progress/comments bounds                         | **Частично**                 | A2 schemas: `episode≥1`, `seconds≥0` (soft). Hard clamps / more fields → B7. Impersonation on comments POST closed via A1.                                |
 | 17  | Production lint ~93 errors                       | **Идея / бэклог**            | Tech debt, not a security hole. Fix in waves; do not block hotfixes.                                                                                      |
@@ -129,7 +132,7 @@ Status legend:
 | Zod in `lib/validation`              | **Частично** — A2: helpers + high-traffic schemas; rooms / remaining APIs still backlog                  |
 | Unified error handler + request ID   | **Идея / бэклог**                                                                                        |
 | Jobs atomic claim / DLQ              | **Частично** — atomic claim (#9 / A7) done; DLQ still backlog                                            |
-| Admin audit log                      | **Частично** — `writeAdminAudit` on impersonate/mega/tickets/…; gaps on ban/role/restore                 |
+| Admin audit log                      | **Уже есть** — **B6 done (local):** + ban/unban, role, admin password reset, DB restore; also impersonate/mega/tickets/… |
 | Split user vs ops admin API          | **Идея / бэклог**                                                                                        |
 | Restore → CLI / systemd              | **Идея / бэклог** (keep HTTP admin-only + harden first)                                                  |
 | Unit / integration / Playwright + CI | **Верно / дыра**                                                                                         |

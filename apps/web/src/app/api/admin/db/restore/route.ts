@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { NextResponse } from "next/server";
+import { writeAdminAudit } from "@/lib/admin/audit";
 import { getCurrentUser } from "@/lib/auth/session";
 import { closeDb, getDbPath } from "@/lib/db";
 
@@ -69,6 +70,15 @@ export async function POST(req: Request) {
       const extra = `${dbPath}${suffix}`;
       if (fs.existsSync(extra)) fs.unlinkSync(extra);
     }
+
+    // After swap: record on the restored DB (pre-swap write would be discarded).
+    writeAdminAudit({
+      actorId: user.id,
+      actorUsername: user.username,
+      action: "db_restore",
+      target: path.basename(bakPath),
+      details: `bytes=${file.size}`,
+    });
 
     return NextResponse.json({
       ok: true,

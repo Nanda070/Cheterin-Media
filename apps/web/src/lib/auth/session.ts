@@ -10,6 +10,8 @@ import { sessions, users, type User } from "@/lib/db/schema";
 
 export const SESSION_COOKIE = "chetmedia_session";
 const SESSION_DAYS = 30;
+/** Touch `sessions.last_seen_at` at most this often (reduces SQLite write amp). */
+const LAST_SEEN_THROTTLE_MS = 10 * 60 * 1000;
 
 export type AuthUser = User & {
   isAdmin: boolean;
@@ -154,6 +156,7 @@ export const getActorUser = cache(async (): Promise<AuthUser | null> => {
         user: users,
         expiresAt: sessions.expiresAt,
         sessionId: sessions.id,
+        lastSeenAt: sessions.lastSeenAt,
       })
       .from(sessions)
       .innerJoin(users, eq(sessions.userId, users.id))
@@ -176,10 +179,14 @@ export const getActorUser = cache(async (): Promise<AuthUser | null> => {
       return null;
     }
 
-    db.update(sessions)
-      .set({ lastSeenAt: new Date() })
-      .where(eq(sessions.id, row.sessionId))
-      .run();
+    const now = Date.now();
+    const lastSeenMs = row.lastSeenAt?.getTime() ?? 0;
+    if (!lastSeenMs || now - lastSeenMs >= LAST_SEEN_THROTTLE_MS) {
+      db.update(sessions)
+        .set({ lastSeenAt: new Date(now) })
+        .where(eq(sessions.id, row.sessionId))
+        .run();
+    }
 
     return toAuthUser(row.user, row.sessionId);
   } catch {

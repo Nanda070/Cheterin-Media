@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-lastseen-admin-audit",
+    date: "2026-09-22",
+    title: "Сессии: throttle lastSeen + полный админ-аудит",
+    items: [
+      "lastSeenAt сессии пишется не чаще чем раз в 10 минут (меньше SQLite write amp)",
+      "writeAdminAudit: ban/unban, смена роли, admin password reset, db restore",
+      "Restore БД: запись аудита после swap файла (на восстановленной базе)",
+    ],
+  },
+  {
     id: "2026-09-22-login-totp-challenge",
     date: "2026-09-22",
     title: "Вход: лимиты и challenge для 2FA",

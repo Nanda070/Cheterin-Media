@@ -1,5 +1,6 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { writeAdminAudit } from "@/lib/admin/audit";
 import type { AdminStats, AdminUserRow, BanAuditRow } from "@/lib/admin/types";
 import { hashPassword, validatePassword } from "@/lib/auth/password";
 import { destroyAllSessions, getCurrentUser, isAdminUser } from "@/lib/auth/session";
@@ -226,6 +227,12 @@ export async function PATCH(req: Request) {
 
   if ("passwordHash" in updates) {
     destroyAllSessions(target.id);
+    writeAdminAudit({
+      actorId: admin.id,
+      actorUsername: admin.username,
+      action: "user_password_reset",
+      target: target.username,
+    });
   }
 
   let banAudit: BanAuditRow | undefined;
@@ -251,6 +258,22 @@ export async function PATCH(req: Request) {
       targetUsername: target.username,
       action,
       createdAt: now,
+    });
+    writeAdminAudit({
+      actorId: admin.id,
+      actorUsername: admin.username,
+      action: body.banned ? "user_ban" : "user_unban",
+      target: target.username,
+    });
+  }
+
+  if ("role" in updates && updates.role && updates.role !== target.role) {
+    writeAdminAudit({
+      actorId: admin.id,
+      actorUsername: admin.username,
+      action: "user_role_change",
+      target: target.username,
+      details: `${target.role}->${updates.role}`,
     });
   }
 
