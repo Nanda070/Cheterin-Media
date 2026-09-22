@@ -12,6 +12,7 @@
 - **2026-09-22 — A2 (local, not pushed):** `lib/validation/*` Zod каркас + `parseJsonBody` / `parseSearchParams`; wired progress / comments / lists / ratings. Invalid body → 400 `{ error, issues? }`. Rooms / further routes — iterate. Reality matrix #10 → частично.
 - **2026-09-22 — Episode notify detect (local, not pushed):** cron/jobs живы, но детект сравнивал `episodes_total` (план сезона) → курсоры навсегда на 12/13/24, **0** `new_episode` / delivery. Fix: listed ordinals + shiki match + heal (`lib/notifications/new-episodes.ts`).
 - **2026-09-22 — B5 + B6 (local, not pushed):** `getActorUser` throttles `lastSeenAt` to ≤1/10 min; `writeAdminAudit` on ban/unban, role change, admin password reset, DB restore. Reality matrix #14 + admin audit gaps → закрыты в коде.
+- **2026-09-22 — B8 + C2 (local, not pushed):** nginx security headers in `deploy/oracle/nginx/chetmedia.conf` (no strict CSP; HSTS via CF note); `robots.ts` + chunked `sitemap.ts` from catalog snapshot. Reality matrix SEO robots/sitemap + nginx headers → закрыты в коде (CSP/HSTS origin still deferred).
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
 
@@ -25,6 +26,8 @@
 | B4 | OTP preview no `failAttempt` | **DONE** (2026-09-22, local) |
 | B5 | `lastSeenAt` throttle (10 min) | **DONE** (2026-09-22, local) |
 | B6 | Audit gaps (ban/role/password/restore) | **DONE** (2026-09-22, local) |
+| B8 | nginx security headers | **DONE** (2026-09-22, local) |
+| C2 | SEO `robots.ts` + `sitemap.ts` | **DONE** (2026-09-22, local) |
 | A7 | Atomic job claim (`lib/jobs/queue.ts`) | **DONE** (2026-09-22) |
 | A3 | Login/TOTP challenge + rate limits | **DONE** (2026-09-22, local) |
 | A5 | Upload magic-bytes sniff (`lib/uploads/sniff.ts`) | **DONE** (2026-09-22, local) |
@@ -104,10 +107,10 @@ Status legend:
 
 | Item                                         | Status                                                                                                           |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| No `robots.ts` / `sitemap.ts`                | **Верно / дыра**                                                                                                 |
+| No `robots.ts` / `sitemap.ts`                | **Уже есть** — C2: `app/robots.ts` + chunked `app/sitemap.ts` from catalog snapshot (disallow admin/api/settings) |
 | OG / Twitter / JSON-LD                       | **Частично** — OG on anime/watch/threads; no `metadataBase`, Twitter cards, JSON-LD, explicit canonicals         |
 | Canonical / slug duplicates                  | **Частично** — alias/recover redirects; no `alternates.canonical` in metadata                                    |
-| nginx CSP / HSTS / XFO / …                   | **Верно / дыра** — `deploy/oracle/nginx/chetmedia.conf` lacking app security headers (HSTS often via Cloudflare) |
+| nginx CSP / HSTS / XFO / …                   | **Частично** — B8: XCTO/Referrer/XFO/Permissions-Policy in template; HSTS via CF; CSP deferred (players)         |
 | Quotas / monitoring `/api/proxy/*`           | **Частично** — nginx timeouts; no app quotas / traffic logs                                                      |
 | `client_max_body_size 200m`                  | **Частично** — intentional for restore; tighter restore-only limit = backlog                                     |
 | Health SQLite / SMTP / AniCLI / Discord / TG | **Частично** — `/status`, admin health; not full Discord/TG/integrity                                            |
@@ -402,10 +405,11 @@ Do **not** prioritize these now:
 
 
 
-### B8. nginx security headers (+ Cloudflare) *(бывш. W2.6)*
+### B8. nginx security headers (+ Cloudflare) *(бывш. W2.6)* — **DONE (local)**
 
 - **Goal:** `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`, `Permissions-Policy`; HSTS if not only CF. CSP carefully (players/embeds) — start report-only or without strict CSP.
 - **Files:** `deploy/oracle/nginx/chetmedia.conf`.
+- **Shipped:** XCTO / Referrer-Policy / XFO SAMEORIGIN / Permissions-Policy; HSTS noted as CF edge; no strict CSP. Repeat headers on `/_next/static/` (nginx `add_header` inheritance). Live SSL site still needs header merge (build-web skips overwrite of certbot config).
 - **Effort:** S–M  
 - **Deps:** none (ops/config).  
 - **Risk:** Strict CSP can break player.
@@ -441,9 +445,10 @@ Do **not** prioritize these now:
 
 
 
-### C2. SEO: `robots.ts` + `sitemap.ts` *(бывш. W3.1)*
+### C2. SEO: `robots.ts` + `sitemap.ts` *(бывш. W3.1)* — **DONE (local)**
 
 - **Goal:** Index anime/catalog/schedule; disallow admin/api/settings. Sitemap from catalog snapshot (chunk/limit).
+- **Shipped:** `apps/web/src/app/robots.ts`, `sitemap.ts` with `generateSitemaps` (10k/chunk) from `catalog_snapshot.json` + static home/catalog/schedule/….
 - **Effort:** M  
 - **Deps:** none.
 

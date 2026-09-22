@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-22-lastseen-admin-audit",
+  id: "2026-09-22-seo-nginx-headers",
   title: "Что нового · 22.09",
   publishedAt: "2026-09-22",
   items: [
-    "Сессии: lastSeen обновляется реже — меньше нагрузки на БД",
-    "Админ-аудит: бан, роли, сброс пароля и restore БД пишутся в журнал",
+    "Поисковикам открыты каталог и страницы аниме; админка и API закрыты в robots",
+    "Доп. защита заголовками nginx (без жёсткого CSP, чтобы плеер не ломался)",
   ],
 };
 

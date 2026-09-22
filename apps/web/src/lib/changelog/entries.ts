@@ -12,6 +12,16 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-22-seo-nginx-headers",
+    date: "2026-09-22",
+    title: "SEO + nginx security headers",
+    items: [
+      "robots.txt и sitemap: каталог / расписание / карточки аниме; admin, api и settings закрыты от индексации",
+      "nginx: X-Content-Type-Options, Referrer-Policy, X-Frame-Options, Permissions-Policy",
+      "HSTS остаётся на Cloudflare; строгий CSP пока не включали (плееры/embeds)",
+    ],
+  },
+  {
     id: "2026-09-22-lastseen-admin-audit",
     date: "2026-09-22",
     title: "Сессии: throttle lastSeen + полный админ-аудит",

@@ -132,6 +132,8 @@ AWS VM 16.16.78.165
 4. Post-login redirects строятся из `SITE_URL`, не из `req.url` (иначе за nginx получится `127.0.0.1:3000`).
 5. Cloudflare: Rocket Loader **Off** (ломает hls.js); cache bypass для `/api/`; WebSockets On.
 6. Middleware выставляет sticky guest cookie `chetmedia_ab` для A/B feature flags (если ещё нет).
+7. nginx security headers (шаблон `deploy/oracle/nginx/chetmedia.conf`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` (camera/mic/geo/payment/usb off). **HSTS** обычно на edge Cloudflare — в HTTP-only шаблоне не ставим; при TLS на nginx без CF HSTS — только в HTTPS `server`. **CSP** пока не включён (ломает iframe-плееры/embeds); позже Report-Only. `build-web.sh` не перезаписывает certbot SSL-конфиг этим HTTP-шаблоном — после certbot заголовки нужно продублировать в HTTPS-блок.
+8. SEO crawl: `apps/web/src/app/robots.ts` → `/robots.txt` (disallow `/admin`, `/api/`, `/settings`); `sitemap.ts` → `/sitemap.xml` (+ чанки `/sitemap/[id].xml` из `catalog_snapshot.json`, лимит 10k URL/чанк).
 
 Фоновые задачи: `chetmedia-jobs.timer` каждые ~10 минут дергает защищённый `/api/jobs/cron` с `Authorization: Bearer $CRON_SECRET`.
 
@@ -834,6 +836,9 @@ cd apps/web && npm run create-admin
 | `services/anicli/unified_catalog.py` | Kodik/unified crawl |
 | `deploy/oracle/README.md` | Prod kit guide (исторически OCI; live host — AWS) |
 | `deploy/oracle/build-web.sh` | Rebuild |
+| `deploy/oracle/nginx/chetmedia.conf` | nginx site template + security headers (B8) |
+| `apps/web/src/app/robots.ts` | `/robots.txt` (C2) |
+| `apps/web/src/app/sitemap.ts` | `/sitemap.xml` + chunked anime URLs from catalog snapshot (C2) |
 | `deploy/oracle/.env.production.example` | Env name template |
 | `.cursor/rules/production-access.mdc` | SSH / IP (секреты путей ключей — только там, не в публичном doc) |
 | `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
