@@ -1,86 +1,23 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { writeAdminAudit } from "@/lib/admin/audit";
+import {
+  copySidecars,
+  getMaxRestoreBytes,
+  probeSqliteFile,
+  removeSidecars,
+  RestoreFileTooLargeError,
+  restoreFromBackup,
+  streamFileToDisk,
+} from "@/lib/admin/db-restore";
 import { getCurrentUser } from "@/lib/auth/session";
 import { closeDb, getDb, getDbPath } from "@/lib/db";
 import { siteMaintenance } from "@/lib/db/schema";
 
 export const dynamic = "force-dynamic";
-
-/** Core tables every restore candidate must expose. */
-const REQUIRED_TABLES = [
-  "users",
-  "sessions",
-  "episode_progress",
-  "comments",
-  "user_lists",
-  "site_maintenance",
-  "admin_audit_log",
-] as const;
-
-type ProbeOk = { ok: true };
-type ProbeFail = { ok: false; error: string };
-type ProbeResult = ProbeOk | ProbeFail;
-
-function probeSqliteFile(dbFile: string): ProbeResult {
-  let probe: Database.Database | null = null;
-  try {
-    probe = new Database(dbFile, { readonly: true, fileMustExist: true });
-    const integrity = String(probe.pragma("integrity_check", { simple: true }));
-    if (integrity !== "ok") {
-      return { ok: false, error: "integrity_failed" };
-    }
-
-    const placeholders = REQUIRED_TABLES.map(() => "?").join(",");
-    const rows = probe
-      .prepare(
-        `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${placeholders})`,
-      )
-      .all(...REQUIRED_TABLES) as Array<{ name: string }>;
-    const found = new Set(rows.map((r) => r.name));
-    for (const name of REQUIRED_TABLES) {
-      if (!found.has(name)) {
-        return { ok: false, error: "schema_probe_failed" };
-      }
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, error: "not_sqlite_or_invalid" };
-  } finally {
-    try {
-      probe?.close();
-    } catch {
-      /* ignore */
-    }
-  }
-}
-
-function copySidecars(fromBase: string, toBase: string) {
-  for (const suffix of ["-wal", "-shm"] as const) {
-    const src = `${fromBase}${suffix}`;
-    if (fs.existsSync(src)) {
-      fs.copyFileSync(src, `${toBase}${suffix}`);
-    }
-  }
-}
-
-function removeSidecars(base: string) {
-  for (const suffix of ["-wal", "-shm"] as const) {
-    const p = `${base}${suffix}`;
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-  }
-}
-
-function restoreFromBackup(dbPath: string, bakPath: string) {
-  if (!fs.existsSync(bakPath)) return;
-  fs.copyFileSync(bakPath, dbPath);
-  removeSidecars(dbPath);
-  copySidecars(bakPath, dbPath);
-}
 
 /** Admin-only: restore SQLite from uploaded .db (requires maintenance + service restart). */
 export async function POST(req: Request) {
@@ -115,6 +52,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_file" }, { status: 400 });
   }
 
+  // App-level max size, checked against the declared size BEFORE reading a
+  // single byte of the body (memory/disk DoS guard).
+  const maxBytes = getMaxRestoreBytes();
+  if (file.size > maxBytes) {
+    return NextResponse.json({ error: "file_too_large" }, { status: 413 });
+  }
+
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chetmedia-restore-"));
   const uploadPath = path.join(tmpDir, "upload.db");
   const dbPath = getDbPath();
@@ -123,8 +67,10 @@ export async function POST(req: Request) {
   let swapped = false;
 
   try {
-    const buf = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(uploadPath, buf);
+    // Stream the upload to disk in chunks (never buffers the whole file in
+    // memory); the same limit is re-enforced as bytes actually arrive, as
+    // defense-in-depth beyond the upfront `file.size` check above.
+    await streamFileToDisk(file, uploadPath, maxBytes);
 
     const uploadProbe = probeSqliteFile(uploadPath);
     if (!uploadProbe.ok) {
@@ -192,14 +138,15 @@ export async function POST(req: Request) {
       details: `bytes=${file.size};integrity=ok;schema=ok`,
     });
 
+    // Note: intentionally not returning `backupPath` — it's a server-local
+    // filesystem path and must not be exposed to the client.
     return NextResponse.json({
       ok: true,
       message:
         "База восстановлена. Перезапустите chetmedia-web для применения.",
       restartRequired: true,
-      backupPath: bakPath,
     });
-  } catch {
+  } catch (err) {
     if (swapped && bakPath) {
       try {
         closeDb();
@@ -208,8 +155,13 @@ export async function POST(req: Request) {
         /* ignore */
       }
     }
+    if (!swapped && err instanceof RestoreFileTooLargeError) {
+      return NextResponse.json({ error: "file_too_large" }, { status: 413 });
+    }
     return NextResponse.json({ error: "restore_failed" }, { status: 500 });
   } finally {
+    // Cleanup on every exit path (success, early return, or throw): remove
+    // any staged `.incoming` file and the whole temp upload directory.
     try {
       if (fs.existsSync(incomingPath)) fs.unlinkSync(incomingPath);
     } catch {
