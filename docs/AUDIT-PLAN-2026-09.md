@@ -1,5 +1,11 @@
 # ChetMedia audit reality-check + implementation plan
 
+> ## ⏸ Пауза — ждать команды
+>
+> **Status (2026-09-23):** Phase D **P0 (D1–D6) DONE** in local commits (pushed to GitHub; **not** production-deployed unless separately asked).  
+> **D7–D15 и дальнейшая реализация Phase D — НЕ стартовать** до явной команды пользователя.  
+> Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
+
 **Date:** 2026-09-22  
 **Scope:** Security / infra holes still real on production shape (single-node SQLite on AWS Ubuntu), plus SEO / architecture / product backlog triage.  
 **Constraints:** Redis optional via `REDIS_URL` (not required to boot); no Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
@@ -35,10 +41,11 @@
 - **2026-09-23 — D5 (local, not pushed):** Cron job dedupe — `background_jobs.dedupe_key` + partial unique index on active `(type, dedupe_key)`; `enqueueJob` options `dedupeKey`/`dedupeScope` (`active` for 10m ticks, `any` for day-scoped daily jobs); cron `enqueueCronJobs` skips pending/running duplicates. Check: `npm run check:cron-dedupe`.
 - **2026-09-23 — D4 (local, not pushed):** Job leases / crash recovery — `background_jobs.lease_until` + `worker_id`; `claimPendingJob` takes a 10m lease; `reclaimExpiredJobs` before each `processJobQueue` tick (`running` expired → `pending`, exhausted attempts → `failed`); `completeJob`/`failJob` conditional on owning worker. Check: `npm run check:jobs` (33 invariants). Reality matrix jobs stuck / D4 → закрыт в коде.
 - **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
+- **2026-09-23 — Phase D P0 DONE + PAUSED:** D1–D6 закрыты в коде + checks; docs/changelog/whats-new обновлены. **Пауза — ждать команды** перед D7–D15. Push to GitHub OK; production deploy / Discord — только по отдельной команде.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: пауза после P0.**
 
-### Progress (local commits; no push until ship)
+### Progress (local commits; push OK; deploy only on explicit ask)
 
 | Id | Item | Status |
 | --- | --- | --- |
@@ -68,9 +75,10 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
-| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **IN PROGRESS** — D6 **DONE** local (2026-09-23); rest per siblings |
-| D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **BACKLOG** (2026-09-23, plan only) |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **BACKLOG** (2026-09-23, plan only) |
+| D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) — **PAUSED until next user command** |
+| D7–D8 | Phase D high residual (D7=`backend` P1; D8=`infra/CI` P2) | **PAUSED** — не стартовать без команды |
+| D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **PAUSED** — backlog; ждать команды |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** (P0 checks landed with D1–D6); rest paused |
 
 ---
 
@@ -617,6 +625,8 @@ Do **not** prioritize these now:
 
 ## H) Phase D — Post-ship hardening (после ship A–C)
 
+> **⏸ Пауза — ждать команды.** P0 (D1–D6) закрыт. Не начинать D7–D15 / Android TV без явного go-ahead.
+
 **Дата добавления:** 2026-09-23  
 **Статус:** план / backlog only — **не реализовывать** в этом коммите.  
 **Зачем:** после закрытия A–C остались security/ops дыры и техдолг, которые не блокировали первый ship, но должны идти отдельной волной hardening.
@@ -647,21 +657,21 @@ Do **not** prioritize these now:
 
 | Id | Audit | Layer | Impl | Item | Status |
 | --- | --- | --- | --- | --- | --- |
-| D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | **DONE** (2026-09-23, local) |
-| D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | **DONE** (2026-09-23, local) |
-| D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | **DONE** (2026-09-23, local) |
-| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | **DONE** (2026-09-23, local) |
-| D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | **DONE** (2026-09-23, local) |
-| D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23, local) |
-| D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ☐ backlog |
-| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ☐ backlog |
-| D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ☐ backlog |
-| D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ☐ backlog |
-| D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | ☐ backlog |
-| D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ☐ backlog |
-| D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ☐ backlog |
-| D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ☐ backlog |
-| D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | ☐ backlog |
+| D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | **DONE** (2026-09-23) |
+| D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | **DONE** (2026-09-23) |
+| D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | **DONE** (2026-09-23) |
+| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | **DONE** (2026-09-23) |
+| D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | **DONE** (2026-09-23) |
+| D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23) |
+| D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ⏸ **PAUSED** — ждать команды |
+| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ⏸ **PAUSED** — ждать команды |
+| D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ⏸ **PAUSED** — ждать команды |
+| D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ⏸ **PAUSED** — ждать команды |
+| D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | ⏸ **PAUSED** — ждать команды |
+| D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ⏸ **PAUSED** — ждать команды |
+| D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ⏸ **PAUSED** — ждать команды |
+| D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ⏸ **PAUSED** — ждать команды |
+| D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | ⏸ **PAUSED** — ждать команды |
 
 **Tests plan:** см. **Tests (Phase D)** — покрытие D1–D14 + D8 gate; D15 = lint. Status: ☐ backlog (plan only, 2026-09-23).
 

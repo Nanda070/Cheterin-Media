@@ -446,7 +446,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 - Matching overrides (`provider_overrides`, `episode_ordinal_maps`).
 - Tickets (support + DMCA), reply templates, audit log (incl. ban/unban, role, admin password reset, DB restore), impersonation (read-only «глазами юзера» + banner + audit).
-- DB backup/restore (backup: await online API → stream octet-stream; restore: maintenance on + integrity/schema probe + staging rename + `x-restore-confirm`, `writeAdminAudit(db_restore)` after file swap, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance splash** (`site_maintenance` via admin mega; client `MaintenanceGate` — exempt **`/status`**, **`/admin`**, auth/login/register/password-reset so ops can turn maintenance off; `/api/*` not wrapped by the gate), abuse score, slug watch counters.
+- DB backup/restore (backup: await online API → stream octet-stream; restore: maintenance on + integrity/schema probe + staging rename + `x-restore-confirm`, `writeAdminAudit(db_restore)` after file swap, then restart `chetmedia-web`), disk/heatmaps, resolve sandbox, catalog refresh diffs, title quarantine, provider SLA samples, **maintenance (D2):** `site_maintenance` via admin mega / SQLite; **server-side** mutating gate in Next 16 `src/proxy.ts` (`lib/maintenance/gate.ts` → `requireMaintenanceAllowed` for POST/PUT/PATCH/DELETE; allowlist `/status` `/admin` `/api/admin` auth `/api/health`); client `MaintenanceGate` is UI-only (exempt pages so ops can turn maintenance off). Check: `npx tsx scripts/check-maintenance-gate.ts`. Abuse score, slug watch counters.
 - Feature flags A/B: runtime keys **`threads`**, **`new_player_ui`** (`lib/features/flags.ts`); rollout 0–100 + sticky `chetmedia_ab` / userId bucket. Env `FEATURE_DISABLE_*` перекрывает DB. Shorts **не** в runtime flags (продукт отключён отдельно, см. §16).
 
 ### 10.10 Legal / cookies consent
@@ -624,6 +624,8 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 **Claim:** `processJobQueue` делает `UPDATE … SET status='running' WHERE id=? AND status='pending'` и пропускает job, если `changes=0` (два воркера не берут один job). Attempts инкрементируются в том же UPDATE (`attempts = attempts + 1`).
 
 **Lease / crash recovery (D4):** claim пишет `worker_id` (`w{pid}-{rand}`, per-process) и `lease_until = now + JOB_LEASE_MS` (10 мин) в `background_jobs`. `processJobQueue` **до** выборки pending вызывает `reclaimExpiredJobs()`: `running` с истёкшим lease → `pending` (`error='lease_expired'`, lease/worker очищены, `scheduled_at=now`, attempts сохраняются), а при `attempts >= MAX_ATTEMPTS` → `failed`. Строки из старых БД без `lease_until` реклеймятся по возрасту `started_at`. Завершение только conditional: `completeJob` / `failJob` требуют `status='running' AND worker_id = <свой>`, поэтому упавший воркер, чей job уже перезабрали, не может переписать результат (`lost` в ответе cron). Check: `npm run check:jobs` (`scripts/check-job-lease.ts`).
+
+**Cron dedupe (D5):** `background_jobs.dedupe_key` + partial unique index on active `(type, dedupe_key)`. `enqueueJob` принимает `dedupeKey` / `dedupeScope` (`active` — не дублировать pending/running; `any` — day-scoped daily jobs). `enqueueCronJobs` скипает дубликаты пока job ещё в очереди. Check: `npm run check:cron-dedupe`.
 
 **New-episode detect** (`lib/notifications/new-episodes.ts`):
 
@@ -874,6 +876,8 @@ cd apps/web && npm run create-admin
 | `docs/TEST-PLAN.md` | CI + smoke + e2e posture |
 | `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
+| `apps/web/src/lib/maintenance/gate.ts` | Server maintenance gate (D2); mutating API → 503 |
+| `apps/web/src/proxy.ts` | Next 16 request proxy (maintenance + AB cookie); replaces `middleware.ts` |
 | `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
 | `services/anicli/server.py` | Bridge |
 | `services/anicli/unified_catalog.py` | Kodik/unified crawl |

@@ -12,6 +12,27 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-23-phase-d-p0",
+    date: "2026-09-23",
+    title: "Phase D P0: hardening auth / ops / jobs",
+    items: [
+      "OAuth link только у реального актора — impersonation больше не может привязать Discord/Shikimori к чужому аккаунту (D1)",
+      "Maintenance режет mutating API на сервере (`proxy.ts`), не только UI-splash (D2)",
+      "Restore БД стримит upload с лимитом размера — без OOM на большом файле (D3)",
+      "Jobs: lease/crash recovery + dedupe cron, чтобы очередь не залипала и не плодила дубли (D4–D5)",
+      "OTP регистрации: лимит по IP/подсети + одинаковый ответ API (D6)",
+    ],
+  },
+  {
+    id: "2026-09-23-mobile-player",
+    date: "2026-09-23",
+    title: "Мобильный плеер: удобнее смотреть",
+    items: [
+      "Оверлей продолжения можно закрыть; chrome компактнее и не мешает, пока ролик на паузе",
+      "Шторка настроек выезжает снизу поверх tabbar; тап по кадру показывает/прячет chrome",
+    ],
+  },
+  {
     id: "2026-09-23-phase-d4-job-leases",
     date: "2026-09-23",
     title: "Jobs: lease / crash recovery",

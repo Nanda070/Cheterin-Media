@@ -6,7 +6,7 @@ export const AB_GUEST_COOKIE = "chetmedia_ab";
 /**
  * Stable subject id for A/B buckets: logged-in userId or guest cookie.
  * Never writes cookies here — Server Components cannot modify cookies
- * (Next throws and kills the whole page). Persistence is middleware's job.
+ * (Next throws and kills the whole page). Persistence is proxy's job (`src/proxy.ts`).
  */
 export async function getAbSubjectId(): Promise<string> {
   const user = await getCurrentUser();
@@ -16,6 +16,6 @@ export async function getAbSubjectId(): Promise<string> {
   const existing = cookieStore.get(AB_GUEST_COOKIE)?.value?.trim();
   if (existing) return existing;
 
-  // First hit before middleware Set-Cookie lands: ephemeral for this render only.
+  // First hit before proxy's Set-Cookie lands: ephemeral for this render only.
   return crypto.randomUUID();
 }

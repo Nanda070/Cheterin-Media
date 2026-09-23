@@ -1,5 +1,10 @@
 # ChetMedia — план: WebView/shell APK + Smart/Android TV
 
+> ## ⏸ Пауза — ждать команды
+>
+> **Status (2026-09-23):** план зафиксирован; **реализацию Phase 0–5 / Android TV shell НЕ стартовать** до явной команды пользователя.  
+> Phase **4c** (README зеркала) можно закрывать отдельно как docs-only без shell-кода.
+
 **Date:** 2026-09-23  
 **Scope:** Android / Google TV / Fire TV через **APK-оболочку** (Capacitor или custom WebView), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
 **Constraints:** не полный native rewrite; не продавать PWA как основной продукт; без секретов в репо; store/policy — осознанный риск.  
@@ -11,13 +16,13 @@
 
 | Phase | Item | Status |
 | --- | --- | --- |
-| 0 | Research / spike (WebView HLS, D-pad) | ☐ TODO |
-| 1 | Android phone/tablet APK shell | ☐ TODO |
-| 2 | Android TV leanback shell + launcher | ☐ TODO |
-| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ☐ TODO |
-| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ TODO |
-| 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | ☐ TODO |
-| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ TODO |
+| 0 | Research / spike (WebView HLS, D-pad) | ⏸ **PAUSED** — ждать команды |
+| 1 | Android phone/tablet APK shell | ⏸ **PAUSED** — ждать команды |
+| 2 | Android TV leanback shell + launcher | ⏸ **PAUSED** — ждать команды |
+| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ⏸ **PAUSED** — ждать команды |
+| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ⏸ **PAUSED** — ждать команды |
+| 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
+| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ⏸ **PAUSED** — ждать команды |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*
 
@@ -205,13 +210,17 @@ APK **не обязан** жить в Releases основного monorepo: ар
 
 ### Phase 4c — Актуализация и улучшение README зеркала `chetmedia.com`
 
-**Effort:** S · **Depends on:** dual-repo layout (уже зафиксирован); можно делать **до** Phase 4 CI — README зеркала самодостаточен для visitors / sideload.
+**Effort:** S · **Depends on:** dual-repo layout (уже зафиксирован); можно делать **до** Phase 4 CI — README зеркала самодостаточен для visitors / sideload. **Разрешено во время общей паузы** (docs-only, без shell-кода).
 
 **Repo:** публичный [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (APK Releases + project info). Main [`Nanda070/Cheterin-Media`](https://github.com/Nanda070/Cheterin-Media) остаётся **private** — исходники туда; в зеркало **не** зеркалим monorepo code.
 
-**План only в этом репо:** правки README делаются в **другом** репозитории (`chetmedia.com`); здесь только чеклист и прогресс.
+**План only в этом репо:** правки README делаются в **другом** репозитории (`chetmedia.com`); здесь только чеклист и прогресс. Если `gh` нет доступа — черновик в `docs/chetmedia-com-README-DRAFT.md`, Phase 4c остаётся ☐.
 
-- [ ] **Обновить README** на `Nanda070/chetmedia.com` (актуализация + ясная структура для end users и sideload).
+- [x] **Обновить README** на `Nanda070/chetmedia.com` (актуализация + ясная структура для end users и sideload). *(2026-09-23 via `gh` API)*
+- [x] Сохранить существующий product blurb (каталог / плеер / кабинет / Watch Party) — не сносить в «пустой APK-only» landing.
+- [x] Добавить блок **Releases / APK** (placeholder OK, пока нет билда): ссылка на [Releases](https://github.com/Nanda070/chetmedia.com/releases), «APK скоро / sideload через Latest».
+- [x] Явно: **исходники private** (`Cheterin-Media`); это репо = публичные APK + project info.
+- [x] Ссылка на сайт [https://chetmedia.com](https://chetmedia.com) + Discord community.
 
 **README должен покрывать:**
 
@@ -219,7 +228,7 @@ APK **не обязан** жить в Releases основного monorepo: ар
 | --- | --- |
 | Что такое ChetMedia | Кратко: аниме-каталог / стриминг Cheterin Group |
 | Сайт | Ссылка на [https://chetmedia.com](https://chetmedia.com) |
-| Как получить APK | GitHub **Releases** этого репо (`releases/download` / Latest) |
+| Как получить APK | GitHub **Releases** этого репо (`releases/download` / Latest); placeholder, если артефакта ещё нет |
 | Auto-update | Заметка: shell умеет (или будет уметь) проверять версию → скачать → установить; ручной путь через Releases тоже ок |
 | Android TV / sideload | Установка на телефон / TV; unknown sources / «установка из этого источника»; ADB при необходимости |
 | Disclaimers | Sideload / store policy; не класть секреты; честные ограничения WebView/shell |
@@ -361,7 +370,7 @@ User confirms system install dialog → new version
 
 - [ ] CI mirror-publish APK + notes → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
 - [ ] Публичный канал APK: **Releases зеркала** (first-class); опц. downloads/CDN / auth API.
-- [ ] README зеркала актуален (Phase **4c**): продукт, сайт, Releases, auto-update, TV/sideload, disclaimers, private source.
+- [x] README зеркала актуален (Phase **4c**): продукт, сайт, Releases, auto-update, TV/sideload, disclaimers, private source. *(2026-09-23)*
 - [ ] Update source (`versionCode` / semver / `apkUrl` / notes) — Releases API и/или site manifest.
 - [ ] Shell: check → prompt → download → PackageInstaller.
 - [ ] Документация sideload + TV «unknown sources»; Play flavor без GitHub updater.
@@ -413,7 +422,7 @@ User confirms system install dialog → new version
 | **2** | TV launcher + D-pad до плеера; gaps записаны |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
 | **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
-| **4c** | README зеркала `chetmedia.com` актуален: сайт, Releases APK, TV/sideload, auto-update note, disclaimers, private source |
+| **4c** | README зеркала `chetmedia.com` актуален: сайт, Releases APK, TV/sideload, auto-update note, disclaimers, private source — **DONE** 2026-09-23 |
 | **5** | Sideload канал (public Releases `chetmedia.com`, опц. сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
 
 Общий «продукт готов к мягкому запуску TV»: Phase **2 + 3** DoD зелёные, Phase **5** хотя бы sideload + понятный update path (Releases download и/или сайт и/или updater).
@@ -430,7 +439,7 @@ User confirms system install dialog → new version
 - [ ] **P3** TV UI mode на сайте (`/tv` | `?tv=1` | subdomain)
 - [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
 - [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)
-- [ ] **P4c** Refresh & improve README on public mirror `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers, private source in main, contribute/issues)
+- [x] **P4c** Refresh & improve README on public mirror `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers, private source in main, contribute/issues) — **DONE** 2026-09-23
 - [ ] **P5** Sideload distribution (+ опционально Play / Amazon)
 - [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller
 
