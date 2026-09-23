@@ -27,6 +27,7 @@
 - **2026-09-22 — C9 side-by-side + source trust (local, not pushed):** A|B compare under watch player (shared timecode, optional dual HLS panes); `GET /api/watch/source-trust` + resolve→`provider_sla_samples`; trust badges in player menu / «Ещё». Passkeys still other agent.
 - **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
 - **2026-09-23 — Phase D backlog (plan only):** Post-ship security/ops hardening — 8 high + 7 medium (OAuth impersonation link, server maintenance gate, restore streaming, job leases, cron dedupe, OTP IP limits, account-delete media, real CI gate; HLS DNS/TOCTOU + playlist rewriter, API key header-only, Redis-required rate limit, live health probes, versioned migrations, lint debt in watch-player). Раздел **H) Phase D**. Код не трогали.
+- **2026-09-23 — Phase D tags (plan only):** Layer (`backend` / `frontend` / `infra/CI` / `mixed`) + impl priority P0/P1/P2 на каждом D1–D15; summary tables в начале раздела H. Честно: D1–D14 mostly backend; D8 = CI; D15 = frontend. Код не трогали.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
 
@@ -60,8 +61,8 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
-| D1–D8 | Phase D high (OAuth/maint/restore/jobs/cron/OTP/delete/CI) | **BACKLOG** (2026-09-23, plan only) |
-| D9–D15 | Phase D medium (HLS/API key/Redis/health/migrations/lint) | **BACKLOG** (2026-09-23, plan only) |
+| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **BACKLOG** (2026-09-23, plan only) |
+| D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **BACKLOG** (2026-09-23, plan only) |
 
 ---
 
@@ -79,7 +80,7 @@
 | **E)** Phase C — Остальные волны       | SEO, ops, product, social / differentiators                    |
 | **F)** Граф зависимостей + календарь   | X → A/C, рекомендуемый порядок 2–4 недели                      |
 | **G)** Summary verdict                 | Краткий итог                                                   |
-| **H)** Phase D — Post-ship hardening   | Security/ops backlog после A–C (8 high + 7 medium + «Уже хорошо») |
+| **H)** Phase D — Post-ship hardening   | Security/ops backlog после A–C; layer + P0/P1/P2 tags; «Уже хорошо» |
 
 
 ---
@@ -612,34 +613,57 @@ Do **not** prioritize these now:
 **Статус:** план / backlog only — **не реализовывать** в этом коммите.  
 **Зачем:** после закрытия A–C остались security/ops дыры и техдолг, которые не блокировали первый ship, но должны идти отдельной волной hardening.
 
+**Слой (layer):** `backend` = сервер/API/jobs/DB; `frontend` = UI/React tech debt; `infra/CI` = GitHub Actions / pipeline; `mixed` = и сервер, и клиент (критичное — обычно сервер).  
+**Важность для реализации (не путать с High/Medium severity аудита):** `P0 критично` → `P1 важно` → `P2 можно позже`.
+
+### Summary — слой и приоритет реализации
+
+Честно: **D1–D7, D9–D14 — backend/server**; **D8 — infra/CI**; **D15 — frontend + tech debt**. D2 затрагивает client gate, но **must-fix — server-side**.
+
+| Слой | Items |
+| --- | --- |
+| **Backend-only** | D1, D3, D4, D5, D6, D7, D9, D10, D11, D12, D13, D14 |
+| **Mixed** (критичное = backend) | D2 (maintenance: API/middleware must; client UI secondary) |
+| **Infra / CI** | D8 |
+| **Frontend** | D15 |
+
+| Важность | Items | Зачем сейчас |
+| --- | --- | --- |
+| **P0 критично** | D1, D2, D3, D4, D5, D6 | Auth/impersonation, maintenance bypass, restore DoS, job stuck/dupe, OTP SMTP burn |
+| **P1 важно** | D7, D9, D10, D11, D12, D14 | GDPR media, HLS deepen, API key logs, Redis RL prod, versioned migrations |
+| **P2 можно позже** | D8, D13, D15 | CI gate, health probes, lint debt |
+
+**Порядок реализации (подсказка):** P0 backend → P1 backend → P2 infra/frontend.
+
 ### Progress (Phase D)
 
-| Id | Prio | Item | Status |
-| --- | --- | --- | --- |
-| D1 | **High** | OAuth vs read-only impersonation | ☐ backlog |
-| D2 | **High** | Maintenance server-side gate | ☐ backlog |
-| D3 | **High** | DB restore stream + size limit | ☐ backlog |
-| D4 | **High** | Job lease / crash recovery | ☐ backlog |
-| D5 | **High** | Cron job dedupe | ☐ backlog |
-| D6 | **High** | OTP send IP / subnet limits | ☐ backlog |
-| D7 | **High** | Account delete media cleanup | ☐ backlog |
-| D8 | **High** | CI real quality gate | ☐ backlog |
-| D9 | Medium | HLS DNS TOCTOU | ☐ backlog |
-| D10 | Medium | HLS full playlist URI rewriter | ☐ backlog |
-| D11 | Medium | API key header-only (`X-Api-Key`) | ☐ backlog |
-| D12 | Medium | Redis-required rate limit (prod) | ☐ backlog |
-| D13 | Medium | Health liveness probes (TG/Discord) | ☐ backlog |
-| D14 | Medium | Versioned migrations | ☐ backlog |
-| D15 | Medium | Lint debt watch-player / stamp / banner | ☐ backlog |
+| Id | Audit | Layer | Impl | Item | Status |
+| --- | --- | --- | --- | --- | --- |
+| D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | ☐ backlog |
+| D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | ☐ backlog |
+| D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | ☐ backlog |
+| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | ☐ backlog |
+| D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | ☐ backlog |
+| D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | ☐ backlog |
+| D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ☐ backlog |
+| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ☐ backlog |
+| D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ☐ backlog |
+| D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ☐ backlog |
+| D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | ☐ backlog |
+| D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ☐ backlog |
+| D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ☐ backlog |
+| D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ☐ backlog |
+| D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | ☐ backlog |
 
-**Effort hint:** High D1–D8 ≈ 1–2 недели точечно; Medium D9–D15 ≈ ещё 1–2 недели (D10/D14 — L).
+**Effort hint:** P0 ≈ 1–2 недели точечно; P1 ≈ ещё 1–2 недели (D10/D14 — L); P2 — параллельно / после.
 
 ---
 
-### High priority
+### High priority (audit severity)
 
-#### D1. OAuth нарушает read-only impersonation — **High** — ☐
+#### D1. OAuth нарушает read-only impersonation — **High** — `backend` — **P0 критично** — ☐
 
+- **Слой / важность:** backend · P0 must (impersonation → чужой OAuth link)
 - **Проблема:** Discord/Shikimori callbacks берут `getCurrentUser()` и могут привязать OAuth к impersonated target.
 - **Файлы:** `apps/web/src/app/api/auth/discord/callback/route.ts` (~68–77); `apps/web/src/app/api/auth/shikimori/callback/route.ts` (~17–42); `lib/auth/oauth-state.ts` (расширить).
 - **Fix:**
@@ -649,8 +673,9 @@ Do **not** prioritize these now:
   - `state` связывать с cookie **и** actor/session ID.
 - **Effort:** M
 
-#### D2. Maintenance только на клиенте — **High** — ☐
+#### D2. Maintenance только на клиенте — **High** — `mixed` — **P0 критично** — ☐
 
+- **Слой / важность:** mixed (must = backend API/middleware; client gate остаётся UI) · P0 must
 - **Проблема:** gate в React; middleware/API не режут mutating вызовы во время техработ.
 - **Файлы:** `apps/web/src/components/maintenance-gate.tsx` (~25–57); `apps/web/src/middleware.ts` (~7–25); mutating API routes / shared guard.
 - **Fix:**
@@ -660,8 +685,9 @@ Do **not** prioritize these now:
   - client gate оставить только как UI.
 - **Effort:** M
 
-#### D3. DB restore читает весь upload в память — **High** — ☐
+#### D3. DB restore читает весь upload в память — **High** — `backend` — **P0 критично** — ☐
 
+- **Слой / важность:** backend · P0 must (admin DoS / OOM)
 - **Проблема:** `file.arrayBuffer()` без app-level лимита → memory/disk DoS при direct access / другом proxy.
 - **Файлы:** `apps/web/src/app/api/admin/db/restore/route.ts` (~123–126); см. также C1 (часть harden уже есть).
 - **Fix:**
@@ -672,8 +698,9 @@ Do **not** prioritize these now:
   - **не** отдавать наружу `backupPath`.
 - **Effort:** M
 
-#### D4. Jobs зависают после crash процесса — **High** — ☐
+#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — ☐
 
+- **Слой / важность:** backend · P0 must (очередь мёртвая после crash)
 - **Проблема:** job в `running` не возвращается в очередь после падения воркера.
 - **Файлы:** `apps/web/src/lib/jobs/queue.ts` (~228–285); cron/worker entry.
 - **Fix:**
@@ -684,8 +711,9 @@ Do **not** prioritize these now:
   - complete только через conditional update.
 - **Effort:** M (поверх A7 atomic claim)
 
-#### D5. Cron дублирует jobs каждые 10 минут — **High** — ☐
+#### D5. Cron дублирует jobs каждые 10 минут — **High** — `backend` — **P0 критично** — ☐
 
+- **Слой / важность:** backend · P0 must (дубли notify / load)
 - **Проблема:** каждый tick enqueues `notify_new_episodes` / `sample_room_online` даже если предыдущая ещё pending/running.
 - **Файлы:** `apps/web/src/app/api/jobs/cron/route.ts` (~17–33); `lib/jobs/queue.ts`.
 - **Fix:**
@@ -695,8 +723,9 @@ Do **not** prioritize these now:
   - отдельно лимит daily jobs.
 - **Effort:** S–M
 
-#### D6. OTP send не ограничен по IP — **High** — ☐
+#### D6. OTP send не ограничен по IP — **High** — `backend` — **P0 критично** — ☐
 
+- **Слой / важность:** backend · P0 must (SMTP burn / abuse)
 - **Проблема:** лимит в основном по email → можно размазать по адресам и жечь SMTP.
 - **Файлы:** `apps/web/src/app/api/auth/otp/send/route.ts` (~6–46); `lib/rate-limit*`.
 - **Fix:**
@@ -706,8 +735,9 @@ Do **not** prioritize these now:
   - одинаковый ответ для existing/missing email.
 - **Effort:** S–M
 
-#### D7. Удаление аккаунта оставляет изображения — **High** — ☐
+#### D7. Удаление аккаунта оставляет изображения — **High** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (GDPR / персональные данные на диске)
 - **Проблема:** удаляются users/sessions, но не avatar/banner/thread files (GDPR/персональные данные).
 - **Файлы:** `apps/web/src/app/api/account/delete/route.ts` (~27–35); `data/uploads/avatars|banners|threads`.
 - **Fix:**
@@ -718,8 +748,9 @@ Do **not** prioritize these now:
   - periodic orphan sweep.
 - **Effort:** M
 
-#### D8. CI не настоящий quality gate — **High** — ☐
+#### D8. CI не настоящий quality gate — **High** — `infra/CI` — **P2 можно позже** — ☐
 
+- **Слой / важность:** infra/CI · P2 later (качество процесса, не live hole на сервисе)
 - **Проблема:** lint/playwright `continue-on-error`; e2e skippable; нет audit/migration check.
 - **Файлы:** `.github/workflows/ci.yml` (~32–70); Playwright setup.
 - **Fix:**
@@ -733,52 +764,59 @@ Do **not** prioritize these now:
 
 ---
 
-### Medium priority
+### Medium priority (audit severity)
 
-#### D9. HLS DNS TOCTOU — **Medium** — ☐
+#### D9. HLS DNS TOCTOU — **Medium** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (proxy SSRF / rebinding)
 - **Проблема:** DNS проверяется отдельно, затем `fetch()` может резолвить hostname заново → DNS rebinding.
 - **Файлы:** `apps/web/src/lib/watch/hls-policy.ts` (~136–158); proxy route.
 - **Fix:** resolve once; connect к verified IP с корректным `Host`; validate redirects; manual redirects (off auto).
 - **Effort:** M
 
-#### D10. HLS playlist не переписывает URI в тегах — **Medium** — ☐
+#### D10. HLS playlist не переписывает URI в тегах — **Medium** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (обход proxy / битые ключи)
 - **Проблема:** `EXT-X-KEY` / `MAP` / `MEDIA` / `I-FRAME-STREAM-INF` могут остаться upstream → обход proxy / битые ключи.
 - **Файлы:** `apps/web/src/app/api/proxy/hls/route.ts` (~27–75).
 - **Fix:** полноценный HLS parser/rewriter для всех URI-bearing attributes.
 - **Effort:** L
 
-#### D11. API key в URL (`?key=`) — **Medium** — ☐
+#### D11. API key в URL (`?key=`) — **Medium** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (keys в logs / Referer)
 - **Проблема:** query key попадает в history / access logs / Referer.
 - **Файлы:** `apps/web/src/app/api/public/route.ts` (~45–56) — `x-api-key` || `?key=`.
 - **Fix:** только `X-Api-Key`; убрать query fallback; revoke/rotate при миграции.
 - **Effort:** S
 
-#### D12. Rate limiter не fully distributed — **Medium** — ☐
+#### D12. Rate limiter не fully distributed — **Medium** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (prod multi-process / auth+HLS+OTP)
 - **Проблема:** без Redis — process-local fallback → обход лимитов при нескольких процессах.
 - **Файлы:** `apps/web/src/lib/rate-limit.ts` (~1–52) / Redis backend.
 - **Fix:** Redis **required** в prod для auth/HLS/OTP; memory только в development; health `rateLimitBackend`; осторожный XFF.
 - **Effort:** M (поверх RL)
 
-#### D13. Health: token presence ≠ liveness — **Medium** — ☐
+#### D13. Health: token presence ≠ liveness — **Medium** — `backend` — **P2 можно позже** — ☐
 
+- **Слой / важность:** backend · P2 later (наблюдаемость; не дыра auth)
 - **Проблема:** Discord/TG показывают «configured», но не валидность токена / API / webhook.
 - **Файлы:** health extensions (B9) — admin health / status.
 - **Fix:** Telegram `getMe` + Discord REST probes; timeout + cache; без секретов на public.
 - **Effort:** S–M
 
-#### D14. Auto-migrations — operational risk — **Medium** — ☐
+#### D14. Auto-migrations — operational risk — **Medium** — `backend` — **P1 важно** — ☐
 
+- **Слой / важность:** backend · P1 soon (ops safety / rollback)
 - **Проблема:** схема auto-create/extend при старте без versioned plan / rollback.
 - **Файлы:** DB bootstrap `index.ts` (~45–75); schema helpers.
 - **Fix:** versioned migrations + migration table; pre-deploy backup; CI check; `db:migrate`; no surprise schema на старте worker.
 - **Effort:** L
 
-#### D15. Lint — реальный техдолг (не soft) — **Medium** — ☐
+#### D15. Lint — реальный техдолг (не soft) — **Medium** — `frontend` — **P2 можно позже** — ☐
 
+- **Слой / важность:** frontend · P2 later (React tech debt; связка с D8 CI gate)
 - **Проблема:** refs во время render, sync setState в effects, stale closures — особенно `watch-player`.
 - **Файлы:** `watch-player.tsx` (~1636–1639); `watch-stamp.tsx` (~188–190); `whats-new-banner.tsx` (~40–43).
 - **Fix:** закрыть как обычный tech debt (не `continue-on-error`); приоритет player (pause / fullscreen / sources / progress / controls).
