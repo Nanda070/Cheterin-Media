@@ -1,7 +1,7 @@
 # ChetMedia — план: WebView/shell APK + Smart/Android TV
 
 **Date:** 2026-09-23  
-**Scope:** Android / Google TV / Fire TV через **APK-оболочку** (Capacitor или custom WebView), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через Releases зеркала `chetmedia.com` + site/CDN.  
+**Scope:** Android / Google TV / Fire TV через **APK-оболочку** (Capacitor или custom WebView), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
 **Constraints:** не полный native rewrite; не продавать PWA как основной продукт; без секретов в репо; store/policy — осознанный риск.  
 **This document:** research + plan only. Реализация кода — отдельными задачами после spike; **no push/deploy** из этого документа.
 
@@ -31,8 +31,8 @@
 | **3)** Платформы | Android TV / Google TV / Fire TV; Tizen/webOS = phase 2 |
 | **4)** Фазы 0–5 | Чекбоксы, effort, зависимости, DoD |
 | **5)** Автоматизация | Скрипты, CI, mirror Releases, env, артефакты |
-| **5a)** Auto-update | Private repos → публичная раздача APK; version check flow |
-| **6)** Риски | Players, HLS, focus, stores, keyboard, private GitHub |
+| **5a)** Auto-update | Public mirror Releases (+ опц. site/CDN); version check flow |
+| **6)** Риски | Players, HLS, focus, stores, keyboard, dual-repo / Releases |
 | **7)** Оценки сроков | Диапазоны |
 | **8)** Критерии готовности | Сводка DoD |
 | **9)** Progress | Трекинг (дубль таблицы выше) |
@@ -47,7 +47,7 @@
 - На TV — **leanback-совместимый** launcher + комфортный просмотр с пульта (D-pad), без переписывания всего продукта на Kotlin/Compose.
 - При необходимости — **упрощённый TV UI** на стороне сайта (отдельный маршрут / флаг / subdomain), заточенный под 10-foot UI и фокус.
 - Заложить **повторяемую сборку** (локально + CI) и путь к sideload / store.
-- Заложить **auto-update**: CI публикует APK в GitHub Releases зеркала `chetmedia.com`, клиент умеет проверить версию → скачать → установить (sideload / PackageInstaller).
+- Заложить **auto-update**: CI публикует APK в **публичные** GitHub Releases зеркала `chetmedia.com`; клиент умеет проверить версию → скачать (Releases и/или опц. site/CDN) → установить (sideload / PackageInstaller).
 
 ### Non-goals (сейчас)
 
@@ -180,14 +180,14 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** M · **Depends on:** Phase 1 (есть android project); доступ к secrets для зеркала Releases.
 
-**Репозитории (оба private):**
+**Репозитории (dual-repo):**
 
-| Роль | Repo |
-| --- | --- |
-| Код (monorepo, CI build) | `https://github.com/Nanda070/Cheterin-Media` |
-| APK + project info (Releases mirror) | `https://github.com/Nanda070/chetmedia.com` |
+| Роль | Repo | Visibility |
+| --- | --- | --- |
+| Код (monorepo, CI build) | `https://github.com/Nanda070/Cheterin-Media` | **private / closed** |
+| APK + project info (Releases mirror) | `https://github.com/Nanda070/chetmedia.com` | **public / open** |
 
-APK **не обязан** жить в Releases основного monorepo: артефакты и release notes дублируются / публикуются в `Nanda070/chetmedia.com`.
+APK **не обязан** жить в Releases основного monorepo: артефакты и release notes дублируются / публикуются в **публичном** `Nanda070/chetmedia.com`. Unauthenticated `releases/download` с зеркала **работает** для end users.
 
 - [ ] Скрипты: `npm run tv:build` (или `pnpm`/`workspace`) → gradle assemble.
 - [ ] GitHub Actions **в main repo**: Ubuntu + JDK + Android SDK; matrix debug (обязательно) / release (когда ключи).
@@ -196,7 +196,7 @@ APK **не обязан** жить в Releases основного monorepo: ар
 - [ ] Signing: **placeholders** only в CI secrets docs — ключи не в git.
 - [ ] **Mirror-publish:** после успешного release-билда — создать/обновить GitHub Release в `Nanda070/chetmedia.com` (тот же tag / semver), залить APK + release notes.
 - [ ] Secret `CHETMEDIA_RELEASES_PAT` (или аналог): fine-scoped PAT / GitHub App token с `contents:write` **только** на зеркало `chetmedia.com` — описать в README/ops, **никогда не коммитить значение**.
-- [ ] (Опционально) дублировать APK на сайт: `chetmedia.com/downloads/…` или CDN — см. §5a (нужно для unauthenticated end-user download при private GitHub).
+- [ ] (Опционально / recommended UX) дублировать APK на сайт: `chetmedia.com/downloads/…` или CDN — см. §5a; **не** обязателен, т.к. public Releases уже дают unauthenticated download.
 
 **DoD Phase 4:** PR/main собирает debug APK артефакт; release pipeline умеет опубликовать signed APK + notes в Releases `chetmedia.com`; README описывает secrets **без значений**.
 
@@ -207,9 +207,9 @@ APK **не обязан** жить в Releases основного monorepo: ар
 **Effort:** M–L (+ календарь store review) · **Depends on:** Phase 2–3 usable; Phase 4 signing + mirror-publish path.
 
 - [ ] Sideload: подписанный release APK + короткая инструкция (скачать → установить unknown sources / ADB).
-- [ ] **Канал раздачи для end users** при private GitHub: сайт CDN / `chetmedia.com/downloads` **или** публичный update-manifest endpoint (не полагаться на «голый» `github.com/.../releases/download` без auth).
+- [ ] **Канал раздачи для end users (first-class):** публичные GitHub Releases `Nanda070/chetmedia.com` (`releases/download` без auth). Опционально: сайт CDN / `chetmedia.com/downloads` и/или update-manifest на сайте — nicer UX, branding, меньше зависимость от GitHub CDN.
 - [ ] **In-app / shell updater** (один из вариантов §5a):
-  - [ ] Version check: сравнить локальный `versionCode` / semver с latest из API/manifest.
+  - [ ] Version check: сравнить локальный `versionCode` / semver с latest из API/manifest / GitHub Releases API (public).
   - [ ] Prompt: «Доступно обновление X → Y» + краткие notes.
   - [ ] Download APK (HTTPS) → сохранить во внутреннее/cache storage.
   - [ ] Install: Android PackageInstaller / `ACTION_VIEW` + `REQUEST_INSTALL_PACKAGES` (Magisk-less sideload; TV: разрешить unknown sources / install from this source).
@@ -217,7 +217,7 @@ APK **не обязан** жить в Releases основного monorepo: ар
 - [ ] Amazon Appstore / Fire TV (опционально).
 - [ ] Versioning policy: semver сайта ≠ `versionCode`; bump checklist; tag Releases зеркала = shell version.
 
-**DoD Phase 5:** есть публичный sideload канал **или** store listing в review/live; пользователи (или хотя бы sideload-тестеры) получают **понятный update path** (ручной download с сайта и/или in-app prompt → install).
+**DoD Phase 5:** есть публичный sideload канал (минимум: Releases `chetmedia.com`) **или** store listing в review/live; пользователи (или хотя бы sideload-тестеры) получают **понятный update path** (ручной download с Releases/сайта и/или in-app prompt → install).
 
 ---
 
@@ -227,10 +227,10 @@ APK **не обязан** жить в Releases основного monorepo: ар
 
 | Repo | Visibility | Что хранит |
 | --- | --- | --- |
-| `Nanda070/Cheterin-Media` | **private** | Исходники monorepo, GitHub Actions build APK |
-| `Nanda070/chetmedia.com` | **private** | GitHub Releases: APK assets + release notes + краткая project info |
+| `Nanda070/Cheterin-Media` | **private / closed** | Исходники monorepo, GitHub Actions build APK |
+| `Nanda070/chetmedia.com` | **public / open** | GitHub Releases: APK assets + release notes + краткая project info |
 
-**Правило:** end-user / in-app download **не** должен зависеть от unauthenticated GitHub asset URL — оба репо private, «голый» download с `github.com` для случайных пользователей **не работает**. Для публичной раздачи — зеркало на сайт/CDN или мелкий публичный endpoint (см. §5a).
+**Правило:** end-user / in-app download **может** идти напрямую с unauthenticated GitHub Releases URL зеркала `chetmedia.com` — репо **public**, «голый» `releases/download` для случайных пользователей **работает**. Site/CDN / свой `update.json` — **опционально / recommended** для nicer UX (branding, контроль CDN, меньше зависимость от github.com), но **не** единственный путь.
 
 ### Локально
 
@@ -274,10 +274,10 @@ Debug job на PR/main — отдельно (только artifact upload, бе�
 ### Mirror-publish (Phase 4)
 
 1. Tag / bump `versionCode` + `versionName` в shell.
-2. CI в **main** собирает signed APK.
-3. CI создаёт Release в **`chetmedia.com`** с тем же tag; кладёт APK + notes.
-4. (Рекомендуется для end users) копирует APK на `https://chetmedia.com/downloads/…` или отдаёт через публичный API/static JSON.
-5. Updater / сайт читает **зеркало или site endpoint**, не private GitHub API без токена.
+2. CI в **main** (private) собирает signed APK.
+3. CI создаёт Release в **публичном** `chetmedia.com` с тем же tag; кладёт APK + notes.
+4. (Опционально / recommended UX) копирует APK на `https://chetmedia.com/downloads/…` или отдаёт через публичный API/static JSON.
+5. Updater читает **latest Release зеркала** (GitHub Releases API / asset URL) и/или site endpoint — без токена у end user.
 
 ### Версионирование
 
@@ -287,19 +287,19 @@ Debug job на PR/main — отдельно (только artifact upload, бе�
 
 ---
 
-## 5a) Auto-update (private repos → раздача)
+## 5a) Auto-update (public mirror Releases → клиент)
 
-Оба репозитория **private**. План обязан закрыть вопрос: *откуда клиент скачивает APK без учётки GitHub у конечного пользователя?*
+Main monorepo **private**; зеркало `chetmedia.com` **public**. Unauthenticated download APK с GitHub Releases зеркала — **viable first-class path** для end users. Site/CDN остаётся optional/recommended для nicer UX, не «единственный обход private GitHub».
 
 ### Стратегии (выбрать primary на Phase 5 spike)
 
 | Вариант | Как | Кому подходит | Минусы |
 | --- | --- | --- | --- |
-| **A. Site/CDN mirror** (рекомендуемый для публичного sideload) | CI кладёт APK в `chetmedia.com/downloads/…` (или CDN); публичный `GET /api/android/update` или static `update.json` с `versionCode`, `versionName`, `apkUrl`, `sha256`, notes | Все sideload-пользователи | Нужен ops path на прод (nginx/static + HTTPS) |
-| **B. GitHub Releases API + токен в приложении** | Shell хранит fine-scoped token / читает через backend proxy; качает asset с private Release | Только **внутренние / доверенные** тестеры | Токен в APK = утечка; не для широкой публики |
+| **A. Public GitHub Releases** (first-class) | CI публикует APK в `Nanda070/chetmedia.com` Releases; shell / инструкция качает `…/releases/download/…` или latest via public Releases API; опц. `update.json` на сайте только как convenience wrapper | Все sideload-пользователи | Зависимость от github.com CDN; UX «скачай с GitHub» менее брендирован |
+| **B. Site/CDN mirror** (optional / recommended UX) | CI дополнительно кладёт APK в `chetmedia.com/downloads/…` (или CDN); публичный `GET /api/android/update` или static `update.json` с `versionCode`, `versionName`, `apkUrl`, `sha256`, notes | Все sideload-пользователи; nicer branding | Нужен ops path на прод (nginx/static + HTTPS) |
 | **C. Authenticated updater через chetmedia.com** | Пользователь уже залогинен на сайте; API отдаёт signed short-lived download URL на APK | Зарегистрированные юзеры | Сложнее; TV login UX |
 
-**Вердикт плана (черновик):** primary = **A** (site manifest + CDN/downloads); **B** допустим только для closed tester builds; **C** — опционально позже. Plain unauthenticated GitHub download — **out**.
+**Вердикт плана (черновик):** primary = **A** (public Releases на `chetmedia.com`); **B** — optional/recommended для nicer UX и своего CDN; **C** — опционально позже. Токен в APK для чтение Releases зеркала **не нужен** (репо public). Не путать с main monorepo: `Cheterin-Media` остаётся closed — туда end-user download не целится.
 
 ### Version check flow (in-app / shell)
 
@@ -307,7 +307,8 @@ Debug job на PR/main — отдельно (только artifact upload, бе�
 App start / periodic (idle)
     │
     ▼
-GET update manifest (A: chetmedia.com JSON)
+GET update source (A: GitHub Releases API / latest asset URL
+                   или B: chetmedia.com JSON)
     │  fields: versionCode, versionName, apkUrl, sha256?, notes?
     ▼
 Compare remote.versionCode > local.versionCode
@@ -331,8 +332,8 @@ User confirms system install dialog → new version
 ### Checklist (Phase 4–5, дубль для трекинга)
 
 - [ ] CI mirror-publish APK + notes → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
-- [ ] Публичный канал APK (downloads/CDN **или** auth API) — не raw private GitHub.
-- [ ] Update manifest (`versionCode` / semver / `apkUrl` / notes).
+- [ ] Публичный канал APK: **Releases зеркала** (first-class); опц. downloads/CDN / auth API.
+- [ ] Update source (`versionCode` / semver / `apkUrl` / notes) — Releases API и/или site manifest.
 - [ ] Shell: check → prompt → download → PackageInstaller.
 - [ ] Документация sideload + TV «unknown sources»; Play flavor без GitHub updater.
 
@@ -350,9 +351,10 @@ User confirms system install dialog → new version
 | **WebView updates** | OEM/Fire OS отстают | Min SDK + document supported devices |
 | **Cookies / logout** | Очистка данных приложения ≠ «выйти на сайте» | Документировать; кнопка logout в TV UI |
 | **Deep links / App Links** | Позже конфликт с браузером | Отложить до стабильного shell |
-| **Private GitHub + auto-update** | Оба repo private → unauthenticated Releases download 404/401 для юзеров | Primary: site/CDN + public manifest (§5a A); не класть PAT в APK для публики |
-| **PAT / mirror token leak** | `CHETMEDIA_RELEASES_PAT` в логах/форках | CI secrets only; fine scope `contents:write` на зеркало; rotate при утечке |
+| **Private main + public mirror** | Main closed; end users тянут APK с public Releases — ок; не путать с private monorepo assets | Primary updater: public `chetmedia.com` Releases (§5a A); site/CDN optional; не класть PAT в APK |
+| **PAT / mirror token leak** | `CHETMEDIA_RELEASES_PAT` в логах/форках (write в public mirror) | CI secrets only; fine scope `contents:write` на зеркало; rotate при утечке |
 | **Updater vs Play policy** | Sideload updater в Play-билде = reject | ProductFlavor / flag: GitHub updater только sideload |
+| **Public APK mirror exposure** | Любой может скачать/зеркалить APK; project info на open repo | Ожидаемо для sideload; не класть секреты/keystore в `chetmedia.com`; только APK + notes + публичная info |
 
 ---
 
@@ -367,7 +369,7 @@ User confirms system install dialog → new version
 | 2 TV leanback | **1–2 недели** | Параллельно с началом Phase 3 |
 | 3 TV UI mode | **2–4 недели** | Самый большой кусок продукта |
 | 4 CI + mirror | **3–7 дней** | После стабильного gradle; +1–2 дня на Releases mirror |
-| 5 Sideload / store / updater | **1–2 недели** engineering + **недели** review | Sideload + site manifest раньше store; in-app updater ~+3–5 дней |
+| 5 Sideload / store / updater | **1–2 недели** engineering + **недели** review | Sideload + public Releases раньше store; site/CDN optional; in-app updater ~+3–5 дней |
 
 **Сквозной MVP (shell + usable TV watch, sideload):** примерно **6–10 недель** calendar time при фокусе; store live — плюс неопределённость review/policy.
 
@@ -382,9 +384,9 @@ User confirms system install dialog → new version
 | **2** | TV launcher + D-pad до плеера; gaps записаны |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
 | **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
-| **5** | Sideload канал (сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
+| **5** | Sideload канал (public Releases `chetmedia.com`, опц. сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
 
-Общий «продукт готов к мягкому запуску TV»: Phase **2 + 3** DoD зелёные, Phase **5** хотя бы sideload + понятный update path (сайт download и/или updater).
+Общий «продукт готов к мягкому запуску TV»: Phase **2 + 3** DoD зелёные, Phase **5** хотя бы sideload + понятный update path (Releases download и/или сайт и/или updater).
 
 ---
 
@@ -399,7 +401,7 @@ User confirms system install dialog → new version
 - [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
 - [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)
 - [ ] **P5** Sideload distribution (+ опционально Play / Amazon)
-- [ ] **P5b** Auto-update: public manifest / CDN → version check → prompt → download → PackageInstaller
+- [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller
 
 ### Зависимости (граф)
 
@@ -418,4 +420,4 @@ Tizen / webOS — **отдельная ветка** после Android TV MVP, �
 
 ## Summary verdict
 
-Делаем **тонкий APK shell + опциональный TV mode сайта**, не native rewrite и не PWA-as-product. APK и release notes живут в **Releases зеркала** `Nanda070/chetmedia.com`; CI в main собирает и публикует туда. Из‑за **private** репо end-user download идёт через **сайт/CDN + update manifest** (не голый GitHub). Критический путь: **spike HLS/D-pad → phone shell → TV launcher → TV UI → CI + mirror → sideload + auto-update**. Сторы и non-Android TV OS — после доказанного sideload MVP.
+Делаем **тонкий APK shell + опциональный TV mode сайта**, не native rewrite и не PWA-as-product. APK и release notes живут в **публичных Releases зеркала** `Nanda070/chetmedia.com`; CI в **private** main собирает и публикует туда. End-user download и auto-update могут идти **напрямую с GitHub Releases** (unauthenticated); **сайт/CDN** — optional/recommended для nicer UX, не единственный путь. Критический путь: **spike HLS/D-pad → phone shell → TV launcher → TV UI → CI + mirror → sideload + auto-update**. Сторы и non-Android TV OS — после доказанного sideload MVP.
