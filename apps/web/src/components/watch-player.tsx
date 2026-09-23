@@ -645,6 +645,11 @@ export function WatchPlayer({
   const [autoSkipOpening, setAutoSkipOpeningState] = useState(false);
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  /** Narrow viewport (≤640px) — clean frame + settings sheet; desktop chrome unchanged. */
+  const [narrowPlayer, setNarrowPlayer] = useState(false);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const mobileSettingsOpenRef = useRef(false);
+  const narrowPlayerRef = useRef(false);
   const [mediaReloadNonce, setMediaReloadNonce] = useState(0);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [stampOpen, setStampOpen] = useState(false);
@@ -1092,8 +1097,31 @@ export function WatchPlayer({
     setUiVisible(true);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => {
-      if (!userPausedRef.current && !menuOpenRef.current) setUiVisible(false);
+      if (
+        !userPausedRef.current &&
+        !menuOpenRef.current &&
+        !mobileSettingsOpenRef.current
+      ) {
+        setUiVisible(false);
+      }
     }, 2800);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 640px)");
+    const sync = () => {
+      const narrow = mq.matches;
+      narrowPlayerRef.current = narrow;
+      setNarrowPlayer(narrow);
+      if (!narrow) {
+        mobileSettingsOpenRef.current = false;
+        setMobileSettingsOpen(false);
+      }
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
 
   useEffect(() => {
@@ -1606,6 +1634,24 @@ export function WatchPlayer({
     menuOpenRef.current = false;
     setMenuOpen(null);
     setMobileToolsOpen(false);
+    mobileSettingsOpenRef.current = false;
+    setMobileSettingsOpen(false);
+  }, []);
+
+  const openMobileSettings = useCallback(() => {
+    mobileSettingsOpenRef.current = true;
+    setMobileSettingsOpen(true);
+    setMobileToolsOpen(false);
+    setMenuOpen(null);
+    menuOpenRef.current = false;
+    revealUi();
+  }, [revealUi]);
+
+  const closeMobileSettings = useCallback(() => {
+    mobileSettingsOpenRef.current = false;
+    setMobileSettingsOpen(false);
+    setMenuOpen(null);
+    menuOpenRef.current = false;
   }, []);
 
   const toggleMenu = useCallback(
@@ -2700,6 +2746,13 @@ export function WatchPlayer({
   }, []);
 
   useEffect(() => {
+    // Mobile: start with a clean frame (no chrome flash). Desktop: reveal as before.
+    if (narrowPlayerRef.current) {
+      setUiVisible(false);
+      return () => {
+        if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+      };
+    }
     revealUi();
     return () => {
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
@@ -2953,6 +3006,9 @@ export function WatchPlayer({
 
   const progressPct = duration > 0 ? (current / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (buffered / duration) * 100 : 0;
+  /** Mobile: chrome only when revealed (paused → light center play). Desktop: keep chrome while paused. */
+  const chromeVisible =
+    uiVisible || mobileSettingsOpen || (!narrowPlayer && paused);
   const showNextInBar = shouldShowNextEpisodeControl(
     current,
     duration,
@@ -3212,11 +3268,13 @@ export function WatchPlayer({
 
       <div
         ref={shellRef}
-        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""} ${resumeOffer ? "has-resume" : ""}`}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""} ${resumeOffer ? "has-resume" : ""} ${narrowPlayer ? "is-narrow" : ""} ${mobileSettingsOpen ? "is-settings-sheet" : ""}`}
         onMouseMove={revealUi}
         onTouchStart={revealUi}
         onMouseLeave={() => {
-          if (!paused && !menuOpen && !resumeOffer) setUiVisible(false);
+          if (!paused && !menuOpen && !resumeOffer && !mobileSettingsOpen) {
+            setUiVisible(false);
+          }
         }}
         onPointerDown={() => {
           closeMenus();
@@ -3286,9 +3344,21 @@ export function WatchPlayer({
         ) : null}
 
         {!iframeMode && !buffering && paused && !resumeOffer ? (
-          <button type="button" className="cm-center-play" onClick={togglePause} aria-label={"Смотреть"}>
+          <button
+            type="button"
+            className="cm-center-play"
+            onClick={togglePause}
+            aria-label={"Смотреть"}
+          >
             <PlayIcon />
           </button>
+        ) : null}
+
+        {/* Thin progress while chrome is hidden (mobile clean frame). */}
+        {!iframeMode && narrowPlayer && !chromeVisible && !resumeOffer ? (
+          <div className="cm-seek-slim" aria-hidden>
+            <div className="cm-seek-slim-fill" style={{ width: `${progressPct}%` }} />
+          </div>
         ) : null}
 
         {!iframeMode && showOp ? (
@@ -3326,8 +3396,9 @@ export function WatchPlayer({
         ) : null}
 
         {!iframeMode ? (
+        <>
         <div
-          className={`cm-player-controls ${uiVisible || paused ? "is-on" : ""}`}
+          className={`cm-player-controls ${chromeVisible ? "is-on" : ""}`}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="cm-seek" onPointerDown={onSeekPointerDown}>
@@ -3427,12 +3498,27 @@ export function WatchPlayer({
 
               <button
                 type="button"
+                className={`cm-bar-settings-toggle ${mobileSettingsOpen ? "is-on" : ""}`}
+                aria-label="Настройки"
+                aria-expanded={mobileSettingsOpen}
+                title="Настройки"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (mobileSettingsOpen) closeMobileSettings();
+                  else openMobileSettings();
+                }}
+              >
+                <SettingsIcon />
+              </button>
+              <button
+                type="button"
                 className={`cm-bar-tools-toggle ${mobileToolsOpen ? "is-on" : ""}`}
                 aria-label="Ещё"
                 aria-expanded={mobileToolsOpen}
                 title="Ещё"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (mobileSettingsOpen) closeMobileSettings();
                   setMobileToolsOpen((v) => !v);
                   revealUi();
                 }}
@@ -3449,7 +3535,21 @@ export function WatchPlayer({
               </button>
               </div>
 
-              <div className="cm-sels">
+              <div className={`cm-sels ${mobileSettingsOpen ? "is-sheet-open" : ""}`}>
+                <div className="cm-player-sheet-head">
+                  <p className="cm-player-sheet-title">Настройки</p>
+                  <button
+                    type="button"
+                    className="cm-player-sheet-close"
+                    aria-label="Закрыть"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeMobileSettings();
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
                 {showPlayerMenu ? (
                   <div className="cm-quality">
                     <button
@@ -3869,6 +3969,19 @@ export function WatchPlayer({
             </div>
           </div>
         </div>
+        {mobileSettingsOpen ? (
+          <button
+            type="button"
+            className="cm-player-sheet-scrim"
+            aria-label="Закрыть настройки"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              closeMobileSettings();
+            }}
+          />
+        ) : null}
+        </>
         ) : showPlayerMenu || showDubChip || qualityOptions.length > 1 ? (
           <div className="cm-iframe-sources" onPointerDown={(e) => e.stopPropagation()}>
             {showPlayerMenu
@@ -4034,6 +4147,17 @@ export function WatchPlayer({
   );
 }
 
+function SettingsIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <circle cx="12" cy="12" r="3" />
+      <path
+        strokeLinecap="round"
+        d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"
+      />
+    </svg>
+  );
+}
 function PlayIcon() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden>

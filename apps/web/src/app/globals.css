@@ -1801,6 +1801,30 @@ a {
 .cm-bar-tools-toggle:hover {
   background: #ffffff14;
 }
+.cm-bar-settings-toggle {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.cm-bar-settings-toggle.is-on,
+.cm-bar-settings-toggle:hover {
+  background: #ffffff14;
+}
+.cm-player-sheet-head {
+  display: none;
+}
+.cm-player-sheet-scrim {
+  display: none;
+}
+.cm-seek-slim {
+  display: none;
+}
 .cm-icon {
   display: grid;
   place-items: center;
@@ -2400,13 +2424,12 @@ a {
   .cm-player.is-fs .cm-player-controls {
     padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
-  /* Stack: main row → scrollable chips → optional tools — no wrap crush */
+  /* Single chrome row — settings chips live in the bottom sheet */
   .cm-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "left end"
-      "sels sels"
       "extra extra";
     align-items: center;
     column-gap: 4px;
@@ -2427,27 +2450,134 @@ a {
     gap: 0;
   }
   .cm-bar-fs,
-  .cm-sels,
   .cm-bar-extra {
     order: unset;
   }
+  /* Hide mid-frame chip row; reopen as sheet via ⚙ */
   .cm-sels {
-    grid-area: sels;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 4px;
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-    padding-bottom: 2px;
-    justify-content: flex-start;
-  }
-  .cm-sels::-webkit-scrollbar {
     display: none;
+  }
+  .cm-player.is-settings-sheet {
+    overflow: visible;
+    z-index: 30;
+  }
+  .cm-player.is-settings-sheet .cm-player-controls {
+    /* Avoid transform containing-block so the sheet can cover the viewport */
+    transform: none !important;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 100%;
+    max-height: min(72vh, 520px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 12px 12px max(14px, env(safe-area-inset-bottom, 0px));
+    border-radius: 18px 18px 0 0;
+    border: 1px solid #ffffff18;
+    border-bottom: none;
+    background: #0c0c0cfa;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 -12px 40px #00000088;
+    pointer-events: auto;
+  }
+  .cm-player.is-settings-sheet .cm-player-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-shrink: 0;
+    padding: 2px 2px 8px;
+  }
+  .cm-player-sheet-title {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #ffffff66;
+  }
+  .cm-player-sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    border: 1px solid #ffffff18;
+    background: #151515;
+    color: #fff;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-quality {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-btn {
+    width: 100%;
+    max-width: none;
+    height: 44px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.75rem;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-caption {
+    font-size: 0.62rem;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-value {
+    font-size: 0.8125rem;
+  }
+  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-menu {
+    position: static;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+  .cm-player-sheet-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 35;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: #00000066;
+    cursor: pointer;
+  }
+  .cm-seek-slim {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    height: 3px;
+    pointer-events: none;
+    background: #ffffff18;
+  }
+  .cm-seek-slim-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
   }
   .cm-bar-extra {
     display: none;
@@ -2466,12 +2596,13 @@ a {
   .cm-bar-extra.is-open::-webkit-scrollbar {
     display: none;
   }
-  .cm-bar-tools-toggle {
+  .cm-bar-tools-toggle,
+  .cm-bar-settings-toggle {
     display: grid;
   }
   .cm-skip {
     right: 10px;
-    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     font-size: 0.75rem;
     padding: 0.45rem 0.7rem;
   }
@@ -2494,7 +2625,7 @@ a {
     font-size: 0.8125rem;
   }
   .cm-skip-op {
-    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     font-size: 0.8rem;
   }
   .cm-skip-bar {
@@ -2508,24 +2639,13 @@ a {
     display: none;
   }
   .cm-center-play {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
+    background: #00000055;
+    border: 1px solid #ffffff22;
   }
   .cm-player-loading {
-    bottom: 88px;
-  }
-  .cm-q-btn {
-    height: 34px;
-    min-width: 3.25rem;
-    max-width: none;
-    flex: 0 0 auto;
-    padding: 0.2rem 0.45rem;
-  }
-  .cm-q-caption {
-    font-size: 0.52rem;
-  }
-  .cm-q-value {
-    font-size: 0.66rem;
+    bottom: 56px;
   }
   .cm-icon {
     width: 40px;
