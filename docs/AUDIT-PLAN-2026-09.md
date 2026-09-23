@@ -28,6 +28,8 @@
 - **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
 - **2026-09-23 — Phase D backlog (plan only):** Post-ship security/ops hardening — 8 high + 7 medium (OAuth impersonation link, server maintenance gate, restore streaming, job leases, cron dedupe, OTP IP limits, account-delete media, real CI gate; HLS DNS/TOCTOU + playlist rewriter, API key header-only, Redis-required rate limit, live health probes, versioned migrations, lint debt in watch-player). Раздел **H) Phase D**. Код не трогали.
 - **2026-09-23 — Phase D tags (plan only):** Layer (`backend` / `frontend` / `infra/CI` / `mixed`) + impl priority P0/P1/P2 на каждом D1–D15; summary tables в начале раздела H. Честно: D1–D14 mostly backend; D8 = CI; D15 = frontend. Код не трогали.
+- **2026-09-23 — D4 (local, not pushed):** Job leases / crash recovery — `background_jobs.lease_until` + `worker_id`; `claimPendingJob` takes a 10m lease; `reclaimExpiredJobs` before each `processJobQueue` tick (`running` expired → `pending`, exhausted attempts → `failed`); `completeJob`/`failJob` conditional on owning worker. Check: `npm run check:jobs` (33 invariants). Reality matrix jobs stuck / D4 → закрыт в коде.
+- **2026-09-23 — D1 (local, not pushed):** OAuth vs read-only impersonation — Discord/Shikimori link через `getActorUser()` + `resolveOAuthFlow`; callback blocked при `impersonating`; Discord login vs `/api/auth/discord/link` split; signed `state` binds actor+session (`lib/auth/oauth-state.ts`). Check: `npx tsx scripts/check-oauth-state.ts` (all green).
 - **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
@@ -62,7 +64,7 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
-| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **BACKLOG** (2026-09-23, plan only) |
+| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **IN PROGRESS** — D1 **DONE** local (2026-09-23); rest backlog / siblings |
 | D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **BACKLOG** (2026-09-23, plan only) |
 | D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **BACKLOG** (2026-09-23, plan only) |
 
@@ -641,10 +643,10 @@ Do **not** prioritize these now:
 
 | Id | Audit | Layer | Impl | Item | Status |
 | --- | --- | --- | --- | --- | --- |
-| D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | ☐ backlog |
+| D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | **DONE** (2026-09-23, local) |
 | D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | ☐ backlog |
 | D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | ☐ backlog |
-| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | ☐ backlog |
+| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | **DONE** (2026-09-23, local) |
 | D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | ☐ backlog |
 | D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | ☐ backlog |
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ☐ backlog |
@@ -667,7 +669,7 @@ Do **not** prioritize these now:
 
 ### High priority (audit severity)
 
-#### D1. OAuth нарушает read-only impersonation — **High** — `backend` — **P0 критично** — ☐
+#### D1. OAuth нарушает read-only impersonation — **High** — `backend` — **P0 критично** — **DONE**
 
 - **Слой / важность:** backend · P0 must (impersonation → чужой OAuth link)
 - **Проблема:** Discord/Shikimori callbacks берут `getCurrentUser()` и могут привязать OAuth к impersonated target.
@@ -678,6 +680,7 @@ Do **not** prioritize these now:
   - разделить **login OAuth** и **account-link OAuth**;
   - `state` связывать с cookie **и** actor/session ID.
 - **Effort:** M
+- **Shipped (2026-09-23, local):** `resolveOAuthFlow` + signed `mintOAuthState`/`checkOAuthState` (mode `login`|`link`, HMAC over actorId+sessionId). Discord: `/api/auth/discord` = login only; `/api/auth/discord/link` = account-link; callback links via `flow.binding.actorId` from `getActorUser()`, refuses `impersonating`. Shikimori remains link-only with the same gates. Tests: `scripts/check-oauth-state.ts`.
 
 #### D2. Maintenance только на клиенте — **High** — `mixed` — **P0 критично** — ☐
 
@@ -704,17 +707,18 @@ Do **not** prioritize these now:
   - **не** отдавать наружу `backupPath`.
 - **Effort:** M
 
-#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — ☐
+#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — **DONE** (2026-09-23, local)
 
 - **Слой / важность:** backend · P0 must (очередь мёртвая после crash)
 - **Проблема:** job в `running` не возвращается в очередь после падения воркера.
-- **Файлы:** `apps/web/src/lib/jobs/queue.ts` (~228–285); cron/worker entry.
-- **Fix:**
-  - `leaseUntil`;
-  - reclaim expired `running` → `pending`;
-  - хранить `workerId`;
-  - recovery sweep перед обработкой;
-  - complete только через conditional update.
+- **Файлы:** `apps/web/src/lib/jobs/queue.ts`; schema/migration `lease_until` / `worker_id`; cron tick via `processJobQueue`.
+- **Done:**
+  - `leaseUntil` (+ `JOB_LEASE_MS` = 10 мин) на claim;
+  - `reclaimExpiredJobs`: expired `running` → `pending` (`error=lease_expired`); `attempts >= MAX_ATTEMPTS` → `failed`;
+  - `workerId` per process; recovery sweep перед обработкой;
+  - `completeJob` / `failJob` только conditional (`status=running AND worker_id=…`);
+  - legacy rows без `lease_until` — reclaim по возрасту `started_at`;
+  - check: `npm run check:jobs` (`scripts/check-job-lease.ts`, 33 invariants) + CI step.
 - **Effort:** M (поверх A7 atomic claim)
 
 #### D5. Cron дублирует jobs каждые 10 минут — **High** — `backend` — **P0 критично** — ☐
@@ -870,10 +874,10 @@ Do **not** prioritize these now:
 
 **P0 backend (must вместе с фиксом):**
 
-- [ ] D1 — OAuth impersonation / actor-link: check-script или API smoke
+- [x] D1 — OAuth impersonation / actor-link: `scripts/check-oauth-state.ts` (2026-09-23, local)
 - [ ] D2 — maintenance mutating gate: API cases (on/off + allowlist)
 - [ ] D3 — restore size/stream: reject oversized + cleanup path
-- [ ] D4 — job lease reclaim: unit на `queue.ts`
+- [x] D4 — job lease reclaim: unit на `queue.ts` (`scripts/check-job-lease.ts`, 33 invariants, 2026-09-23, local)
 - [ ] D5 — cron dedupe: unit enqueue idempotency
 - [ ] D6 — OTP IP/subnet limit: rate-limit smoke расширить или отдельный `check-otp-ip.ts`
 

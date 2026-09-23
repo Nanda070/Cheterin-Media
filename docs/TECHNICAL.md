@@ -571,8 +571,9 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Роли: `user` | `moderator` | `admin` (`canModerate` = admin∨moderator).
 - Moderator: users/threads/reports/tickets; **не** flags/health DB/matching как full admin.
 - Бейдж «Команда 404» — `isTeam404Member` (allowlist), не роль БД.
-- Discord OAuth: login или link; **CSRF `state`** via shared `lib/auth/oauth-state.ts` → HttpOnly cookie `chetmedia_discord_oauth_state` (mint on authorize redirect; timing-safe verify + clear on callback).
-- Shikimori OAuth (link only): same helper → `chetmedia_shiki_oauth_state`. Check: `npx tsx scripts/check-oauth-state.ts`.
+- Discord OAuth: **login** (`/api/auth/discord`) vs **account-link** (`/api/auth/discord/link`); shared callback. Signed CSRF `state` via `lib/auth/oauth-state.ts` → HttpOnly cookie `chetmedia_discord_oauth_state` (mode + HMAC over actor/session for link; timing-safe verify + clear on callback).
+- Shikimori OAuth (**link only**): same helper → `chetmedia_shiki_oauth_state`; always requires real session.
+- **OAuth + impersonation (D1):** link/start/callback use `getActorUser()` + `resolveOAuthFlow`; refuse when effective user is `impersonating`; never write provider ids onto the impersonated target. Check: `npx tsx scripts/check-oauth-state.ts`.
 - Telegram: **только link** (bot `/start`), не Login Widget / OAuth. Legacy `/api/auth/telegram*` → redirect to settings. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
 - Login: IP + account fail rate limits (`lib/http/rate-limit.ts`); TOTP 2FA через `login_totp_challenges` (TTL/attempts) — клиент шлёт только `pendingChallengeId`, не `pendingUserId`. Telegram 2FA — `telegram_two_factor_codes` (как раньше).
 - Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
@@ -590,6 +591,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
     - Mod threads (`/api/threads*`) + curated collections / drop schedule — staff `canModerate`/`isAdmin` on effective user (non-staff victim → 403; prefer migrate to `requireActorModerator` later).
     - Anonymous public: `legal/dmca`, `drops/.../join` (no account write).
     - System: `jobs/cron`, `telegram/webhook`, auth OTP send/verify.
+    - OAuth Discord/Shikimori: blocked while impersonating; account-link binds to actor session only (D1).
 - Guest progress merge после логина.
 - **Admin audit** (`writeAdminAudit` → `admin_audit_log`): impersonate, mega/maintenance, tickets/DMCA, matching, disk purge, **+** ban/unban, role change, admin password reset (`/api/admin/users`), **db_restore** (после swap файла БД).
 - **Zod validation** (`lib/validation/*`, dep `zod`):
@@ -620,6 +622,8 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 `MAX_ATTEMPTS = 3`, backoff `attempts * 30s`. Cron без `CRON_SECRET` → 401.
 
 **Claim:** `processJobQueue` делает `UPDATE … SET status='running' WHERE id=? AND status='pending'` и пропускает job, если `changes=0` (два воркера не берут один job). Attempts инкрементируются в том же UPDATE (`attempts = attempts + 1`).
+
+**Lease / crash recovery (D4):** claim пишет `worker_id` (`w{pid}-{rand}`, per-process) и `lease_until = now + JOB_LEASE_MS` (10 мин) в `background_jobs`. `processJobQueue` **до** выборки pending вызывает `reclaimExpiredJobs()`: `running` с истёкшим lease → `pending` (`error='lease_expired'`, lease/worker очищены, `scheduled_at=now`, attempts сохраняются), а при `attempts >= MAX_ATTEMPTS` → `failed`. Строки из старых БД без `lease_until` реклеймятся по возрасту `started_at`. Завершение только conditional: `completeJob` / `failJob` требуют `status='running' AND worker_id = <свой>`, поэтому упавший воркер, чей job уже перезабрали, не может переписать результат (`lost` в ответе cron). Check: `npm run check:jobs` (`scripts/check-job-lease.ts`).
 
 **New-episode detect** (`lib/notifications/new-episodes.ts`):
 

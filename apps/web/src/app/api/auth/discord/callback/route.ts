@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { createSession, getCurrentUser } from "@/lib/auth/session";
+import { createSession, getActorUser, getCurrentUser } from "@/lib/auth/session";
 import {
+  checkOAuthState,
   clearOAuthStateCookie,
-  verifyOAuthState,
+  resolveOAuthFlow,
 } from "@/lib/auth/oauth-state";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -26,15 +27,35 @@ export async function GET(req: Request) {
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
   const redirectUri = getDiscordRedirectUri();
 
+  // Link target is always the real cookie session, never an impersonated view.
+  const actor = await getActorUser();
+  const effective = await getCurrentUser();
+  const flow = resolveOAuthFlow({
+    actor: actor ? { id: actor.id, sessionId: actor.sessionId } : null,
+    impersonating: effective?.impersonating,
+  });
+  if (flow.kind === "blocked") {
+    return redirectClearingState("/settings?error=discord_impersonation");
+  }
+
+  const isLink = flow.kind === "link";
+  const failBase = isLink ? "/settings" : "/login";
+
   const cookieStore = await cookies();
   const expected = cookieStore.get(DISCORD_OAUTH_STATE_COOKIE)?.value;
+  const stateCheck = checkOAuthState({
+    cookieValue: expected,
+    queryState: state,
+    expectMode: isLink ? "link" : "login",
+    binding: isLink ? flow.binding : undefined,
+  });
 
-  if (!code || !verifyOAuthState(expected, state)) {
-    return redirectClearingState("/login?error=discord_state");
+  if (!code || !stateCheck.ok) {
+    return redirectClearingState(`${failBase}?error=discord_state`);
   }
 
   if (!clientId || !clientSecret) {
-    return redirectClearingState("/login?error=discord");
+    return redirectClearingState(`${failBase}?error=discord`);
   }
 
   const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
@@ -50,7 +71,7 @@ export async function GET(req: Request) {
   });
 
   if (!tokenRes.ok) {
-    return redirectClearingState("/login?error=discord_token");
+    return redirectClearingState(`${failBase}?error=discord_token`);
   }
 
   const tokenData = (await tokenRes.json()) as { access_token: string };
@@ -58,7 +79,7 @@ export async function GET(req: Request) {
     headers: { Authorization: `Bearer ${tokenData.access_token}` },
   });
   if (!meRes.ok) {
-    return redirectClearingState("/login?error=discord_user");
+    return redirectClearingState(`${failBase}?error=discord_user`);
   }
 
   const me = (await meRes.json()) as {
@@ -69,11 +90,20 @@ export async function GET(req: Request) {
   };
 
   const db = getDb();
-  const current = await getCurrentUser();
-  if (current) {
+
+  if (flow.kind === "link") {
+    const takenByOther = db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.discordId, me.id), ne(users.id, flow.binding.actorId)))
+      .get();
+    if (takenByOther) {
+      return redirectClearingState("/settings?error=discord_taken");
+    }
+
     db.update(users)
       .set({ discordId: me.id, updatedAt: new Date() })
-      .where(eq(users.id, current.id))
+      .where(eq(users.id, flow.binding.actorId))
       .run();
     return redirectClearingState("/settings");
   }

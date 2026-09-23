@@ -1,13 +1,34 @@
 import { NextResponse } from "next/server";
-import { mintOAuthState, redirectWithOAuthState } from "@/lib/auth/oauth-state";
+import {
+  mintOAuthState,
+  redirectWithOAuthState,
+  resolveOAuthFlow,
+} from "@/lib/auth/oauth-state";
+import { getActorUser, getCurrentUser } from "@/lib/auth/session";
+import { buildDiscordAuthorizeUrl, discordOAuthConfigured } from "@/lib/discord/oauth";
 import { DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
-import { getDiscordRedirectUri } from "@/lib/site-url";
+import { absoluteUrl } from "@/lib/site-url";
 
+/**
+ * Discord **login** start. A signed-in visitor is handed off to the account-link
+ * entrypoint instead, so the two flows never share one state.
+ */
 export async function GET() {
-  const clientId = process.env.DISCORD_CLIENT_ID;
-  const redirectUri = getDiscordRedirectUri();
+  const actor = await getActorUser();
+  const effective = await getCurrentUser();
+  const flow = resolveOAuthFlow({
+    actor: actor ? { id: actor.id, sessionId: actor.sessionId } : null,
+    impersonating: effective?.impersonating,
+  });
 
-  if (!clientId) {
+  if (flow.kind === "blocked") {
+    return NextResponse.redirect(absoluteUrl("/settings?error=discord_impersonation"));
+  }
+  if (flow.kind === "link") {
+    return NextResponse.redirect(absoluteUrl("/api/auth/discord/link"));
+  }
+
+  if (!discordOAuthConfigured()) {
     return NextResponse.json(
       {
         error: "discord_not_configured",
@@ -17,12 +38,10 @@ export async function GET() {
     );
   }
 
-  const state = mintOAuthState();
-  const url = new URL("https://discord.com/api/oauth2/authorize");
-  url.searchParams.set("client_id", clientId);
-  url.searchParams.set("redirect_uri", redirectUri);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "identify email");
-  url.searchParams.set("state", state);
-  return redirectWithOAuthState(url.toString(), DISCORD_OAUTH_STATE_COOKIE, state);
+  const state = mintOAuthState({ mode: "login" });
+  return redirectWithOAuthState(
+    buildDiscordAuthorizeUrl(state),
+    DISCORD_OAUTH_STATE_COOKIE,
+    state,
+  );
 }
