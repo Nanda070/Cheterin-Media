@@ -9,7 +9,7 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke-rate-limit.ts",
+    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
     "create-admin": "tsx scripts/create-admin.ts",
     "test:e2e": "playwright test",

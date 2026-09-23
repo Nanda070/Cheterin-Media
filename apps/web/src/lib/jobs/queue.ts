@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { fetchAnicliOngoing } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
@@ -40,29 +40,84 @@ export function getWorkerId(): string {
   return cachedWorkerId;
 }
 
+export type EnqueueOptions = {
+  /** Dedupe key scoped to `type`; a duplicate enqueue is skipped per `dedupeScope`. */
+  dedupeKey?: string;
+  /**
+   * "active" (default): skip only if a pending/running job with this type+dedupeKey already
+   *   exists — safe for jobs that should re-run every tick once the prior run finishes
+   *   (e.g. `notify_new_episodes`, `sample_room_online` every 10m).
+   * "any": skip if ANY job (pending/running/done/failed) already used this exact key — for
+   *   once-per-period jobs; pass a period-scoped key (e.g. `db_vacuum:2026-09-23`).
+   */
+  dedupeScope?: "active" | "any";
+};
+
 /** Enqueue a job. Returns the new job id. */
 export function enqueueJob(
   type: JobType,
   payload?: Record<string, unknown> | null,
+  scheduleAt?: Date,
+): string;
+/** Enqueue with dedupe. Returns `null` when skipped by an existing matching job. */
+export function enqueueJob(
+  type: JobType,
+  payload?: Record<string, unknown> | null,
+  scheduleAt?: Date,
+  options?: EnqueueOptions,
+): string | null;
+export function enqueueJob(
+  type: JobType,
+  payload?: Record<string, unknown> | null,
   scheduleAt = new Date(),
-): string {
+  options?: EnqueueOptions,
+): string | null {
+  const dedupeKey = options?.dedupeKey?.trim() || null;
+  const dedupeScope = options?.dedupeScope ?? "active";
+  const db = getDb();
+
+  if (dedupeKey) {
+    // Use inArray — drizzle `or()` nested in `and()` generated invalid SQL ("near =").
+    const filters = [
+      eq(backgroundJobs.type, type),
+      eq(backgroundJobs.dedupeKey, dedupeKey),
+    ];
+    if (dedupeScope === "active") {
+      filters.push(inArray(backgroundJobs.status, ["pending", "running"]));
+    }
+    const existing = db
+      .select({ id: backgroundJobs.id })
+      .from(backgroundJobs)
+      .where(and(...filters))
+      .limit(1)
+      .all();
+    if (existing.length) return null;
+  }
+
   const id = crypto.randomUUID();
   const now = new Date();
-  getDb()
-    .insert(backgroundJobs)
-    .values({
-      id,
-      type,
-      payload: payload ? JSON.stringify(payload) : null,
-      status: "pending",
-      attempts: 0,
-      error: null,
-      scheduledAt: scheduleAt,
-      startedAt: null,
-      finishedAt: null,
-      createdAt: now,
-    })
-    .run();
+  try {
+    db.insert(backgroundJobs)
+      .values({
+        id,
+        type,
+        payload: payload ? JSON.stringify(payload) : null,
+        status: "pending",
+        attempts: 0,
+        error: null,
+        dedupeKey,
+        scheduledAt: scheduleAt,
+        startedAt: null,
+        finishedAt: null,
+        createdAt: now,
+      })
+      .run();
+  } catch (err) {
+    // Unique constraint race (two ticks enqueueing the same active dedupeKey concurrently) —
+    // treat as already-enqueued rather than surfacing a 500 from the cron route.
+    if (err instanceof Error && /UNIQUE constraint/i.test(err.message)) return null;
+    throw err;
+  }
   return id;
 }
 

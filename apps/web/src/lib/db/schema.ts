@@ -586,6 +586,8 @@ export const backgroundJobs = sqliteTable("background_jobs", {
   leaseUntil: integer("lease_until", { mode: "timestamp" }),
   /** Process that holds the lease; completion is conditional on still owning it. */
   workerId: text("worker_id"),
+  /** Cron dedupe key (e.g. job type, or `type:YYYY-MM-DD` for once-daily jobs). */
+  dedupeKey: text("dedupe_key"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 

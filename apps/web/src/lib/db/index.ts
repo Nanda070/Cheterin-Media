@@ -394,6 +394,7 @@ function ensureSchema(sqlite: Database.Database) {
       finished_at INTEGER,
       lease_until INTEGER,
       worker_id TEXT,
+      dedupe_key TEXT,
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_background_jobs_status
@@ -1365,6 +1366,14 @@ function ensureSchema(sqlite: Database.Database) {
   createIndexIfMissing(
     sqlite,
     "CREATE INDEX IF NOT EXISTS idx_background_jobs_lease ON background_jobs(status, lease_until)",
+  );
+  addColumnIfMissing(sqlite, "background_jobs", "dedupe_key", "dedupe_key TEXT");
+  // Cron dedupe (D5): at most one pending/running job per type+dedupeKey at a time.
+  // Partial index — once a job finishes (done/failed) the key frees up for the next tick.
+  createIndexIfMissing(
+    sqlite,
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_active_dedupe " +
+      "ON background_jobs(type, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('pending','running')",
   );
 
   sqlite.exec(`
