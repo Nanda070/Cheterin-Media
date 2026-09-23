@@ -3277,7 +3277,7 @@ export function WatchPlayer({
 
       <div
         ref={shellRef}
-        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""} ${resumeOffer ? "has-resume" : ""} ${narrowPlayer ? "is-narrow" : ""} ${mobileSettingsOpen ? "is-settings-sheet" : ""}`}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""} ${resumeOffer ? "has-resume" : ""} ${narrowPlayer ? "is-narrow" : ""}`}
         onMouseMove={revealUi}
         onTouchStart={revealUi}
         onMouseLeave={() => {
@@ -3544,7 +3544,9 @@ export function WatchPlayer({
               </button>
               </div>
 
-              <div className={`cm-sels ${mobileSettingsOpen ? "is-sheet-open" : ""}`}>
+              {(() => {
+                const settingsPanel = (
+              <div className="cm-sels">
                 <div className="cm-player-sheet-head">
                   <p className="cm-player-sheet-title">Настройки</p>
                   <button
@@ -3879,6 +3881,38 @@ export function WatchPlayer({
                   ) : null}
                 </div>
               </div>
+                );
+                if (narrowPlayer && typeof document !== "undefined") {
+                  return createPortal(
+                    <>
+                      <button
+                        type="button"
+                        className={`cm-player-sheet-scrim ${mobileSettingsOpen ? "is-open" : ""}`}
+                        aria-label="Закрыть настройки"
+                        aria-hidden={!mobileSettingsOpen}
+                        tabIndex={mobileSettingsOpen ? 0 : -1}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeMobileSettings();
+                        }}
+                      />
+                      <div
+                        className={`cm-player-settings-sheet ${mobileSettingsOpen ? "is-open" : ""}`}
+                        role="dialog"
+                        aria-label="Настройки"
+                        aria-modal={mobileSettingsOpen}
+                        aria-hidden={!mobileSettingsOpen}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        {settingsPanel}
+                      </div>
+                    </>,
+                    document.body,
+                  );
+                }
+                return settingsPanel;
+              })()}
 
               <div className={`cm-bar-extra ${mobileToolsOpen ? "is-open" : ""}`}>
               {pipSupported ? (
@@ -3978,18 +4012,6 @@ export function WatchPlayer({
             </div>
           </div>
         </div>
-        {mobileSettingsOpen ? (
-          <button
-            type="button"
-            className="cm-player-sheet-scrim"
-            aria-label="Закрыть настройки"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              closeMobileSettings();
-            }}
-          />
-        ) : null}
         </>
         ) : showPlayerMenu || showDubChip || qualityOptions.length > 1 ? (
           <div className="cm-iframe-sources" onPointerDown={(e) => e.stopPropagation()}>

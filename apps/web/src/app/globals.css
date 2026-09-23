@@ -1822,6 +1822,9 @@ a {
 .cm-player-sheet-scrim {
   display: none;
 }
+.cm-player-settings-sheet {
+  display: none;
+}
 .cm-seek-slim {
   display: none;
 }
@@ -2453,52 +2456,74 @@ a {
   .cm-bar-extra {
     order: unset;
   }
-  /* Hide mid-frame chip row; reopen as sheet via ⚙ */
+  /* Hide mid-frame chip row; reopen as sheet via ⚙ (portaled to body) */
   .cm-sels {
     display: none;
   }
-  .cm-player.is-settings-sheet {
-    overflow: visible;
-    z-index: 30;
+  /* Sheet lives on document.body — above .mobile-tabbar (z-index: 80) */
+  .cm-player-sheet-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: #00000066;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
   }
-  .cm-player.is-settings-sheet .cm-player-controls {
-    /* Avoid transform containing-block so the sheet can cover the viewport */
-    transform: none !important;
+  .cm-player-sheet-scrim.is-open {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open {
+  .cm-player-settings-sheet {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 0;
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 40;
+    top: auto;
+    z-index: 110;
     width: 100%;
     max-height: min(72vh, 520px);
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    padding: 12px 12px max(14px, env(safe-area-inset-bottom, 0px));
+    padding: 0;
     border-radius: 18px 18px 0 0;
     border: 1px solid #ffffff18;
     border-bottom: none;
     background: #0c0c0cfa;
     backdrop-filter: blur(18px);
     box-shadow: 0 -12px 40px #00000088;
+    /* Mount already at bottom; slide up only — no top flash */
+    transform: translate3d(0, 100%, 0);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.28s;
+  }
+  .cm-player-settings-sheet.is-open {
+    transform: translate3d(0, 0, 0);
+    visibility: visible;
     pointer-events: auto;
   }
-  .cm-player.is-settings-sheet .cm-player-sheet-head {
+  .cm-player-settings-sheet .cm-player-sheet-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
     flex-shrink: 0;
-    padding: 2px 2px 8px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -12px;
+    padding: 12px 12px 8px;
+    background: #0c0c0cfa;
   }
   .cm-player-sheet-title {
     margin: 0;
@@ -2521,12 +2546,26 @@ a {
     font-size: 0.75rem;
     cursor: pointer;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-quality {
+  .cm-player-settings-sheet .cm-sels {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    /* Clear fixed tabbar (~56px) + safe area so «Скорость» is fully reachable */
+    padding: 0 12px calc(20px + 56px + env(safe-area-inset-bottom, 0px));
+  }
+  .cm-player-settings-sheet .cm-quality {
     width: 100%;
     flex-direction: column;
     align-items: stretch;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-btn {
+  .cm-player-settings-sheet .cm-q-btn {
     width: 100%;
     max-width: none;
     height: 44px;
@@ -2536,13 +2575,13 @@ a {
     gap: 0.75rem;
     padding: 0.45rem 0.75rem;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-caption {
+  .cm-player-settings-sheet .cm-q-caption {
     font-size: 0.62rem;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-value {
+  .cm-player-settings-sheet .cm-q-value {
     font-size: 0.8125rem;
   }
-  .cm-player.is-settings-sheet .cm-sels.is-sheet-open .cm-q-menu {
+  .cm-player-settings-sheet .cm-q-menu {
     position: static;
     right: auto;
     bottom: auto;
@@ -2551,17 +2590,6 @@ a {
     max-height: none;
     margin-top: 6px;
     box-shadow: none;
-  }
-  .cm-player-sheet-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 35;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    background: #00000066;
-    cursor: pointer;
   }
   .cm-seek-slim {
     display: block;
@@ -2671,6 +2699,13 @@ a {
   }
   .cm-compare-bar {
     font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .cm-player-settings-sheet,
+  .cm-player-sheet-scrim {
+    transition: none;
   }
 }
 
