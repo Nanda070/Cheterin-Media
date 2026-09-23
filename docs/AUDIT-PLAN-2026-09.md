@@ -26,8 +26,9 @@
 - **2026-09-22 — C9 quotes/mentions (local, not pushed):** `comments.quote_of_id` + @username mentions; in-app `comment_quote` / `comment_mention` notifications; UI on episode + anime comments. «Today» stays partial (home CW + «Сегодня выйдет»). Passkeys / side-by-side / trust — other agents.
 - **2026-09-22 — C9 side-by-side + source trust (local, not pushed):** A|B compare under watch player (shared timecode, optional dual HLS panes); `GET /api/watch/source-trust` + resolve→`provider_sla_samples`; trust badges in player menu / «Ещё». Passkeys still other agent.
 - **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
+- **2026-09-23 — Phase D backlog (plan only):** Post-ship security/ops hardening — 8 high + 7 medium (OAuth impersonation link, server maintenance gate, restore streaming, job leases, cron dedupe, OTP IP limits, account-delete media, real CI gate; HLS DNS/TOCTOU + playlist rewriter, API key header-only, Redis-required rate limit, live health probes, versioned migrations, lint debt in watch-player). Раздел **H) Phase D**. Код не трогали.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов.
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
 
 ### Progress (local commits; no push until ship)
 
@@ -59,6 +60,8 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
+| D1–D8 | Phase D high (OAuth/maint/restore/jobs/cron/OTP/delete/CI) | **BACKLOG** (2026-09-23, plan only) |
+| D9–D15 | Phase D medium (HLS/API key/Redis/health/migrations/lint) | **BACKLOG** (2026-09-23, plan only) |
 
 ---
 
@@ -76,6 +79,7 @@
 | **E)** Phase C — Остальные волны       | SEO, ops, product, social / differentiators                    |
 | **F)** Граф зависимостей + календарь   | X → A/C, рекомендуемый порядок 2–4 недели                      |
 | **G)** Summary verdict                 | Краткий итог                                                   |
+| **H)** Phase D — Post-ship hardening   | Security/ops backlog после A–C (8 high + 7 medium + «Уже хорошо») |
 
 
 ---
@@ -602,6 +606,211 @@ Do **not** prioritize these now:
 
 
 
+## H) Phase D — Post-ship hardening (после ship A–C)
+
+**Дата добавления:** 2026-09-23  
+**Статус:** план / backlog only — **не реализовывать** в этом коммите.  
+**Зачем:** после закрытия A–C остались security/ops дыры и техдолг, которые не блокировали первый ship, но должны идти отдельной волной hardening.
+
+### Progress (Phase D)
+
+| Id | Prio | Item | Status |
+| --- | --- | --- | --- |
+| D1 | **High** | OAuth vs read-only impersonation | ☐ backlog |
+| D2 | **High** | Maintenance server-side gate | ☐ backlog |
+| D3 | **High** | DB restore stream + size limit | ☐ backlog |
+| D4 | **High** | Job lease / crash recovery | ☐ backlog |
+| D5 | **High** | Cron job dedupe | ☐ backlog |
+| D6 | **High** | OTP send IP / subnet limits | ☐ backlog |
+| D7 | **High** | Account delete media cleanup | ☐ backlog |
+| D8 | **High** | CI real quality gate | ☐ backlog |
+| D9 | Medium | HLS DNS TOCTOU | ☐ backlog |
+| D10 | Medium | HLS full playlist URI rewriter | ☐ backlog |
+| D11 | Medium | API key header-only (`X-Api-Key`) | ☐ backlog |
+| D12 | Medium | Redis-required rate limit (prod) | ☐ backlog |
+| D13 | Medium | Health liveness probes (TG/Discord) | ☐ backlog |
+| D14 | Medium | Versioned migrations | ☐ backlog |
+| D15 | Medium | Lint debt watch-player / stamp / banner | ☐ backlog |
+
+**Effort hint:** High D1–D8 ≈ 1–2 недели точечно; Medium D9–D15 ≈ ещё 1–2 недели (D10/D14 — L).
+
+---
+
+### High priority
+
+#### D1. OAuth нарушает read-only impersonation — **High** — ☐
+
+- **Проблема:** Discord/Shikimori callbacks берут `getCurrentUser()` и могут привязать OAuth к impersonated target.
+- **Файлы:** `apps/web/src/app/api/auth/discord/callback/route.ts` (~68–77); `apps/web/src/app/api/auth/shikimori/callback/route.ts` (~17–42); `lib/auth/oauth-state.ts` (расширить).
+- **Fix:**
+  - для account-link использовать реального **actor**, не target;
+  - **блокировать** callback при `user.impersonating`;
+  - разделить **login OAuth** и **account-link OAuth**;
+  - `state` связывать с cookie **и** actor/session ID.
+- **Effort:** M
+
+#### D2. Maintenance только на клиенте — **High** — ☐
+
+- **Проблема:** gate в React; middleware/API не режут mutating вызовы во время техработ.
+- **Файлы:** `apps/web/src/components/maintenance-gate.tsx` (~25–57); `apps/web/src/middleware.ts` (~7–25); mutating API routes / shared guard.
+- **Fix:**
+  - `requireMaintenanceAllowed()` для mutating API;
+  - allowlist: `/status`, `/admin`, auth, health;
+  - проверка в middleware **или** централизованном route policy;
+  - client gate оставить только как UI.
+- **Effort:** M
+
+#### D3. DB restore читает весь upload в память — **High** — ☐
+
+- **Проблема:** `file.arrayBuffer()` без app-level лимита → memory/disk DoS при direct access / другом proxy.
+- **Файлы:** `apps/web/src/app/api/admin/db/restore/route.ts` (~123–126); см. также C1 (часть harden уже есть).
+- **Fix:**
+  - лимит `file.size` **до** чтения;
+  - читать stream чанками;
+  - app-level max size;
+  - cleanup temps на любом выходе;
+  - **не** отдавать наружу `backupPath`.
+- **Effort:** M
+
+#### D4. Jobs зависают после crash процесса — **High** — ☐
+
+- **Проблема:** job в `running` не возвращается в очередь после падения воркера.
+- **Файлы:** `apps/web/src/lib/jobs/queue.ts` (~228–285); cron/worker entry.
+- **Fix:**
+  - `leaseUntil`;
+  - reclaim expired `running` → `pending`;
+  - хранить `workerId`;
+  - recovery sweep перед обработкой;
+  - complete только через conditional update.
+- **Effort:** M (поверх A7 atomic claim)
+
+#### D5. Cron дублирует jobs каждые 10 минут — **High** — ☐
+
+- **Проблема:** каждый tick enqueues `notify_new_episodes` / `sample_room_online` даже если предыдущая ещё pending/running.
+- **Файлы:** `apps/web/src/app/api/jobs/cron/route.ts` (~17–33); `lib/jobs/queue.ts`.
+- **Fix:**
+  - `dedupeKey`;
+  - unique index для активных jobs;
+  - enqueue только если нет pending/running того же типа;
+  - отдельно лимит daily jobs.
+- **Effort:** S–M
+
+#### D6. OTP send не ограничен по IP — **High** — ☐
+
+- **Проблема:** лимит в основном по email → можно размазать по адресам и жечь SMTP.
+- **Файлы:** `apps/web/src/app/api/auth/otp/send/route.ts` (~6–46); `lib/rate-limit*`.
+- **Fix:**
+  - rate limit IP + subnet;
+  - опционально CF/ASN;
+  - лимит SMTP-очереди;
+  - одинаковый ответ для existing/missing email.
+- **Effort:** S–M
+
+#### D7. Удаление аккаунта оставляет изображения — **High** — ☐
+
+- **Проблема:** удаляются users/sessions, но не avatar/banner/thread files (GDPR/персональные данные).
+- **Файлы:** `apps/web/src/app/api/account/delete/route.ts` (~27–35); `data/uploads/avatars|banners|threads`.
+- **Fix:**
+  - удалять `data/uploads/avatars/{userId}.*`;
+  - удалять `data/uploads/banners/{userId}.*`;
+  - связанные thread files;
+  - cleanup **до** delete user или через гарантированный deletion job;
+  - periodic orphan sweep.
+- **Effort:** M
+
+#### D8. CI не настоящий quality gate — **High** — ☐
+
+- **Проблема:** lint/playwright `continue-on-error`; e2e skippable; нет audit/migration check.
+- **Файлы:** `.github/workflows/ci.yml` (~32–70); Playwright setup.
+- **Fix:**
+  - lint **blocking**;
+  - отдельный job `npx playwright install --with-deps chromium`;
+  - fast PR CI vs nightly full;
+  - no merge on fail lint/tsc/build/smoke;
+  - `npm audit` или Dependabot/Snyk;
+  - schema/startup на чистой БД (migration check).
+- **Effort:** M (дополняет C4)
+
+---
+
+### Medium priority
+
+#### D9. HLS DNS TOCTOU — **Medium** — ☐
+
+- **Проблема:** DNS проверяется отдельно, затем `fetch()` может резолвить hostname заново → DNS rebinding.
+- **Файлы:** `apps/web/src/lib/watch/hls-policy.ts` (~136–158); proxy route.
+- **Fix:** resolve once; connect к verified IP с корректным `Host`; validate redirects; manual redirects (off auto).
+- **Effort:** M
+
+#### D10. HLS playlist не переписывает URI в тегах — **Medium** — ☐
+
+- **Проблема:** `EXT-X-KEY` / `MAP` / `MEDIA` / `I-FRAME-STREAM-INF` могут остаться upstream → обход proxy / битые ключи.
+- **Файлы:** `apps/web/src/app/api/proxy/hls/route.ts` (~27–75).
+- **Fix:** полноценный HLS parser/rewriter для всех URI-bearing attributes.
+- **Effort:** L
+
+#### D11. API key в URL (`?key=`) — **Medium** — ☐
+
+- **Проблема:** query key попадает в history / access logs / Referer.
+- **Файлы:** `apps/web/src/app/api/public/route.ts` (~45–56) — `x-api-key` || `?key=`.
+- **Fix:** только `X-Api-Key`; убрать query fallback; revoke/rotate при миграции.
+- **Effort:** S
+
+#### D12. Rate limiter не fully distributed — **Medium** — ☐
+
+- **Проблема:** без Redis — process-local fallback → обход лимитов при нескольких процессах.
+- **Файлы:** `apps/web/src/lib/rate-limit.ts` (~1–52) / Redis backend.
+- **Fix:** Redis **required** в prod для auth/HLS/OTP; memory только в development; health `rateLimitBackend`; осторожный XFF.
+- **Effort:** M (поверх RL)
+
+#### D13. Health: token presence ≠ liveness — **Medium** — ☐
+
+- **Проблема:** Discord/TG показывают «configured», но не валидность токена / API / webhook.
+- **Файлы:** health extensions (B9) — admin health / status.
+- **Fix:** Telegram `getMe` + Discord REST probes; timeout + cache; без секретов на public.
+- **Effort:** S–M
+
+#### D14. Auto-migrations — operational risk — **Medium** — ☐
+
+- **Проблема:** схема auto-create/extend при старте без versioned plan / rollback.
+- **Файлы:** DB bootstrap `index.ts` (~45–75); schema helpers.
+- **Fix:** versioned migrations + migration table; pre-deploy backup; CI check; `db:migrate`; no surprise schema на старте worker.
+- **Effort:** L
+
+#### D15. Lint — реальный техдолг (не soft) — **Medium** — ☐
+
+- **Проблема:** refs во время render, sync setState в effects, stale closures — особенно `watch-player`.
+- **Файлы:** `watch-player.tsx` (~1636–1639); `watch-stamp.tsx` (~188–190); `whats-new-banner.tsx` (~40–43).
+- **Fix:** закрыть как обычный tech debt (не `continue-on-error`); приоритет player (pause / fullscreen / sources / progress / controls).
+- **Effort:** M (связка с D8)
+
+---
+
+### Уже хорошо (подтверждено в коде)
+
+Не требуют Phase D — уже закрыты / подтверждены аудитом 2026-09-23:
+
+- Discord OAuth `state` (CSRF)
+- server-side TOTP challenge
+- login rate limits
+- session invalidation (`destroyAllSessions`)
+- magic-byte upload validation
+- Sharp re-encode + pixel limits
+- HLS allowlist
+- private IP checks
+- Zod validation (high-traffic routes)
+- atomic job claim
+- expired auth cleanup cron
+- SEO metadata / sitemap / robots
+- nginx security headers
+- throttled `lastSeenAt`
+- admin audit coverage
+- maintenance-protected restore (частично; см. D3 на stream/size)
+- search normalization ё/е и числа↔слова
+
+---
+
+
 ## F) Граф зависимостей + календарь
 
 
@@ -628,6 +837,16 @@ Phase C — остальное:
   C2–C5 SEO / CI / cleanup
   C6–C8 product
   C9 differentiators ← A1 для Passkeys
+
+Phase D — post-ship hardening (после ship A–C):
+  D1 OAuth actor/link ──→ impersonation mute полнота
+  D2 maintenance API gate (//)
+  D3 restore stream (поверх C1)
+  D4 job leases (поверх A7) + D5 cron dedupe
+  D6 OTP IP + D7 account media delete + D8 CI gate
+  D9–D10 HLS deepen (поверх A6)
+  D11 API key header; D12 Redis-required RL; D13 health probes (поверх B9)
+  D14 versioned migrations; D15 lint debt (+ D8)
 ```
 
 Краткий поток:
@@ -643,6 +862,8 @@ A4 search (// с security после B1–B4)
 B5–B9 точечные (B7 после A1/A2)
     ↓
 C1–C5 SEO/ops, C6–C8 product, C9 diff
+    ↓
+Phase D — post-ship hardening (D1–D8 high, затем D9–D15)
 ```
 
 
@@ -664,6 +885,7 @@ C1–C5 SEO/ops, C6–C8 product, C9 diff
 2. **Лёгкие:** B1–B4 OAuth/TG/sessions/OTP (+ B5–B9 по пути)
 3. **SEO / ops:** C2–C5
 4. **Product / social:** C6–C9
+5. **Post-ship hardening (Phase D):** D1–D8 high → D9–D15 medium
 
 After each user-approved ship: push → maintenance → deploy → QA on [https://chetmedia.com](https://chetmedia.com) → maintenance off → Devblog / whats-new → Discord DM via UTF-8 script — per project ops rules.
 
@@ -671,8 +893,8 @@ After each user-approved ship: push → maintenance → deploy → QA on [https:
 
 
 
-## G) Summary verdict (2026-09-22)
+## G) Summary verdict (2026-09-22; Phase D added 2026-09-23)
 
-Of the 19 listed “bugs,” the live hot set is mostly **auth / proxy / OTP / sessions**. Impersonation is **partially** closed — полный mute дешевле через **A1**, не через точечные `if` везде. Windows-build and Redis/Postgres are **not** priorities. Many “feature” bullets from the original backlog are **already on the site**; treat them as polish, not greenfield.
+Of the 19 listed “bugs,” the live hot set is mostly **auth / proxy / OTP / sessions**. Impersonation is **partially** closed — полный mute дешевле через **A1**, не через точечные `if` везде. Windows-build and Redis/Postgres are **not** priorities for Phase A–C; Redis становится обязательным в **D12** для prod auth/HLS/OTP. Many “feature” bullets from the original backlog are **already on the site**; treat them as polish, not greenfield.
 
-**Как читать план:** сначала Phase A (разблокирует серии фиксов), затем Phase B (быстрые дыры), затем Phase C. Reality matrix (раздел A) — источник правды по статусам; SKIP — раздел B.
+**Как читать план:** сначала Phase A (разблокирует серии фиксов), затем Phase B (быстрые дыры), затем Phase C; после ship — **Phase D (раздел H)** post-ship hardening. Reality matrix (раздел A) — источник правды по статусам; SKIP — раздел B; подтверждённое «уже хорошо» — в конце раздела H.
