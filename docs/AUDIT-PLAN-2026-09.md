@@ -28,6 +28,7 @@
 - **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
 - **2026-09-23 — Phase D backlog (plan only):** Post-ship security/ops hardening — 8 high + 7 medium (OAuth impersonation link, server maintenance gate, restore streaming, job leases, cron dedupe, OTP IP limits, account-delete media, real CI gate; HLS DNS/TOCTOU + playlist rewriter, API key header-only, Redis-required rate limit, live health probes, versioned migrations, lint debt in watch-player). Раздел **H) Phase D**. Код не трогали.
 - **2026-09-23 — Phase D tags (plan only):** Layer (`backend` / `frontend` / `infra/CI` / `mixed`) + impl priority P0/P1/P2 на каждом D1–D15; summary tables в начале раздела H. Честно: D1–D14 mostly backend; D8 = CI; D15 = frontend. Код не трогали.
+- **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
 
@@ -63,6 +64,7 @@
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
 | D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **BACKLOG** (2026-09-23, plan only) |
 | D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **BACKLOG** (2026-09-23, plan only) |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **BACKLOG** (2026-09-23, plan only) |
 
 ---
 
@@ -80,7 +82,7 @@
 | **E)** Phase C — Остальные волны       | SEO, ops, product, social / differentiators                    |
 | **F)** Граф зависимостей + календарь   | X → A/C, рекомендуемый порядок 2–4 недели                      |
 | **G)** Summary verdict                 | Краткий итог                                                   |
-| **H)** Phase D — Post-ship hardening   | Security/ops backlog после A–C; layer + P0/P1/P2 tags; «Уже хорошо» |
+| **H)** Phase D — Post-ship hardening   | Security/ops backlog после A–C; layer + P0/P1/P2; Tests (D1–D14); «Уже хорошо» |
 
 
 ---
@@ -655,7 +657,11 @@ Do **not** prioritize these now:
 | D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ☐ backlog |
 | D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | ☐ backlog |
 
+**Tests plan:** см. **Tests (Phase D)** — покрытие D1–D14 + D8 gate; D15 = lint. Status: ☐ backlog (plan only, 2026-09-23).
+
 **Effort hint:** P0 ≈ 1–2 недели точечно; P1 ≈ ещё 1–2 недели (D10/D14 — L); P2 — параллельно / после.
+
+**Tests:** план покрытия — подраздел **Tests (Phase D)** ниже (после D15). Правило агента: `.cursor/rules/backend-tests-required.mdc`.
 
 ---
 
@@ -821,6 +827,74 @@ Do **not** prioritize these now:
 - **Файлы:** `watch-player.tsx` (~1636–1639); `watch-stamp.tsx` (~188–190); `whats-new-banner.tsx` (~40–43).
 - **Fix:** закрыть как обычный tech debt (не `continue-on-error`); приоритет player (pause / fullscreen / sources / progress / controls).
 - **Effort:** M (связка с D8)
+
+---
+
+### Tests (Phase D) — план покрытия
+
+**Статус:** план only — **не писать** тесты в этом коммите. При реализации D1–D14 тесты идут **вместе** с фиксом (см. `.cursor/rules/backend-tests-required.mdc`).
+
+**Инструменты уже в репо (не изобретать тяжёлый framework):**
+
+| Что есть | Команда / путь | Когда |
+| --- | --- | --- |
+| Unit smoke (`tsx`) | `npm run smoke` → `scripts/smoke-rate-limit.ts` | чистые helpers / rate-limit |
+| Check-скрипты (`tsx`) | `scripts/check-*.ts` (oauth-state, search-normalize, …) | инварианты auth/search/jobs |
+| Playwright smoke | `npm run test:e2e` / `test:e2e:ci` → `e2e/smoke.spec.ts` | home + public status |
+| CI | `.github/workflows/ci.yml` | soft lint/e2e сегодня; **цель D8** — blocking gate |
+| HTTP smoke (ручной) | `python scripts/smoke.py` | post-deploy; не CI |
+
+**Предпочтение для backend P0/P1:** unit / integration / API через `tsx` scripts (как `check-oauth-state.ts`, `smoke-rate-limit.ts`). Playwright — только где нужен browser (D15 UI / редкие auth ceremony). Jest/Vitest **не** обязательны, пока хватает `tsx`.
+
+#### Что тестировать по пунктам
+
+| Id | Слой | Тип теста | Что проверить (acceptance smoke) |
+| --- | --- | --- | --- |
+| **D1** | backend P0 | unit / API | link OAuth при `impersonating` → reject; actor ≠ target; login OAuth vs account-link разделены; `state` + session |
+| **D2** | mixed→backend P0 | API / middleware | mutating API при maintenance → 503/403; allowlist `/status` `/admin` auth health проходит |
+| **D3** | backend P0 | API / integration | oversized upload → reject **до** полного read; stream path; temp cleanup; `backupPath` не в ответе |
+| **D4** | backend P0 | unit (queue) | expired lease → reclaim `running`→`pending`; dual worker не double-complete |
+| **D5** | backend P0 | unit / API | повторный cron tick не дублирует pending/running того же `dedupeKey` |
+| **D6** | backend P0 | unit / API | N OTP send с одного IP/subnet → 429; ответ одинаков для existing/missing email |
+| **D7** | backend P1 | integration | после delete нет файлов avatar/banner/thread для userId; orphan sweep idempotent |
+| **D8** | infra/CI P2 | CI workflow | lint/tsc/build/smoke **blocking**; e2e job с chromium; fail = no merge (см. цели ниже) |
+| **D9** | backend P1 | unit (hls-policy) | resolve once; connect к verified IP; redirect re-check; rebinding case |
+| **D10** | backend P1 | unit | rewriter трогает `EXT-X-KEY` / `MAP` / `MEDIA` / `I-FRAME-STREAM-INF` URI |
+| **D11** | backend P1 | API | `X-Api-Key` OK; `?key=` → reject / ignore после cutover |
+| **D12** | backend P1 | unit + CI env | prod без Redis → fail/health signal; memory только non-prod; headers стабильны |
+| **D13** | backend P2 | unit / admin API | probe timeout+cache; public status **без** секретов; configured ≠ live разведены |
+| **D14** | backend P1 | CI / script | чистая БД + `db:migrate` / startup schema check; версия в migration table |
+| **D15** | frontend P2 | lint (не API) | ESLint clean на watch-player / stamp / banner; связка с D8 blocking lint — **не** unit backend |
+
+#### Цели покрытия (checkboxes)
+
+**P0 backend (must вместе с фиксом):**
+
+- [ ] D1 — OAuth impersonation / actor-link: check-script или API smoke
+- [ ] D2 — maintenance mutating gate: API cases (on/off + allowlist)
+- [ ] D3 — restore size/stream: reject oversized + cleanup path
+- [ ] D4 — job lease reclaim: unit на `queue.ts`
+- [ ] D5 — cron dedupe: unit enqueue idempotency
+- [ ] D6 — OTP IP/subnet limit: rate-limit smoke расширить или отдельный `check-otp-ip.ts`
+
+**P1 backend (must вместе с фиксом):**
+
+- [ ] D7 — account delete media: integration (temp upload dir)
+- [ ] D9 — HLS DNS TOCTOU: unit `hls-policy`
+- [ ] D10 — playlist URI rewriter: unit fixtures `.m3u8`
+- [ ] D11 — API key header-only: API smoke
+- [ ] D12 — Redis-required prod RL: unit + documented CI/prod env
+- [ ] D14 — versioned migrations: CI/schema check на чистой БД
+
+**P2 / process:**
+
+- [ ] D8 — CI = реальный gate: lint **не** `continue-on-error`; tsc/build/`npm run smoke` hard-fail; Playwright job с `npx playwright install --with-deps chromium` (или nightly full + fast PR); schema/migration check в pipeline
+- [ ] D13 — health live probes: admin-only assertions (optional soft в CI)
+- [ ] D15 — lint debt player: закрывается ESLint/CI (D8), не отдельным backend test suite
+
+**Связка с D8:** каждый новый `scripts/check-*.ts` / расширение `npm run smoke` для D1–D7/D9–D12/D14 должен попасть в CI **как hard step** к моменту закрытия D8 (или раньше — добавить в `ci.yml` сразу при появлении скрипта). Пока D8 backlog — локально гонять те же команды до «done» по chunk.
+
+**Не делать в Phase D Tests:** полный Playwright auth ceremony, live prod HTTP в CI, новый Jest/Vitest monorepo — см. `docs/TEST-PLAN.md` residual.
 
 ---
 
