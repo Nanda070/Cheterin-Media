@@ -1,10 +1,25 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { requireMaintenanceAllowed } from "@/lib/maintenance/gate";
 
 /** Must stay in sync with `lib/features/ab-subject.ts`. */
 const AB_GUEST_COOKIE = "chetmedia_ab";
 
-export function middleware(req: NextRequest) {
+/**
+ * Next 16 network boundary (replaces deprecated `middleware.ts`).
+ * Runs on Node.js — safe for SQLite maintenance reads.
+ */
+export function proxy(req: NextRequest) {
+  // AUDIT-PLAN D2: server-side maintenance gate. Mutating requests
+  // (POST/PUT/PATCH/DELETE) are rejected here regardless of client UI.
+  const gate = requireMaintenanceAllowed(req.method, req.nextUrl.pathname);
+  if (gate.blocked) {
+    return NextResponse.json(gate.body, {
+      status: gate.status,
+      headers: { "Retry-After": String(gate.retryAfterSec) },
+    });
+  }
+
   const res = NextResponse.next();
   const existing = req.cookies.get(AB_GUEST_COOKIE)?.value?.trim();
   if (!existing) {

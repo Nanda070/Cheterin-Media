@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Paths that stay reachable while site_maintenance is enabled. */
+/**
+ * UI-only allowlist for which *pages* still render during maintenance.
+ * Mutating API enforcement lives in `lib/maintenance/gate.ts` + `proxy.ts`
+ * (AUDIT-PLAN D2) — this component must not be treated as a security gate.
+ */
 function isMaintenanceExempt(pathname: string | null): boolean {
   if (!pathname) return false;
   // Public status + admin (must stay reachable to toggle maintenance off) + auth.
