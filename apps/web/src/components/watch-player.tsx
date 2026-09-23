@@ -1097,11 +1097,9 @@ export function WatchPlayer({
     setUiVisible(true);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => {
-      if (
-        !userPausedRef.current &&
-        !menuOpenRef.current &&
-        !mobileSettingsOpenRef.current
-      ) {
+      if (mobileSettingsOpenRef.current || menuOpenRef.current) return;
+      // Narrow: always tuck chrome after the delay (paused → only center play).
+      if (narrowPlayerRef.current || !userPausedRef.current) {
         setUiVisible(false);
       }
     }, 2800);
@@ -1112,11 +1110,18 @@ export function WatchPlayer({
     const mq = window.matchMedia("(max-width: 640px)");
     const sync = () => {
       const narrow = mq.matches;
+      const wasNarrow = narrowPlayerRef.current;
       narrowPlayerRef.current = narrow;
       setNarrowPlayer(narrow);
+      if (narrow) {
+        // Clean frame by default on mobile (also fixes mount race with revealUi).
+        setUiVisible(false);
+      }
       if (!narrow) {
         mobileSettingsOpenRef.current = false;
         setMobileSettingsOpen(false);
+      } else if (!wasNarrow) {
+        setUiVisible(false);
       }
     };
     sync();
@@ -1566,12 +1571,15 @@ export function WatchPlayer({
           reportRoomSync(true);
         }
       })();
+      revealUi();
     } else {
       userPausedRef.current = true;
       video.pause();
       reportRoomSync(false);
+      // Mobile: paused → clean frame + center play only (no sticky chrome).
+      if (narrowPlayerRef.current) setUiVisible(false);
+      else revealUi();
     }
-    revealUi();
   }, [revealUi, reportRoomSync, recoverPlayback]);
 
   const toggleMute = useCallback(() => {
@@ -2030,7 +2038,8 @@ export function WatchPlayer({
       // Do NOT set userPausedRef here — buffer stalls / tab freezes also fire pause.
       // Intentional pauses go through togglePause / resume hold.
       setPaused(true);
-      setUiVisible(true);
+      if (narrowPlayerRef.current) setUiVisible(false);
+      else setUiVisible(true);
       if (video.ended || userPausedRef.current) hideBuffering();
     };
     const onStalled = () => {
