@@ -1,0 +1,37 @@
+---
+description: After important backend changes, add/update automated tests and run them before done
+alwaysApply: true
+---
+
+# Mandatory tests — important backend changes
+
+After every **important backend** change, the agent **MUST** add/update automated tests and **run them** before considering the task done. Local commits OK; no push/deploy unless asked.
+
+## What counts as important backend
+
+**Require tests:** auth, OAuth, sessions/OTP, account deletion, jobs/cron, rate-limit, HLS proxy, maintenance API/gate, DB restore, migrations/schema, security allowlists / API keys.
+
+**May skip:** docs-only, Cursor rules, pure UI/CSS copy, changelog/whats-new, ops playbooks with no server logic.
+
+If a task mixes UI + important backend, **backend paths still need tests**.
+
+## Prefer existing runners (do not invent a framework)
+
+Discover briefly, then use what exists:
+
+| Runner | Typical use |
+| --- | --- |
+| `npm run smoke` (`apps/web` → `tsx scripts/smoke-*.ts`) | rate-limit / pure helpers |
+| `npx tsx scripts/check-*.ts` | auth/search/jobs invariants |
+| `npm run test:e2e` / `test:e2e:ci` (Playwright) | browser smoke only when needed |
+| CI `.github/workflows/ci.yml` | wire new hard smoke into CI when adding scripts |
+
+No Jest/Vitest required while `tsx` smoke/check scripts cover the change. Extend an existing script when possible; add a focused `check-*.ts` for new invariants.
+
+## Done checklist
+
+1. Test added or updated for the new behavior / regression.
+2. Relevant command(s) run locally and pass.
+3. Do **not** mark the backend chunk done without (1)+(2).
+
+Plan coverage goals for Phase D: `docs/AUDIT-PLAN-2026-09.md` → **Tests (Phase D)**.
