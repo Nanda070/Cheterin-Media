@@ -16,6 +16,7 @@
 | 2 | Android TV leanback shell + launcher | ☐ TODO |
 | 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ☐ TODO |
 | 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ TODO |
+| 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | ☐ TODO |
 | 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ TODO |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*
@@ -29,7 +30,7 @@
 | **1)** Цель и non-goals | Что делаем / что сознательно не делаем |
 | **2)** Архитектура | APK shell → URL; опциональный TV mode |
 | **3)** Платформы | Android TV / Google TV / Fire TV; Tizen/webOS = phase 2 |
-| **4)** Фазы 0–5 | Чекбоксы, effort, зависимости, DoD |
+| **4)** Фазы 0–5 | Чекбоксы, effort, зависимости, DoD (вкл. **4c** README зеркала) |
 | **5)** Автоматизация | Скрипты, CI, mirror Releases, env, артефакты |
 | **5a)** Auto-update | Public mirror Releases (+ опц. site/CDN); version check flow |
 | **6)** Риски | Players, HLS, focus, stores, keyboard, dual-repo / Releases |
@@ -202,6 +203,33 @@ APK **не обязан** жить в Releases основного monorepo: ар
 
 ---
 
+### Phase 4c — Актуализация и улучшение README зеркала `chetmedia.com`
+
+**Effort:** S · **Depends on:** dual-repo layout (уже зафиксирован); можно делать **до** Phase 4 CI — README зеркала самодостаточен для visitors / sideload.
+
+**Repo:** публичный [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (APK Releases + project info). Main [`Nanda070/Cheterin-Media`](https://github.com/Nanda070/Cheterin-Media) остаётся **private** — исходники туда; в зеркало **не** зеркалим monorepo code.
+
+**План only в этом репо:** правки README делаются в **другом** репозитории (`chetmedia.com`); здесь только чеклист и прогресс.
+
+- [ ] **Обновить README** на `Nanda070/chetmedia.com` (актуализация + ясная структура для end users и sideload).
+
+**README должен покрывать:**
+
+| Тема | Содержание |
+| --- | --- |
+| Что такое ChetMedia | Кратко: аниме-каталог / стриминг Cheterin Group |
+| Сайт | Ссылка на [https://chetmedia.com](https://chetmedia.com) |
+| Как получить APK | GitHub **Releases** этого репо (`releases/download` / Latest) |
+| Auto-update | Заметка: shell умеет (или будет уметь) проверять версию → скачать → установить; ручной путь через Releases тоже ок |
+| Android TV / sideload | Установка на телефон / TV; unknown sources / «установка из этого источника»; ADB при необходимости |
+| Disclaimers | Sideload / store policy; не класть секреты; честные ограничения WebView/shell |
+| Source code | Исходники живут в **private** main `Nanda070/Cheterin-Media`; это репо — публичные APK + info, не полный исходник |
+| Contribute / issues | Если принимаем: Issues / Discussions; иначе явно «report via …» / closed contributions |
+
+**DoD Phase 4c:** README зеркала читается как landing для sideload-пользователя; ссылки на сайт и Releases рабочие; dual-repo (public APK vs private source) понятен без путаницы с main.
+
+---
+
 ### Phase 5 — Store packaging / sideload + auto-update
 
 **Effort:** M–L (+ календарь store review) · **Depends on:** Phase 2–3 usable; Phase 4 signing + mirror-publish path.
@@ -228,7 +256,7 @@ APK **не обязан** жить в Releases основного monorepo: ар
 | Repo | Visibility | Что хранит |
 | --- | --- | --- |
 | `Nanda070/Cheterin-Media` | **private / closed** | Исходники monorepo, GitHub Actions build APK |
-| `Nanda070/chetmedia.com` | **public / open** | GitHub Releases: APK assets + release notes + краткая project info |
+| `Nanda070/chetmedia.com` | **public / open** | GitHub Releases: APK assets + release notes + краткая project info (+ **README** — см. Phase **4c**) |
 
 **Правило:** end-user / in-app download **может** идти напрямую с unauthenticated GitHub Releases URL зеркала `chetmedia.com` — репо **public**, «голый» `releases/download` для случайных пользователей **работает**. Site/CDN / свой `update.json` — **опционально / recommended** для nicer UX (branding, контроль CDN, меньше зависимость от github.com), но **не** единственный путь.
 
@@ -333,6 +361,7 @@ User confirms system install dialog → new version
 
 - [ ] CI mirror-publish APK + notes → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
 - [ ] Публичный канал APK: **Releases зеркала** (first-class); опц. downloads/CDN / auth API.
+- [ ] README зеркала актуален (Phase **4c**): продукт, сайт, Releases, auto-update, TV/sideload, disclaimers, private source.
 - [ ] Update source (`versionCode` / semver / `apkUrl` / notes) — Releases API и/или site manifest.
 - [ ] Shell: check → prompt → download → PackageInstaller.
 - [ ] Документация sideload + TV «unknown sources»; Play flavor без GitHub updater.
@@ -384,6 +413,7 @@ User confirms system install dialog → new version
 | **2** | TV launcher + D-pad до плеера; gaps записаны |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
 | **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
+| **4c** | README зеркала `chetmedia.com` актуален: сайт, Releases APK, TV/sideload, auto-update note, disclaimers, private source |
 | **5** | Sideload канал (public Releases `chetmedia.com`, опц. сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
 
 Общий «продукт готов к мягкому запуску TV»: Phase **2 + 3** DoD зелёные, Phase **5** хотя бы sideload + понятный update path (Releases download и/или сайт и/или updater).
@@ -400,6 +430,7 @@ User confirms system install dialog → new version
 - [ ] **P3** TV UI mode на сайте (`/tv` | `?tv=1` | subdomain)
 - [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
 - [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)
+- [ ] **P4c** Refresh & improve README on public mirror `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers, private source in main, contribute/issues)
 - [ ] **P5** Sideload distribution (+ опционально Play / Amazon)
 - [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller
 
