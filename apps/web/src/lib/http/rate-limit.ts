@@ -93,6 +93,42 @@ export function clientIpFromHeaders(req: Request): string {
 }
 
 /**
+ * Expand a (possibly compressed) IPv6 address to 8 hextets.
+ * Returns null for malformed input or IPv4-mapped forms we don't need here.
+ */
+function expandIpv6Groups(ip: string): string[] | null {
+  const clean = ip.replace(/^\[/, "").replace(/\]$/, "");
+  if (!clean.includes(":") || clean.includes(".")) return null;
+  const parts = clean.split("::");
+  if (parts.length > 2) return null;
+  if (parts.length === 1) {
+    const groups = clean.split(":");
+    return groups.length === 8 ? groups : null;
+  }
+  const head = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+  const tail = parts[1] ? parts[1].split(":").filter(Boolean) : [];
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  return [...head, ...new Array(missing).fill("0"), ...tail];
+}
+
+/**
+ * Coarse subnet grouping so abuse spread across nearby IPs (same office/VPN
+ * block, or a botnet cycling addresses in one prefix) still trips a shared
+ * limit. IPv4 → /24, IPv6 → /64. Falls back to the raw IP for anything we
+ * can't parse (still safe — just no extra grouping for that address).
+ */
+export function subnetForIp(ip: string): string {
+  const trimmed = (ip || "").trim();
+  if (!trimmed || trimmed === "unknown") return "unknown";
+  const v4 = trimmed.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}.0/24`;
+  const groups = expandIpv6Groups(trimmed);
+  if (groups) return `${groups.slice(0, 4).join(":")}::/64`;
+  return trimmed;
+}
+
+/**
  * Stable per-route key: `rateLimitKey("reports", "ip", ip)` → `reports:ip:<ip>`.
  * Empty / null parts become `"unknown"`.
  */
@@ -390,3 +426,27 @@ export const LOGIN_IP_RATE = { max: 25, windowMs: 15 * 60 * 1000 } as const;
 
 /** Login: failed password attempts per account (or typed login). */
 export const LOGIN_ACCOUNT_FAIL_RATE = { max: 10, windowMs: 15 * 60 * 1000 } as const;
+
+/**
+ * OTP registration send — per source IP. Tighter than the per-email cooldown
+ * so one address can't burn SMTP quota by spreading requests across many
+ * different (existing or made-up) emails. (AUDIT-PLAN D6)
+ */
+export const OTP_SEND_IP_RATE = { max: 8, windowMs: 15 * 60 * 1000 } as const;
+
+/**
+ * OTP registration send — per /24 (IPv4) or /64 (IPv6) subnet via
+ * {@link subnetForIp}. Looser than the per-IP cap; catches abuse spread
+ * across nearby addresses in the same block (office NAT, VPN, botnet).
+ * (AUDIT-PLAN D6)
+ */
+export const OTP_SEND_SUBNET_RATE = { max: 24, windowMs: 15 * 60 * 1000 } as const;
+
+/**
+ * OTP registration send — global SMTP-queue guard, independent of IP/email.
+ * Caps total attempted sends (real registration codes *and* the "already
+ * registered" notice) so the response stays identical for existing vs
+ * missing emails even under heavy load, and the mailbox never gets flooded
+ * beyond a coarse hourly-ish budget. (AUDIT-PLAN D6)
+ */
+export const OTP_SEND_SMTP_QUEUE_RATE = { max: 150, windowMs: 10 * 60 * 1000 } as const;

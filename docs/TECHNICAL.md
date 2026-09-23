@@ -324,7 +324,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/admin/flags`, `/jobs`, `/cache`, `/health`, `/disk`
 - **Admin health (B9):** `/api/admin/health` — bridge/catalog/SMTP + **SQLite open + on-disk size** + **Discord/TG token configured** booleans (never secrets; no Bot API calls). Shared probes in `lib/health/probes.ts`. Public `/status` and `GET /api/public?resource=status` expose `sqliteOk` / `sqliteSizeMb` (integrations stay admin-only).
 - `/api/admin/db/backup` — admin-only SQLite snapshot: `better-sqlite3` **online** `.backup()` (Promise — must `await` before `.close()`), stream `.db` from tmp; restore: `/api/admin/db/restore`
-- **DB restore harden (C1):** requires `site_maintenance.enabled`; upload → `PRAGMA integrity_check` + required-table schema probe → stage `.incoming` → rename onto live path (bak + rollback on failure); `x-restore-confirm: yes-restore-db`; `writeAdminAudit(db_restore)` after swap; restart `chetmedia-web` still required.
+- **DB restore harden (C1 + D3):** requires `site_maintenance.enabled`; app-level size cap (`DB_RESTORE_MAX_BYTES`, default 512 MiB) checked **before** body read; chunked stream to disk (no `arrayBuffer`); `PRAGMA integrity_check` + required-table schema probe → stage `.incoming` → rename onto live path (bak + rollback on failure); `x-restore-confirm: yes-restore-db`; `writeAdminAudit(db_restore)` after swap; response omits `backupPath`; restart `chetmedia-web` still required.
 - `/api/admin/matching`, `/resolve`, `/tickets`, `/ticket-templates`, `/dmca`
 - `/api/admin/challenge`, `/notify`, `/ops`, `/mega`, `/impersonate`
 
@@ -577,7 +577,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - Telegram: **только link** (bot `/start`), не Login Widget / OAuth. Legacy `/api/auth/telegram*` → redirect to settings. Webhook: в production пустой `TELEGRAM_WEBHOOK_SECRET` → **503** (fail-closed).
 - Login: IP + account fail rate limits (`lib/http/rate-limit.ts`); TOTP 2FA через `login_totp_challenges` (TTL/attempts) — клиент шлёт только `pendingChallengeId`, не `pendingUserId`. Telegram 2FA — `telegram_two_factor_codes` (как раньше).
 - Смена / сброс пароля (и admin password patch): `destroyAllSessions` — после change оставляем текущую сессию; после reset/admin — все сессии сбрасываются.
-- Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`.
+- Регистрация OTP: preview (`checkRegistrationOtp` / `/api/auth/otp/verify`) **не** жжёт attempts; consume только в `registerAction`. Send (`/api/auth/otp/send`): IP + subnet (/24|/64) rate limits + global SMTP-queue guard (`OTP_SEND_*` in `lib/http/rate-limit.ts`); ответ одинаков для existing/missing email (existing → notice mail без кода). Check: `npx tsx scripts/check-otp-send.ts`.
 - Impersonation: admin → `/api/admin/impersonate` (read-only UX + audit).
 - **Auth policy** (`lib/auth/session.ts`):
   - `getCurrentUser` — effective user (с overlay impersonation); `getActorUser` — реальная cookie-сессия.
@@ -927,17 +927,20 @@ Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
 
 ## 24. Operational safety: DB restore policy
 
-Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` (C1). Agents must not weaken these gates.
+Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` + helpers in `apps/web/src/lib/admin/db-restore.ts` (C1 + D3). Agents must not weaken these gates.
 
 ### Required workflow
 
 1. **Enable maintenance** (`site_maintenance.enabled`) before restore — UI mega toggle or SQLite per `maintenance-deploy.mdc`. Users see splash; `/admin` + auth stay reachable.
 2. Admin uploads a `.db` with header `x-restore-confirm: yes-restore-db`.
-3. Server probes the upload: `PRAGMA integrity_check` must be `ok`; required tables must exist (`users`, `sessions`, `episode_progress`, `comments`, `user_lists`, `site_maintenance`, `admin_audit_log`, …).
-4. Stage as `*.incoming` → rename onto live DB path; previous file kept as `.bak` for rollback if swap fails.
-5. `writeAdminAudit(db_restore)` after successful file swap.
-6. **Restart** `chetmedia-web` (and reopen DB handles) so the process loads the new file.
-7. Run live sanity (home + catalog + login if possible), then **disable maintenance**.
+3. **Size / stream (D3):** reject when declared `file.size` exceeds `DB_RESTORE_MAX_BYTES` (default 512 MiB) **before** reading body bytes; stream upload to a temp file via `streamFileToDisk` (chunked `pipeline`, hard cap re-enforced as bytes arrive — never `file.arrayBuffer()`). Oversized / failed uploads clean up partial temps; response must **not** expose `backupPath`.
+4. Server probes the upload: `PRAGMA integrity_check` must be `ok`; required tables must exist (`users`, `sessions`, `episode_progress`, `comments`, `user_lists`, `site_maintenance`, `admin_audit_log`, …).
+5. Stage as `*.incoming` → rename onto live DB path; previous file kept as `.bak` for rollback if swap fails.
+6. `writeAdminAudit(db_restore)` after successful file swap.
+7. **Restart** `chetmedia-web` (and reopen DB handles) so the process loads the new file.
+8. Run live sanity (home + catalog + login if possible), then **disable maintenance**.
+
+Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
 
 ### Rollback
 
@@ -950,6 +953,7 @@ Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` (C1). Agents must
 - CLI/systemd-only restore path (HTTP admin-only remains).
 - Regular scheduled restore drills (backlog).
 - Tighter nginx `client_max_body_size` scoped only to restore (backlog).
+- Wiring `check-db-restore` into the shared `npm run smoke` / CI job (D8).
 
 ---
 

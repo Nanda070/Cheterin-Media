@@ -28,8 +28,10 @@
 - **2026-09-22 — C9 Passkeys (local, not pushed):** Real WebAuthn via `@simplewebauthn/server` + `@simplewebauthn/browser` — register/link + delete in settings, passwordless login on `/login`; stub `register_passkey_stub` removed. Residual: no browser ceremony e2e in this slice; `SITE_URL` origin/rpID must match the browser host.
 - **2026-09-23 — Phase D backlog (plan only):** Post-ship security/ops hardening — 8 high + 7 medium (OAuth impersonation link, server maintenance gate, restore streaming, job leases, cron dedupe, OTP IP limits, account-delete media, real CI gate; HLS DNS/TOCTOU + playlist rewriter, API key header-only, Redis-required rate limit, live health probes, versioned migrations, lint debt in watch-player). Раздел **H) Phase D**. Код не трогали.
 - **2026-09-23 — Phase D tags (plan only):** Layer (`backend` / `frontend` / `infra/CI` / `mixed`) + impl priority P0/P1/P2 на каждом D1–D15; summary tables в начале раздела H. Честно: D1–D14 mostly backend; D8 = CI; D15 = frontend. Код не трогали.
-- **2026-09-23 — D4 (local, not pushed):** Job leases / crash recovery — `background_jobs.lease_until` + `worker_id`; `claimPendingJob` takes a 10m lease; `reclaimExpiredJobs` before each `processJobQueue` tick (`running` expired → `pending`, exhausted attempts → `failed`); `completeJob`/`failJob` conditional on owning worker. Check: `npm run check:jobs` (33 invariants). Reality matrix jobs stuck / D4 → закрыт в коде.
+- **2026-09-23 — D2 (local, not pushed):** Server-side maintenance gate — `lib/maintenance/gate.ts` (`requireMaintenanceAllowed` for POST/PUT/PATCH/DELETE; allowlist `/status` `/admin` `/api/admin` auth `/api/health`); enforced in Next 16 `src/proxy.ts` (deprecated `middleware.ts` removed). Client `MaintenanceGate` UI-only. Tests: `npx tsx scripts/check-maintenance-gate.ts`.
+- **2026-09-23 — D3 (local, not pushed):** DB restore больше не читает весь upload в память — `lib/admin/db-restore.ts` (`getMaxRestoreBytes` через `DB_RESTORE_MAX_BYTES`, default 512 MiB; `streamFileToDisk` — chunked `pipeline`, hard cap re-enforced по мере чтения, cleanup partial-файла); route проверяет `file.size` **до** стриминга, temp cleanup в `finally` на любом выходе, ответ больше не отдаёт `backupPath`. Тесты: `npx tsx scripts/check-db-restore.ts` (21 инвариант, все green).
 - **2026-09-23 — D1 (local, not pushed):** OAuth vs read-only impersonation — Discord/Shikimori link через `getActorUser()` + `resolveOAuthFlow`; callback blocked при `impersonating`; Discord login vs `/api/auth/discord/link` split; signed `state` binds actor+session (`lib/auth/oauth-state.ts`). Check: `npx tsx scripts/check-oauth-state.ts` (all green).
+- **2026-09-23 — D6 (local, not pushed):** OTP send rate-limit by IP + /24|/64 subnet (`OTP_SEND_*` in `lib/http/rate-limit.ts`); route `/api/auth/otp/send` gates before body; global SMTP-queue guard; identical API response for existing vs missing email (already-registered notice mail, no usable code). Checks: `npx tsx scripts/check-otp-send.ts` + smoke subnet/IP constants.
 - **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
@@ -64,7 +66,7 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
-| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **IN PROGRESS** — D1 **DONE** local (2026-09-23); rest backlog / siblings |
+| D1–D8 | Phase D high (mostly `backend`; D8=`infra/CI`; P0/P1/P2 tagged) | **IN PROGRESS** — D6 **DONE** local (2026-09-23); rest per siblings |
 | D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **BACKLOG** (2026-09-23, plan only) |
 | D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **BACKLOG** (2026-09-23, plan only) |
 
@@ -644,11 +646,11 @@ Do **not** prioritize these now:
 | Id | Audit | Layer | Impl | Item | Status |
 | --- | --- | --- | --- | --- | --- |
 | D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | **DONE** (2026-09-23, local) |
-| D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | ☐ backlog |
-| D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | ☐ backlog |
-| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | **DONE** (2026-09-23, local) |
+| D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | **DONE** (2026-09-23, local) |
+| D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | **DONE** (2026-09-23, local) |
+| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | ☐ backlog |
 | D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | ☐ backlog |
-| D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | ☐ backlog |
+| D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23, local) |
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ☐ backlog |
 | D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ☐ backlog |
 | D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ☐ backlog |
@@ -682,19 +684,20 @@ Do **not** prioritize these now:
 - **Effort:** M
 - **Shipped (2026-09-23, local):** `resolveOAuthFlow` + signed `mintOAuthState`/`checkOAuthState` (mode `login`|`link`, HMAC over actorId+sessionId). Discord: `/api/auth/discord` = login only; `/api/auth/discord/link` = account-link; callback links via `flow.binding.actorId` from `getActorUser()`, refuses `impersonating`. Shikimori remains link-only with the same gates. Tests: `scripts/check-oauth-state.ts`.
 
-#### D2. Maintenance только на клиенте — **High** — `mixed` — **P0 критично** — ☐
+#### D2. Maintenance только на клиенте — **High** — `mixed` — **P0 критично** — **DONE**
 
-- **Слой / важность:** mixed (must = backend API/middleware; client gate остаётся UI) · P0 must
+- **Слой / важность:** mixed (must = backend API/`proxy.ts`; client gate остаётся UI) · P0 must
 - **Проблема:** gate в React; middleware/API не режут mutating вызовы во время техработ.
-- **Файлы:** `apps/web/src/components/maintenance-gate.tsx` (~25–57); `apps/web/src/middleware.ts` (~7–25); mutating API routes / shared guard.
-- **Fix:**
-  - `requireMaintenanceAllowed()` для mutating API;
-  - allowlist: `/status`, `/admin`, auth, health;
-  - проверка в middleware **или** централизованном route policy;
-  - client gate оставить только как UI.
+- **Файлы:** `apps/web/src/lib/maintenance/gate.ts`; `apps/web/src/proxy.ts` (Next 16; replaces `middleware.ts`); `apps/web/src/components/maintenance-gate.tsx` (UI-only).
+- **Fix (landed 2026-09-23, local):**
+  - `requireMaintenanceAllowed()` для mutating API (POST/PUT/PATCH/DELETE → 503);
+  - allowlist: `/status`, `/admin`, `/api/admin`, auth pages + `/api/auth`, `/api/health`;
+  - enforced in `proxy.ts` (Node runtime; SQLite-safe); `middleware.ts` deleted (cannot coexist);
+  - client gate остаётся только как UI.
+- **Tests:** `npx tsx scripts/check-maintenance-gate.ts`
 - **Effort:** M
 
-#### D3. DB restore читает весь upload в память — **High** — `backend` — **P0 критично** — ☐
+#### D3. DB restore читает весь upload в память — **High** — `backend` — **P0 критично** — **DONE**
 
 - **Слой / важность:** backend · P0 must (admin DoS / OOM)
 - **Проблема:** `file.arrayBuffer()` без app-level лимита → memory/disk DoS при direct access / другом proxy.
@@ -706,19 +709,19 @@ Do **not** prioritize these now:
   - cleanup temps на любом выходе;
   - **не** отдавать наружу `backupPath`.
 - **Effort:** M
+- **Shipped (2026-09-23, local):** новый `lib/admin/db-restore.ts` — `getMaxRestoreBytes()` (`DB_RESTORE_MAX_BYTES` env, default 512 MiB), `streamFileToDisk()` (chunked `pipeline`, никакого `arrayBuffer()`, hard cap re-enforced по мере прихода байт → `RestoreFileTooLargeError` + удаление partial-файла), тот же `probeSqliteFile`/`copySidecars`/`removeSidecars`/`restoreFromBackup`. Route: `file.size > maxBytes` проверяется **до** `streamFileToDisk`; temp-cleanup в `finally` на любом выходе; ответ больше не содержит `backupPath`. Тесты: `scripts/check-db-restore.ts` (юнит + статические инварианты на route/lib source).
 
-#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — **DONE** (2026-09-23, local)
+#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — ☐
 
 - **Слой / важность:** backend · P0 must (очередь мёртвая после crash)
 - **Проблема:** job в `running` не возвращается в очередь после падения воркера.
-- **Файлы:** `apps/web/src/lib/jobs/queue.ts`; schema/migration `lease_until` / `worker_id`; cron tick via `processJobQueue`.
-- **Done:**
-  - `leaseUntil` (+ `JOB_LEASE_MS` = 10 мин) на claim;
-  - `reclaimExpiredJobs`: expired `running` → `pending` (`error=lease_expired`); `attempts >= MAX_ATTEMPTS` → `failed`;
-  - `workerId` per process; recovery sweep перед обработкой;
-  - `completeJob` / `failJob` только conditional (`status=running AND worker_id=…`);
-  - legacy rows без `lease_until` — reclaim по возрасту `started_at`;
-  - check: `npm run check:jobs` (`scripts/check-job-lease.ts`, 33 invariants) + CI step.
+- **Файлы:** `apps/web/src/lib/jobs/queue.ts` (~228–285); cron/worker entry.
+- **Fix:**
+  - `leaseUntil`;
+  - reclaim expired `running` → `pending`;
+  - хранить `workerId`;
+  - recovery sweep перед обработкой;
+  - complete только через conditional update.
 - **Effort:** M (поверх A7 atomic claim)
 
 #### D5. Cron дублирует jobs каждые 10 минут — **High** — `backend` — **P0 критично** — ☐
@@ -733,16 +736,16 @@ Do **not** prioritize these now:
   - отдельно лимит daily jobs.
 - **Effort:** S–M
 
-#### D6. OTP send не ограничен по IP — **High** — `backend` — **P0 критично** — ☐
+#### D6. OTP send не ограничен по IP — **High** — `backend` — **P0 критично** — **DONE** (2026-09-23, local)
 
 - **Слой / важность:** backend · P0 must (SMTP burn / abuse)
 - **Проблема:** лимит в основном по email → можно размазать по адресам и жечь SMTP.
-- **Файлы:** `apps/web/src/app/api/auth/otp/send/route.ts` (~6–46); `lib/rate-limit*`.
-- **Fix:**
-  - rate limit IP + subnet;
-  - опционально CF/ASN;
-  - лимит SMTP-очереди;
-  - одинаковый ответ для existing/missing email.
+- **Файлы:** `apps/web/src/app/api/auth/otp/send/route.ts`; `lib/http/rate-limit.ts`; `lib/auth/email-otp.ts`.
+- **Fix (landed):**
+  - IP (`OTP_SEND_IP_RATE`) + subnet /24|/64 (`OTP_SEND_SUBNET_RATE`, `subnetForIp`) on send route before body;
+  - global SMTP-queue guard (`OTP_SEND_SMTP_QUEUE_RATE`);
+  - identical JSON for existing vs missing email; existing gets notice mail (no usable OTP code).
+- **Tests:** `scripts/check-otp-send.ts` + smoke `subnetForIp` / OTP constants; wired into `npm run smoke`.
 - **Effort:** S–M
 
 #### D7. Удаление аккаунта оставляет изображения — **High** — `backend` — **P1 важно** — ☐
@@ -875,11 +878,11 @@ Do **not** prioritize these now:
 **P0 backend (must вместе с фиксом):**
 
 - [x] D1 — OAuth impersonation / actor-link: `scripts/check-oauth-state.ts` (2026-09-23, local)
-- [ ] D2 — maintenance mutating gate: API cases (on/off + allowlist)
-- [ ] D3 — restore size/stream: reject oversized + cleanup path
-- [x] D4 — job lease reclaim: unit на `queue.ts` (`scripts/check-job-lease.ts`, 33 invariants, 2026-09-23, local)
+- [x] D2 — maintenance mutating gate: API cases (on/off + allowlist) (`scripts/check-maintenance-gate.ts`, 2026-09-23, local)
+- [x] D3 — restore size/stream: reject oversized + cleanup path (`scripts/check-db-restore.ts`, 2026-09-23, local)
+- [ ] D4 — job lease reclaim: unit на `queue.ts`
 - [ ] D5 — cron dedupe: unit enqueue idempotency
-- [ ] D6 — OTP IP/subnet limit: rate-limit smoke расширить или отдельный `check-otp-ip.ts`
+- [x] D6 — OTP IP/subnet limit: `scripts/check-otp-send.ts` + smoke `subnetForIp` / `OTP_SEND_*` (2026-09-23, local)
 
 **P1 backend (must вместе с фиксом):**
 
@@ -921,7 +924,7 @@ Do **not** prioritize these now:
 - nginx security headers
 - throttled `lastSeenAt`
 - admin audit coverage
-- maintenance-protected restore (частично; см. D3 на stream/size)
+- maintenance-protected restore (+ D3: stream/size limit, no `backupPath` leak — DONE 2026-09-23)
 - search normalization ё/е и числа↔слова
 
 ---
