@@ -31,8 +31,8 @@ export function formatResumeTime(sec: number) {
 }
 
 export function formatResumeEpisodeLine(episode: number) {
-  // Flat catalogs — no reliable season index; keep copy close to the reference UI.
-  return `1 сезон, ${episode} серия`;
+  // Flat catalogs — no reliable season index.
+  return `${episode} серия`;
 }
 
 function canUseSession() {

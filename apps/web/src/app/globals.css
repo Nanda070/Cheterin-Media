@@ -1758,10 +1758,48 @@ a {
   margin-top: 2px;
 }
 .cm-bar-left,
-.cm-bar-right {
+.cm-bar-right,
+.cm-bar-end,
+.cm-bar-extra {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.cm-bar-right {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.cm-bar-end {
+  display: contents;
+}
+.cm-bar-fs {
+  order: 4;
+}
+.cm-sels {
+  order: 2;
+}
+.cm-bar-extra {
+  order: 3;
+}
+.cm-bar-tools-toggle {
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  font-size: 1.15rem;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.cm-bar-tools-toggle.is-on,
+.cm-bar-tools-toggle:hover {
+  background: #ffffff14;
 }
 .cm-icon {
   display: grid;
@@ -2203,87 +2241,86 @@ a {
   color: #ffffff44;
 }
 
-/* Continue-watching overlay on the player */
+/* Continue-watching overlay — full-stage modal so it never sits on chrome */
 .cm-resume {
   position: absolute;
-  z-index: 8;
-  left: 50%;
-  bottom: clamp(4.5rem, 18%, 7.5rem);
-  transform: translateX(-50%);
+  inset: 0;
+  z-index: 20;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.65rem;
-  width: min(92%, 22rem);
+  justify-content: center;
+  padding: 0.75rem;
+  background: #000000a8;
+  backdrop-filter: blur(6px);
   pointer-events: auto;
-  animation: cm-resume-in 0.28s ease-out;
+  animation: cm-resume-in 0.22s ease-out;
 }
 @keyframes cm-resume-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
   }
 }
 .cm-resume-card {
   position: relative;
-  width: 100%;
+  width: min(100%, 20rem);
+  max-height: min(70%, 16rem);
+  overflow: auto;
   border-radius: 14px;
   border: 1px solid #ffffff18;
-  background: color-mix(in oklab, #121212 92%, var(--accent) 4%);
+  background: color-mix(in oklab, #121212 94%, var(--accent) 4%);
   backdrop-filter: blur(16px);
-  box-shadow: 0 12px 40px #000000a0;
-  padding: 0.85rem 1rem 0.95rem;
+  box-shadow: 0 16px 48px #000000c0;
+  padding: 1rem 1rem 0.9rem;
   text-align: center;
+  -webkit-overflow-scrolling: touch;
 }
 .cm-resume-close {
   position: absolute;
-  top: 0.35rem;
-  right: 0.45rem;
-  width: 1.75rem;
-  height: 1.75rem;
+  top: 0.3rem;
+  right: 0.35rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
   border: 0;
   border-radius: 999px;
-  background: transparent;
-  color: #ffffff66;
-  font-size: 1.15rem;
+  background: #ffffff10;
+  color: #ffffffaa;
+  font-size: 1.35rem;
   line-height: 1;
   cursor: pointer;
 }
 .cm-resume-close:hover {
   color: #fff;
-  background: #ffffff12;
+  background: #ffffff1c;
 }
 .cm-resume-title {
   margin: 0;
-  padding-inline: 1.25rem;
+  padding-inline: 1.75rem;
   font-family: var(--font-montserrat), Montserrat Alternates, Manrope, sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 800;
   letter-spacing: 0.01em;
   color: #fff;
   line-height: 1.35;
 }
 .cm-resume-meta {
-  margin: 0.4rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
   line-height: 1.35;
 }
-.cm-resume-caret {
-  position: absolute;
-  left: 50%;
-  bottom: -7px;
-  width: 12px;
-  height: 12px;
-  transform: translateX(-50%) rotate(45deg);
-  border-right: 1px solid #ffffff18;
-  border-bottom: 1px solid #ffffff18;
-  background: color-mix(in oklab, #121212 92%, var(--accent) 4%);
+.cm-resume-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
 }
 .cm-resume-btn {
   border: 0;
@@ -2294,6 +2331,7 @@ a {
   font-size: 0.875rem;
   font-weight: 800;
   padding: 0.7rem 1.35rem;
+  min-height: 44px;
   box-shadow: 0 8px 28px color-mix(in oklab, var(--accent) 35%, transparent);
   cursor: pointer;
   transition: background 0.15s ease, transform 0.15s ease;
@@ -2301,6 +2339,29 @@ a {
 .cm-resume-btn:hover {
   background: var(--accent-2);
   transform: translateY(-1px);
+}
+.cm-resume-dismiss {
+  border: 0;
+  background: transparent;
+  color: #ffffff88;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 0.35rem 0.75rem;
+  min-height: 40px;
+  cursor: pointer;
+}
+.cm-resume-dismiss:hover {
+  color: #fff;
+}
+/* While resume is up, mute chrome so taps can't hit settings underneath */
+.cm-player.has-resume .cm-player-controls,
+.cm-player.has-resume .cm-center-play,
+.cm-player.has-resume .cm-skip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.cm-player.has-resume .cm-player-loading {
+  bottom: 12px;
 }
 
 @keyframes cm-empty-drift {
@@ -2334,77 +2395,141 @@ a {
     display: none;
   }
   .cm-player-controls {
-    padding: 0 8px max(10px, env(safe-area-inset-bottom, 0px));
+    padding: 0 6px max(8px, env(safe-area-inset-bottom, 0px));
   }
   .cm-player.is-fs .cm-player-controls {
-    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
+  /* Stack: main row → scrollable chips → optional tools — no wrap crush */
   .cm-bar {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "left end"
+      "sels sels"
+      "extra extra";
+    align-items: center;
+    column-gap: 4px;
     row-gap: 4px;
+    margin-top: 0;
   }
   .cm-bar-left {
+    grid-area: left;
     min-width: 0;
   }
   .cm-bar-right {
-    flex: 1 1 auto;
-    flex-wrap: wrap;
+    display: contents;
+  }
+  .cm-bar-end {
+    grid-area: end;
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  .cm-bar-fs,
+  .cm-sels,
+  .cm-bar-extra {
+    order: unset;
+  }
+  .cm-sels {
+    grid-area: sels;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    padding-bottom: 2px;
+    justify-content: flex-start;
+  }
+  .cm-sels::-webkit-scrollbar {
+    display: none;
+  }
+  .cm-bar-extra {
+    display: none;
+    grid-area: extra;
+  }
+  .cm-bar-extra.is-open {
+    display: flex;
     justify-content: flex-end;
-    gap: 2px;
-    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 0;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .cm-bar-extra.is-open::-webkit-scrollbar {
+    display: none;
+  }
+  .cm-bar-tools-toggle {
+    display: grid;
   }
   .cm-skip {
     right: 10px;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     font-size: 0.75rem;
     padding: 0.45rem 0.7rem;
   }
   .cm-resume {
-    bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
-    width: min(94%, 20rem);
+    padding: 0.5rem;
+  }
+  .cm-resume-card {
+    width: min(100%, 18.5rem);
+    padding: 0.85rem 0.85rem 0.75rem;
   }
   .cm-resume-title {
-    font-size: 0.84rem;
+    font-size: 0.8125rem;
   }
   .cm-resume-meta {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
   }
   .cm-resume-btn {
-    min-height: 44px;
-    padding: 0.65rem 1.2rem;
+    width: 100%;
+    padding: 0.65rem 1rem;
     font-size: 0.8125rem;
   }
   .cm-skip-op {
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     font-size: 0.8rem;
   }
   .cm-skip-bar {
-    max-width: 9.5rem;
+    max-width: 7.5rem;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 0.62rem;
     padding: 0.28rem 0.42rem;
   }
+  .cm-bar-end .cm-skip-bar {
+    display: none;
+  }
   .cm-center-play {
     width: 56px;
     height: 56px;
   }
-  .cm-sels {
-    gap: 3px;
-    max-width: 100%;
+  .cm-player-loading {
+    bottom: 88px;
   }
   .cm-q-btn {
-    height: 36px;
-    min-width: 44px;
-    max-width: 88px;
-    padding: 0.22rem 0.4rem;
+    height: 34px;
+    min-width: 3.25rem;
+    max-width: none;
+    flex: 0 0 auto;
+    padding: 0.2rem 0.45rem;
+  }
+  .cm-q-caption {
+    font-size: 0.52rem;
   }
   .cm-q-value {
     font-size: 0.66rem;
   }
   .cm-icon {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
   }
   .cm-time {
     font-size: 0.68rem;
@@ -2415,8 +2540,17 @@ a {
   .cm-ep-item {
     min-height: 2.75rem;
   }
+  .cm-watch-toolbar .cm-chip,
+  .cm-watch-toolbar .btn {
+    min-height: 2.25rem;
+    padding-inline: 0.65rem;
+    font-size: 0.8125rem;
+  }
   .cm-chip {
     min-height: 2.75rem;
+  }
+  .cm-compare-bar {
+    font-size: 0.75rem;
   }
 }
 

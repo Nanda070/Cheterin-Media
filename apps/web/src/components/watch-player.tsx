@@ -644,6 +644,7 @@ export function WatchPlayer({
   const [linkCopied, setLinkCopied] = useState(false);
   const [autoSkipOpening, setAutoSkipOpeningState] = useState(false);
   const [resumeOffer, setResumeOffer] = useState<ResumeOffer | null>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mediaReloadNonce, setMediaReloadNonce] = useState(0);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [stampOpen, setStampOpen] = useState(false);
@@ -1604,6 +1605,7 @@ export function WatchPlayer({
   const closeMenus = useCallback(() => {
     menuOpenRef.current = false;
     setMenuOpen(null);
+    setMobileToolsOpen(false);
   }, []);
 
   const toggleMenu = useCallback(
@@ -3079,7 +3081,7 @@ export function WatchPlayer({
           </p>
           <h1 className="font-logo text-2xl font-black tracking-tight md:text-[1.75rem]">{"Смотреть"}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 cm-watch-toolbar">
           {episode > 1 ? (
             <button
               type="button"
@@ -3210,11 +3212,11 @@ export function WatchPlayer({
 
       <div
         ref={shellRef}
-        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""}`}
+        className={`cm-player ${uiVisible || paused || buffering ? "is-ui" : ""} ${isFs ? "is-fs" : ""} ${cinemaMode ? "is-cinema" : ""} ${cinemaMode && paused ? "is-theater-pause" : ""} ${compareSideBySide ? "is-compare" : ""} ${resumeOffer ? "has-resume" : ""}`}
         onMouseMove={revealUi}
         onTouchStart={revealUi}
         onMouseLeave={() => {
-          if (!paused && !menuOpen) setUiVisible(false);
+          if (!paused && !menuOpen && !resumeOffer) setUiVisible(false);
         }}
         onPointerDown={() => {
           closeMenus();
@@ -3283,7 +3285,7 @@ export function WatchPlayer({
           </div>
         ) : null}
 
-        {!iframeMode && !buffering && paused ? (
+        {!iframeMode && !buffering && paused && !resumeOffer ? (
           <button type="button" className="cm-center-play" onClick={togglePause} aria-label={"Смотреть"}>
             <PlayIcon />
           </button>
@@ -3374,6 +3376,7 @@ export function WatchPlayer({
             </div>
 
             <div className="cm-bar-right">
+              <div className="cm-bar-end">
               {/* Same seek as overlay; only while in OP range — do not linger past OP. */}
               {showOp ? (
                 <button
@@ -3420,6 +3423,30 @@ export function WatchPlayer({
                   }}
                   aria-label={"Громкость"}
                 />
+              </div>
+
+              <button
+                type="button"
+                className={`cm-bar-tools-toggle ${mobileToolsOpen ? "is-on" : ""}`}
+                aria-label="Ещё"
+                aria-expanded={mobileToolsOpen}
+                title="Ещё"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMobileToolsOpen((v) => !v);
+                  revealUi();
+                }}
+              >
+                ⋯
+              </button>
+              <button
+                type="button"
+                className="cm-icon cm-bar-fs"
+                onClick={toggleFs}
+                aria-label={"Полный экран"}
+              >
+                {isFs ? <ExitFsIcon /> : <FsIcon />}
+              </button>
               </div>
 
               <div className="cm-sels">
@@ -3744,6 +3771,7 @@ export function WatchPlayer({
                 </div>
               </div>
 
+              <div className={`cm-bar-extra ${mobileToolsOpen ? "is-open" : ""}`}>
               {pipSupported ? (
                 <button
                   type="button"
@@ -3837,9 +3865,7 @@ export function WatchPlayer({
               >
                 <StampIcon />
               </button>
-              <button type="button" className="cm-icon" onClick={toggleFs} aria-label={"Полный экран"}>
-                {isFs ? <ExitFsIcon /> : <FsIcon />}
-              </button>
+              </div>
             </div>
           </div>
         </div>

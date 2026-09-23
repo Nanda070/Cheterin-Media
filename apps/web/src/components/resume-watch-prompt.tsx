@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import {
   formatResumeEpisodeLine,
   formatResumeTime,
@@ -16,8 +17,31 @@ export function ResumeWatchPrompt({
   onDismiss: () => void;
 }) {
   const voice = (offer.voice || "").trim();
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onDismiss();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onDismiss]);
+
   return (
-    <div className="cm-resume" role="dialog" aria-label="Продолжить просмотр">
+    <div
+      className="cm-resume"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Продолжить просмотр"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        // Tap dimmed backdrop (not the card) dismisses without seeking.
+        if (e.target === e.currentTarget) onDismiss();
+      }}
+    >
       <div className="cm-resume-card">
         <button
           type="button"
@@ -34,11 +58,19 @@ export function ResumeWatchPrompt({
           Время: {formatResumeTime(offer.seconds)}
           {voice ? `, Озвучка: ${voice}` : ""}
         </p>
-        <span className="cm-resume-caret" aria-hidden />
+        <div className="cm-resume-actions">
+          <button type="button" className="cm-resume-btn" onClick={onContinue}>
+            Продолжить просмотр
+          </button>
+          <button
+            type="button"
+            className="cm-resume-dismiss"
+            onClick={onDismiss}
+          >
+            Закрыть
+          </button>
+        </div>
       </div>
-      <button type="button" className="cm-resume-btn" onClick={onContinue}>
-        Продолжить просмотр
-      </button>
     </div>
   );
 }
