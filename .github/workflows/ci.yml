@@ -47,6 +47,9 @@ jobs:
       - name: Unit smoke (rate-limit)
         run: npm run smoke
 
+      - name: Unit smoke (cron job dedupe)
+        run: npm run check:cron-dedupe
+
       - name: Build
         run: npm run build
         env:

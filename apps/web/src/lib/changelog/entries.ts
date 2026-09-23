@@ -12,15 +12,6 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
-    id: "2026-09-23-d6-otp-ip-limit",
-    date: "2026-09-23",
-    title: "Регистрация: лимит OTP по IP",
-    items: [
-      "Отправка кода регистрации ограничена по IP и подсети — нельзя жечь SMTP, размазывая запросы по разным email",
-      "Ответ API одинаковый, есть аккаунт или нет (без утечки существования email)",
-    ],
-  },
-  {
     id: "2026-09-23-phase-d4-job-leases",
     date: "2026-09-23",
     title: "Jobs: lease / crash recovery",

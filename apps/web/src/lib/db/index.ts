@@ -392,6 +392,8 @@ function ensureSchema(sqlite: Database.Database) {
       scheduled_at INTEGER NOT NULL,
       started_at INTEGER,
       finished_at INTEGER,
+      lease_until INTEGER,
+      worker_id TEXT,
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_background_jobs_status
@@ -1358,6 +1360,12 @@ function ensureSchema(sqlite: Database.Database) {
     "backed_up INTEGER NOT NULL DEFAULT 0",
   );
   addColumnIfMissing(sqlite, "webauthn_credentials", "device_type", "device_type TEXT");
+  addColumnIfMissing(sqlite, "background_jobs", "lease_until", "lease_until INTEGER");
+  addColumnIfMissing(sqlite, "background_jobs", "worker_id", "worker_id TEXT");
+  createIndexIfMissing(
+    sqlite,
+    "CREATE INDEX IF NOT EXISTS idx_background_jobs_lease ON background_jobs(status, lease_until)",
+  );
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS list_import_snapshots (

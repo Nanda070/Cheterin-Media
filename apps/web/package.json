@@ -9,11 +9,13 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts",
+    "smoke": "tsx scripts/smoke-rate-limit.ts",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
     "create-admin": "tsx scripts/create-admin.ts",
     "test:e2e": "playwright test",
-    "test:e2e:ci": "node scripts/e2e-smoke.mjs"
+    "test:e2e:ci": "node scripts/e2e-smoke.mjs",
+    "check:cron-dedupe": "tsx scripts/check-cron-dedupe.ts",
+    "check:jobs": "tsx scripts/check-job-lease.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

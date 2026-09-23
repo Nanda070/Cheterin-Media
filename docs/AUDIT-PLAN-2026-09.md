@@ -32,6 +32,8 @@
 - **2026-09-23 — D3 (local, not pushed):** DB restore больше не читает весь upload в память — `lib/admin/db-restore.ts` (`getMaxRestoreBytes` через `DB_RESTORE_MAX_BYTES`, default 512 MiB; `streamFileToDisk` — chunked `pipeline`, hard cap re-enforced по мере чтения, cleanup partial-файла); route проверяет `file.size` **до** стриминга, temp cleanup в `finally` на любом выходе, ответ больше не отдаёт `backupPath`. Тесты: `npx tsx scripts/check-db-restore.ts` (21 инвариант, все green).
 - **2026-09-23 — D1 (local, not pushed):** OAuth vs read-only impersonation — Discord/Shikimori link через `getActorUser()` + `resolveOAuthFlow`; callback blocked при `impersonating`; Discord login vs `/api/auth/discord/link` split; signed `state` binds actor+session (`lib/auth/oauth-state.ts`). Check: `npx tsx scripts/check-oauth-state.ts` (all green).
 - **2026-09-23 — D6 (local, not pushed):** OTP send rate-limit by IP + /24|/64 subnet (`OTP_SEND_*` in `lib/http/rate-limit.ts`); route `/api/auth/otp/send` gates before body; global SMTP-queue guard; identical API response for existing vs missing email (already-registered notice mail, no usable code). Checks: `npx tsx scripts/check-otp-send.ts` + smoke subnet/IP constants.
+- **2026-09-23 — D5 (local, not pushed):** Cron job dedupe — `background_jobs.dedupe_key` + partial unique index on active `(type, dedupe_key)`; `enqueueJob` options `dedupeKey`/`dedupeScope` (`active` for 10m ticks, `any` for day-scoped daily jobs); cron `enqueueCronJobs` skips pending/running duplicates. Check: `npm run check:cron-dedupe`.
+- **2026-09-23 — D4 (local, not pushed):** Job leases / crash recovery — `background_jobs.lease_until` + `worker_id`; `claimPendingJob` takes a 10m lease; `reclaimExpiredJobs` before each `processJobQueue` tick (`running` expired → `pending`, exhausted attempts → `failed`); `completeJob`/`failJob` conditional on owning worker. Check: `npm run check:jobs` (33 invariants). Reality matrix jobs stuck / D4 → закрыт в коде.
 - **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
 
 **Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C.
@@ -648,8 +650,8 @@ Do **not** prioritize these now:
 | D1 | **High** | `backend` | **P0 критично** | OAuth vs read-only impersonation | **DONE** (2026-09-23, local) |
 | D2 | **High** | `mixed` | **P0 критично** | Maintenance server-side gate | **DONE** (2026-09-23, local) |
 | D3 | **High** | `backend` | **P0 критично** | DB restore stream + size limit | **DONE** (2026-09-23, local) |
-| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | ☐ backlog |
-| D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | ☐ backlog |
+| D4 | **High** | `backend` | **P0 критично** | Job lease / crash recovery | **DONE** (2026-09-23, local) |
+| D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | **DONE** (2026-09-23, local) |
 | D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23, local) |
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | ☐ backlog |
 | D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ☐ backlog |
@@ -711,20 +713,21 @@ Do **not** prioritize these now:
 - **Effort:** M
 - **Shipped (2026-09-23, local):** новый `lib/admin/db-restore.ts` — `getMaxRestoreBytes()` (`DB_RESTORE_MAX_BYTES` env, default 512 MiB), `streamFileToDisk()` (chunked `pipeline`, никакого `arrayBuffer()`, hard cap re-enforced по мере прихода байт → `RestoreFileTooLargeError` + удаление partial-файла), тот же `probeSqliteFile`/`copySidecars`/`removeSidecars`/`restoreFromBackup`. Route: `file.size > maxBytes` проверяется **до** `streamFileToDisk`; temp-cleanup в `finally` на любом выходе; ответ больше не содержит `backupPath`. Тесты: `scripts/check-db-restore.ts` (юнит + статические инварианты на route/lib source).
 
-#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — ☐
+#### D4. Jobs зависают после crash процесса — **High** — `backend` — **P0 критично** — **DONE** (2026-09-23, local)
 
 - **Слой / важность:** backend · P0 must (очередь мёртвая после crash)
 - **Проблема:** job в `running` не возвращается в очередь после падения воркера.
-- **Файлы:** `apps/web/src/lib/jobs/queue.ts` (~228–285); cron/worker entry.
-- **Fix:**
-  - `leaseUntil`;
-  - reclaim expired `running` → `pending`;
-  - хранить `workerId`;
-  - recovery sweep перед обработкой;
-  - complete только через conditional update.
+- **Файлы:** `apps/web/src/lib/jobs/queue.ts`; schema/migration `lease_until` / `worker_id`; cron tick via `processJobQueue`.
+- **Done:**
+  - `leaseUntil` (+ `JOB_LEASE_MS` = 10 мин) на claim;
+  - `reclaimExpiredJobs`: expired `running` → `pending` (`error=lease_expired`); `attempts >= MAX_ATTEMPTS` → `failed`;
+  - `workerId` per process; recovery sweep перед обработкой;
+  - `completeJob` / `failJob` только conditional (`status=running AND worker_id=…`);
+  - legacy rows без `lease_until` — reclaim по возрасту `started_at`;
+  - check: `npm run check:jobs` (`scripts/check-job-lease.ts`, 33 invariants) + CI step.
 - **Effort:** M (поверх A7 atomic claim)
 
-#### D5. Cron дублирует jobs каждые 10 минут — **High** — `backend` — **P0 критично** — ☐
+#### D5. Cron дублирует jobs каждые 10 минут — **High** — `backend` — **P0 критично** — ✅ DONE (2026-09-23, local)
 
 - **Слой / важность:** backend · P0 must (дубли notify / load)
 - **Проблема:** каждый tick enqueues `notify_new_episodes` / `sample_room_online` даже если предыдущая ещё pending/running.
@@ -880,8 +883,8 @@ Do **not** prioritize these now:
 - [x] D1 — OAuth impersonation / actor-link: `scripts/check-oauth-state.ts` (2026-09-23, local)
 - [x] D2 — maintenance mutating gate: API cases (on/off + allowlist) (`scripts/check-maintenance-gate.ts`, 2026-09-23, local)
 - [x] D3 — restore size/stream: reject oversized + cleanup path (`scripts/check-db-restore.ts`, 2026-09-23, local)
-- [ ] D4 — job lease reclaim: unit на `queue.ts`
-- [ ] D5 — cron dedupe: unit enqueue idempotency
+- [x] D4 — job lease reclaim: unit на `queue.ts` (`scripts/check-job-lease.ts`, 33 invariants, 2026-09-23, local)
+- [x] D5 — cron dedupe: unit enqueue idempotency (`scripts/check-cron-dedupe.ts`, 2026-09-23, local)
 - [x] D6 — OTP IP/subnet limit: `scripts/check-otp-send.ts` + smoke `subnetForIp` / `OTP_SEND_*` (2026-09-23, local)
 
 **P1 backend (must вместе с фиксом):**

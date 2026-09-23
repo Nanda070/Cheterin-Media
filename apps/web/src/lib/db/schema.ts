@@ -582,6 +582,10 @@ export const backgroundJobs = sqliteTable("background_jobs", {
   scheduledAt: integer("scheduled_at", { mode: "timestamp" }).notNull(),
   startedAt: integer("started_at", { mode: "timestamp" }),
   finishedAt: integer("finished_at", { mode: "timestamp" }),
+  /** Lease expiry of the running claim; a `running` row past this is reclaimed to `pending`. */
+  leaseUntil: integer("lease_until", { mode: "timestamp" }),
+  /** Process that holds the lease; completion is conditional on still owning it. */
+  workerId: text("worker_id"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 

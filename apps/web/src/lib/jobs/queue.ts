@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { fetchAnicliOngoing } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
@@ -27,11 +27,25 @@ export type JobType =
 
 const MAX_ATTEMPTS = 3;
 
+/** How long a claimed job stays owned by its worker before another tick may reclaim it. */
+export const JOB_LEASE_MS = 10 * 60_000;
+
+let cachedWorkerId: string | null = null;
+
+/** Identity of this process for job leases; stable per process, unique across restarts. */
+export function getWorkerId(): string {
+  if (!cachedWorkerId) {
+    cachedWorkerId = `w${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return cachedWorkerId;
+}
+
+/** Enqueue a job. Returns the new job id. */
 export function enqueueJob(
   type: JobType,
   payload?: Record<string, unknown> | null,
   scheduleAt = new Date(),
-) {
+): string {
   const id = crypto.randomUUID();
   const now = new Date();
   getDb()
@@ -224,23 +238,140 @@ async function runJob(type: string): Promise<void> {
 }
 
 /**
- * Atomically claim a pending job (closes SELECT→UPDATE race across workers).
- * Returns attempts after claim, or null if another worker already took it.
+ * Atomically claim a pending job (closes SELECT→UPDATE race across workers) and take a lease
+ * on it. Returns attempts after claim, or null if another worker already took it.
  */
-function claimPendingJob(jobId: string, previousAttempts: number): number | null {
+export function claimPendingJob(
+  jobId: string,
+  previousAttempts: number,
+  now = new Date(),
+): { attempts: number; workerId: string; leaseUntil: Date } | null {
+  const workerId = getWorkerId();
+  const leaseUntil = new Date(now.getTime() + JOB_LEASE_MS);
   const claimed = getDb()
     .update(backgroundJobs)
     .set({
       status: "running",
-      startedAt: new Date(),
+      startedAt: now,
+      finishedAt: null,
       attempts: sql`${backgroundJobs.attempts} + 1`,
+      workerId,
+      leaseUntil,
     })
     .where(
       and(eq(backgroundJobs.id, jobId), eq(backgroundJobs.status, "pending")),
     )
     .run();
   if (!claimed.changes) return null;
-  return previousAttempts + 1;
+  return { attempts: previousAttempts + 1, workerId, leaseUntil };
+}
+
+/** A `running` row whose lease ran out — its worker crashed or hung. */
+function leaseExpired(now: Date) {
+  const staleStart = new Date(now.getTime() - JOB_LEASE_MS);
+  return and(
+    eq(backgroundJobs.status, "running"),
+    or(
+      lte(backgroundJobs.leaseUntil, now),
+      // Rows claimed before leases existed: fall back to startedAt age.
+      and(isNull(backgroundJobs.leaseUntil), lte(backgroundJobs.startedAt, staleStart)),
+      and(isNull(backgroundJobs.leaseUntil), isNull(backgroundJobs.startedAt)),
+    ),
+  );
+}
+
+/**
+ * Recovery sweep: put `running` jobs with an expired lease back into the queue so a crashed
+ * worker cannot strand them. Jobs that already burned their attempts go straight to `failed`.
+ */
+export function reclaimExpiredJobs(now = new Date()): {
+  requeued: number;
+  failed: number;
+} {
+  const db = getDb();
+  // Exhausted first: afterwards only retryable rows are still `running`.
+  const dead = db
+    .update(backgroundJobs)
+    .set({
+      status: "failed",
+      error: "lease_expired",
+      finishedAt: now,
+      leaseUntil: null,
+      workerId: null,
+    })
+    .where(and(leaseExpired(now), gte(backgroundJobs.attempts, MAX_ATTEMPTS)))
+    .run();
+  const requeued = db
+    .update(backgroundJobs)
+    .set({
+      status: "pending",
+      error: "lease_expired",
+      startedAt: null,
+      finishedAt: null,
+      scheduledAt: now,
+      leaseUntil: null,
+      workerId: null,
+    })
+    .where(and(leaseExpired(now), lt(backgroundJobs.attempts, MAX_ATTEMPTS)))
+    .run();
+  return { requeued: requeued.changes, failed: dead.changes };
+}
+
+/** Only the lease holder may finish a job; a reclaimed job belongs to another worker now. */
+function ownedByWorker(jobId: string, workerId: string) {
+  return and(
+    eq(backgroundJobs.id, jobId),
+    eq(backgroundJobs.status, "running"),
+    eq(backgroundJobs.workerId, workerId),
+  );
+}
+
+/** Mark a job done. Returns false when the lease was lost (do not report success). */
+export function completeJob(jobId: string, workerId = getWorkerId()): boolean {
+  const res = getDb()
+    .update(backgroundJobs)
+    .set({
+      status: "done",
+      finishedAt: new Date(),
+      error: null,
+      leaseUntil: null,
+      workerId: null,
+    })
+    .where(ownedByWorker(jobId, workerId))
+    .run();
+  return res.changes > 0;
+}
+
+/**
+ * Mark a job failed (or scheduled for retry). Returns false when the lease was lost, so a
+ * reclaimed job keeps the state its new owner gave it.
+ */
+export function failJob(
+  jobId: string,
+  attempts: number,
+  message: string,
+  workerId = getWorkerId(),
+): boolean {
+  const giveUp = attempts >= MAX_ATTEMPTS;
+  const res = getDb()
+    .update(backgroundJobs)
+    .set({
+      status: giveUp ? "failed" : "pending",
+      error: message,
+      finishedAt: giveUp ? new Date() : null,
+      // Keep the original schedule when giving up; back off before the next attempt.
+      ...(giveUp
+        ? {}
+        : {
+            scheduledAt: new Date(Date.now() + attempts * 30_000),
+            startedAt: null,
+          }),
+      leaseUntil: null,
+      workerId: null,
+    })
+    .where(ownedByWorker(jobId, workerId))
+    .run();
+  return res.changes > 0;
 }
 
 /** Process up to `limit` pending jobs. Safe to call from cron tick. */
@@ -248,9 +379,13 @@ export async function processJobQueue(limit = 2): Promise<{
   processed: number;
   done: number;
   failed: number;
+  reclaimed: number;
+  lost: number;
 }> {
   const db = getDb();
   const now = new Date();
+  // Crash recovery before picking work up, so stuck leases rejoin this same tick.
+  const swept = reclaimExpiredJobs(now);
   const pending = db
     .select()
     .from(backgroundJobs)
@@ -264,43 +399,26 @@ export async function processJobQueue(limit = 2): Promise<{
   let processed = 0;
   let done = 0;
   let failed = 0;
+  let lost = 0;
 
   for (const job of pending) {
-    const attempts = claimPendingJob(job.id, job.attempts);
-    if (attempts == null) continue;
+    const claim = claimPendingJob(job.id, job.attempts);
+    if (!claim) continue;
     processed += 1;
 
     try {
       // Handlers should stay safe if a job is ever retried (dedupe keys, snapshot refresh).
       await runJob(job.type);
-      db.update(backgroundJobs)
-        .set({
-          status: "done",
-          finishedAt: new Date(),
-          error: null,
-        })
-        .where(eq(backgroundJobs.id, job.id))
-        .run();
-      done += 1;
+      if (completeJob(job.id, claim.workerId)) done += 1;
+      else lost += 1;
     } catch (err) {
       const message = err instanceof Error ? err.message : "job_failed";
-      const giveUp = attempts >= MAX_ATTEMPTS;
-      db.update(backgroundJobs)
-        .set({
-          status: giveUp ? "failed" : "pending",
-          error: message,
-          finishedAt: giveUp ? new Date() : null,
-          scheduledAt: giveUp
-            ? job.scheduledAt
-            : new Date(Date.now() + attempts * 30_000),
-        })
-        .where(eq(backgroundJobs.id, job.id))
-        .run();
-      failed += 1;
+      if (failJob(job.id, claim.attempts, message, claim.workerId)) failed += 1;
+      else lost += 1;
     }
   }
 
-  return { processed, done, failed };
+  return { processed, done, failed, reclaimed: swept.requeued, lost };
 }
 
 export function listRecentJobs(limit = 20) {
