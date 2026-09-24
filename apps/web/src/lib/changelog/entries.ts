@@ -12,6 +12,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-24-phase-d11-fan-api-key",
+    date: "2026-09-24",
+    title: "Fan API: ключ только в заголовке",
+    items: [
+      "Fan API (`?resource=fan`) принимает ключ только через `X-Api-Key` — `?key=` в URL больше не работает (не светится в логах / Referer)",
+    ],
+  },
+  {
     id: "2026-09-23-phase-d-p0",
     date: "2026-09-23",
     title: "Phase D P0: hardening auth / ops / jobs",

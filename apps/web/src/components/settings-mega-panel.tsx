@@ -356,7 +356,12 @@ export function SettingsMegaPanel({ sections }: Props) {
             Fan API key
           </SettingsActionButton>
           {apiKey ? (
-            <p className="mt-4 break-all text-xs text-[var(--muted)]">Ключ (один раз): {apiKey}</p>
+            <p className="mt-4 break-all text-xs text-[var(--muted)]">
+              Ключ (один раз): {apiKey}
+              <br />
+              Заголовок: <code className="text-[var(--fg)]">X-Api-Key</code> (не{" "}
+              <code className="text-[var(--fg)]">?key=</code>).
+            </p>
           ) : null}
         </SettingsCard>
       ) : null}

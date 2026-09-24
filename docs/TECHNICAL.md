@@ -305,6 +305,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/auth/passkey/register/options|verify`, `/api/auth/passkey/login/options|verify`, `GET|DELETE /api/auth/passkey` — WebAuthn Passkeys (`@simplewebauthn/*`; RP from `SITE_URL`)
 - `/api/mega` (user mega prefs: parental PIN, profiles, …; passkey list on `?kind=me`)
 - `/api/public` (public status/changelog-ish surface)
+  - `?resource=fan` — Fan API catalog sample; auth **header-only** `X-Api-Key` (`lib/api/fan-key.ts`). Query `?key=` rejected (D11).
 
 ### Rooms / Drop / vibe
 

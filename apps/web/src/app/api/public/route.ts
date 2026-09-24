@@ -7,6 +7,7 @@ import { desc, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { getPublicStatus } from "@/lib/status/public";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
+import { fanApiKeyFromRequest, isFanApiKeyShape } from "@/lib/api/fan-key";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +52,9 @@ export async function GET(req: Request) {
   }
 
   if (url.searchParams.get("resource") === "fan") {
-    const key = req.headers.get("x-api-key") || url.searchParams.get("key") || "";
-    if (!key.startsWith("cm_")) {
+    // Header-only: never accept ?key= (leaks into logs / Referer / history).
+    const key = fanApiKeyFromRequest(req);
+    if (!isFanApiKeyShape(key)) {
       return NextResponse.json({ error: "api_key_required" }, { status: 401 });
     }
     const hash = createHash("sha256").update(key).digest("hex");

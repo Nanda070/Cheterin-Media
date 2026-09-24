@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-23-phase-d-p0",
-  title: "Что нового · 23.09",
-  publishedAt: "2026-09-23",
+  id: "2026-09-24-phase-d11",
+  title: "Что нового · 24.09",
+  publishedAt: "2026-09-24",
   items: [
-    "Безопасность и стабильность: OAuth, техработы, OTP и фоновые задачи надёжнее",
-    "Мобильный плеер удобнее: компактный chrome и шторка настроек",
+    "Fan API: ключ только в заголовке X-Api-Key (без ?key= в URL)",
+    "Безопасность Phase D: P0 закрыт; точечный hardening продолжается",
   ],
 };
 

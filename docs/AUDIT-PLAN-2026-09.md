@@ -2,8 +2,8 @@
 
 > ## ⏸ Пауза — ждать команды
 >
-> **Status (2026-09-23):** Phase D **P0 (D1–D6) DONE** in local commits (pushed to GitHub; **not** production-deployed unless separately asked).  
-> **D7–D15 и дальнейшая реализация Phase D — НЕ стартовать** до явной команды пользователя.  
+> **Status (2026-09-24):** Phase D **P0 (D1–D6) DONE**; **D11 DONE** (API key header-only).  
+> **Остальное D7–D10 / D12–D15 и Android TV — НЕ стартовать** до явной команды пользователя.  
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 
 **Date:** 2026-09-22  
@@ -42,8 +42,9 @@
 - **2026-09-23 — D4 (local, not pushed):** Job leases / crash recovery — `background_jobs.lease_until` + `worker_id`; `claimPendingJob` takes a 10m lease; `reclaimExpiredJobs` before each `processJobQueue` tick (`running` expired → `pending`, exhausted attempts → `failed`); `completeJob`/`failJob` conditional on owning worker. Check: `npm run check:jobs` (33 invariants). Reality matrix jobs stuck / D4 → закрыт в коде.
 - **2026-09-23 — Phase D Tests (plan only):** Подраздел **Tests** в H — что тестировать по D1–D14 (D15 = lint/frontend); цели покрытия + связка с D8 как реальным CI gate. Код/тесты не писали.
 - **2026-09-23 — Phase D P0 DONE + PAUSED:** D1–D6 закрыты в коде + checks; docs/changelog/whats-new обновлены. **Пауза — ждать команды** перед D7–D15. Push to GitHub OK; production deploy / Discord — только по отдельной команде.
+- **2026-09-24 — D11 (local, not pushed):** Fan API key header-only — `lib/api/fan-key.ts` (`fanApiKeyFromRequest` / `isFanApiKeyShape`); `GET /api/public?resource=fan` больше не читает `?key=`. Check: `npm run check:fan-api-key` (в `npm run smoke`). **Пауза остаётся** для D7–D10 / D12–D15.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: пауза после P0.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: пауза (D11 снят; остальное D7–D15 ждёт команды).**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
@@ -75,10 +76,11 @@
 | C9 | Social / differentiators | **DONE** (2026-09-22, local: Passkeys + quotes + SxS/trust; today accepted partial) |
 | RL | Rate-limit headers/keys + optional Redis (`REDIS_URL`) | **DONE** (2026-09-22, local; memory default) |
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22, local; CI optional/skip) |
-| D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) — **PAUSED until next user command** |
+| D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) |
+| D11 | Phase D medium (`backend` P1) — API key header-only | **DONE** (2026-09-24, local) |
 | D7–D8 | Phase D high residual (D7=`backend` P1; D8=`infra/CI` P2) | **PAUSED** — не стартовать без команды |
-| D9–D15 | Phase D medium (`backend` P1 + D13/D15 P2; D15=`frontend`) | **PAUSED** — backlog; ждать команды |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** (P0 checks landed with D1–D6); rest paused |
+| D9–D10, D12–D15 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** (P0 + D11); rest paused |
 
 ---
 
@@ -625,10 +627,10 @@ Do **not** prioritize these now:
 
 ## H) Phase D — Post-ship hardening (после ship A–C)
 
-> **⏸ Пауза — ждать команды.** P0 (D1–D6) закрыт. Не начинать D7–D15 / Android TV без явного go-ahead.
+> **⏸ Пауза — ждать команды.** P0 (D1–D6) + **D11** закрыты. Не начинать D7–D10 / D12–D15 / Android TV без явного go-ahead.
 
 **Дата добавления:** 2026-09-23  
-**Статус:** план / backlog only — **не реализовывать** в этом коммите.  
+**Статус:** P0 + D11 в коде; остальной backlog на паузе.  
 **Зачем:** после закрытия A–C остались security/ops дыры и техдолг, которые не блокировали первый ship, но должны идти отдельной волной hardening.
 
 **Слой (layer):** `backend` = сервер/API/jobs/DB; `frontend` = UI/React tech debt; `infra/CI` = GitHub Actions / pipeline; `mixed` = и сервер, и клиент (критичное — обычно сервер).  
@@ -667,7 +669,7 @@ Do **not** prioritize these now:
 | D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | ⏸ **PAUSED** — ждать команды |
 | D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ⏸ **PAUSED** — ждать команды |
 | D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ⏸ **PAUSED** — ждать команды |
-| D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | ⏸ **PAUSED** — ждать команды |
+| D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | **DONE** (2026-09-24) |
 | D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ⏸ **PAUSED** — ждать команды |
 | D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ⏸ **PAUSED** — ждать команды |
 | D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ⏸ **PAUSED** — ждать команды |
@@ -808,13 +810,14 @@ Do **not** prioritize these now:
 - **Fix:** полноценный HLS parser/rewriter для всех URI-bearing attributes.
 - **Effort:** L
 
-#### D11. API key в URL (`?key=`) — **Medium** — `backend` — **P1 важно** — ☐
+#### D11. API key в URL (`?key=`) — **Medium** — `backend` — **P1 важно** — ✅
 
 - **Слой / важность:** backend · P1 soon (keys в logs / Referer)
 - **Проблема:** query key попадает в history / access logs / Referer.
-- **Файлы:** `apps/web/src/app/api/public/route.ts` (~45–56) — `x-api-key` || `?key=`.
+- **Файлы:** `apps/web/src/app/api/public/route.ts` + `lib/api/fan-key.ts`.
 - **Fix:** только `X-Api-Key`; убрать query fallback; revoke/rotate при миграции.
 - **Effort:** S
+- **DONE (2026-09-24):** `fanApiKeyFromRequest` / `isFanApiKeyShape`; `?key=` игнорируется. Check: `scripts/check-fan-api-key.ts` (в `npm run smoke`). Rotate существующих ключей — ops при ship, если кто-то ещё шлёт query.
 
 #### D12. Rate limiter не fully distributed — **Medium** — `backend` — **P1 важно** — ☐
 
@@ -902,7 +905,7 @@ Do **not** prioritize these now:
 - [ ] D7 — account delete media: integration (temp upload dir)
 - [ ] D9 — HLS DNS TOCTOU: unit `hls-policy`
 - [ ] D10 — playlist URI rewriter: unit fixtures `.m3u8`
-- [ ] D11 — API key header-only: API smoke
+- [x] D11 — API key header-only: `scripts/check-fan-api-key.ts` + smoke (2026-09-24, local)
 - [ ] D12 — Redis-required prod RL: unit + documented CI/prod env
 - [ ] D14 — versioned migrations: CI/schema check на чистой БД
 
