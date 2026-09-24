@@ -86,7 +86,9 @@ export async function createSession(
   cookieStore.set(SESSION_COOKIE, id, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure:
+      process.env.NODE_ENV === "production" &&
+      process.env.SITE_URL?.trim().toLowerCase().startsWith("https://") === true,
     path: "/",
     expires: expiresAt,
   });

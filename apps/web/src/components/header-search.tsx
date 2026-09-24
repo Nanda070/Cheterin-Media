@@ -373,6 +373,7 @@ function SuggestionPoster({
   }
   return (
     <span className={`${size} relative shrink-0 overflow-hidden rounded-md bg-white/[.06]`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- suggestion URLs are provider-hosted and not in next/image config. */}
       <img
         src={src}
         alt={alt}

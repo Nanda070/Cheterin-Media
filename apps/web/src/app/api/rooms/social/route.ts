@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";

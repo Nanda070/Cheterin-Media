@@ -45,7 +45,6 @@ import {
   getSubtitlesEnabled,
   PLAYBACK_RATES,
   setAutoSkipOpening,
-  setAutoSkipEnding,
   setCinemaModePref,
   setPlaybackRatePref,
   setPlayerProvider,
@@ -710,8 +709,9 @@ export function WatchPlayer({
 
   // Leave PiP when the watch player unmounts (navigate away).
   useEffect(() => {
+    const video = videoRef.current;
     return () => {
-      void exitPictureInPictureIfOwned(videoRef.current);
+      void exitPictureInPictureIfOwned(video);
     };
   }, []);
 
@@ -794,7 +794,16 @@ export function WatchPlayer({
     const deep = parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
-  }, [sourcesProp, episodesTotalProp, episodeLimit, resolveQuery, bridgeOk, episode, slug]);
+  }, [
+    sourcesProp,
+    episodesTotalProp,
+    episodeLimit,
+    resolveQuery,
+    bridgeOk,
+    episode,
+    slug,
+    providerOrder,
+  ]);
 
   useEffect(() => {
     if (!shikimoriId) {
@@ -1406,7 +1415,7 @@ export function WatchPlayer({
     } finally {
       refreshingStreamRef.current = false;
     }
-  }, [resolveQuery, bridgeOk, sources]);
+  }, [resolveQuery, bridgeOk, sources, providerOrder, setBuffering]);
 
   const refreshStreamSourceRef = useRef(refreshStreamSource);
   refreshStreamSourceRef.current = refreshStreamSource;
@@ -1542,7 +1551,7 @@ export function WatchPlayer({
         void refreshStreamSourceRef.current();
       }
     }, 4000);
-  }, []);
+  }, [setBuffering]);
 
   const togglePause = useCallback(() => {
     const video = videoRef.current;
@@ -2586,6 +2595,7 @@ export function WatchPlayer({
     };
     // episode/episodesTotal/slug/roomCode read via refs — must NOT remount media mid-watch
     // when resolve bumps the episode total.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- media lifecycle intentionally reads stable refs.
   }, [
     source?.hlsUrl,
     source?.type,
@@ -2701,6 +2711,7 @@ export function WatchPlayer({
     };
   }, [
     compareSideBySide,
+    compareSource,
     compareSource?.hlsUrl,
     compareAudioFocus,
     muted,
@@ -3025,7 +3036,6 @@ export function WatchPlayer({
   );
   const hasSource = Boolean(source?.hlsUrl);
   const providerName = source ? PROVIDER_LABEL[source.provider] || source.provider : "";
-  const roomQuery = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
 
   if (!hasSource && emptyState) {
     return (

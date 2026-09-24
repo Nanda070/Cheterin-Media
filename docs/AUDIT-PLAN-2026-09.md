@@ -3,7 +3,7 @@
 > ## ⏸ Пауза — ждать команды
 >
 > **Status (2026-09-24):** Phase D **P0 (D1–D6) DONE**; **D11 DONE** (API key header-only).  
-> **Остальное D9–D10 / D12–D15 и Android TV — НЕ стартовать** до явной команды пользователя. D8 включён как blocking CI gate, но пока красный из-за существующего D15 lint debt.
+> **Остальное D9–D10 / D12–D14 и Android TV — НЕ стартовать** до явной команды пользователя. D8 и D15 закрыты; React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 
 **Date:** 2026-09-22  
@@ -44,9 +44,10 @@
 - **2026-09-23 — Phase D P0 DONE + PAUSED:** D1–D6 закрыты в коде + checks; docs/changelog/whats-new обновлены. **Пауза — ждать команды** перед D7–D15. Push to GitHub OK; production deploy / Discord — только по отдельной команде.
 - **2026-09-24 — D11 (local, not pushed):** Fan API key header-only — `lib/api/fan-key.ts` (`fanApiKeyFromRequest` / `isFanApiKeyShape`); `GET /api/public?resource=fan` больше не читает `?key=`. Check: `npm run check:fan-api-key` (в `npm run smoke`). **Пауза остаётся** для D9–D10 / D12–D15.
 - **2026-09-24 — D7 DONE:** удаление аккаунта теперь удаляет avatar/banner до удаления пользователя; thread uploads проходят безопасный orphan sweep по DB-ссылкам. Sweep также запускается в `cleanup_expired`. Check: `npm run check:account-delete-media` (в `npm run smoke`).
-- **2026-09-24 — D8 IMPLEMENTED:** CI lint больше не soft, добавлены blocking schema smoke и обязательный Playwright Chromium install/run. Gate сейчас выявляет D15 lint debt (93 errors), поэтому merge остаётся заблокирован до отдельной D15-волны.
+- **2026-09-24 — D8 DONE:** CI lint больше не soft, добавлены blocking schema smoke и обязательный Playwright Chromium install/run. Typecheck, build и smoke проходят; D15 lint errors закрыты.
+- **2026-09-24 — D15 DONE:** обычные ESLint errors/warnings закрыты в UI/API cleanup; React Compiler diagnostics (`immutability`, `purity`, `refs`, `set-state-in-effect`) оставлены transparent warnings для legacy effect/ref patterns.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D7 закрыт, D8 включён и выявил D15; остальное D9–D15 ждёт команды.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D7, D8 и D15 закрыты; остальное D9–D14 ждёт команды.**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
@@ -81,9 +82,10 @@
 | D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) |
 | D11 | Phase D medium (`backend` P1) — API key header-only | **DONE** (2026-09-24, local) |
 | D7 | Phase D high residual (`backend` P1) | **DONE** (2026-09-24) |
-| D8 | Phase D high residual (`infra/CI` P2) | **IMPLEMENTED** — blocking gate; красный из-за D15 lint debt |
-| D9–D10, D12–D15 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** (P0 + D11); rest paused |
+| D8 | Phase D high residual (`infra/CI` P2) | **DONE** (2026-09-24) — blocking gate |
+| D9–D10, D12–D14 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
+| D15 | Phase D medium residual (`frontend`) | **DONE** (2026-09-24) — 0 blocking lint errors |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8/D15 checks done; backend residuals paused |
 
 ---
 
@@ -147,7 +149,7 @@ Status legend:
 | 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
 | 16  | Progress/comments bounds                         | **Уже есть**                 | **B7 done (local):** `lib/validation/bounds.ts` — trunc + `episode∈[1,10000]`, `seconds∈[0,12h]`; bad → 400. Comments GET episode query same.              |
-| 17  | Production lint ~93 errors                       | **Идея / бэклог**            | Tech debt, not a security hole. Fix in waves; do not block hotfixes.                                                                                      |
+| 17  | Production lint ~93 errors                       | **Уже есть**                 | D15: 0 blocking ESLint errors; React Compiler compatibility diagnostics remain warnings by policy.                                                          |
 | 18  | Build fails on `/clubs` (Windows better-sqlite3) | **SKIP / неактуально**       | Local Windows ABI/antivirus. Prod Ubuntu builds fine.                                                                                                     |
 | 19  | Deprecated middleware → proxy                    | **Идея / бэклог**            | `middleware.ts` is sticky A/B cookie only. Not security-urgent.                                                                                           |
 
@@ -630,7 +632,7 @@ Do **not** prioritize these now:
 
 ## H) Phase D — Post-ship hardening (после ship A–C)
 
-> **⏸ Пауза — ждать команды.** P0 (D1–D6) + **D7** + **D11** закрыты. D8 реализован как blocking gate и ждёт D15 для зелёного CI. Не начинать D9–D10 / D12–D15 / Android TV без явного go-ahead.
+> **⏸ Пауза — ждать команды.** P0 (D1–D6) + **D7** + **D8** + **D11** + **D15** закрыты. Не начинать D9–D10 / D12–D14 / Android TV без явного go-ahead.
 
 **Дата добавления:** 2026-09-23  
 **Статус:** P0 + D11 в коде; остальной backlog на паузе.  
@@ -669,14 +671,14 @@ Do **not** prioritize these now:
 | D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | **DONE** (2026-09-23) |
 | D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23) |
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | **DONE** (2026-09-24) |
-| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | **IMPLEMENTED** — blocking; currently fails on D15 lint debt |
+| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | **DONE** — blocking gate зелёный (2026-09-24) |
 | D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ⏸ **PAUSED** — ждать команды |
 | D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ⏸ **PAUSED** — ждать команды |
 | D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | **DONE** (2026-09-24) |
 | D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ⏸ **PAUSED** — ждать команды |
 | D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ⏸ **PAUSED** — ждать команды |
 | D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ⏸ **PAUSED** — ждать команды |
-| D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | ⏸ **PAUSED** — ждать команды |
+| D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | **DONE** — 0 blocking errors (2026-09-24) |
 
 **Tests plan:** см. **Tests (Phase D)** — покрытие D1–D14 + D8 gate; D15 = lint. Status: ☐ backlog (plan only, 2026-09-23).
 
@@ -868,7 +870,7 @@ Do **not** prioritize these now:
 | Unit smoke (`tsx`) | `npm run smoke` → `scripts/smoke-rate-limit.ts` | чистые helpers / rate-limit |
 | Check-скрипты (`tsx`) | `scripts/check-*.ts` (oauth-state, search-normalize, …) | инварианты auth/search/jobs |
 | Playwright smoke | `npm run test:e2e` / `test:e2e:ci` → `e2e/smoke.spec.ts` | home + public status |
-| CI | `.github/workflows/ci.yml` | blocking lint/tsc/smoke/schema/build/e2e; D15 lint debt currently keeps gate red |
+| CI | `.github/workflows/ci.yml` | blocking lint/tsc/smoke/schema/build/e2e; compiler compatibility diagnostics are warnings |
 | HTTP smoke (ручной) | `python scripts/smoke.py` | post-deploy; не CI |
 
 **Предпочтение для backend P0/P1:** unit / integration / API через `tsx` scripts (как `check-oauth-state.ts`, `smoke-rate-limit.ts`). Playwright — только где нужен browser (D15 UI / редкие auth ceremony). Jest/Vitest **не** обязательны, пока хватает `tsx`.
@@ -915,9 +917,9 @@ Do **not** prioritize these now:
 
 **P2 / process:**
 
-- [x] D8 — CI = реальный gate: lint **не** `continue-on-error`; tsc/build/`npm run smoke` hard-fail; Playwright job с `npx playwright install --with-deps chromium`; schema check в pipeline. (2026-09-24; full lint currently exposes D15 debt)
+- [x] D8 — CI = реальный gate: lint **не** `continue-on-error`; tsc/build/`npm run smoke` hard-fail; Playwright job с `npx playwright install --with-deps chromium`; schema check в pipeline. (2026-09-24)
 - [ ] D13 — health live probes: admin-only assertions (optional soft в CI)
-- [ ] D15 — lint debt player: закрывается ESLint/CI (D8), не отдельным backend test suite
+- [x] D15 — lint debt player/UI/API: 0 blocking errors, ordinary warnings closed; compiler compatibility rules transparent at warning level (2026-09-24)
 
 **Связка с D8:** каждый новый `scripts/check-*.ts` / расширение `npm run smoke` для D1–D7/D9–D12/D14 должен попасть в CI **как hard step** к моменту закрытия D8 (или раньше — добавить в `ci.yml` сразу при появлении скрипта). Пока D8 backlog — локально гонять те же команды до «done» по chunk.
 

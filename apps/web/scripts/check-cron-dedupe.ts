@@ -23,14 +23,12 @@ process.env.DATABASE_URL = `file:${join(
   "test.db",
 ).replace(/\\/g, "/")}`;
 
-/* eslint-disable import/first -- DATABASE_URL must be set before the first getDb() call. */
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/lib/db";
 import { backgroundJobs } from "../src/lib/db/schema";
 import { enqueueJob } from "../src/lib/jobs/queue";
 import { enqueueCronJobs } from "../src/lib/jobs/cron";
 import { moscowDateKey } from "../src/lib/jobs/cron";
-/* eslint-enable import/first */
 
 let failed = 0;
 function assert(cond: unknown, msg: string): void {

@@ -94,12 +94,16 @@ export async function GET(req: Request) {
     }
   }
 
-  const items = visible.map(({ shadowBanned: _s, userId: _u, quoteOfId, ...rest }) => ({
-    ...rest,
-    isSpoiler: Boolean(rest.isSpoiler),
-    quoteOfId: quoteOfId || null,
-    quote: quoteOfId ? quoteMap.get(quoteOfId) || null : null,
-  }));
+  const items = visible.map(({ shadowBanned, userId, quoteOfId, ...rest }) => {
+    void shadowBanned;
+    void userId;
+    return {
+      ...rest,
+      isSpoiler: Boolean(rest.isSpoiler),
+      quoteOfId: quoteOfId || null,
+      quote: quoteOfId ? quoteMap.get(quoteOfId) || null : null,
+    };
+  });
 
   return NextResponse.json({ items });
 }

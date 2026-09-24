@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type LobbyMsg = { id: string; sender: string; body: string; createdAt: string };
 
@@ -23,7 +23,7 @@ export function DropLobbyPanel({
   const [sender, setSender] = useState("Гость");
   const [busy, setBusy] = useState(false);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const res = await fetch(`/api/drops/${encodeURIComponent(publicId)}/lobby`);
     if (!res.ok) return;
     const data = (await res.json()) as {
@@ -35,13 +35,13 @@ export function DropLobbyPanel({
     setMsLeft(Number(data.lobby?.msLeft) || 0);
     setMessages(data.messages || []);
     setVotes(data.votes || {});
-  }
+  }, [publicId]);
 
   useEffect(() => {
     void refresh();
     const id = window.setInterval(() => void refresh(), 4000);
     return () => window.clearInterval(id);
-  }, [publicId]);
+  }, [refresh]);
 
   useEffect(() => {
     const start = new Date(startsAt).getTime();

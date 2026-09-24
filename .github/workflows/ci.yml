@@ -63,5 +63,8 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Seed local QA account
+        run: npx tsx scripts/seed-local-qa.ts
+
       - name: Playwright smoke
         run: npm run test:e2e

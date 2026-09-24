@@ -35,7 +35,13 @@ export default defineConfig({
     : {
         command: "npm run start",
         url: baseURL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
         timeout: 120_000,
+        env: {
+          ...process.env,
+          SITE_URL: baseURL,
+          NEXT_PUBLIC_SITE_URL: baseURL,
+          REDIS_URL: "",
+        },
       },
 });

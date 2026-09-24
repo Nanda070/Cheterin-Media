@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { episodeProgress, userLists, stampCards, finishSparks } from "@/lib/db/schema";
+import { userLists, stampCards, finishSparks } from "@/lib/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { redirect } from "next/navigation";
 

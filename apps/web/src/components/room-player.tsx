@@ -454,7 +454,7 @@ export const RoomPlayer = forwardRef<
       video.removeAttribute("src");
       video.load();
     };
-  }, [source?.hlsUrl, source?.opening?.start, source?.opening?.stop]);
+  }, [source, source?.hlsUrl, source?.opening?.start, source?.opening?.stop]);
 
   const remotePlayingRef = useRef(remotePlaying);
   remotePlayingRef.current = remotePlaying;
@@ -475,7 +475,7 @@ export const RoomPlayer = forwardRef<
     } else if (!video.paused) {
       video.pause();
     }
-  }, [remotePlaying, remoteTime, source?.hlsUrl]);
+  }, [remotePlaying, remoteTime, source]);
 
   // Safari/iOS: unlock audio on first gesture so room sync play() can start.
   useEffect(() => {

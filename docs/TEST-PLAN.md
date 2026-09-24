@@ -9,7 +9,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Ubuntu, 
 
 | Step | Hard fail? | Notes |
 |------|------------|-------|
-| `npm run lint` | yes | Blocking ESLint gate; currently fails on documented D15 debt |
+| `npm run lint` | yes | Blocking ESLint gate; 0 errors after D15 cleanup |
 | `npm run typecheck` | yes | `tsc --noEmit` |
 | `npm run smoke` | yes | Rate-limit, OTP, Fan API key и account-delete-media checks |
 | `npm run build` | yes | `next build --webpack` with stub CI env |
@@ -24,7 +24,7 @@ Triggers: `push` / `pull_request` on `main`/`master`.
 | `npm run smoke --prefix apps/web` | no | Rate-limit/OTP/API-key checks + account media cleanup/orphan sweep |
 | `npm run check:schema --prefix apps/web` | no | Required tables and clean SQLite initialization |
 | `npm run test:e2e --prefix apps/web` | yes (`next start` via Playwright `webServer`, or `PLAYWRIGHT_BASE_URL`) | Browser smoke: `/` + public status JSON |
-| `npm run test:e2e --prefix apps/web` | same | Blocking CI smoke after Chromium installation; local runs require a browser |
+| `npm run test:e2e --prefix apps/web` | same | Blocking CI smoke after Chromium installation and `seed-local-qa.ts`; local runs require a browser and QA seed |
 | `python scripts/smoke.py` | yes (`:3000` + bridge `:5055`) | Practical HTTP checks (home/catalog/search/…) |
 
 One-time: `npx playwright install chromium` (from `apps/web`).

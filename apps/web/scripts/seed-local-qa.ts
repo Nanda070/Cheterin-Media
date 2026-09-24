@@ -34,6 +34,11 @@ async function main() {
         passwordHash,
         role: "admin",
         banned: false,
+        telegramId: null,
+        telegram2faEnabled: false,
+        totpEnabled: false,
+        totpSecret: null,
+        totpBackupCodes: null,
         updatedAt: now,
       })
       .where(eq(users.id, userId))

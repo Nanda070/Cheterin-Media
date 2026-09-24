@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropLobbyMessages, dropLobbyVotes, dropNights } from "@/lib/db/schema";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";

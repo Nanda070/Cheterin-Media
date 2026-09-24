@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CommentBody, type CommentQuote } from "@/components/comment-body";
 
 type Comment = {
@@ -37,7 +37,7 @@ export function AnimeSocial({
   const [reported, setReported] = useState<Record<string, boolean>>({});
   const [quoteOf, setQuoteOf] = useState<Comment | null>(null);
 
-  async function reload() {
+  const reload = useCallback(async () => {
     const [cRes, rRes] = await Promise.all([
       fetch(`/api/comments?shikimoriId=${shikimoriId}`),
       fetch(`/api/ratings?shikimoriId=${shikimoriId}`),
@@ -52,11 +52,11 @@ export function AnimeSocial({
       setCount(data.count || 0);
       setScore(data.mine);
     }
-  }
+  }, [shikimoriId]);
 
   useEffect(() => {
     void reload();
-  }, [shikimoriId]);
+  }, [reload]);
 
   async function sendComment() {
     if (!loggedIn) return;

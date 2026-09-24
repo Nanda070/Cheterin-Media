@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { rooms } from "@/lib/db/schema";
