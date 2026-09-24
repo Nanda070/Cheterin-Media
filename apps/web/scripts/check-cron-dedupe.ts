@@ -28,7 +28,8 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../src/lib/db";
 import { backgroundJobs } from "../src/lib/db/schema";
 import { enqueueJob } from "../src/lib/jobs/queue";
-import { enqueueCronJobs, moscowDateKey } from "../src/app/api/jobs/cron/route";
+import { enqueueCronJobs } from "../src/lib/jobs/cron";
+import { moscowDateKey } from "../src/lib/jobs/cron";
 /* eslint-enable import/first */
 
 let failed = 0;

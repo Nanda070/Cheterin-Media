@@ -100,7 +100,7 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
-**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, soft ESLint (`continue-on-error`), `tsc --noEmit`, unit smoke, `next build`; optional Playwright smoke (`test:e2e:ci`, skips if Chromium missing / `continue-on-error`). Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required (`REDIS_URL` unset in CI).
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint, `tsc --noEmit`, unit smoke, clean-schema smoke, `next build`, установка Chromium и blocking Playwright smoke. Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required (`REDIS_URL` unset in CI). Текущий blocking lint debt перечислен в `docs/AUDIT-PLAN-2026-09.md` как D15.
 
 ---
 
@@ -270,7 +270,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 - `/api/guest/merge`
 - `/api/avatar/upload`, `/api/avatar/[userId]`
 - `/api/profile/banner`, `/api/profile/banner/[userId]`
-- Upload image validation: magic bytes in `lib/uploads/sniff.ts` (JPEG/PNG/WebP/GIF); then `lib/uploads/sanitize.ts` sharp re-encode (strip EXIF/metadata, resize to edge caps, pixel-bomb reject). Spoofed `File.type` → `type_mismatch`. Quota in `lib/uploads/quota.ts`
+- Upload image validation: magic bytes in `lib/uploads/sniff.ts` (JPEG/PNG/WebP/GIF); then `lib/uploads/sanitize.ts` sharp re-encode (strip EXIF/metadata, resize to edge caps, pixel-bomb reject). Spoofed `File.type` → `type_mismatch`. Quota in `lib/uploads/quota.ts`. Account deletion removes avatar/banner files before deleting the user; `lib/uploads/cleanup.ts` periodically removes unreferenced thread images.
 - `/api/account/export`, `/api/account/delete`
 
 ### Catalog / watch / player
@@ -316,7 +316,7 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 ### Threads
 
-- `/api/threads`, `/[publicId]`, `/upload`, `/file/[filename]`, `/bulk`
+- `/api/threads`, `/[publicId]`, `/upload`, `/file/[filename]`, `/bulk` (thread media is retained while referenced by a DB row; orphan files are swept by `cleanup_expired`)
 
 ### Jobs / admin
 
@@ -557,7 +557,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 | Что | Когда | Как |
 |-----|-------|-----|
-| Expired `sessions`, OTP, password/email reset, TOTP/TG 2FA challenges, TG link codes | Ежедневно ~04:00 MSK | job `cleanup_expired` из `/api/jobs/cron` (`lib/jobs/cleanup-expired.ts`) |
+| Expired `sessions`, OTP, password/email reset, TOTP/TG 2FA challenges, TG link codes, orphan thread uploads | Ежедневно ~04:00 MSK | job `cleanup_expired` из `/api/jobs/cron` (`lib/jobs/cleanup-expired.ts`, `lib/uploads/cleanup.ts`) |
 | OTP rows | Также on-read per-email | `email-otp.ts` (локально) |
 | `.next/cache` / `fetch-cache` | Перед каждым prod rebuild | `deploy/oracle/build-web.sh` (`rm -rf …/.next/cache`); вручную — только при остановленном `chetmedia-web` |
 | `db_vacuum` | Тот же 04:00 MSK window | отдельный job рядом с cleanup |
@@ -859,6 +859,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/uploads/sniff.ts` | Image upload magic-bytes sniff (JPEG/PNG/WebP/GIF) |
 | `apps/web/src/lib/uploads/sanitize.ts` | Sharp re-encode / strip metadata / dimension caps |
 | `apps/web/src/lib/uploads/quota.ts` | Avatar/banner upload throttle / ban |
+| `apps/web/src/lib/uploads/cleanup.ts` | Account avatar/banner deletion + referenced thread-media orphan sweep |
+| `apps/web/scripts/check-account-delete-media.ts` | D7 account-delete media and orphan-sweep invariants |
 | `apps/web/src/components/watch-player.tsx` | Player |
 | `apps/web/scripts/discord-presence.mjs` | Presence + slash |
 | `apps/web/scripts/register-discord-commands.mjs` | Slash registration |
@@ -871,9 +873,10 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/legal/version.ts` | `LEGAL_DOC_VERSION` → `legal_ack_v{N}` |
 | `apps/web/src/lib/http/rate-limit.ts` | Sliding-window limiter: memory default; optional Redis via `REDIS_URL` (§22) |
 | `apps/web/scripts/smoke-rate-limit.ts` | Unit smoke for rate-limit (CI) |
-| `apps/web/playwright.config.ts` + `e2e/` | Playwright smoke scaffold (optional CI) |
+| `apps/web/playwright.config.ts` + `e2e/` | Blocking minimal Playwright smoke in CI; broader coverage remains backlog |
 | `apps/web/scripts/e2e-smoke.mjs` | Skip-friendly Playwright runner |
-| `.github/workflows/ci.yml` | Lint (soft) / typecheck / smoke / build / optional e2e |
+| `.github/workflows/ci.yml` | Blocking lint / typecheck / smoke / schema / build / Playwright e2e |
+| `apps/web/scripts/check-schema.ts` | Clean SQLite schema smoke for CI |
 | `docs/TEST-PLAN.md` | CI + smoke + e2e posture |
 | `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
@@ -921,10 +924,10 @@ Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
 
 ## 23. CI / smoke / test posture
 
-- GitHub Actions: `.github/workflows/ci.yml` — soft lint, hard `tsc`, unit smoke, `next build` on Ubuntu for `apps/web`.
+- GitHub Actions: `.github/workflows/ci.yml` — blocking lint, `tsc`, unit/schema smoke, `next build`, and installed-Chromium Playwright smoke on Ubuntu for `apps/web`.
 - Unit smoke (no server): `npm run smoke` → `scripts/smoke-rate-limit.ts`.
 - Practical HTTP smoke (needs local Next + bridge): `python scripts/smoke.py`.
-- Playwright smoke scaffold: `e2e/smoke.spec.ts` (home + `/api/public?resource=status`). Local: `npx playwright install chromium` then `npm run test:e2e`. CI: `npm run test:e2e:ci` skips if Chromium missing (`continue-on-error`).
+- Playwright smoke: `e2e/smoke.spec.ts` (home + `/api/public?resource=status`). Local: `npx playwright install chromium` then `npm run test:e2e`. CI installs Chromium with `npx playwright install --with-deps chromium` and runs `npm run test:e2e` as a blocking step.
 - Residual: broader catalog/title Playwright suite, default chromium install in CI.
 - This chunk does **not** ship to production by itself; push/deploy remains a separate user-approved ship.
 

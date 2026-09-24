@@ -286,7 +286,9 @@ async function runJob(type: string): Promise<void> {
   }
   if (type === "cleanup_expired") {
     const { cleanupExpiredAuthRows } = await import("@/lib/jobs/cleanup-expired");
+    const { sweepOrphanThreadUploads } = await import("@/lib/uploads/cleanup");
     cleanupExpiredAuthRows();
+    sweepOrphanThreadUploads();
     return;
   }
   throw new Error(`unknown_job:${type}`);

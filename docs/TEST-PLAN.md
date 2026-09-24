@@ -1,6 +1,6 @@
 # ChetMedia test plan (coverage + e2e posture)
 
-**Date:** 2026-09-22  
+**Date:** 2026-09-24
 **Scope:** What CI runs today, what smoke exists, and what stays residual.
 
 ## CI (GitHub Actions)
@@ -9,11 +9,11 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Ubuntu, 
 
 | Step | Hard fail? | Notes |
 |------|------------|-------|
-| `npm run lint` | soft (`continue-on-error`) | Report ESLint without blocking ship |
+| `npm run lint` | yes | Blocking ESLint gate; currently fails on documented D15 debt |
 | `npm run typecheck` | yes | `tsc --noEmit` |
-| `npm run smoke` | yes | Rate-limit unit smoke (no server; memory path) |
+| `npm run smoke` | yes | Rate-limit, OTP, Fan API key и account-delete-media checks |
 | `npm run build` | yes | `next build --webpack` with stub CI env |
-| `npm run test:e2e:ci` | soft (`continue-on-error`) | Playwright smoke; **skips** if Chromium missing or `PLAYWRIGHT_SKIP=1` |
+| `npm run test:e2e` | yes | Chromium is installed in CI with `npx playwright install --with-deps chromium` |
 
 Triggers: `push` / `pull_request` on `main`/`master`.
 
@@ -21,9 +21,10 @@ Triggers: `push` / `pull_request` on `main`/`master`.
 
 | Command | Needs server? | Purpose |
 |---------|---------------|---------|
-| `npm run smoke --prefix apps/web` | no | Rate-limiter allow/deny + header helpers |
+| `npm run smoke --prefix apps/web` | no | Rate-limit/OTP/API-key checks + account media cleanup/orphan sweep |
+| `npm run check:schema --prefix apps/web` | no | Required tables and clean SQLite initialization |
 | `npm run test:e2e --prefix apps/web` | yes (`next start` via Playwright `webServer`, or `PLAYWRIGHT_BASE_URL`) | Browser smoke: `/` + public status JSON |
-| `npm run test:e2e:ci --prefix apps/web` | same | Same as above, but exits 0 if browsers not installed |
+| `npm run test:e2e --prefix apps/web` | same | Blocking CI smoke after Chromium installation; local runs require a browser |
 | `python scripts/smoke.py` | yes (`:3000` + bridge `:5055`) | Practical HTTP checks (home/catalog/search/…) |
 
 One-time: `npx playwright install chromium` (from `apps/web`).
@@ -39,7 +40,7 @@ One-time: `npx playwright install chromium` (from `apps/web`).
 - Playwright: smoke only (home + status). Catalog / title / auth / HLS paths not automated.
 - Live HTTP smoke (`scripts/smoke.py`) is **manual / post-deploy**, not CI (needs bridge + catalog + secrets).
 - Auth / OAuth / upload / search / HLS deep paths — covered by code review + live QA checklist, not automated e2e.
-- CI does not install Chromium by default (optional enable via install step).
+- CI installs Chromium before the blocking Playwright smoke; broader catalog/title/auth/HLS coverage remains residual.
 
 ## Suggested expansion order (when capacity)
 

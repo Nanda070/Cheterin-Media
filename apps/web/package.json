@@ -9,14 +9,16 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts && tsx scripts/check-fan-api-key.ts",
+    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts && tsx scripts/check-fan-api-key.ts && tsx scripts/check-account-delete-media.ts",
     "check:fan-api-key": "tsx scripts/check-fan-api-key.ts",
     "db:push": "echo SQLite schema auto-migrates on first getDb()",
     "create-admin": "tsx scripts/create-admin.ts",
     "test:e2e": "playwright test",
     "test:e2e:ci": "node scripts/e2e-smoke.mjs",
     "check:cron-dedupe": "tsx scripts/check-cron-dedupe.ts",
-    "check:jobs": "tsx scripts/check-job-lease.ts"
+    "check:jobs": "tsx scripts/check-job-lease.ts",
+    "check:account-delete-media": "tsx scripts/check-account-delete-media.ts",
+    "check:schema": "tsx scripts/check-schema.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

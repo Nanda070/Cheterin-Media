@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isAdminUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { sessions, users } from "@/lib/db/schema";
+import { removeUserUploadFiles, sweepOrphanThreadUploads } from "@/lib/uploads/cleanup";
 
 export async function POST(req: Request) {
   const gate = await requireMutableUser();
@@ -33,7 +34,23 @@ export async function POST(req: Request) {
     }
   }
 
-  db.delete(sessions).where(eq(sessions.userId, me.id)).run();
-  db.delete(users).where(eq(users.id, me.id)).run();
+  try {
+    removeUserUploadFiles(me.id);
+  } catch {
+    return NextResponse.json(
+      { error: "media_cleanup_failed", message: "Не удалось удалить файлы аккаунта" },
+      { status: 503 },
+    );
+  }
+
+  db.transaction((tx) => {
+    tx.delete(sessions).where(eq(sessions.userId, me.id)).run();
+    tx.delete(users).where(eq(users.id, me.id)).run();
+  });
+  try {
+    sweepOrphanThreadUploads();
+  } catch {
+    // The scheduled cleanup job retries the orphan sweep.
+  }
   return NextResponse.json({ ok: true });
 }

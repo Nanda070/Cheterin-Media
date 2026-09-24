@@ -36,16 +36,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint (soft)
-        # Soft: report issues but do not fail the job (AUDIT C4).
-        continue-on-error: true
+      - name: Lint
         run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit smoke (rate-limit)
+      - name: Unit smoke
         run: npm run smoke
+
+      - name: Schema smoke
+        run: npm run check:schema
 
       - name: Unit smoke (job leases / crash recovery)
         run: npm run check:jobs
@@ -59,9 +60,8 @@ jobs:
           # Low-RAM-friendly on GitHub runners if needed.
           NODE_OPTIONS: --max-old-space-size=4096
 
-      # Optional: skips cleanly if Chromium binary missing (no install in default CI).
-      # To enable: add `npx playwright install --with-deps chromium` before this step.
-      # Force skip: PLAYWRIGHT_SKIP=1 (repo variable or env).
-      - name: Playwright smoke (optional)
-        continue-on-error: true
-        run: npm run test:e2e:ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright smoke
+        run: npm run test:e2e
