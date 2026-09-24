@@ -17,7 +17,6 @@ Never write, publish, or restore wording that reveals a private/source-split lay
 ## Allowed instead
 
 - Describe [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) as the **public project / APK Releases home** (site link, sideload, release notes).
-- Dual-repo ops internally: name both repos by **role** (e.g. build/CI vs APK Releases) **without** visibility labels or “source not here” disclaimers.
 - Do not invent a privacy story if dual-repo details are unnecessary — omit them.
 
 ## Examples

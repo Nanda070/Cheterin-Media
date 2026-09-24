@@ -2,8 +2,8 @@
 
 > ## ⏸ Пауза — ждать команды
 >
-> **Status (2026-09-24):** Phase D **P0 (D1–D6) DONE**; **D11 DONE** (API key header-only).  
-> **Остальное D9–D10 / D12–D14 и Android TV — НЕ стартовать** до явной команды пользователя. D8 и D15 закрыты; React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
+> **Status (2026-09-24):** Phase D **P0 (D1–D6) DONE**; **D7 DONE**; **D11 DONE**; **D8 + D15 DONE** (commit `7bcdf1c`; e2e 6/6 green).  
+> **Остальное D9–D10 / D12–D14 и Android TV — НЕ стартовать** до явной команды пользователя. React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 
 **Date:** 2026-09-22  
@@ -44,10 +44,12 @@
 - **2026-09-23 — Phase D P0 DONE + PAUSED:** D1–D6 закрыты в коде + checks; docs/changelog/whats-new обновлены. **Пауза — ждать команды** перед D7–D15. Push to GitHub OK; production deploy / Discord — только по отдельной команде.
 - **2026-09-24 — D11 (local, not pushed):** Fan API key header-only — `lib/api/fan-key.ts` (`fanApiKeyFromRequest` / `isFanApiKeyShape`); `GET /api/public?resource=fan` больше не читает `?key=`. Check: `npm run check:fan-api-key` (в `npm run smoke`). **Пауза остаётся** для D9–D10 / D12–D15.
 - **2026-09-24 — D7 DONE:** удаление аккаунта теперь удаляет avatar/banner до удаления пользователя; thread uploads проходят безопасный orphan sweep по DB-ссылкам. Sweep также запускается в `cleanup_expired`. Check: `npm run check:account-delete-media` (в `npm run smoke`).
-- **2026-09-24 — D8 DONE:** CI lint больше не soft, добавлены blocking schema smoke и обязательный Playwright Chromium install/run. Typecheck, build и smoke проходят; D15 lint errors закрыты.
-- **2026-09-24 — D15 DONE:** обычные ESLint errors/warnings закрыты в UI/API cleanup; React Compiler diagnostics (`immutability`, `purity`, `refs`, `set-state-in-effect`) оставлены transparent warnings для legacy effect/ref patterns.
+- **2026-09-24 — D8 + D15 DONE (commit `7bcdf1c`):** Blocking CI gate + 0 lint errors; e2e **6/6 green** (29.4s).
+  - D8: `ci.yml` seed-шаг + обязательный Playwright; `playwright.config.ts` — `reuseExistingServer=false`, `SITE_URL`/`REDIS_URL` в env; `session.ts` — Secure cookie только при `SITE_URL` начинается с `https://`; `seed-local-qa.ts` — сброс 2FA-полей на upsert.
+  - D15: `eslint.config.mjs` — React Compiler diagnostics → `warn`; 0 blocking errors в UI/API files (`comments`, `drops/lobby`, `rooms/social`, `settings/privacy`, `watch-player`, `room-player`, `drop-lobby-panel`, `anime-social`, `header-search`, `clubs/page`, `wrapped/[year]/page`).
+  - e2e matrix: public routes ok; catalog ok (redirect→no_watch_episodes handled); search ok; login+export 14 PASS 2 SKIP; admin ok; mutable APIs 3/3 → 401.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D7, D8 и D15 закрыты; остальное D9–D14 ждёт команды.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D8, D11, D15 закрыты и закоммичены; остальное D9–D10 / D12–D14 ждёт команды.**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
