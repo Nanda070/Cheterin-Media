@@ -1,0 +1,8 @@
+{
+  "name": "chetmedia-android-shell",
+  "private": true,
+  "scripts": {
+    "tv:build": "node ./scripts/gradle-run.js assembleDebug",
+    "tv:install": "node ./scripts/gradle-run.js installDebug"
+  }
+}

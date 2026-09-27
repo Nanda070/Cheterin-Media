@@ -1,0 +1,15 @@
+## Local SDK path (gitignored as local.properties)
+
+Copy this file to `local.properties` and set your SDK:
+
+```
+sdk.dir=C\:\\Users\\YOU\\AppData\\Local\\Android\\Sdk
+```
+
+Optional:
+
+```
+START_URL=https://chetmedia.com
+```
+
+On CI, set `ANDROID_HOME` / `ANDROID_SDK_ROOT` instead of committing `local.properties`.

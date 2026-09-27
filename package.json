@@ -8,6 +8,8 @@
     "lint": "npm run lint --prefix apps/web",
     "typecheck": "npm run typecheck --prefix apps/web",
     "smoke": "npm run smoke --prefix apps/web",
-    "anicli": "python services/anicli/server.py"
+    "anicli": "python services/anicli/server.py",
+    "tv:build": "npm run tv:build --prefix apps/android-shell",
+    "tv:install": "npm run tv:install --prefix apps/android-shell"
   }
 }

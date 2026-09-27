@@ -55,6 +55,17 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Android shell
+apps/android-shell/local.properties
+apps/android-shell/.gradle/
+apps/android-shell/**/build/
+apps/android-shell/*.iml
+apps/android-shell/captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
 # AniCLI local/cache artifacts
 services/anicli/catalog_cache.json
 services/anicli/catalog_cache.json.tmp

@@ -3,7 +3,7 @@
 > ## Status
 >
 > **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
-> Phase **0** spike — **DONE** (письменный отчёт); Phase **1+** — в работе по порядку.  
+> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE** (`apps/android-shell`, debug APK собирается); Phase **2+** — next.  
 > Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
 > **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
@@ -21,8 +21,8 @@
 | Phase | Item | Status |
 | --- | --- | --- |
 | 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
-| 1 | Android phone/tablet APK shell | ☐ next |
-| 2 | Android TV leanback shell + launcher | ☐ |
+| 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; residual: on-device QA |
+| 2 | Android TV leanback shell + launcher | ☐ next |
 | 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ☐ (обязателен до TV soft-launch) |
 | 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
@@ -102,9 +102,9 @@
 | Deep links | Опционально позже (`chetmedia://…`) | Не блокер Phase 1–2 |
 | UA hint | `ChetMediaTVShell/<versionCode>` | Сайт может детектить позже |
 
-### Stub folder (Phase 1)
+### Stub folder (Phase 1 — создан)
 
-`apps/android-shell/` — Kotlin WebView Activity + README «build with `npm run tv:build`». Создавать в Phase 1.
+`apps/android-shell/` — Kotlin WebView Activity + Gradle wrapper + README; root scripts `npm run tv:build` / `tv:install`.
 
 ---
 
@@ -143,13 +143,15 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** M · **Depends on:** Phase 0 (выбор Capacitor/custom).
 
-- [ ] Каркас проекта shell (Capacitor sync или WebView Activity).
-- [ ] `TV_START_URL` / `START_URL` → `https://chetmedia.com` (конфиг сборки).
-- [ ] Back button → WebView history; hardware back не убивает сессию сразу.
-- [ ] Debug/release сборки локально; версия в `versionName` / `versionCode`.
-- [ ] README: как собрать APK на Windows/Linux.
+- [x] Каркас проекта shell (`apps/android-shell` — Kotlin WebView Activity).
+- [x] `START_URL` → `https://chetmedia.com` (Gradle `-PSTART_URL` / env / `local.properties`).
+- [x] Back button → WebView history; hardware back не убивает сессию сразу.
+- [x] Debug сборка локально (`assembleDebug`); `versionName` `0.1.0` / `versionCode` `1`.
+- [x] README: как собрать APK на Windows/Linux (`apps/android-shell/README.md`); root `npm run tv:build`.
+- [ ] Residual: on-device QA (логин / каталог / watch) — нужен телефон или эмулятор.
 
-**DoD Phase 1:** debug APK открывает сайт, логин/каталог/watch работают на телефоне не хуже Chrome (с оговорками iframe); инструкция сборки в репо.
+**DoD Phase 1:** debug APK открывает сайт, логин/каталог/watch работают на телефоне не хуже Chrome (с оговорками iframe); инструкция сборки в репо.  
+✅ Каркас + debug APK + README — **DONE** 2026-09-27; on-device smoke — residual.
 
 ---
 
@@ -422,7 +424,7 @@ User confirms system install dialog → new version
 | Phase | Definition of Done (кратко) |
 | --- | --- |
 | **0** | Выбор стека (**custom WebView**) + отчёт HLS/D-pad; Phase 3 обязателен до TV soft-launch — **DONE** 2026-09-27 (`SPIKE-ANDROID-TV-SHELL-2026-09.md`) |
-| **1** | Phone debug APK → сайт usable; README сборки |
+| **1** | Phone debug APK → сайт usable; README сборки — каркас **DONE** 2026-09-27; on-device residual |
 | **2** | TV launcher + D-pad до плеера; gaps записаны |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
 | **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
@@ -438,8 +440,8 @@ User confirms system install dialog → new version
 Дублирует таблицу в начале — отмечать здесь по ходу работ:
 
 - [x] **P0** Research / spike (WebView HLS, D-pad, выбор **custom WebView**) — DONE 2026-09-27; report `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual on-device verify
-- [ ] **P1** Android phone/tablet APK shell + README ← **next**
-- [ ] **P2** Android TV leanback shell + launcher intent
+- [x] **P1** Android phone/tablet APK shell + README — DONE каркас 2026-09-27 (`apps/android-shell`, `npm run tv:build`); residual on-device QA
+- [ ] **P2** Android TV leanback shell + launcher intent ← **next**
 - [ ] **P3** TV UI mode на сайте (`/tv` | `?tv=1` | subdomain)
 - [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
 - [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)

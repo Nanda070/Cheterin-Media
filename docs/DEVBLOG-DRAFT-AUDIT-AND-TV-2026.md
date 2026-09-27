@@ -32,7 +32,7 @@
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — план + Phase 4c README + **Phase 0 spike DONE** (custom WebView); Phase 1+ — next.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0+1 каркас DONE (`apps/android-shell`); Phase 2 leanback — next.
 
 ---
 
@@ -112,6 +112,7 @@
 
 - План: тонкое **приложение-оболочка** открывает сайт; отдельно — удобный режим под телевизор (страница `/tv`, параметр или поддомен).
 - **Phase 0 DONE (2026-09-27):** выбран минимальный WebView на Kotlin (не Capacitor — сайт remote, пульт и обновления проще без Cap). Spike: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
+- **Phase 1 каркас DONE (2026-09-27):** оболочка `apps/android-shell` открывает сайт, кнопка «назад» по истории страниц; локально собирается debug APK (`npm run tv:build`).
 - Просмотр через сайт (hls.js + proxy): в современном System WebView — условный GO; встроенные iframe-провайдеры на TV — известный пробел.
 - Пульт (D-pad) на текущем сайте: **NO-GO** для soft-launch без отдельного TV-интерфейса (нет навигации «с пульта»).
 - Телевизор стартует на `https://chetmedia.com/tv`; телефон — на главную.
@@ -121,13 +122,13 @@
 
 **Не сделано (не заявлять в публичном Devblog как shipped):**
 
-- Phase 1 phone/tablet APK shell — **next**.
-- Phase 2 TV leanback launcher.
+- Phase 1 phone/tablet — каркас DONE; residual: проверка на реальном телефоне (логин / каталог / watch).
+- Phase 2 TV leanback launcher — **next**.
 - Phase 3 TV UI mode (`/tv`) — обязателен до soft-launch с пульта.
 - Phase 4 CI + mirror-publish APK.
 - Phase 5 sideload/store + in-app updater.
-- On-device residual Phase 0: воспроизведение HLS (play/seek/fullscreen) + smoke с пультом (нет AVD/устройства на spike-машине).
-- **APK ещё не собран и не опубликован** — план + README + spike.
+- On-device residual: HLS play/seek/fullscreen + smoke с пультом + phone QA (нет AVD/устройства на машине сборки).
+- **Release APK ещё не в Releases** — debug APK собирается локально (`apps/android-shell`).
 
 ---
 
@@ -177,12 +178,13 @@
 - Зафиксирован план приложения-оболочки и режима под телевизор; публичный дом Releases — `chetmedia.com`.
 - README зеркала обновлён под sideload, Releases и автообновление.
 - **Phase 0:** выбран тонкий WebView; путь через сайт ожидаемо ок; iframe-провайдеры и пульт — блокеры до отдельного TV-интерфейса.
-- Сборка APK, TV-оболочка и обновление из приложения — ещё впереди.
+- **Phase 1:** есть debug-оболочка для телефона (открывает сайт); проверка на устройстве и публикация Releases — ещё впереди.
 
-### 2026-09-27 — Android TV Phase 0
+### 2026-09-27 — Android TV Phase 0 + Phase 1 каркас
 
 - Spike: свой WebView вместо Capacitor; телевизор стартует на `/tv`; отдельный TV-интерфейс обязателен до soft-launch с пульта.
 - Отчёт: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
+- Phone shell: тонкое приложение открывает ChetMedia; сборка debug APK из репозитория.
 
 ---
 
@@ -195,7 +197,8 @@
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
 | AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 residual: down-SQL / Drizzle Kit later; prod `CHETMEDIA_AUTO_MIGRATE=0` когда ops готов |
 | Android TV Phase 0 | **DONE** (spike report); residual on-device verify |
-| Android TV Phase 1–5 (кроме 4c) | Phase 1 next — APK ещё не shipped |
+| Android TV Phase 1 | **DONE** каркас (`apps/android-shell`); residual on-device QA |
+| Android TV Phase 2–5 (кроме 4c) | Phase 2 leanback next — release APK не shipped |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
 ---
@@ -248,7 +251,7 @@
 | 2026-09-22 | A/B/C волна (см. планы) |
 | 2026-09-23 | D1–D6 + mobile player |
 | 2026-09-24 | D11 `2c2683e` · D7 `7563cf0` · D8 · D15 |
-| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 spike |
+| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 spike + Phase 1 `apps/android-shell` |
 
 ---
 
