@@ -73,7 +73,8 @@ jobs:
           node-version: "20"
 
       - name: Update semver smoke (no secrets)
-        run: node apps/android-shell/scripts/check-update-semver.mjs
+        # defaults.working-directory is apps/android-shell
+        run: node scripts/check-update-semver.mjs
 
       - uses: actions/setup-java@v4
         with:
@@ -81,7 +82,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Resolve version overrides
         id: ver
@@ -147,7 +148,7 @@ jobs:
           node-version: "20"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Check signing secrets present
         id: signing
