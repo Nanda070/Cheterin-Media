@@ -11,6 +11,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsNewBanner } from "@/components/whats-new-banner";
 import { MaintenanceGate } from "@/components/maintenance-gate";
+import { HideWhenTv } from "@/components/tv/hide-when-tv";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import { getSiteOrigin } from "@/lib/site-url";
@@ -142,17 +143,21 @@ export default async function RootLayout({
             adminUsername={user.realAdmin.username}
           />
         ) : null}
-        <SiteHeader threadsEnabled={threadsEnabled} />
+        <HideWhenTv>
+          <SiteHeader threadsEnabled={threadsEnabled} />
+        </HideWhenTv>
         <main id="main-content" className="relative z-10 flex-1">
           <MaintenanceGate>{children}</MaintenanceGate>
         </main>
-        <SiteFooter />
-        <MobileTabbar threadsEnabled={threadsEnabled} />
-        <WhatsNewBanner />
-        <CookieConsentBanner />
-        <LegalAckBanner />
-        <ConsentGatedScripts />
-        <PwaRegister />
+        <HideWhenTv>
+          <SiteFooter />
+          <MobileTabbar threadsEnabled={threadsEnabled} />
+          <WhatsNewBanner />
+          <CookieConsentBanner />
+          <LegalAckBanner />
+          <ConsentGatedScripts />
+          <PwaRegister />
+        </HideWhenTv>
       </body>
     </html>
   );

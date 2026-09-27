@@ -30,7 +30,9 @@ export function AgeConfirmGate({
       </p>
       <button
         type="button"
-        className="btn btn-primary mt-5"
+        className="btn btn-primary mt-5 min-h-12 px-6 text-base"
+        data-tv-focus
+        autoFocus
         onClick={() => {
           try {
             localStorage.setItem(KEY, "1");

@@ -62,20 +62,18 @@ npm run tv:build
 - Media remote keys (play/pause/seek transport) are forwarded into the WebView; Activity does not swallow them.
 - Audio focus requested for media playback (basic; no full MediaSession yet).
 
-### Known focus / D-pad gaps (until Phase 3)
+### Known focus / D-pad gaps
 
-Until the site ships a 10-foot `/tv` UI, D-pad on the **current** desktop/mobile layout is limited:
+Phase **3** ships `/tv` 10-foot UI (catalog → title → episode → dock play/pause/seek). Residual on device:
 
 | Gap | Impact | Mitigation |
 | --- | --- | --- |
-| No spatial nav on catalog grid | Hard to move between title cards with the remote | Phase 3: large cards + roving tabindex / spatial nav |
-| Hover-only / small targets | Menus, provider pickers | Phase 3: simplify; large primary CTA |
-| Modals / overlays | Focus trap | Fewer modals in TV mode; restore focus |
-| Iframe players | Focus sinks into embed; remote chrome weak | Prefer HLS path; filter iframe on TV |
-| Search / login IME on remote | Painful typing | Larger fields; later QR / phone login |
-| `/tv` page may 404 until Phase 3 | TV shell opens empty/404 | Temporary: `-PTV_START_URL=https://chetmedia.com` or wait for Phase 3 |
+| On-device TV QA | Emulator/stick not verified on build machine | Test D-pad path on AVD / Google TV |
+| Iframe players | Focus sinks into embed | Prefer HLS; filter iframe later |
+| Search / login IME on remote | Painful typing | Later QR / phone login |
+| Desktop hover chrome on `/watch` | If user leaves `/tv` | Stay on `/tv/*`; `?tv=1` redirects into TV routes |
 
-**Soft-launch with remote:** blocked until Phase 3 DoD. Phase 2 only guarantees **launcher visibility + shell wiring**.
+**Soft-launch with remote:** Phase 2 shell + Phase 3 `/tv` MVP. On-device smoke still residual.
 
 ## Notes
 

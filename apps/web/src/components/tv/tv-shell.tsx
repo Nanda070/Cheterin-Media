@@ -1,0 +1,56 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { tvHomeHref } from "@/lib/tv/links";
+
+export function TvShell({
+  children,
+  title,
+}: {
+  children: React.ReactNode;
+  title?: string;
+}) {
+  const pathname = usePathname();
+  const isHome = pathname === "/tv" || pathname === "/tv/";
+
+  useEffect(() => {
+    document.body.dataset.tv = "1";
+    return () => {
+      delete document.body.dataset.tv;
+    };
+  }, []);
+
+  return (
+    <div className="tv-shell min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <header className="sticky top-0 z-40 border-b border-[var(--card-border)] bg-[var(--background)]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1600px] items-center gap-6 px-8 py-5">
+          <Link
+            href={tvHomeHref()}
+            className="tv-nav-btn font-logo text-2xl font-extrabold tracking-tight text-white focus-visible:outline-none"
+            data-tv-focus
+          >
+            Chet<span className="text-[var(--accent)]">Media</span>
+            <span className="ml-2 text-sm font-semibold text-[var(--muted)]">TV</span>
+          </Link>
+          {title ? (
+            <p className="truncate text-lg text-[var(--muted-2)]">{title}</p>
+          ) : null}
+          <div className="ml-auto flex items-center gap-3">
+            {!isHome ? (
+              <Link
+                href={tvHomeHref()}
+                className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"
+                data-tv-focus
+              >
+                Каталог
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      </header>
+      <div className="mx-auto max-w-[1600px] px-8 py-8">{children}</div>
+    </div>
+  );
+}

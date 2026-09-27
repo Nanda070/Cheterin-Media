@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { cache } from "react";
 import { AddToListMenu } from "@/components/add-to-list-menu";
 import { AgeConfirmGate } from "@/components/age-confirm-gate";
 import { AnimeCarousel } from "@/components/anime-carousel";
@@ -8,17 +7,16 @@ import { AnimeSocial } from "@/components/anime-social";
 import { loadSimilarByGenres } from "@/lib/anime/recommendations";
 import { loadRelatedAnime } from "@/lib/anime/related";
 import {
-  anicliToAnime,
-  fetchAnicliRelease,
-  fetchProviderLookup,
+  displayAnimeScore,
+  loadAnimeTitle,
+  needsHentaiAgeConfirm,
+} from "@/lib/anime/load-title";
+import {
   parseCatalogSlug,
   preferNavigableCatalogSlug,
-  type AnicliReleaseCard,
-  type CatalogSlugSource,
 } from "@/lib/anicli/client";
 import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog/aliases";
 import { recoverCanonicalSlugFromDeadProvider } from "@/lib/catalog/recover-anilibria";
-import { selectableEpisodesTotal } from "@/lib/watch/sources";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
 import { preferFullSizePoster } from "@/lib/media";
@@ -27,12 +25,9 @@ import {
   animePoster,
   animeSlug,
   animeTitle,
-  fetchAnimeById,
-  softFetchAnimeByTitles,
   softFetchAnimeBackdrop,
   softFetchAnimeTrailerYoutubeId,
   stripShikiMarkup,
-  type ShikimoriAnime,
 } from "@/lib/shikimori/client";
 import {
   buildTvSeriesJsonLd,
@@ -41,168 +36,13 @@ import {
 import { buildContentMetadata } from "@/lib/seo/page-metadata";
 import { absolutePublicUrl } from "@/lib/site-url";
 
-function displayScore(score?: number | null) {
-  if (score == null) return null;
-  const n = Number(score);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return n.toFixed(1);
-}
-
-function enrichFromShiki(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | undefined) {
-  if (!shiki) return;
-  if (anime.score == null && shiki.score != null) {
-    const n = Number(shiki.score);
-    if (Number.isFinite(n) && n > 0) anime.score = n;
-  }
-  if (!anime.genres?.length && shiki.genres?.length) {
-    anime.genres = shiki.genres;
-  }
-}
-
-function cardShikimoriId(card: AnicliReleaseCard | null | undefined): string | null {
-  if (card?.shikimori_id == null) return null;
-  const sid = String(card.shikimori_id).trim();
-  return /^\d+$/.test(sid) ? sid : null;
-}
-
-/** Prefer known id / skip title search when card already has score+genres. */
-async function softEnrichShiki(
-  anime: ShikimoriAnime,
-  card: AnicliReleaseCard | null | undefined,
-  titles: (string | null | undefined)[],
-): Promise<ShikimoriAnime | null> {
-  const knownId = cardShikimoriId(card);
-  if (knownId) {
-    try {
-      return await fetchAnimeById(knownId);
-    } catch {
-      return null;
-    }
-  }
-  // Ongoing provider cards commonly expose a planned `episodes_total`. Fetch
-  // Shikimori even when visual metadata is complete so `episodesAired` can
-  // safely bound the selector.
-  const needsMeta =
-    anime.score == null || !anime.genres?.length || Boolean(card?.is_ongoing);
-  if (!needsMeta) return null;
-  return softFetchAnimeByTitles(titles);
-}
-
-/** Dedupes generateMetadata + page double-load within one request. */
-const loadAnime = cache(async function loadAnime(slug: string): Promise<{
-  anime: ShikimoriAnime;
-  numericId: number;
-  episodeCount: number;
-  source: CatalogSlugSource;
-  releaseId: string;
-  release?: AnicliReleaseCard | null;
-  shikimoriId?: string | null;
-} | null> {
-  const parsed = parseCatalogSlug(slug);
-  if (!parsed) return null;
-
-  if (parsed.source === "anilibria") {
-    const detail = await fetchAnicliRelease(parsed.id);
-    if (!detail?.release) return null;
-    const anime = anicliToAnime(detail.release);
-    const shiki = await softEnrichShiki(anime, detail.release, [
-      detail.release.title_en,
-      detail.release.title,
-      anime.name,
-      anime.russian,
-    ]);
-    enrichFromShiki(anime, shiki);
-
-    const fromEps = detail.episodes
-      .map((e) => Number(e.ordinal_raw ?? e.ordinal))
-      .filter((n) => Number.isFinite(n) && n > 0);
-    const episodeCount = selectableEpisodesTotal({
-      // Selector = our player max (AL ordinals / declared), never Shikimori
-      // aired. Released: do not truncate to stale aired (Shippuuden: 58).
-      shikimoriAired: shiki?.episodesAired,
-      shikimoriTotal: shiki?.episodes,
-      isOngoing:
-        shiki?.status === "ongoing" ||
-        shiki?.status === "airing" ||
-        Boolean(detail.release.is_ongoing),
-      declared: detail.release.episodes_total,
-      availableOrdinals: fromEps,
-      playable: false,
-      requestedEpisode: 0,
-    });
-    return {
-      anime,
-      numericId: Number(parsed.id),
-      episodeCount,
-      source: parsed.source,
-      releaseId: parsed.id,
-      release: detail.release,
-      shikimoriId:
-        cardShikimoriId(detail.release) ||
-        (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null),
-    };
-  }
-
-  if (
-    parsed.source === "animevost" ||
-    parsed.source === "kodik" ||
-    parsed.source === "alloha" ||
-    parsed.source === "collaps"
-  ) {
-    const card = await fetchProviderLookup(parsed.source, parsed.id, parsed.titleHint);
-    if (!card) return null;
-    const anime = anicliToAnime(card);
-    const shiki = await softEnrichShiki(anime, card, [
-      card.title_en,
-      card.title,
-      anime.name,
-      anime.russian,
-    ]);
-    enrichFromShiki(anime, shiki);
-    const episodeCount = selectableEpisodesTotal({
-      shikimoriAired: shiki?.episodesAired,
-      shikimoriTotal: shiki?.episodes,
-      isOngoing:
-        shiki?.status === "ongoing" ||
-        shiki?.status === "airing" ||
-        Boolean(card.is_ongoing),
-      declared: card.episodes_total,
-      playable: false,
-      requestedEpisode: 0,
-    });
-    return {
-      anime,
-      numericId: Number(parsed.id) || 0,
-      episodeCount,
-      source: parsed.source,
-      releaseId: parsed.id,
-      release: card,
-      shikimoriId:
-        cardShikimoriId(card) ||
-        (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null),
-    };
-  }
-
-  const anime = await fetchAnimeById(parsed.id);
-  if (!anime) return null;
-  return {
-    anime,
-    numericId: Number(parsed.id),
-    // Never invent a conventional 12-episode season when metadata is absent.
-    episodeCount: anime.episodesAired || anime.episodes || 0,
-    source: parsed.source,
-    releaseId: parsed.id,
-    shikimoriId: parsed.id,
-  };
-});
-
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const loaded = await loadAnime(slug);
+  const loaded = await loadAnimeTitle(slug);
   if (!loaded) return { title: "Аниме" };
   const title = animeTitle(loaded.anime);
   const poster = animePoster(loaded.anime);
@@ -233,7 +73,7 @@ export default async function AnimePage({
   if (redirected && redirected !== slug) {
     permanentRedirect(`/anime/${redirected}`);
   }
-  const loaded = await loadAnime(slug);
+  const loaded = await loadAnimeTitle(slug);
   if (!loaded) {
     // Dead provider id in the URL — recover a live Kodik/Shikimori slug.
     const parsed = parseCatalogSlug(slug);
@@ -255,7 +95,7 @@ export default async function AnimePage({
   const title = animeTitle(anime);
   const poster = animePoster(anime);
   const canonicalSlug = preferNavigableCatalogSlug(slug, animeSlug(anime));
-  const scoreLabel = displayScore(anime.score);
+  const scoreLabel = displayAnimeScore(anime.score);
 
   const trailerShikiId =
     shikimoriId && /^\d+$/.test(shikimoriId)
@@ -291,12 +131,7 @@ export default async function AnimePage({
     .filter((item) => !related.some((r) => String(r.id) === String(item.id)))
     .slice(0, 18);
   const heroImage = preferFullSizePoster(shikimoriBackdrop || animeHeroImage(anime));
-  const needsAgeConfirm = Boolean(
-    anime.genres?.some((g) => {
-      const n = `${g.russian || ""} ${g.name || ""}`.toLowerCase();
-      return n.includes("хентай") || n.includes("hentai");
-    }),
-  );
+  const needsAgeConfirm = needsHentaiAgeConfirm(anime);
 
   const descriptionText =
     stripShikiMarkup(anime.description)?.slice(0, 300) || null;
@@ -392,12 +227,9 @@ export default async function AnimePage({
         </div>
       </section>
 
-      <section className="page-wrap grid items-start gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
-        <div>
-          <h2 className="section-title">
-            <span className="section-bar" />
-            Описание
-          </h2>
+      <section className="page-wrap grid gap-8 py-10 lg:grid-cols-[1.4fr_1fr]">
+        <div className="card-panel p-5">
+          <h2 className="font-logo text-xl font-bold">Описание</h2>
           <p className="mt-4 whitespace-pre-line leading-relaxed text-[var(--muted-2)]">
             {stripShikiMarkup(anime.description) || "Описание скоро появится."}
           </p>

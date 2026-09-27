@@ -2981,3 +2981,95 @@ a {
 .legal-prose a {
   font-weight: 600;
 }
+
+/* —— TV 10-foot UI (Phase 3) —— */
+body[data-tv="1"] {
+  --header-h: 0px;
+}
+
+body[data-tv="1"] .tv-shell {
+  font-size: 1.05rem;
+}
+
+.tv-card:focus-visible,
+.tv-nav-btn:focus-visible,
+.tv-cta:focus-visible,
+.tv-ep-btn:focus-visible,
+.tv-dock-btn:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--accent) 80%, white);
+  outline-offset: 4px;
+  transform: scale(1.05);
+  z-index: 2;
+}
+
+.tv-card:focus-visible {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+.tv-ep-btn {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.9rem;
+  border: 1px solid var(--card-border);
+  background: var(--background-second);
+  padding: 0.55rem 0.75rem;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #fff;
+  outline: none;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.tv-ep-btn-primary {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  background: color-mix(in oklab, var(--accent) 18%, var(--background-second));
+}
+
+.tv-dock-btn {
+  display: inline-flex;
+  min-height: 3.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  border: 1px solid var(--card-border);
+  background: var(--background-second);
+  padding: 0.85rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+  outline: none;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.tv-dock-btn-primary {
+  border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+  background: color-mix(in oklab, var(--accent) 22%, var(--background-second));
+}
+
+.tv-dock-btn-disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+.tv-cta {
+  display: inline-flex;
+  min-height: 3.75rem;
+  align-items: center;
+}
+
+body[data-tv="1"] .cm-player-shell,
+body[data-tv="1"] .tv-watch-stage {
+  /* Prefer larger hit targets inside player chrome when present */
+  --tv-control-scale: 1.15;
+}
+
+body[data-tv="1"] a.anime-card:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--accent) 80%, white);
+  outline-offset: 4px;
+}

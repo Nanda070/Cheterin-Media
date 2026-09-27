@@ -452,6 +452,7 @@ export function WatchPlayer({
   roomCode,
   resolveQuery,
   providerOrderV2 = false,
+  pathPrefix = "/watch",
 }: {
   shikimoriId: number;
   slug: string;
@@ -468,6 +469,8 @@ export function WatchPlayer({
   resolveQuery?: WatchResolveQuery;
   /** A/B: Kodik-first provider chain when true. */
   providerOrderV2?: boolean;
+  /** Base path for episode navigation (`/watch` or `/tv`). */
+  pathPrefix?: "/watch" | "/tv";
 }) {
   const router = useRouter();
   const providerOrder = providerOrderV2 ? PROVIDER_ORDER_V2 : PROVIDER_ORDER;
@@ -1330,7 +1333,8 @@ export function WatchPlayer({
       if (fromNext) markInPlayerNextEpisodeNav();
       const room = roomCodeRef.current;
       const q = room ? `?room=${encodeURIComponent(room)}` : "";
-      const url = `/watch/${slugRef.current}/${target}${q}`;
+      const base = pathPrefix === "/tv" ? "/tv" : "/watch";
+      const url = `${base}/${slugRef.current}/${target}${q}`;
       // Soft-nav whenever FS is active so the shell (fullscreen element) survives.
       if (isPlayerFullscreenActive()) {
         if (!fromNext) markInPlayerNextEpisodeNav();
@@ -1339,7 +1343,7 @@ export function WatchPlayer({
       }
       window.location.assign(url);
     },
-    [router],
+    [router, pathPrefix],
   );
 
   const goToEpisodeRef = useRef(goToEpisode);
@@ -1432,7 +1436,8 @@ export function WatchPlayer({
     }
     if (offer.episode !== episode) {
       setPendingResume(offer);
-      window.location.assign(`/watch/${offer.slug}/${offer.episode}`);
+      const base = pathPrefix === "/tv" ? "/tv" : "/watch";
+      window.location.assign(`${base}/${offer.slug}/${offer.episode}`);
       return;
     }
     const video = videoRef.current;
@@ -1449,7 +1454,7 @@ export function WatchPlayer({
     userPausedRef.current = false;
     if (video) void video.play().catch(() => undefined);
     setPaused(false);
-  }, [resumeOffer, shikimoriId, episode]);
+  }, [resumeOffer, shikimoriId, episode, pathPrefix]);
 
   const onResumeDismiss = useCallback(() => {
     if (resumeOffer) {
@@ -2151,7 +2156,7 @@ export function WatchPlayer({
         try {
           const link = document.createElement("link");
           link.rel = "prefetch";
-          link.href = `/watch/${slugRef.current}/${nextEp}`;
+          link.href = `${pathPrefix === "/tv" ? "/tv" : "/watch"}/${slugRef.current}/${nextEp}`;
           document.head.appendChild(link);
         } catch {
           /* ignore */
