@@ -83,6 +83,18 @@ export default function ListPage() {
   /** Selected shikimoriIds for mass edit (default list tabs only). */
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkTarget, setBulkTarget] = useState<DefaultListStatus>("completed");
+  const [statusForPage, setStatusForPage] = useState(status);
+  const [catForPage, setCatForPage] = useState<string | null>(activeCat);
+
+  if (status !== statusForPage) {
+    setStatusForPage(status);
+    setPage(1);
+    setSelectedIds([]);
+  }
+  if (activeCat !== catForPage) {
+    setCatForPage(activeCat);
+    setPage(1);
+  }
 
   const tabs = useMemo(() => {
     const hidden = new Set(hiddenDefaults);
@@ -95,15 +107,22 @@ export default function ListPage() {
 
   // Read ?status= after mount to avoid SSR/client hydration mismatch.
   useEffect(() => {
-    try {
-      const q = new URLSearchParams(window.location.search).get("status");
-      if (q === "history" || q === "custom") setStatus(q);
-      else if (q && (DEFAULT_LIST_STATUSES as readonly string[]).includes(q)) {
-        setStatus(q);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const q = new URLSearchParams(window.location.search).get("status");
+        if (q === "history" || q === "custom") setStatus(q);
+        else if (q && (DEFAULT_LIST_STATUSES as readonly string[]).includes(q)) {
+          setStatus(q);
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loadCategories = useCallback(async () => {
@@ -134,125 +153,127 @@ export default function ListPage() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!prefsReady) return;
-    const hidden = new Set(hiddenDefaults);
-    if (
-      status !== "custom" &&
-      status !== "history" &&
-      hidden.has(status as DefaultListStatus)
-    ) {
-      const first =
-        DEFAULT_LIST_STATUSES.find((id) => !hidden.has(id)) || HISTORY_TAB.id;
-      setStatus(first);
-    }
-  }, [prefsReady, hiddenDefaults, status]);
+  if (
+    prefsReady &&
+    status !== "custom" &&
+    status !== "history" &&
+    hiddenDefaults.includes(status as DefaultListStatus)
+  ) {
+    const first =
+      DEFAULT_LIST_STATUSES.find((id) => !hiddenDefaults.includes(id)) || HISTORY_TAB.id;
+    setStatus(first);
+  }
 
   useEffect(() => {
     if (!prefsReady) return;
-    setPage(1);
-    setSelectedIds([]);
-    if (status === "custom") {
-      void loadCategories();
-      return;
-    }
-    if (status === "history") {
-      void fetch("/api/progress", { cache: "no-store" })
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (status === "custom") {
+        void loadCategories();
+        return;
+      }
+      if (status === "history") {
+        void fetch("/api/progress", { cache: "no-store" })
+          .then(async (res) => {
+            if (res.status === 401) {
+              setError("auth");
+              setHistoryItems([]);
+              return;
+            }
+            const data = await res.json();
+            setHistoryItems((data.items || []) as HistoryItem[]);
+            // /api/progress returns [] for guests (200) — don't clear an auth gate
+            // already set by list-preferences / lists.
+            setError((prev) => (prev === "auth" ? "auth" : null));
+          })
+          .catch(() => setError((prev) => (prev === "auth" ? "auth" : "load")));
+        return;
+      }
+      if (
+        status !== "custom" &&
+        hiddenDefaults.includes(status as DefaultListStatus)
+      ) {
+        return;
+      }
+      void fetch(`/api/lists?status=${status}`)
         .then(async (res) => {
           if (res.status === 401) {
             setError("auth");
-            setHistoryItems([]);
+            setItems([]);
             return;
           }
           const data = await res.json();
-          setHistoryItems((data.items || []) as HistoryItem[]);
-          // /api/progress returns [] for guests (200) — don't clear an auth gate
-          // already set by list-preferences / lists.
-          setError((prev) => (prev === "auth" ? "auth" : null));
+          setItems(data.items || []);
+          setError(null);
         })
-        .catch(() => setError((prev) => (prev === "auth" ? "auth" : "load")));
-      return;
-    }
-    if (
-      status !== "custom" &&
-      hiddenDefaults.includes(status as DefaultListStatus)
-    ) {
-      return;
-    }
-    void fetch(`/api/lists?status=${status}`)
-      .then(async (res) => {
-        if (res.status === 401) {
-          setError("auth");
-          setItems([]);
-          return;
-        }
-        const data = await res.json();
-        setItems(data.items || []);
-        setError(null);
-      })
-      .catch(() => setError("load"));
+        .catch(() => setError("load"));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [status, loadCategories, prefsReady, hiddenDefaults]);
 
   useEffect(() => {
-    if (!activeCat) {
-      setCatItems([]);
-      return;
-    }
-    setPage(1);
+    if (!activeCat) return;
+    let cancelled = false;
     void fetch(`/api/categories?id=${activeCat}`)
       .then((r) => r.json())
-      .then((data) => setCatItems(data.items || []));
+      .then((data) => {
+        if (!cancelled) setCatItems(data.items || []);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeCat]);
+
+  const displayCatItems = useMemo(
+    () => (activeCat ? catItems : []),
+    [activeCat, catItems],
+  );
 
   const visibleItems = useMemo(() => {
     if (status !== "completed") return items;
     return groupCompletedFranchises(items);
   }, [items, status]);
 
+  const totalPages = useMemo(() => {
+    const count =
+      status === "custom"
+        ? displayCatItems.length
+        : status === "history"
+          ? historyItems.length
+          : visibleItems.length;
+    return Math.max(1, Math.ceil(count / PAGE_SIZE));
+  }, [status, displayCatItems.length, historyItems.length, visibleItems.length]);
+
+  const safePage = Math.min(page, totalPages);
+
   const pagedItems = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return visibleItems.slice(start, start + PAGE_SIZE);
-  }, [visibleItems, page]);
+  }, [visibleItems, safePage]);
 
   const pagedHistory = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return historyItems.slice(start, start + PAGE_SIZE);
-  }, [historyItems, page]);
+  }, [historyItems, safePage]);
 
   const pagedCatItems = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return catItems.slice(start, start + PAGE_SIZE);
-  }, [catItems, page]);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return displayCatItems.slice(start, start + PAGE_SIZE);
+  }, [displayCatItems, safePage]);
 
   const allTabShikiIds = useMemo(
     () => items.map((x) => x.shikimoriId),
     [items],
   );
 
-  const totalPages = useMemo(() => {
-    const count =
-      status === "custom"
-        ? catItems.length
-        : status === "history"
-          ? historyItems.length
-          : visibleItems.length;
-    return Math.max(1, Math.ceil(count / PAGE_SIZE));
-  }, [status, catItems.length, historyItems.length, visibleItems.length]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  useEffect(() => {
-    if (
-      DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus) &&
-      bulkTarget === status
-    ) {
-      const next = DEFAULT_LIST_STATUSES.find((s) => s !== status);
-      if (next) setBulkTarget(next);
-    }
-  }, [status, bulkTarget]);
-
+  const effectiveBulkTarget =
+    DEFAULT_LIST_STATUSES.includes(status as DefaultListStatus) &&
+    bulkTarget === status
+      ? (DEFAULT_LIST_STATUSES.find((s) => s !== status) ?? bulkTarget)
+      : bulkTarget;
   async function toggleNotify(item: ListItem) {
     if (busyId) return;
     setBusyId(item.id);
@@ -333,7 +354,7 @@ export default function ListPage() {
     if (busyId || !canMassEdit) return;
     const fromStatus = status as DefaultListStatus;
     if (scope === "selected" && !selectedIds.length) return;
-    if (action === "setStatus" && bulkTarget === fromStatus) return;
+    if (action === "setStatus" && effectiveBulkTarget === fromStatus) return;
 
     setBusyId("__bulk_edit__");
     try {
@@ -342,12 +363,12 @@ export default function ListPage() {
           ? scope === "selected"
             ? {
                 action: "setStatus" as const,
-                toStatus: bulkTarget,
+                toStatus: effectiveBulkTarget,
                 shikimoriIds: selectedIds,
               }
             : {
                 action: "setStatus" as const,
-                toStatus: bulkTarget,
+                toStatus: effectiveBulkTarget,
                 fromStatus,
               }
           : scope === "selected"
@@ -532,7 +553,7 @@ export default function ListPage() {
                   Перенести в
                   <select
                     className="rounded-lg border border-[var(--card-border)] bg-[var(--background)] px-2 py-1.5 text-sm text-[var(--foreground)]"
-                    value={bulkTarget}
+                    value={effectiveBulkTarget}
                     onChange={(e) =>
                       setBulkTarget(e.target.value as DefaultListStatus)
                     }
@@ -551,7 +572,7 @@ export default function ListPage() {
                   disabled={
                     !selectedIds.length ||
                     busyId === "__bulk_edit__" ||
-                    bulkTarget === status
+                    effectiveBulkTarget === status
                   }
                   onClick={() => void bulkEdit("setStatus", "selected")}
                 >
@@ -563,7 +584,7 @@ export default function ListPage() {
                   disabled={
                     !items.length ||
                     busyId === "__bulk_edit__" ||
-                    bulkTarget === status
+                    effectiveBulkTarget === status
                   }
                   onClick={() => void bulkEdit("setStatus", "tab")}
                 >
@@ -670,7 +691,7 @@ export default function ListPage() {
                   </div>
                 ))}
               </div>
-              <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+              <ListPagination page={safePage} totalPages={totalPages} onPage={setPage} />
             </>
           ) : (
             <p className="text-[var(--muted)]">
@@ -708,7 +729,7 @@ export default function ListPage() {
           )}
 
           {activeCat ? (
-            catItems.length ? (
+            displayCatItems.length ? (
               <>
                 <AnimeGrid
                   items={pagedCatItems.map((i) => ({
@@ -721,11 +742,11 @@ export default function ListPage() {
                   managing={managing}
                   busyId={busyId}
                   onRemove={(id) => {
-                    const item = catItems.find((x) => x.id === id);
+                    const item = displayCatItems.find((x) => x.id === id);
                     if (item) void removeCustom(item);
                   }}
                 />
-                <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+                <ListPagination page={safePage} totalPages={totalPages} onPage={setPage} />
               </>
             ) : (
               <p className="text-[var(--muted)]">Список пуст.</p>
@@ -787,7 +808,7 @@ export default function ListPage() {
             }}
             onToggleSelect={(ids) => toggleSelectIds(ids)}
           />
-          <ListPagination page={page} totalPages={totalPages} onPage={setPage} />
+          <ListPagination page={safePage} totalPages={totalPages} onPage={setPage} />
         </>
       ) : (
         <p className="text-[var(--muted)]">Список пуст.</p>

@@ -131,7 +131,9 @@ export const RoomPlayer = forwardRef<
   const hlsRecoveryRef = useRef<HlsRecovery | null>(null);
   const preferredDubRef = useRef<string | null>(getPlayerVoice());
   const onSeekRef = useRef(onSeek);
-  onSeekRef.current = onSeek;
+  useEffect(() => {
+    onSeekRef.current = onSeek;
+  });
   const volumeBeforeMute = useRef(getPlayerVolume() || 1);
 
   const [active, setActive] = useState(() => pickDefaultQuality(sources));
@@ -319,25 +321,27 @@ export const RoomPlayer = forwardRef<
     const savedVoice = getPlayerVoice();
     if (!savedProvider && !savedVoice) return;
 
-    setActive((cur) => {
-      const current = sources[cur];
-      if (!current) return pickDefaultQuality(sources);
+    queueMicrotask(() => {
+      setActive((cur) => {
+        const current = sources[cur];
+        if (!current) return pickDefaultQuality(sources);
 
-      const savedProvAvailable =
-        !!savedProvider && sources.some((s) => s.provider === savedProvider);
-      const providerOk = !savedProvAvailable || current.provider === savedProvider;
+        const savedProvAvailable =
+          !!savedProvider && sources.some((s) => s.provider === savedProvider);
+        const providerOk = !savedProvAvailable || current.provider === savedProvider;
 
-      const savedVoiceAvailable =
-        !!savedVoice &&
-        sources.some((s) => {
-          if (savedProvAvailable && s.provider !== savedProvider) return false;
-          if (!savedProvAvailable && s.provider !== current.provider) return false;
-          return voiceOf(s) === savedVoice;
-        });
-      const voiceOk = !savedVoiceAvailable || voiceOf(current) === savedVoice;
+        const savedVoiceAvailable =
+          !!savedVoice &&
+          sources.some((s) => {
+            if (savedProvAvailable && s.provider !== savedProvider) return false;
+            if (!savedProvAvailable && s.provider !== current.provider) return false;
+            return voiceOf(s) === savedVoice;
+          });
+        const voiceOk = !savedVoiceAvailable || voiceOf(current) === savedVoice;
 
-      if (providerOk && voiceOk) return cur;
-      return pickDefaultQuality(sources);
+        if (providerOk && voiceOk) return cur;
+        return pickDefaultQuality(sources);
+      });
     });
   }, [sources]);
 
@@ -345,9 +349,11 @@ export const RoomPlayer = forwardRef<
     const video = videoRef.current;
     if (!video || !source?.hlsUrl) return;
 
-    setError(null);
-    setBuffering(true);
-    setShowOp(false);
+    queueMicrotask(() => {
+      setError(null);
+      setBuffering(true);
+      setShowOp(false);
+    });
     const resumeAt = video.currentTime || 0;
     applyPlayerVolume(video);
     setVolume(video.volume);
@@ -457,7 +463,9 @@ export const RoomPlayer = forwardRef<
   }, [source, source?.hlsUrl, source?.opening?.start, source?.opening?.stop]);
 
   const remotePlayingRef = useRef(remotePlaying);
-  remotePlayingRef.current = remotePlaying;
+  useEffect(() => {
+    remotePlayingRef.current = remotePlaying;
+  });
 
   // Room sync: follow remote play/pause + seek on large drift
   useEffect(() => {

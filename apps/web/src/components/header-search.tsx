@@ -47,7 +47,10 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
   }, []);
 
   useEffect(() => {
-    refresh();
+    const cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) refresh();
+    });
   }, [refresh]);
 
   useEffect(() => {
@@ -71,16 +74,14 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
   useEffect(() => {
     if (!liveMode) {
       abortRef.current?.abort();
-      setSuggestions([]);
-      setLoading(false);
       return;
     }
 
-    setLoading(true);
     const handle = window.setTimeout(() => {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
+      setLoading(true);
       const franchise = readFranchiseCollapseClient() ? "collapse" : "flat";
       void fetch(
         `/api/search?q=${encodeURIComponent(trimmed)}&limit=8&franchise=${franchise}`,
@@ -108,16 +109,13 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
   }, [liveMode, trimmed]);
 
   const historyItems = !liveMode ? filteredHistory : [];
+  const suggestionItems = liveMode ? suggestions : [];
   const showHistory = open && !liveMode && historyItems.length > 0;
   const showSuggestions =
-    open && liveMode && (suggestions.length > 0 || loading);
+    open && liveMode && (suggestionItems.length > 0 || loading);
   const showDropdown = showHistory || showSuggestions;
 
-  const optionCount = liveMode ? suggestions.length : historyItems.length;
-
-  useEffect(() => {
-    setActiveIndex(-1);
-  }, [liveMode, trimmed, showHistory]);
+  const optionCount = liveMode ? suggestionItems.length : historyItems.length;
 
   const goSearch = useCallback(
     (raw: string) => {
@@ -144,8 +142,8 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (liveMode && activeIndex >= 0 && suggestions[activeIndex]) {
-      goAnime(suggestions[activeIndex]!);
+    if (liveMode && activeIndex >= 0 && suggestionItems[activeIndex]) {
+      goAnime(suggestionItems[activeIndex]!);
       return;
     }
     if (!liveMode && activeIndex >= 0 && historyItems[activeIndex]) {
@@ -196,7 +194,7 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
     } else if (event.key === "Enter" && activeIndex >= 0) {
       event.preventDefault();
       if (liveMode) {
-        const item = suggestions[activeIndex];
+        const item = suggestionItems[activeIndex];
         if (item) goAnime(item);
       } else {
         const item = historyItems[activeIndex];
@@ -216,6 +214,7 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setActiveIndex(-1);
               setOpen(true);
             }}
             onFocus={() => {
@@ -295,11 +294,11 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%+6px)] z-[900] overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[#121212] shadow-[0_16px_40px_rgba(0,0,0,.55)]"
         >
-          {loading && suggestions.length === 0 ? (
+          {loading && suggestionItems.length === 0 ? (
             <div className="px-3.5 py-3 text-sm text-[var(--muted)]">Ищем…</div>
           ) : (
             <ul className="max-h-[min(70vh,28rem)] overflow-y-auto py-1">
-              {suggestions.map((item, index) => {
+              {suggestionItems.map((item, index) => {
                 const isLead = index === 0;
                 const active = activeIndex === index;
                 return (

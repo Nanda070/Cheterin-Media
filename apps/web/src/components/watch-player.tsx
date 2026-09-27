@@ -472,8 +472,10 @@ export function WatchPlayer({
   const [diagMoreOpen, setDiagMoreOpen] = useState(false);
   const spoilerSafeRef = useRef(false);
   const spoilerBlockPctRef = useRef(8);
-  spoilerSafeRef.current = spoilerSafe;
-  spoilerBlockPctRef.current = spoilerBlockPct;
+  useEffect(() => {
+    spoilerSafeRef.current = spoilerSafe;
+    spoilerBlockPctRef.current = spoilerBlockPct;
+  });
 
   useEffect(() => {
     void fetch("/api/settings/prefs")
@@ -490,6 +492,16 @@ export function WatchPlayer({
       .catch(() => undefined);
   }, []);
 
+  const [sources, setSources] = useState(sourcesProp);
+  const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
+  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder, pickSourceOptions));
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareBIndex, setCompareBIndex] = useState<number | null>(null);
+  const [compareAudioFocus, setCompareAudioFocus] = useState<"a" | "b">("a");
+  const [trustByProvider, setTrustByProvider] = useState<Map<string, ProviderTrust>>(
+    () => new Map(),
+  );
+
   useEffect(() => {
     const ac = new AbortController();
     void fetch("/api/watch/source-trust", { signal: ac.signal })
@@ -501,16 +513,6 @@ export function WatchPlayer({
       .catch(() => undefined);
     return () => ac.abort();
   }, []);
-
-  const [sources, setSources] = useState(sourcesProp);
-  const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
-  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder, pickSourceOptions));
-  const [compareMode, setCompareMode] = useState(false);
-  const [compareBIndex, setCompareBIndex] = useState<number | null>(null);
-  const [compareAudioFocus, setCompareAudioFocus] = useState<"a" | "b">("a");
-  const [trustByProvider, setTrustByProvider] = useState<Map<string, ProviderTrust>>(
-    () => new Map(),
-  );
   const [error, setError] = useState<string | null>(null);
   const [buffering, setBufferingState] = useState(true);
   const bufferingRef = useRef(true);
@@ -603,24 +605,28 @@ export function WatchPlayer({
   const linkCopyTimer = useRef<number | null>(null);
   const roomIsHostRef = useRef(false);
   const epPickerRef = useRef<HTMLDivElement | null>(null);
-  activeRef.current = active;
-  episodeRef.current = episode;
-  episodesTotalRef.current = episodesTotal;
-  slugRef.current = slug;
-  roomCodeRef.current = roomCode;
-  cinemaModeRef.current = cinemaMode;
-  playbackRateRef.current = playbackRate;
+  useEffect(() => {
+    activeRef.current = active;
+    episodeRef.current = episode;
+    episodesTotalRef.current = episodesTotal;
+    slugRef.current = slug;
+    roomCodeRef.current = roomCode;
+    cinemaModeRef.current = cinemaMode;
+    playbackRateRef.current = playbackRate;
+  });
 
   // Solo cinema preference (rooms override via host sync).
   useEffect(() => {
     if (roomCode) return;
-    setCinemaMode(getCinemaModePref());
+    queueMicrotask(() => setCinemaMode(getCinemaModePref()));
   }, [roomCode]);
 
   // Subtitle prefs (local only).
   useEffect(() => {
-    setSubsEnabled(getSubtitlesEnabled());
-    setSubsFont(getSubtitleFontSize());
+    queueMicrotask(() => {
+      setSubsEnabled(getSubtitlesEnabled());
+      setSubsFont(getSubtitleFontSize());
+    });
   }, []);
 
   useEffect(() => {
@@ -632,9 +638,11 @@ export function WatchPlayer({
   }, [subsFont, mediaReloadNonce]);
 
   useEffect(() => {
-    setPipSupported(canUsePictureInPicture());
-    setCastSupported(isChromecastLikelyAvailable());
-    setShowDownloadCta(isMobileViewport());
+    queueMicrotask(() => {
+      setPipSupported(canUsePictureInPicture());
+      setCastSupported(isChromecastLikelyAvailable());
+      setShowDownloadCta(isMobileViewport());
+    });
     if (isChromecastLikelyAvailable()) {
       void loadCastSdk().then((ok) => {
         if (ok) setCastSupported(true);
@@ -643,8 +651,10 @@ export function WatchPlayer({
   }, []);
 
   useEffect(() => {
-    setOfflineSaved(Boolean(readOfflineMeta(slug, episode)));
-    setDownloadHint(null);
+    queueMicrotask(() => {
+      setOfflineSaved(Boolean(readOfflineMeta(slug, episode)));
+      setDownloadHint(null);
+    });
   }, [slug, episode]);
 
   // Leave PiP when the watch player unmounts (navigate away).
@@ -698,10 +708,13 @@ export function WatchPlayer({
     },
     [title, episode, poster, slug],
   );
-  openWatchStampRef.current = openWatchStamp;
+  useEffect(() => {
+    openWatchStampRef.current = openWatchStamp;
+  });
 
   // Reset progressive state when navigating to another episode/title.
   useEffect(() => {
+    queueMicrotask(() => {
     setSources(sourcesProp);
     // Provisional SSR total only — resolve ordinals become source of truth.
     // Never floor to the URL episode when SSR already had a provider max.
@@ -734,6 +747,7 @@ export function WatchPlayer({
     const deep = parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
+    });
   }, [
     sourcesProp,
     episodesTotalProp,
@@ -743,12 +757,15 @@ export function WatchPlayer({
     episode,
     slug,
     providerOrder,
+    pickSourceOptions,
   ]);
 
   useEffect(() => {
     if (!shikimoriId) {
-      setCrowdOpeningEnd(null);
-      setCrowdEndingStart(null);
+      queueMicrotask(() => {
+        setCrowdOpeningEnd(null);
+        setCrowdEndingStart(null);
+      });
       return;
     }
     const ac = new AbortController();
@@ -782,7 +799,7 @@ export function WatchPlayer({
   // Also re-runs from the empty-state player switcher (resolveNonce / preferProvider).
   useEffect(() => {
     if (!resolveQuery?.title || !bridgeOk) {
-      setProvidersLoading(false);
+      queueMicrotask(() => setProvidersLoading(false));
       return;
     }
     const ac = new AbortController();
@@ -1089,7 +1106,7 @@ export function WatchPlayer({
     // In-player «Следующая серия» / auto-next: start fresh, no resume card.
     if (takeSkipResumeNav()) {
       holdForResumeRef.current = false;
-      setResumeOffer(null);
+      queueMicrotask(() => setResumeOffer(null));
       return;
     }
 
@@ -1101,13 +1118,13 @@ export function WatchPlayer({
         preferredDubRef.current = pending.voice;
         setPlayerVoice(pending.voice);
       }
-      setResumeOffer(null);
+      queueMicrotask(() => setResumeOffer(null));
       return;
     }
 
     // Room sync owns playback position — don't interrupt with a resume card.
     if (roomCode) {
-      setResumeOffer(null);
+      queueMicrotask(() => setResumeOffer(null));
       return;
     }
 
@@ -1291,7 +1308,9 @@ export function WatchPlayer({
   );
 
   const goToEpisodeRef = useRef(goToEpisode);
-  goToEpisodeRef.current = goToEpisode;
+  useEffect(() => {
+    goToEpisodeRef.current = goToEpisode;
+  });
 
   /**
    * Re-fetch resolve and swap the active source URL when CDN/proxy links die
@@ -1363,10 +1382,12 @@ export function WatchPlayer({
     } finally {
       refreshingStreamRef.current = false;
     }
-  }, [resolveQuery, bridgeOk, sources, providerOrder, setBuffering]);
+  }, [resolveQuery, bridgeOk, sources, providerOrder, pickSourceOptions, setBuffering]);
 
   const refreshStreamSourceRef = useRef(refreshStreamSource);
-  refreshStreamSourceRef.current = refreshStreamSource;
+  useEffect(() => {
+    refreshStreamSourceRef.current = refreshStreamSource;
+  });
 
   const onResumeContinue = useCallback(() => {
     if (!resumeOffer) return;
@@ -1587,14 +1608,16 @@ export function WatchPlayer({
   const revealUiRef = useRef(revealUi);
   const saveProgressRef = useRef(saveProgress);
   const reportRoomSyncRef = useRef(reportRoomSync);
-  skipOpeningRef.current = skipOpening;
-  togglePauseRef.current = togglePause;
-  toggleMuteRef.current = toggleMute;
-  toggleFsRef.current = toggleFs;
-  revealUiRef.current = revealUi;
-  saveProgressRef.current = saveProgress;
-  reportRoomSyncRef.current = reportRoomSync;
-  menuOpenRef.current = menuOpen != null;
+  useEffect(() => {
+    skipOpeningRef.current = skipOpening;
+    togglePauseRef.current = togglePause;
+    toggleMuteRef.current = toggleMute;
+    toggleFsRef.current = toggleFs;
+    revealUiRef.current = revealUi;
+    saveProgressRef.current = saveProgress;
+    reportRoomSyncRef.current = reportRoomSync;
+    menuOpenRef.current = menuOpen != null;
+  });
 
   const closeMenus = useCallback(() => {
     menuOpenRef.current = false;
@@ -1892,6 +1915,7 @@ export function WatchPlayer({
     const savedQuality = getPlayerQuality();
     if (!savedProvider && !savedVoice && !savedQuality) return;
 
+    queueMicrotask(() => {
     setActive((cur) => {
       const current = sources[cur];
       if (!current) return pickDefaultSource(sources, providerOrder, pickSourceOptions);
@@ -1923,6 +1947,7 @@ export function WatchPlayer({
       if (providerOk && voiceOk && qualityOk) return cur;
       return pickDefaultSource(sources, providerOrder, pickSourceOptions);
     });
+    });
   }, [sources, providerOrder, pickSourceOptions]);
 
   // Media attach (HLS / MP4 / iframe last-resort)
@@ -1931,17 +1956,21 @@ export function WatchPlayer({
     if (!source?.hlsUrl) return;
 
     const generation = ++mediaGenerationRef.current;
-    setError(null);
-    setBuffering(true);
-    setShowOp(false);
-    setShowEd(false);
-    setShowEndedCard(false);
-    setSubtitleTracks([]);
-    setSubtitleTrack(-1);
+    queueMicrotask(() => {
+      setError(null);
+      setBuffering(true);
+      setShowOp(false);
+      setShowEd(false);
+      setShowEndedCard(false);
+      setSubtitleTracks([]);
+      setSubtitleTrack(-1);
+      if (isIframe(source)) {
+        setBuffering(false);
+        setPaused(false);
+      }
+    });
 
     if (isIframe(source)) {
-      setBuffering(false);
-      setPaused(false);
       return () => undefined;
     }
 
@@ -1951,8 +1980,10 @@ export function WatchPlayer({
     if (resumeAt == null && !holdForResumeRef.current) userPausedRef.current = false;
     applyPlayerVolume(video);
     video.playbackRate = playbackRateRef.current;
-    setVolume(video.volume);
-    setMuted(video.muted);
+    queueMicrotask(() => {
+      setVolume(video.volume);
+      setMuted(video.muted);
+    });
     if (video.volume > 0) volumeBeforeMute.current = video.volume;
     let lastSaved = 0;
     const streamUrl =
@@ -2561,7 +2592,7 @@ export function WatchPlayer({
   // AirPlay target availability (Safari) + allow attribute on the media element.
   useEffect(() => {
     if (iframeMode) {
-      setAirplayAvailable(false);
+      queueMicrotask(() => setAirplayAvailable(false));
       return;
     }
     const video = videoRef.current;
@@ -2669,7 +2700,7 @@ export function WatchPlayer({
 
   useEffect(() => {
     if (!compareMode) return;
-    setCompareFocus(compareAudioFocus);
+    queueMicrotask(() => setCompareFocus(compareAudioFocus));
   }, [compareMode, compareAudioFocus, setCompareFocus]);
 
   // Iframe hint: if the iframe-based player has been active for 60 s with no
@@ -2697,7 +2728,7 @@ export function WatchPlayer({
   }, [roomCode]);
 
   useEffect(() => {
-    setAutoSkipOpeningState(getAutoSkipOpening());
+    queueMicrotask(() => setAutoSkipOpeningState(getAutoSkipOpening()));
   }, []);
 
   useEffect(() => {
@@ -2730,7 +2761,7 @@ export function WatchPlayer({
 
   useEffect(() => {
     if (!epPickerOpen) {
-      setEpMenuPos(null);
+      queueMicrotask(() => setEpMenuPos(null));
       return;
     }
     const placeMenu = () => {
