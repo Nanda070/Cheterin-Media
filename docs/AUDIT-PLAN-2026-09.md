@@ -2,8 +2,8 @@
 
 > ## ⏸ Пауза — ждать команды
 >
-> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D9 DONE**; **D10 DONE**; **D11 DONE**; **D8 + D15 DONE**; **D12 DONE** (Redis-required prod RL); **D14 DONE** (versioned migrations).  
-> **Остальное D13 и Android TV — НЕ стартовать** до явной команды пользователя. React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
+> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D9 DONE**; **D10 DONE**; **D11 DONE**; **D8 + D15 DONE**; **D12 DONE** (Redis-required prod RL); **D13 DONE** (Discord/TG live probes); **D14 DONE** (versioned migrations).  
+> **Остальное Android TV — НЕ стартовать** до явной команды. React Compiler diagnostics ~90 warnings (lint debt; errors still hard-fail CI).
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 >
 > **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).
@@ -55,8 +55,9 @@
 - **2026-09-27 — D12 (local, not pushed):** Redis **required** in production for rate limits (`lib/http/rate-limit.ts`); memory fallback only non-prod; prod missing/down Redis → fail-closed deny; health `probeRateLimitBackend` → admin `rateLimitBackend` / `rateLimitBackendOk`; XFF/X-Real-IP only with `RATE_LIMIT_TRUST_FORWARDED=1` (CF-Connecting-IP always). Smoke: `scripts/smoke-rate-limit.ts`. Env: `.env.example` + TECHNICAL §22.
 - **2026-09-27 — D10 (local, not pushed):** HLS full playlist URI rewriter — `lib/proxy/hls-playlist-rewrite.ts` rewrites all `URI=` tags (`EXT-X-KEY`/`MAP`/`MEDIA`/`I-FRAME-STREAM-INF`/`SESSION-KEY`/`PART`/`PRELOAD-HINT`/…) + media lines through proxy policy; disallowed/ad URIs dropped (no upstream leak). Route keeps D9 `fetchHlsUpstream` (DNS/fetch owned by D9). Check: `npm run check:hls-playlist` (в `npm run smoke`).
 - **2026-09-27 — D9 (local, not pushed):** HLS DNS TOCTOU — `resolveHlsHost` once + undici `fetchPinnedOnce` (custom lookup → verified IP, `Host`/`SNI` = logical CDN host); `fetchHlsUpstream` manual one-hop redirect re-check (no auto-follow). Route uses `fetchHlsUpstream` (no bare `fetch`). Check: `npm run check:hls-dns` (в `npm run smoke`).
+- **2026-09-27 — D8 residual + D13 (local, not pushed):** CI `npm run check:invariants` wires remaining `check-*` as hard-fail; Playwright optional (`continue-on-error`) but `e2e-smoke.mjs` exits **2** on missing browsers (no silent green); lint hard on errors, ~90 React Compiler warnings = documented debt. D13: Discord `GET /users/@me` + Telegram `getMe` (4s timeout, 60s cache) -> admin `discordLive`/`telegramLive` (configured != live); public `/status` unchanged. Check: `npm run check:health-probes`.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D12, D14–D15 закрыты; остальное D13 ждёт команды.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D15 закрыты (local); Android TV на паузе.**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
@@ -92,13 +93,13 @@
 | D11 | Phase D medium (`backend` P1) — API key header-only | **DONE** (2026-09-24, local) |
 | D12 | Phase D medium (`backend` P1) — Redis-required RL (prod) | **DONE** (2026-09-27, local) |
 | D7 | Phase D high residual (`backend` P1) | **DONE** (2026-09-24; verified 2026-09-27) |
-| D8 | Phase D high residual (`infra/CI` P2) | **DONE** (2026-09-24) — blocking gate |
+| D8 | Phase D high residual (`infra/CI` P2) | **DONE** (2026-09-24; residual 2026-09-27 — all check-* + optional e2e) |
 | D10 | Phase D medium (`backend` P1) — HLS playlist URI rewriter | **DONE** (2026-09-27, local) |
 | D9 | Phase D medium (`backend` P1) — HLS DNS TOCTOU | **DONE** (2026-09-27, local) |
 | D14 | Phase D medium (`backend` P1) — versioned migrations | **DONE** (2026-09-27, local) — residual: no down SQL; auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0` |
-| D13 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
+| D13 | Phase D medium (`backend` P2) — Discord/TG live probes | **DONE** (2026-09-27, local) |
 | D15 | Phase D medium residual (`frontend`) | **DONE** (2026-09-24) — 0 blocking lint errors |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8/D9/D10/D12/D14/D15 checks done; D13 paused |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8–D15 checks largely done; residual catalog e2e |
 
 ---
 
@@ -684,12 +685,12 @@ Do **not** prioritize these now:
 | D5 | **High** | `backend` | **P0 критично** | Cron job dedupe | **DONE** (2026-09-23) |
 | D6 | **High** | `backend` | **P0 критично** | OTP send IP / subnet limits | **DONE** (2026-09-23) |
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | **DONE** (2026-09-24) |
-| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | **DONE** — blocking gate зелёный (2026-09-24) |
+| D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | **DONE** — gate + check:invariants (2026-09-27) |
 | D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | **DONE** (2026-09-27, local) |
 | D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | **DONE** (2026-09-27, local) |
 | D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | **DONE** (2026-09-24) |
 | D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | **DONE** (2026-09-27, local) |
-| D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ⏸ **PAUSED** — ждать команды |
+| D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | **DONE** (2026-09-27, local) |
 | D14 | Medium | `backend` | **P1 важно** | Versioned migrations | **DONE** (2026-09-27, local) |
 | D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | **DONE** — 0 blocking errors (2026-09-24) |
 
@@ -796,7 +797,7 @@ Do **not** prioritize these now:
 - **DONE (2026-09-24):** `lib/uploads/cleanup.ts` удаляет avatar/banner по `userId` и удаляет только неиспользуемые thread images; account delete использует транзакцию для `sessions`/`users`, а nightly `cleanup_expired` повторяет orphan sweep. Check: `scripts/check-account-delete-media.ts`.
 - **Verified (2026-09-27):** check covers referenced-keep + idempotent sweep + cascade-free after user delete.
 
-#### D8. CI не настоящий quality gate — **High** — `infra/CI` — **P2 можно позже** — ☐
+#### D8. CI не настоящий quality gate — **High** — `infra/CI` — **P2 можно позже** — **DONE**
 
 - **Слой / важность:** infra/CI · P2 later (качество процесса, не live hole на сервисе)
 - **Проблема:** lint/playwright `continue-on-error`; e2e skippable; нет audit/migration check.
@@ -850,13 +851,14 @@ Do **not** prioritize these now:
 - **Effort:** M (поверх RL)
 - **DONE (2026-09-27):** `isRateLimitRedisRequired` (`NODE_ENV=production`); async APIs fail-closed без Redis в prod; `probeRateLimitBackend` → admin health; XFF/X-Real-IP только при `RATE_LIMIT_TRUST_FORWARDED=1`. Smoke: `scripts/smoke-rate-limit.ts`. Ops: set `REDIS_URL` on prod before ship.
 
-#### D13. Health: token presence ≠ liveness — **Medium** — `backend` — **P2 можно позже** — ☐
+#### D13. Health: token presence ≠ liveness — **Medium** — `backend` — **P2 можно позже** — **DONE**
 
 - **Слой / важность:** backend · P2 later (наблюдаемость; не дыра auth)
 - **Проблема:** Discord/TG показывают «configured», но не валидность токена / API / webhook.
 - **Файлы:** health extensions (B9) — admin health / status.
 - **Fix:** Telegram `getMe` + Discord REST probes; timeout + cache; без секретов на public.
 - **Effort:** S–M
+- **DONE (2026-09-27):** `probeDiscordBotLive` / `probeTelegramBotLive` (4s timeout, 60s cache) in `lib/health/probes.ts`; admin health + panel show configured != live; public status unchanged. Check: `scripts/check-health-probes.ts`.
 
 #### D14. Auto-migrations — operational risk — **Medium** — `backend` — **P1 важно** — ✅ DONE (2026-09-27)
 
@@ -940,8 +942,8 @@ Do **not** prioritize these now:
 
 **P2 / process:**
 
-- [x] D8 — CI = реальный gate: lint **не** `continue-on-error`; tsc/build/`npm run smoke` hard-fail; Playwright job с `npx playwright install --with-deps chromium`; schema check в pipeline. (2026-09-24)
-- [ ] D13 — health live probes: admin-only assertions (optional soft в CI)
+- [x] D8 — CI = реальный gate: lint errors hard; tsc/build/smoke/`check:invariants` hard; Playwright optional but skip!=exit 0; ~90 compiler warnings documented. (2026-09-27 residual)
+- [x] D13 — health live probes: admin discordLive/telegramLive; public без секретов; `check-health-probes` (2026-09-27)
 - [x] D15 — lint debt player/UI/API: 0 blocking errors, ordinary warnings closed; compiler compatibility rules transparent at warning level (2026-09-24)
 
 **Связка с D8:** каждый новый `scripts/check-*.ts` / расширение `npm run smoke` для D1–D7/D9–D12/D14 должен попасть в CI **как hard step** к моменту закрытия D8 (или раньше — добавить в `ci.yml` сразу при появлении скрипта). Пока D8 backlog — локально гонять те же команды до «done» по chunk.

@@ -12,6 +12,24 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-27-phase-d9-hls-dns",
+    date: "2026-09-27",
+    title: "HLS: защита от DNS rebinding",
+    items: [
+      "HLS-прокси резолвит CDN-хост один раз и ходит на проверенный IP с правильным Host — без повторного DNS (TOCTOU / rebinding)",
+      "Редиректы upstream только вручную, один hop, снова через allowlist + DNS-check",
+    ],
+  },
+  {
+    id: "2026-09-27-phase-d14-migrations",
+    date: "2026-09-27",
+    title: "БД: versioned migrations",
+    items: [
+      "Схема SQLite теперь через таблицу `schema_migrations` + `npm run db:migrate` (не только «тихо» при старте)",
+      "Перед migrate на деплое — бэкап `*.bak.pre-migrate.*`; опционально `CHETMEDIA_AUTO_MIGRATE=0` чтобы воркер не менял схему сам",
+    ],
+  },
+  {
     id: "2026-09-27-phase-d10-hls-playlist",
     date: "2026-09-27",
     title: "HLS: все URI плейлиста через proxy",

@@ -103,6 +103,30 @@ if [[ $BUILD_RC -ne 0 || ! -f "$BUILD_ID" ]]; then
 fi
 echo "==> ok BUILD_ID=$(cat "$BUILD_ID")"
 
+# D14: pre-migrate SQLite backup, then explicit db:migrate while services are stopped.
+DB_FILE="$WEB_DIR/data/chetmedia.db"
+if [[ -f "$DB_FILE" ]]; then
+  ts="$(date +%Y%m%d%H%M%S)"
+  BAK="$DB_FILE.bak.pre-migrate.$ts"
+  echo "==> pre-migrate SQLite backup → $BAK"
+  cp -a "$DB_FILE" "$BAK"
+  # Companion WAL/SHM if present (safe when web is stopped).
+  [[ -f "${DB_FILE}-wal" ]] && cp -a "${DB_FILE}-wal" "${BAK}-wal" || true
+  [[ -f "${DB_FILE}-shm" ]] && cp -a "${DB_FILE}-shm" "${BAK}-shm" || true
+else
+  echo "==> pre-migrate SQLite backup — skip (no $DB_FILE yet)"
+fi
+
+echo "==> db:migrate (versioned schema)"
+set +e
+run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run db:migrate"
+MIG_RC=$?
+set -e
+if [[ $MIG_RC -ne 0 ]]; then
+  echo "db:migrate failed (exit=$MIG_RC) — services left stopped. Restore from *.bak.pre-migrate.* if needed." >&2
+  exit 1
+fi
+
 echo "==> restart ${SERVICES[*]}"
 systemctl restart "${SERVICES[@]}"
 

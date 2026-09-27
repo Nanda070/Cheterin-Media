@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-27-phase-d10",
+  id: "2026-09-27-phase-d9",
   title: "Что нового · 27.09",
   publishedAt: "2026-09-27",
   items: [
-    "HLS: ключи и все URI из плейлиста идут только через наш proxy",
-    "Production rate-limit: Redis обязателен (без обхода через память)",
+    "HLS-прокси жёстче к DNS rebinding: один resolve + ручные редиректы",
+    "Phase D: точечный hardening плеера / proxy продолжается",
   ],
 };
 

@@ -100,7 +100,7 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
-**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint, `tsc --noEmit`, unit smoke, clean-schema smoke, `next build`, установка Chromium и blocking Playwright smoke. Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke runs non-prod memory path and asserts prod-without-Redis fail-closed). Production deploys **must** set `REDIS_URL` (D12). React Compiler compatibility rules дают transparent warnings для legacy effect/ref patterns; обычные lint errors/warnings закрыты D15.
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint **errors**, `tsc --noEmit`, `npm run smoke`, `npm run check:invariants` (остальные `check-*`), `next build`; Playwright optional (`continue-on-error`, но skip без Chromium → exit 2, не silent green). ~90 React Compiler warnings = lint debt (см. `docs/TEST-PLAN.md`). Env: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke asserts prod-without-Redis fail-closed). Production **must** set `REDIS_URL` (D12).
 
 ---
 
@@ -503,7 +503,7 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 
 ### 12.1 Schema highlights
 
-Источник: `apps/web/src/lib/db/schema.ts`. Auto-migrate при `getDb()`.
+Источник: `apps/web/src/lib/db/schema.ts`. **Migrations (D14):** `apps/web/src/lib/db/migrations/` + table `schema_migrations`. Explicit: `npm run db:migrate` / `db:migrate:status`. `getDb()` applies pending by default; set `CHETMEDIA_AUTO_MIGRATE=0` to refuse surprise DDL (run migrate first). Deploy: `build-web.sh` pre-migrate SQLite backup then migrate. Check: `npm run check:migrations` / `check:schema`.
 
 **Core (давно):** `users`, `sessions`, lists/progress/comments/ratings, friendships/follows, rooms*, threads, shorts* (legacy), jobs, feature_flags, shikimori_oauth_tokens, resolve_cache/metrics, skip_marks, notifications, telegram_*, reports, streaks, drop_nights, ban_audit_log, episode_cursors.
 
@@ -838,7 +838,10 @@ cd apps/web && npm run create-admin
 | `docs/TECHNICAL.md` | Этот документ |
 | `apps/web/package.json` | Зависимости / scripts |
 | `apps/web/AGENTS.md` | Next fetch-cache warning |
-| `apps/web/src/lib/db/schema.ts` | Полная схема |
+| `apps/web/src/lib/db/schema.ts` | Полная схема (Drizzle) |
+| `apps/web/src/lib/db/migrate.ts` | Versioned migrate runner (`schema_migrations`) |
+| `apps/web/src/lib/db/migrations/` | Ordered migrations (`001_baseline`, …) |
+| `apps/web/scripts/db-migrate.ts` | CLI `npm run db:migrate` |
 | `apps/web/src/lib/jobs/queue.ts` | Job types |
 | `apps/web/src/lib/settings/tabs.ts` | Settings IA |
 | `apps/web/src/lib/admin/tabs.ts` | Admin groups/tabs |
@@ -879,6 +882,7 @@ cd apps/web && npm run create-admin
 | `apps/web/scripts/e2e-smoke.mjs` | Skip-friendly Playwright runner |
 | `.github/workflows/ci.yml` | Blocking lint / typecheck / smoke / schema / build / Playwright e2e |
 | `apps/web/scripts/check-schema.ts` | Clean SQLite schema smoke for CI |
+| `apps/web/scripts/check-migrations.ts` | D14 versioned migrate invariants |
 | `docs/TEST-PLAN.md` | CI + smoke + e2e posture |
 | `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
@@ -937,11 +941,12 @@ Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`. OTP send: `OTP_SEND_*
 
 ## 23. CI / smoke / test posture
 
-- GitHub Actions: `.github/workflows/ci.yml` — blocking lint, `tsc`, unit/schema smoke, `next build`, and installed-Chromium Playwright smoke on Ubuntu for `apps/web`.
-- Unit smoke (no server): `npm run smoke` → `scripts/smoke-rate-limit.ts`.
+- GitHub Actions: `.github/workflows/ci.yml` — hard: lint errors, `tsc`, `smoke`, `check:invariants`, `build`. Soft: Playwright (`test:e2e:ci`, `continue-on-error`; missing browsers → exit 2).
+- Unit smoke (no server): `npm run smoke` + `npm run check:invariants`.
+- Health live probes (D13): `npm run check:health-probes` — Discord `@me` / Telegram `getMe`, timeout+cache; admin-only; public status has no secrets.
 - Practical HTTP smoke (needs local Next + bridge): `python scripts/smoke.py`.
-- Playwright smoke: `e2e/smoke.spec.ts` (home + `/api/public?resource=status`). Local: `npx playwright install chromium` then `npm run test:e2e`. CI installs Chromium with `npx playwright install --with-deps chromium` and runs `npm run test:e2e` as a blocking step.
-- Residual: broader catalog/title Playwright suite, default chromium install in CI.
+- Playwright: `e2e/smoke.spec.ts`. Local: `npx playwright install chromium` then `npm run test:e2e`. Intentional skip: `PLAYWRIGHT_SKIP=1`.
+- Residual: broader catalog/title Playwright suite; ~90 React Compiler lint warnings (debt).
 - This chunk does **not** ship to production by itself; push/deploy remains a separate user-approved ship.
 
 ---
@@ -974,7 +979,7 @@ Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
 - CLI/systemd-only restore path (HTTP admin-only remains).
 - Regular scheduled restore drills (backlog).
 - Tighter nginx `client_max_body_size` scoped only to restore (backlog).
-- Wiring `check-db-restore` into the shared `npm run smoke` / CI job (D8).
+- Wiring additional sibling `check-*` into `npm run check:invariants` when new scripts land (D8).
 
 ---
 

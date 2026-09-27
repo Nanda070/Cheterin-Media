@@ -110,7 +110,25 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
 
 Bridge читает тот же `apps/web/.env.local` (`env_loader.py`).
 
-SQLite: `DATABASE_URL=file:./data/chetmedia.db` → `/opt/chetmedia/apps/web/data/`. Бэкапь этот каталог.
+SQLite: `DATABASE_URL=file:./data/chetmedia.db` → `/opt/chetmedia/apps/web/data/`.
+
+### Pre-deploy DB backup (D14)
+
+`deploy/oracle/build-web.sh` copies `data/chetmedia.db` → `chetmedia.db.bak.pre-migrate.<timestamp>` (plus `-wal`/`-shm` if present) **while services are stopped**, then runs `npm run db:migrate` before restart.
+
+Manual (if not using build-web.sh):
+
+```bash
+cd /opt/chetmedia/apps/web
+# services stopped first
+cp -a data/chetmedia.db "data/chetmedia.db.bak.pre-migrate.$(date +%Y%m%d%H%M%S)"
+npm run db:migrate
+npm run db:migrate:status   # optional
+```
+
+Rollback schema surprise: restore the `.bak.pre-migrate.*` file onto `chetmedia.db` (and companions), then restart. Prefer admin `/api/admin/db/backup` for routine downloads; pre-migrate copy is the deploy safety net.
+
+Optional: after migrate is green in prod, set `CHETMEDIA_AUTO_MIGRATE=0` in `.env.local` so worker/app start refuses pending DDL (must run `db:migrate` on each schema ship). Default unset/`1` still auto-applies pending migrations on `getDb()` so existing deploys do not break.
 
 ---
 
