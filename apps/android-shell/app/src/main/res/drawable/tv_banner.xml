@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV banner ~320×180. Simple brand mark for leanback launcher row. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#080808"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#12141A"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Accent bar -->
+    <path
+        android:fillColor="#7C9CFF"
+        android:pathData="M0,0h8v180h-8z" />
+    <!-- Wordmark bars (ChetMedia-ish abstract) -->
+    <path
+        android:fillColor="#E8E8E8"
+        android:pathData="M48,56h140v14h-140z" />
+    <path
+        android:fillColor="#E8E8E8"
+        android:pathData="M48,84h100v14h-100z" />
+    <path
+        android:fillColor="#A0A8BC"
+        android:pathData="M48,112h72v10h-72z" />
+    <!-- Play chevron -->
+    <path
+        android:fillColor="#7C9CFF"
+        android:pathData="M230,60l56,30l-56,30z" />
+</vector>

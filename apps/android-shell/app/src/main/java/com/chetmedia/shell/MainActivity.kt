@@ -1,9 +1,18 @@
 package com.chetmedia.shell
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -14,28 +23,45 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 
 /**
- * Thin shell: loads [BuildConfig.START_URL] in a system WebView.
+ * Thin shell: loads the live site in a system WebView.
+ * On TV (leanback / UI_MODE_TYPE_TELEVISION) uses [BuildConfig.TV_START_URL]
+ * and a TV UA suffix; otherwise [BuildConfig.START_URL].
  * Back walks WebView history before finishing the activity.
+ * Media remote keys are forwarded to the WebView (not swallowed by the Activity).
  */
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var isTvDevice: Boolean = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
+        isTvDevice = detectTelevision()
+
+        if (isTvDevice) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        val uaSuffix =
+            if (isTvDevice) BuildConfig.UA_SUFFIX_TV else BuildConfig.UA_SUFFIX
+        val startUrl =
+            if (isTvDevice) BuildConfig.TV_START_URL else BuildConfig.START_URL
 
         webView = WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
+            isFocusable = true
+            isFocusableInTouchMode = true
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.userAgentString =
-                settings.userAgentString + " " + BuildConfig.UA_SUFFIX
+                settings.userAgentString + " " + uaSuffix
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
@@ -44,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     request: WebResourceRequest,
                 ): Boolean {
                     val host = request.url.host ?: return false
-                    // Stay in-app for chetmedia hosts; let others open only if same webview nav.
+                    // Stay in-app for chetmedia hosts; allow same-webview nav.
                     if (host == "chetmedia.com" || host.endsWith(".chetmedia.com")) {
                         return false
                     }
@@ -57,6 +83,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContentView(webView)
+        webView.requestFocus()
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -72,12 +99,38 @@ class MainActivity : ComponentActivity() {
             },
         )
 
+        requestPlaybackAudioFocus()
+
         val restore = savedInstanceState?.getBundle(STATE_WEB)
         if (restore != null) {
             webView.restoreState(restore)
         } else {
-            webView.loadUrl(BuildConfig.START_URL)
+            webView.loadUrl(startUrl)
         }
+    }
+
+    /**
+     * Forward media / transport keys into the WebView so the remote play/pause
+     * is not eaten by the Activity (and so page JS can react when supported).
+     * D-pad / Enter fall through to the focused WebView via the normal path.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_STOP,
+            -> {
+                if (webView.dispatchKeyEvent(event)) {
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -88,9 +141,52 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        abandonPlaybackAudioFocus()
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun detectTelevision(): Boolean {
+        val uiMode = getSystemService(UiModeManager::class.java)
+        if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+            return true
+        }
+        return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    private fun requestPlaybackAudioFocus() {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener { /* WebView owns playback; no ducking logic yet */ }
+                .build()
+            audioFocusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            am.requestAudioFocus(
+                null,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN,
+            )
+        }
+    }
+
+    private fun abandonPlaybackAudioFocus() {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            am.abandonAudioFocus(null)
+        }
     }
 
     companion object {

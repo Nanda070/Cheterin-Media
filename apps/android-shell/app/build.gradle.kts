@@ -20,9 +20,13 @@ fun propOrEnv(name: String, default: String): String {
     return default
 }
 
+fun escapeBuildConfigString(value: String): String =
+    value.replace("\\", "\\\\").replace("\"", "\\\"")
+
 val startUrl = propOrEnv("START_URL", "https://chetmedia.com")
-val appVersionCode = 1
-val appVersionName = "0.1.0"
+val tvStartUrl = propOrEnv("TV_START_URL", "https://chetmedia.com/tv")
+val appVersionCode = 2
+val appVersionName = "0.2.0"
 
 android {
     namespace = "com.chetmedia.shell"
@@ -35,8 +39,18 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
-        buildConfigField("String", "START_URL", "\"${startUrl.replace("\"", "\\\"")}\"")
+        buildConfigField(
+            "String",
+            "START_URL",
+            "\"${escapeBuildConfigString(startUrl)}\"",
+        )
+        buildConfigField(
+            "String",
+            "TV_START_URL",
+            "\"${escapeBuildConfigString(tvStartUrl)}\"",
+        )
         buildConfigField("String", "UA_SUFFIX", "\"ChetMediaShell/$appVersionCode\"")
+        buildConfigField("String", "UA_SUFFIX_TV", "\"ChetMediaTVShell/$appVersionCode\"")
     }
 
     buildFeatures {

@@ -10,6 +10,7 @@ Optional:
 
 ```
 START_URL=https://chetmedia.com
+TV_START_URL=https://chetmedia.com/tv
 ```
 
 On CI, set `ANDROID_HOME` / `ANDROID_SDK_ROOT` instead of committing `local.properties`.
