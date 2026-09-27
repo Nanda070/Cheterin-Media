@@ -2,6 +2,8 @@
  * TV residual: preferNative HLS vs iframe source picker.
  * Usage: npx tsx scripts/check-watch-source-pick.ts
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { WatchSource } from "../src/lib/watch/sources";
 import {
   isIframe,
@@ -90,8 +92,8 @@ assert(
 
 assert(pickDefaultSource([]) === 0, "empty sources → 0");
 
-const playerSrc = require("node:fs").readFileSync(
-  require("node:path").join(__dirname, "../src/components/watch-player.tsx"),
+const playerSrc = readFileSync(
+  join(process.cwd(), "src/components/watch-player.tsx"),
   "utf8",
 );
 assert(
@@ -103,11 +105,8 @@ assert(
   "watch-player exposes preferNativeSources",
 );
 
-const tvWatch = require("node:fs").readFileSync(
-  require("node:path").join(
-    __dirname,
-    "../src/app/tv/[slug]/[episode]/page.tsx",
-  ),
+const tvWatch = readFileSync(
+  join(process.cwd(), "src/app/tv/[slug]/[episode]/page.tsx"),
   "utf8",
 );
 assert(
