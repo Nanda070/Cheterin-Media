@@ -1,15 +1,13 @@
 # ChetMedia audit reality-check + implementation plan
 
-> ## Residuals pass — DONE in code (2026-09-27)
+> ## Agent-doable work — FORMALLY COMPLETE (2026-09-27)
 >
-> **Status:** Phase D **D1–D15 DONE**. Residuals wave **landed locally**: CSP Report-Only (nginx), Zod rooms/imports + **admin mega / admin mutating APIs**, jobs DLQ (retry/prune), Playwright catalog/title + `/tv` smoke, D14 optional `--down` CLI, reality-matrix sync.  
-> Still open / blocked: enforcing CSP (after report data), Passkey **ceremony** e2e (options API covered). React Compiler warnings in `apps/web/src` **cleared** (was ~90; 2026-09-27).  
-> **Error tracking / request IDs:** MVP **DONE (local)** — `lib/observability/*` + `proxy.ts` `x-request-id`; optional `SENTRY_DSN` / `ERROR_TRACKING_DSN` hook (no vendor SDK).  
-> **Proxy quotas + restore body size:** **DONE (local)** — `lib/proxy/quota.ts` + nginx restore-only `200m`.  
-> Ops: prod `CHETMEDIA_AUTO_MIGRATE=0` set (2026-09-27); service restarted + healthy.  
-> **No push/deploy** from residuals agents — sibling owns ship.
+> **Status:** Phase A/B/C + Phase D **D1–D15 DONE**. Residuals wave **DONE in code** (local): CSP Report-Only, Zod rooms/imports + admin mega/mutating APIs, jobs DLQ, Playwright catalog/title/`/tv`/HLS soft + passkey options, D14 `--down` CLI, error/request IDs MVP, proxy quotas + restore-only body size, React Compiler `src/` warnings **0**.  
+> Ops note landed: prod `CHETMEDIA_AUTO_MIGRATE=0`.  
+> **User-only residuals (SKIP / not agent):** enforcing CSP (after report data); Passkey **ceremony** e2e (options API covered); full Sentry/alerts vendor (hook ready); Postgres until multi-node need.  
+> **No push/deploy** from this close — ship only on explicit user ask.
 >
-> **Devblog draft:** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced to entries.ts** + `whats-new.ts` (2026-09-27 massive user-facing waves). **Не удалять** пока residuals / оба плана не закрыты формально; parent может удалить после ship QA.
+> Devblog: massive user-facing waves in `entries.ts` + `whats-new.ts` (incl. `2026-09-27-residuals-polish`). Working draft deleted (lifecycle complete).
 
 **Date:** 2026-09-22  
 **Scope:** Security / infra holes still real on production shape (single-node SQLite on AWS Ubuntu), plus SEO / architecture / product backlog triage.  
@@ -18,12 +16,13 @@
 
 ## Прогресс
 
+- **2026-09-27 — Formal close (agent-doable):** All agent backlog for this plan **DONE**. User-only leftovers marked **SKIP / user** in §B (enforcing CSP, Passkey ceremony e2e, Sentry vendor, Postgres). Devblog draft removed after massive `entries.ts` / `whats-new` sync. Local commits only; no push/deploy.
 - **2026-09-27 — Proxy quotas + restore-only body size (local, not pushed):** `lib/proxy/quota.ts` — per-IP byte budget (256 MiB/min) + concurrent (8) + structured `[proxy]` logs; wired into `/api/proxy/hls`. nginx: server `client_max_body_size 10m`, `200m` only on `/api/admin/db/restore` (+ `build-web.sh` SSL patch). Check: `npm run check:proxy-quota` (in `check:invariants`). Reality matrix proxy quotas + body size → **Уже есть**.
 - **2026-09-27 — Error tracking / request IDs MVP (local, not pushed):** `lib/observability/*` — `x-request-id` in `proxy.ts` (accept/mint + echo + forward); structured JSON `structuredLog` / `reportError`; `apiErrorResponse`; optional `SENTRY_DSN`/`ERROR_TRACKING_DSN` + `registerErrorReporter` (no vendor SDK). Check: `npm run check:observability` (in `check:invariants`). Reality matrix error tracking + architecture «Unified error handler + request ID» → MVP done.
 - **2026-09-27 — Zod admin mega + admin APIs (local, not pushed):** `lib/validation/admin.ts` + `parseJsonBody`/`parseSearchParams` on admin mega, impersonate, users, flags, jobs, cache, disk, challenge, dmca, drops, matching, rooms, reports, tickets, ticket-templates. Check: `check:admin-zod` (in `check:invariants`). Reality matrix #10 → admin mutating closed in code (non-admin leftovers still optional).
-- **2026-09-27 — Playwright HLS + passkey options (local, not pushed):** Soft e2e `catalog-watch-hls.spec.ts` (catalog→title→watch player/resolve; HLS proxy play when sources exist, soft-skip without bridge/CDN); `passkey-options.spec.ts` (login options API + optional UI, **no** WebAuthn ceremony); shared `e2e/helpers/*`; `local-qa.spec.ts` `testIgnore` so soft CI stays lean. Ceremony e2e still residual.
+- **2026-09-27 — Playwright HLS + passkey options (local, not pushed):** Soft e2e `catalog-watch-hls.spec.ts` (catalog→title→watch player/resolve; HLS proxy play when sources exist, soft-skip without bridge/CDN); `passkey-options.spec.ts` (login options API + optional UI, **no** WebAuthn ceremony); shared `e2e/helpers/*`; `local-qa.spec.ts` `testIgnore` so soft CI stays lean. Ceremony e2e still **SKIP / user**.
 - **2026-09-27 — Residuals wave (local, not pushed):** CSP Report-Only in nginx; Zod on rooms + list imports; jobs DLQ (`listFailedJobs` / retry / prune); D14 `db:migrate --down` + check; Playwright `catalog-title` + `/tv` smoke; reality matrix #4–#7/#11/#13 synced. Checks: `check:rooms-imports-zod`, `check:job-dlq`, `check:watch-source-pick`.
-- **2026-09-27 — Devblog massive sync:** user-facing волны из `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` → `entries.ts` + `whats-new.ts` (`2026-09-27-audit-tv-wave`); draft помечен **synced** (не удалён — residuals / formal close). Local commit only.
+- **2026-09-27 — Devblog massive sync:** user-facing волны → `entries.ts` + `whats-new.ts` (`2026-09-27-audit-tv-wave`, then `2026-09-27-residuals-polish`). Draft lifecycle complete → **deleted**.
 - **2026-09-22 — A4 verify (local, not pushed):** Search normalize edge cases — soft RU declension rank, `clampSearchQuery` (120) + history reject over-length, extended `check-search-normalize.ts`. Code in `88c7097` (+ changelog); no push.
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
@@ -67,7 +66,7 @@
 - **2026-09-27 — D9 (local, not pushed):** HLS DNS TOCTOU — `resolveHlsHost` once + undici `fetchPinnedOnce` (custom lookup → verified IP, `Host`/`SNI` = logical CDN host); `fetchHlsUpstream` manual one-hop redirect re-check (no auto-follow). Route uses `fetchHlsUpstream` (no bare `fetch`). Check: `npm run check:hls-dns` (в `npm run smoke`).
 - **2026-09-27 — D8 residual + D13 (local `5639b87`, not pushed):** CI `npm run check:invariants` wires remaining `check-*` as hard-fail; Playwright optional (`continue-on-error`) but `e2e-smoke.mjs` exits **2** on missing browsers (no silent green); lint hard on errors, ~90 React Compiler warnings = documented debt. D13: Discord `GET /users/@me` + Telegram `getMe` (4s timeout, 60s cache) -> admin `discordLive`/`telegramLive` (configured != live); public `/status` unchanged. Check: `npm run check:health-probes`.
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D15 закрыты (local); Android TV на паузе.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: agent-doable audit work FORMALLY COMPLETE (local); user-only residuals in §B SKIP.**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
@@ -274,21 +273,23 @@ Most items are **идеи / усиление уже существующего**
 
 ## B) Explicit SKIP / defer
 
-Do **not** prioritize these now:
+Do **not** prioritize these now (agent-doable plan closed; leftovers are **user / later**):
 
 
 | Item                                            | Why                                                             |
 | ----------------------------------------------- | --------------------------------------------------------------- |
 | #18 Windows `better-sqlite3` / `/clubs` build   | Local Windows only; Linux prod OK                               |
-| Redis-backed rate limiter                       | **DONE (optional)** — `REDIS_URL` enables shared store; default memory. TECHNICAL §22. |
-| Postgres migration                              | Premature; SQLite fits current scale                            |
-| Full middleware → Next `proxy` migration        | Not a security hole                                             |
+| Redis-backed rate limiter                       | **DONE** — Redis **required** in prod (D12); memory only non-prod |
+| Postgres migration                              | **SKIP / user** — premature; SQLite fits current scale          |
+| Enforcing CSP (after Report-Only reports)       | **SKIP / user** — need report data; Report-Only already live in code |
+| Passkey WebAuthn **ceremony** e2e               | **SKIP / user** — options API covered; full ceremony needs browser/device |
+| Full Sentry / vendor alerts                     | **SKIP / user** — MVP hook via `ERROR_TRACKING_DSN` ready; vendor SDK optional later |
+| Full middleware → Next `proxy` migration        | Not a security hole (proxy.ts already in use)                   |
 | Full media CDN / separate proxy service         | After HLS allowlist harden                                      |
 | Automated perf budget                           | Nice-to-have                                                    |
 | AniList OAuth sync                              | Product backlog, not a hole                                     |
-| Full WebAuthn (replace stub)                    | After auth policy layer (A1)                                    |
-| Full Drizzle Kit rewrite of schema              | Optional later `schema_migrations` table; not Phase A/B blocker |
-| Full Playwright suite in v1 CI                  | Smoke scaffold exists; full suite / chromium install still optional |
+| Full Drizzle Kit rewrite of schema              | Optional later; `schema_migrations` + migrate CLI already exist |
+| Full Playwright suite in v1 CI                  | Soft catalog/HLS/passkey options landed; full suite optional    |
 | Reputation gamification / aggressive challenges | Defer after stability                                           |
 | Invented legal entity / ИНН                     | Out of scope                                                    |
 

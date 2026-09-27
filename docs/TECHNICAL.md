@@ -799,9 +799,9 @@ cd apps/web && npm run create-admin
 
 ## 19. Changelog / devblog
 
-Продуктовая история: `/devblog` ← `apps/web/src/lib/changelog/entries.ts`.  
-«Что нового» modal ← `apps/web/src/lib/whats-new.ts`.  
-Рабочий агрегат audit + Android TV (пока не удалён): `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced** в entries/`whats-new` 2026-09-27.
+Продуктовая история: `/devblog` ← `apps/web/src/lib/changelog/entries.ts`.
+«Что нового» modal ← `apps/web/src/lib/whats-new.ts`.
+Audit + Android TV working draft deleted 2026-09-27 after massive Devblog sync (both plans agent-doable complete).
 
 Краткая линия 2026:
 

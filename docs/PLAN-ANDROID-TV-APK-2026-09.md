@@ -1,12 +1,12 @@
 # ChetMedia — план: WebView/shell APK + Smart/Android TV
 
-> ## Status
+> ## Agent-doable work — FORMALLY COMPLETE (2026-09-27)
 >
-> **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
-> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE**; Phase **4** CI + signing + mirror-publish — **DONE** (first public signed Release `shell-v0.2.0` on `chetmedia.com` 2026-09-27); Phase **5** sideload docs + in-app updater — **DONE** (Play/Amazon — residual).  
-> Phase **4c** README зеркала — **DONE** (2026-09-23).
+> Phase **0–5** MVP + code residuals — **DONE**. First public signed Release [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0) live. Phase **4c** README зеркала — **DONE**.  
+> **User-only residuals (SKIP / not agent):** on-device phone/TV QA (HLS/D-pad); Play / Amazon store listings; TV DNS / subdomain `tv.chetmedia.com`; optional site `/downloads` CDN mirror.  
+> **No push/deploy** from this close — ship only on explicit user ask.
 >
-> **Devblog draft:** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced to entries.ts** + `whats-new.ts` (2026-09-27; Android TV MVP + audit waves). **Не удалять** пока residuals / оба плана не закрыты; parent может удалить после ship QA.  
+> Devblog: TV/shell waves in `entries.ts` + `whats-new.ts`. Working draft deleted (lifecycle complete).  
 > **Spike report:** `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
 **Date:** 2026-09-23 (progress updated 2026-09-27)  
@@ -18,21 +18,31 @@
 
 ## Прогресс
 
+- **2026-09-27 — Formal close (agent-doable):** Phases 0–5 + code residuals **DONE**. User-only leftovers marked **SKIP / user** below (on-device QA, Play/Amazon, TV DNS/subdomain, optional CDN downloads). Devblog draft removed after massive sync. Local commits only; no push/deploy.
 - **2026-09-27 — PAT rotation docs:** `apps/android-shell/README.md` § Optional rotate `CHETMEDIA_RELEASES_PAT` (fine-scoped `contents:write` only on `chetmedia.com`; no token rotate in-chat).
 
 | Phase | Item | Status |
 | --- | --- | --- |
-| 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
-| 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; residual: on-device QA |
-| 2 | Android TV leanback shell + launcher | **DONE** каркас (2026-09-27) — LEANBACK_LAUNCHER + banner + `TV_START_URL`; residual: on-device TV QA |
-| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP + residuals (2026-09-27) — search/login IME, HLS-prefer, richer dock; residual: on-device QA, subdomain |
+| 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; **SKIP / user:** on-device verify |
+| 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; **SKIP / user:** on-device QA |
+| 2 | Android TV leanback shell + launcher | **DONE** каркас (2026-09-27) — LEANBACK_LAUNCHER + banner + `TV_START_URL`; **SKIP / user:** on-device TV QA |
+| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP + residuals (2026-09-27) — search/login IME, HLS-prefer, richer dock; **SKIP / user:** on-device QA, TV DNS/subdomain |
 | 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | **DONE** (2026-09-27) — secrets set; tag `shell-v0.2.0`; [Release + APK](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0) |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
-| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | **DONE** MVP (2026-09-27) — README sideload + Releases updater; first APK live; residual: Play/Amazon |
+| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | **DONE** MVP (2026-09-27) — README sideload + Releases updater; first APK live; **SKIP / user:** Play/Amazon |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*  
-**2026-09-27 — Devblog:** MVP TV + shell bullets **synced** в `entries.ts` / `whats-new.ts` из draft; draft не удалён (residuals + formal plan close).  
-**2026-09-27 — Phase 3 residuals (local):** `/tv/search` + `/tv/login` (крупные поля), `preferNativeSources` на TV watch, dock с прогрессом + iframe-подсказкой, smokes (`check:tv-links`, `check:watch-source-pick`, e2e `/tv`, semver CI step). On-device / secrets / first Release — still blocked.
+**2026-09-27 — Devblog:** MVP TV + shell + residuals polish **synced** в `entries.ts` / `whats-new.ts`; working draft **deleted** (formal plan close).  
+**2026-09-27 — Phase 3 residuals (local):** `/tv/search` + `/tv/login` (крупные поля), `preferNativeSources` на TV watch, dock с прогрессом + iframe-подсказкой, smokes (`check:tv-links`, `check:watch-source-pick`, e2e `/tv`, semver CI step). On-device / TV DNS — **SKIP / user**.
+
+### User-only residuals (SKIP)
+
+| Item | Owner |
+| --- | --- |
+| On-device phone + Android TV QA (HLS play/seek, D-pad, launcher) | **SKIP / user** |
+| Google Play / Amazon Appstore listings | **SKIP / user** |
+| TV DNS / subdomain `tv.chetmedia.com` | **SKIP / user** |
+| Optional `chetmedia.com/downloads` CDN mirror of APK | **SKIP / user** (Releases already primary) |
 
 ---
 
@@ -190,7 +200,7 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 - [x] Watch flow: выбор эпизода + плеер без мелких hover-only контролов (dock Play/Pause/±10s).
 - [x] Скрыть/упростить: треды, сложные настройки, hover menus (TV shell без SiteHeader/footer/tabbar).
 - [x] Shell передаёт hint (fixed path `/tv`; `?tv=1` → redirect; UA `ChetMediaTVShell/` детектится) — desktop/mobile без регрессий.
-- [ ] Residual: on-device D-pad smoke; subdomain later. **Code residuals DONE:** TV search/login IME; prefer HLS vs iframe (`preferNativeSources`); richer dock chrome.
+- [ ] **SKIP / user:** on-device D-pad smoke; TV DNS / subdomain later. **Code residuals DONE:** TV search/login IME; prefer HLS vs iframe (`preferNativeSources`); richer dock chrome.
 
 **DoD Phase 3:** с пульта можно: открыть каталог → тайтл → эпизод → play/pause/seek на 10-foot UI; desktop/mobile без регрессий.  
 ✅ MVP **DONE** 2026-09-27 (`/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`, spatial grid, player dock); on-device residual.
@@ -266,8 +276,8 @@ APK и release notes публикуются в **`Nanda070/chetmedia.com` Releas
   - [x] Prompt: «Доступно обновление» + текущая → новая versionName.
   - [x] Download APK (HTTPS) → cache `updates/`.
   - [x] Install: `ACTION_VIEW` + FileProvider + `REQUEST_INSTALL_PACKAGES` (unknown sources on O+).
-- [ ] Google Play (phone и/или TV): listing, privacy, content rating — **policy review** отдельно; Play In-App Updates — отдельная ветка; set `ENABLE_SIDELOAD_UPDATER=false` for Play flavor.
-- [ ] Amazon Appstore / Fire TV (опционально).
+- [ ] **SKIP / user:** Google Play (phone и/или TV): listing, privacy, content rating — **policy review** отдельно; Play In-App Updates — отдельная ветка; set `ENABLE_SIDELOAD_UPDATER=false` for Play flavor.
+- [ ] **SKIP / user:** Amazon Appstore / Fire TV (опционально).
 - [x] Versioning policy (docs): `versionCode` in release notes (`versionCode: N`); `versionName` = tag / semver; bump via CI inputs.
 
 **DoD Phase 5:** есть публичный sideload канал (минимум: Releases `chetmedia.com`) **или** store listing в review/live; пользователи (или хотя бы sideload-тестеры) получают **понятный update path** (ручной download с Releases/сайта и/или in-app prompt → install).  
