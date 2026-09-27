@@ -3,7 +3,7 @@
 > **Рабочий черновик** для публичного Devblog (русский, product-facing bullets + короткие техзаметки).  
 > **Источники:** `docs/AUDIT-PLAN-2026-09.md` + `docs/PLAN-ANDROID-TV-APK-2026-09.md` + связанные локальные/запушенные коммиты + `apps/web/src/lib/changelog/entries.ts`.  
 > **Lifecycle:** обновлять по мере закрытия пунктов планов. Когда **оба** плана полностью закрыты **и** сайт-Devblog (`entries.ts` + `whats-new.ts`) массово обновлён из этого черновика → **удалить этот файл**.  
-> **Публичные bullets:** только понятный UX/product для обычных пользователей — не infra/ops-жаргон (`REDIS_URL`, nginx headers, Playwright, atomic claim, SQLite size…). Env/CI/DB-механику — в техзаметки или опустить. См. `.cursor/rules/devblog-draft-sync.mdc` (BAD vs GOOD).
+> **Публичные bullets:** только понятный UX/product для обычных пользователей — не infra/ops-жаргон. Env/CI/DB-механику — в «техзаметки / hashes» или опустить. См. `.cursor/rules/devblog-draft-sync.mdc` (BAD vs GOOD).
 
 ---
 
@@ -13,11 +13,12 @@
 2. [Security / auth / uploads / proxy](#2-security--auth--uploads--proxy)
 3. [Player / mobile](#3-player--mobile)
 4. [Catalog / lists / notify / search / SEO](#4-catalog--lists--notify--search--seo)
-5. [Ops / CI / jobs / health / DB](#5-ops--ci--jobs--health--db)
+5. [Ops / reliability — что сказать пользователям](#5-ops--reliability--что-сказать-пользователям)
 6. [Android TV / APK plan — статус](#6-android-tv--apk-plan--статус)
 7. [Хронологический конспект для `entries.ts`](#7-хронологический-конспект-для-entriests)
 8. [Ещё в работе](#8-ещё-в-работе)
 9. [Удалить этот файл когда…](#9-удалить-этот-файл-когда)
+10. [Техзаметки / hashes (для агентов)](#10-техзаметки--hashes-для-агентов)
 
 ---
 
@@ -37,23 +38,22 @@
 
 ## 2. Security / auth / uploads / proxy
 
-### Product-facing
+### Product-facing (для Devblog / What’s new)
 
-- Impersonation: просмотр чужого аккаунта без права менять данные от его имени.
-- OAuth Discord/Shikimori: CSRF `state`; привязка аккаунта только у реального админа-актора (не у impersonated target).
-- Смена/сброс пароля сбрасывает остальные сессии.
-- OTP регистрации: preview не сжигает попытки; лимит отправки по IP/подсети; одинаковый ответ API (нет enumeration).
-- Вход: лимиты по IP/аккаунту + серверный TOTP challenge; **Passkeys** (Face ID / отпечаток) в настройках и на `/login`.
-- Загрузки аватара/баннера/Чредс: проверка magic bytes + перекодирование (EXIF срезается, pixel-bomb отказ).
-- HLS-прокси: жёсткий CDN allowlist, защита от SSRF/private IP / DNS rebinding — CDN-хост резолвится один раз, соединение к проверенному IP с `Host`/`SNI`, не больше одного allowlisted redirect; лимиты тела; плейлисты переписывают все `URI=` через proxy (ключи/карты/медиа не уходят мимо сайта).
-- Fan API: ключ только в заголовке `X-Api-Key` (не в `?key=` — не светится в логах/Referer).
-- Удаление аккаунта: с диска уходят аватар и баннер; orphan-файлы Чредс чистятся сразу и ночным cron.
-- Maintenance: mutating API режется на сервере, не только splash в UI.
-- Restore БД: только в maintenance, integrity + schema probe, стрим upload с лимитом размера (без OOM).
+- Режим просмотра чужого аккаунта: смотреть можно, менять данные от его имени — нельзя.
+- Вход через Discord/Shikimori надёжнее: нельзя «подсунуть» привязку чужому аккаунту, пока смотришь чужой профиль.
+- После смены или сброса пароля остальные сессии выходят — остаются только текущие устройства.
+- Регистрация по коду: предпросмотр не тратит попытки; спам с одного IP режется; по ответам API нельзя угадать, занят ли email.
+- Вход: лимиты при подборе пароля + подтверждение приложением-аутентификатором; **Passkeys** (Face ID / отпечаток) в настройках и на странице входа.
+- Аватар, баннер и картинки Чредс перекодируются на сервере; метаданные срезаются; слишком большие стороны ужимаются; «бомбы» по пикселям и поддельные файлы отклоняются.
+- Просмотр через сайт безопаснее: поток и ключи не уходят мимо ChetMedia на чужие адреса.
+- Удаление аккаунта: с диска уходят аватар и баннер; «осиротевшие» картинки Чредс подчищаются сразу и ночью.
+- В режиме обслуживания сайт не принимает изменения «сзади» — только показывает заставку, пока обновляется.
+- Восстановление из бэкапа — только в обслуживании и с проверками, без падения сервера на огромном файле.
 
-### Короткие техзаметки
+### Техзаметки
 
-- A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin (`962c6a8`, `check:hls-dns`) · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
+- См. [§10](#10-техзаметки--hashes-для-агентов) → Security / auth / uploads / proxy.
 
 ---
 
@@ -62,12 +62,12 @@
 ### Product-facing
 
 - Сравнение источников **A|B** под плеером (две озвучки/качества, общий таймкод).
-- Индикатор **доверия источников** (стабильность resolve за период) в меню провайдеров и «Ещё».
-- Мобильный плеер: закрываемый оверлей продолжения; компактный chrome; шторка настроек снизу поверх tabbar; тап по кадру показывает/прячет chrome.
+- Индикатор **доверия источников** (насколько стабильно открывались за период) в меню провайдеров и «Ещё».
+- Мобильный плеер: закрываемый оверлей продолжения; компактный chrome; шторка настроек снизу поверх нижней панели; тап по кадру показывает/прячет управление.
 
 ### Техзаметки
 
-- C9 side-by-side + `provider_sla_samples` / `GET /api/watch/source-trust`; mobile chrome fixes 2026-09-23; D15 — 0 blocking lint errors в player/UI.
+- См. [§10](#10-техзаметки--hashes-для-агентов) → Player / mobile.
 
 ---
 
@@ -75,34 +75,34 @@
 
 ### Product-facing
 
-- Поиск: ё→е, цифры↔слова (RU), мягкие склонения, лимит запроса 120 символов.
-- Уведомления о новых сериях: детект по **реально выложенным** эпизодам, а не по плану сезона 12/13/24.
-- Главная: полка «Потому что…» с общими жанрами.
-- Списки: массово вкл/выкл notify по вкладке; массовый перенос/удаление тайтлов; экспорт JSON/CSV.
-- Комментарии: цитаты + @упоминания + уведомления в колокольчик.
-- SEO: `robots` + chunked `sitemap`; canonical / OG / Twitter / JSON-LD (TVSeries, VideoObject).
+- Поиск удобнее: ё и е не мешают; «12» ≈ «двенадцать»; лёгкий учёт склонений («тетради смерти» ≈ «Тетрадь смерти»); запросы длиннее 120 символов обрезаются.
+- Уведомления о новых сериях — когда эпизод **реально выложен**, а не по плану сезона «12/13/24».
+- На главной — полка «Потому что…» с объяснением общих жанров.
+- В списке: массово вкл/выкл уведомления по вкладке; массовый перенос и удаление тайтлов; экспорт в JSON/CSV.
+- В комментариях: цитаты, @упоминания и уведомления в колокольчик.
+- Страницы тайтлов лучше открываются в поиске и при шаринге в соцсети (нормальные превью и описание).
 
 ### Техзаметки
 
-- A4 `normalizeTitleKey` · EP-NOTIFY `new-episodes.ts` · C6 because · C7 notify-bulk · C8 bulk-edit · C9 quotes · C2–C3 SEO.
+- См. [§10](#10-техзаметки--hashes-для-агентов) → Catalog / search / SEO.
 
 ---
 
-## 5. Ops / CI / jobs / health / DB
+## 5. Ops / reliability — что сказать пользователям
 
-### Product-facing / ops-visible
+Большая часть этой волны — внутренняя надёжность. В публичный Devblog — только короткие user-benefit bullets; детали — в [§10](#10-техзаметки--hashes-для-агентов).
 
-- Health: SQLite open + размер на диске; Discord/TG «токен задан» **и** live-пробы (`getMe` / Discord REST, timeout+cache) только в админке — configured ≠ live; публичный `/status` без изменений/секретов.
-- Фоновые jobs не зависают после падения воркера (lease) и не плодятся дублями от cron.
-- Nightly cleanup: просроченные sessions/OTP + orphan media.
-- CI на Ubuntu: lint errors / tsc / build / smoke + `check:invariants` — **hard-fail**; Playwright e2e soft (`continue-on-error`), но без silent skip при отсутствии браузеров.
-- Production rate-limit через **Redis** (`REDIS_URL`); без Redis в prod — fail-closed.
-- Схема БД: versioned migrations (`schema_migrations`) + `npm run db:migrate`; перед migrate на деплое — бэкап `*.bak.pre-migrate.*`; CI `check:migrations`. Residual: нет down-SQL (откат через `.bak`); auto-migrate по умолчанию, пока не `CHETMEDIA_AUTO_MIGRATE=0`.
-- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP отложен из‑за плееров).
+### Product-facing (если нужна пара строк в Devblog)
+
+- Сайт стабильнее под нагрузкой и при пиках входа.
+- Фоновые задачи не «зависают» и не запускаются дважды из‑за сбоев.
+- Ночью подчищаются просроченные сессии, коды регистрации и лишние файлы.
+- В админке видно, живы ли Discord/Telegram-боты по-настоящему (не только «токен прописан»).
+- Обновления схемы данных на деплое — с бэкапом перед миграцией.
 
 ### Техзаметки
 
-- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations (`fdc1380`) · D15 lint.
+- См. [§10](#10-техзаметки--hashes-для-агентов) → Ops / CI / jobs / health / DB.
 
 ---
 
@@ -110,14 +110,14 @@
 
 **Решено / зафиксировано (не путать с «APK уже в сторах»):**
 
-- План: тонкий **APK shell** грузит сайт; опциональный TV UI mode (`/tv` / `?tv=1` / subdomain).
-- **Phase 0 DONE (2026-09-27):** выбран **minimal custom WebView (Kotlin)** (не Capacitor — сайт remote, leanback/updater проще без Cap). Spike: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
-- HLS (hls.js + proxy): условный GO в современном System WebView; **iframe-провайдеры** — known gap на TV.
-- D-pad на текущем UI: **NO-GO** для TV soft-launch без Phase 3 (нет spatial nav).
-- `TV_START_URL` → `https://chetmedia.com/tv`; phone → `https://chetmedia.com`.
-- Платформы в scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
-- **Auto-update (решение):** primary — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (unauthenticated `releases/download`); сайт/CDN — optional nicer UX.
-- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update note, TV/sideload, disclaimers.
+- План: тонкое **приложение-оболочка** открывает сайт; отдельно — удобный режим под телевизор (страница `/tv`, параметр или поддомен).
+- **Phase 0 DONE (2026-09-27):** выбран минимальный WebView на Kotlin (не Capacitor — сайт remote, пульт и обновления проще без Cap). Spike: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
+- Просмотр через сайт (hls.js + proxy): в современном System WebView — условный GO; встроенные iframe-провайдеры на TV — известный пробел.
+- Пульт (D-pad) на текущем сайте: **NO-GO** для soft-launch без отдельного TV-интерфейса (нет навигации «с пульта»).
+- Телевизор стартует на `https://chetmedia.com/tv`; телефон — на главную.
+- В scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
+- **Автообновление (решение):** основной канал — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com); сайт/CDN — опционально для удобства.
+- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update, TV/sideload, disclaimers.
 
 **Не сделано (не заявлять в публичном Devblog как shipped):**
 
@@ -126,63 +126,62 @@
 - Phase 3 TV UI mode (`/tv`) — обязателен до soft-launch с пульта.
 - Phase 4 CI + mirror-publish APK.
 - Phase 5 sideload/store + in-app updater.
-- On-device residual Phase 0: HLS play/seek/fullscreen + D-pad smoke (нет AVD/устройства на spike-машине).
+- On-device residual Phase 0: воспроизведение HLS (play/seek/fullscreen) + smoke с пультом (нет AVD/устройства на spike-машине).
 - **APK ещё не собран и не опубликован** — план + README + spike.
 
 ---
 
 ## 7. Хронологический конспект для `entries.ts`
 
-Готовые блоки (можно склеить в одну massive entry или оставить волнами).
+Готовые блоки (можно склеить в одну massive entry или оставить волнами).  
+**Только product/UX** — копировать в `entries.ts` / What’s new. Хэши и тикеты — в [§10](#10-техзаметки--hashes-для-агентов).
 
 ### 2026-09-22 — Аудит-волна A/B/C
 
-- Безопасность: impersonation mute, OAuth state, Telegram webhook fail-closed, сброс сессий при смене пароля, OTP preview без сжигания попыток.
-- Вход: лимиты IP/аккаунт + TOTP challenge; Passkeys (WebAuthn).
-- Загрузки: magic bytes + sharp (EXIF / pixel-bomb).
-- HLS-прокси: CDN allowlist + SSRF-guard; Zod на progress/comments/lists/ratings; bounds episode/seconds.
-- Jobs: атомарный claim; nightly cleanup; rate-limit headers + опциональный Redis.
-- Notify новых серий по listed ordinals (не season plan).
-- Поиск: ё/е, числа↔слова, склонения, clamp 120.
-- SEO: robots/sitemap, metadataBase, canonical, Twitter, JSON-LD; nginx security headers.
-- Health SQLite + Discord/TG configured; CI Ubuntu + Playwright smoke scaffold.
-- Продукт: «Потому что…»; notify-bulk + mass list edit; цитаты/@; плеер A|B + trust; экспорт списков.
+- Безопаснее аккаунт: просмотр чужого профиля без права менять его данные; вход через Discord/Telegram аккуратнее; после смены пароля остальные сессии выходят; предпросмотр кода регистрации не тратит попытки.
+- Вход: защита от подбора + код из приложения-аутентификатора; Passkeys (Face ID / отпечаток).
+- Аватар, баннер и картинки Чредс перекодируются на сервере; метаданные срезаются; «бомбы» по пикселям и поддельные файлы отклоняются.
+- Просмотр через сайт безопаснее: чужие адреса и утечки ключей мимо ChetMedia режутся.
+- Уведомления о новых сериях — по реально выложенным эпизодам, не по плану сезона.
+- Поиск: ё/е, числительные, лёгкие склонения; слишком длинные запросы обрезаются.
+- Страницы тайтлов лучше шарятся и находятся в поиске (нормальные превью).
+- На главной — «Потому что…» с общими жанрами; в списках — массовые уведомления и правки, экспорт; в комментариях — цитаты и @упоминания.
+- Плеер: сравнение источников A|B и индикатор доверия; экспорт списков.
+- Сайт стабильнее под нагрузкой; ночью подчищаются просроченные сессии и лишние файлы.
 
-### 2026-09-23 — Phase D P0 + mobile player
+### 2026-09-23 — Phase D + мобильный плеер
 
-- D1: OAuth link только у актора; impersonation не может привязать Discord/Shikimori к жертве.
-- D2: maintenance режет mutating API на сервере.
-- D3: restore БД стримит upload с лимитом размера.
-- D4–D5: job lease/crash recovery + dedupe cron.
-- D6: OTP send — лимит IP/подсеть + одинаковый API-ответ.
-- Мобильный плеер: dismissible resume overlay, компактный chrome, settings sheet над tabbar.
+- Привязку Discord/Shikimori нельзя сделать «за» чужой аккаунт, пока смотришь чужой профиль.
+- В обслуживании сайт не принимает скрытые изменения — только заставка обновления.
+- Восстановление из бэкапа аккуратнее и не валит сервер огромным файлом.
+- Фоновые задачи переживают сбои и не дублируются.
+- Коды регистрации: лимит по IP и одинаковые ответы (нельзя угадать, занят ли email).
+- Мобильный плеер: закрываемый оверлей продолжения, компактное управление, шторка настроек над нижней панелью.
 
-### 2026-09-24 — D7 / D8 / D11 / D15
+### 2026-09-24 — очистки, API, качество
 
-- D11: Fan API — только `X-Api-Key` (`2c2683e`).
-- D7: удаление аккаунта чистит avatar/banner + orphan threads (verify усилен 2026-09-27, `7563cf0`).
-- D8: CI = настоящий blocking gate; Playwright e2e обязателен.
-- D15: 0 blocking ESLint errors (React Compiler diagnostics остаются warn).
+- Внешние интеграции: ключ API только в заголовке — не светится в ссылках и логах.
+- Удаление аккаунта убирает аватар и баннер; осиротевшие картинки Чредс подчищаются.
+- Сборки и проверки в репозитории строже — меньше шансов выкатить сломанное.
+- Меньше блокирующих ошибок в плеере и интерфейсе.
 
-### 2026-09-27 — D8 residual / D9 / D10 / D12 / D13 / D14
+### 2026-09-27 — прокси, надёжность, миграции
 
-- D12: Redis обязателен для rate-limit в production (`d9b685a`); без Redis — fail-closed.
-- D9: HLS DNS TOCTOU — CDN-хост резолвится один раз, connect к verified IP с `Host`/`SNI`, max 1 allowlisted redirect; smoke `check:hls-dns` (`962c6a8`).
-- D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls` (`c419022`).
-- D8 residual (`5639b87`): CI `check:invariants` hard-fail; Playwright soft без silent skip; lint errors блокируют.
-- D13 (`5639b87`): Discord/TG live probes (`getMe` / REST, timeout+cache) только admin; public `/status` без изменений.
-- D14 (`fdc1380`): versioned SQLite `schema_migrations` + `npm run db:migrate` + pre-migrate backup на деплое + CI `check:migrations`; residual — нет down-SQL (restore `.bak`), auto-migrate default до `CHETMEDIA_AUTO_MIGRATE=0`.
+- Сайт стабильнее под нагрузкой на проде (лимиты без «дыр» при пиках).
+- Потоки через сайт ещё безопаснее: адрес CDN проверяется один раз, лишние редиректы не пускаются; ключи и куски плейлиста идут через ChetMedia.
+- В админке видно, живы ли Discord/Telegram по-настоящему; публичная страница статуса без секретов.
+- Обновления данных на деплое — с бэкапом перед миграцией.
 
 ### Android TV (отдельный абзац / будущая entry — только факты)
 
-- Зафиксирован план APK-оболочки + TV mode; публичный home Releases — `chetmedia.com`.
-- README зеркала обновлён под sideload/Releases/auto-update.
-- **Phase 0:** выбран тонкий custom WebView; hls.js-путь ожидаемо ок; iframe и D-pad — блокеры до TV UI.
-- Сборка APK / TV shell / in-app updater — ещё впереди (Phase 1+).
+- Зафиксирован план приложения-оболочки и режима под телевизор; публичный дом Releases — `chetmedia.com`.
+- README зеркала обновлён под sideload, Releases и автообновление.
+- **Phase 0:** выбран тонкий WebView; путь через сайт ожидаемо ок; iframe-провайдеры и пульт — блокеры до отдельного TV-интерфейса.
+- Сборка APK, TV-оболочка и обновление из приложения — ещё впереди.
 
 ### 2026-09-27 — Android TV Phase 0
 
-- Spike: custom WebView вместо Capacitor; `TV_START_URL=/tv`; Phase 3 обязателен до soft-launch с пульта.
+- Spike: свой WebView вместо Capacitor; телевизор стартует на `/tv`; отдельный TV-интерфейс обязателен до soft-launch с пульта.
 - Отчёт: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
 ---
@@ -213,4 +212,44 @@
 
 ---
 
-*Последнее обновление черновика: 2026-09-27.*
+## 10. Техзаметки / hashes (для агентов)
+
+Не копировать в публичный Devblog / What’s new. Тикеты, коммиты, env, CI, nginx, DB-механика.
+
+### Security / auth / uploads / proxy
+
+- A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin (`962c6a8`, `check:hls-dns`) · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
+- HLS: CDN allowlist, SSRF/private IP / DNS rebinding — resolve once, connect to verified IP with `Host`/`SNI`, max 1 allowlisted redirect; body limits; playlist `URI=` rewrite via proxy.
+- Fan API: `X-Api-Key` header only (not `?key=`).
+- Maintenance: mutating API server-side gate, not UI-only splash.
+- Restore: maintenance-only, integrity + schema probe, streamed upload size limit (no OOM).
+
+### Player / mobile
+
+- C9 side-by-side + `provider_sla_samples` / `GET /api/watch/source-trust`; mobile chrome fixes 2026-09-23; D15 — 0 blocking lint errors в player/UI.
+
+### Catalog / search / SEO
+
+- A4 `normalizeTitleKey` · EP-NOTIFY `new-episodes.ts` · C6 because · C7 notify-bulk · C8 bulk-edit · C9 quotes · C2–C3 SEO (`robots`, chunked `sitemap`, `metadataBase`, canonical / OG / Twitter / JSON-LD TVSeries/VideoObject).
+
+### Ops / CI / jobs / health / DB
+
+- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations (`fdc1380`) · D15 lint.
+- Health: SQLite open + disk size; Discord/TG token-present **and** live probes (`getMe` / Discord REST, timeout+cache) admin-only; public `/status` unchanged/no secrets.
+- CI Ubuntu: lint errors / tsc / build / smoke + `check:invariants` hard-fail; Playwright e2e soft (`continue-on-error`), no silent skip without browsers.
+- Prod rate-limit via Redis (`REDIS_URL`); without Redis in prod — fail-closed.
+- DB: versioned `schema_migrations` + `npm run db:migrate`; pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; residual — no down-SQL (restore `.bak`); auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0`.
+- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP deferred — players).
+
+### Хроно ↔ тикеты (быстрый указатель)
+
+| Дата | Тикеты / hashes |
+| --- | --- |
+| 2026-09-22 | A/B/C волна (см. планы) |
+| 2026-09-23 | D1–D6 + mobile player |
+| 2026-09-24 | D11 `2c2683e` · D7 `7563cf0` · D8 · D15 |
+| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 spike |
+
+---
+
+*Последнее обновление черновика: 2026-09-27 (tone pass: public bullets → user-facing RU).*
