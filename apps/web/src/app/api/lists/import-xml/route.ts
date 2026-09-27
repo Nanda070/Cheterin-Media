@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMutableUser } from "@/lib/auth/session";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { importXmlListsForUser } from "@/lib/lists/xml-import";
-
-const MAX_BYTES = 4_000_000;
+import { listImportXmlBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function POST(req: Request) {
   const gate = await requireMutableUser();
@@ -26,17 +25,9 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { xml?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const xml = String(body.xml || "");
-  if (!xml.trim() || xml.length > MAX_BYTES) {
-    return NextResponse.json({ error: "bad_file" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, listImportXmlBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const xml = parsed.data.xml;
 
   try {
     const result = importXmlListsForUser(user.id, xml);

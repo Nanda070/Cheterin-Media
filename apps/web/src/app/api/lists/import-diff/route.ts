@@ -8,6 +8,7 @@ import {
   listPendingUnmatched,
   rollbackListImport,
 } from "@/lib/lists/import-snapshot";
+import { listImportDiffPostBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -36,28 +37,12 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  let body: {
-    action?: string;
-    snapshotId?: string;
-    unmatchedId?: string;
-    shikimoriId?: number;
-    slug?: string;
-    title?: string;
-    poster?: string | null;
-    status?: string;
-    score?: number | null;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, listImportDiffPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const action = (body.action || "").trim();
-
-  if (action === "rollback") {
-    const snapshotId = (body.snapshotId || "").trim();
-    if (!snapshotId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  if (body.action === "rollback") {
+    const snapshotId = body.snapshotId.trim();
     try {
       const result = rollbackListImport(user.id, snapshotId);
       return NextResponse.json({ ok: true, ...result });
@@ -67,14 +52,11 @@ export async function POST(req: Request) {
     }
   }
 
-  if (action === "match") {
-    const unmatchedId = (body.unmatchedId || "").trim();
-    const shikimoriId = Number(body.shikimoriId);
-    const slug = (body.slug || "").trim();
-    const title = (body.title || "").trim();
-    if (!unmatchedId || !Number.isFinite(shikimoriId) || shikimoriId <= 0 || !slug || !title) {
-      return NextResponse.json({ error: "bad_request" }, { status: 400 });
-    }
+  if (body.action === "match") {
+    const unmatchedId = body.unmatchedId.trim();
+    const shikimoriId = body.shikimoriId;
+    const slug = body.slug.trim();
+    const title = body.title.trim();
 
     const db = getDb();
     const row = db
@@ -139,9 +121,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "dismiss") {
-    const unmatchedId = (body.unmatchedId || "").trim();
-    if (!unmatchedId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  if (body.action === "dismiss") {
+    const unmatchedId = body.unmatchedId.trim();
     getDb()
       .update(listImportUnmatched)
       .set({ matchState: "dismissed", updatedAt: new Date() })
@@ -152,5 +133,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  return NextResponse.json({ error: "bad_action" }, { status: 400 });
+  return NextResponse.json({ error: "bad_request" }, { status: 400 });
 }

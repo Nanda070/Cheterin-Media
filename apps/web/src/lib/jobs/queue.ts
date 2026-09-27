@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { fetchAnicliOngoing } from "@/lib/anicli/client";
 import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import { readCatalogSnapshot, rememberCatalogSnapshot } from "@/lib/catalog/snapshot";
@@ -285,10 +285,14 @@ async function runJob(type: string): Promise<void> {
     return;
   }
   if (type === "cleanup_expired") {
-    const { cleanupExpiredAuthRows } = await import("@/lib/jobs/cleanup-expired");
+    const {
+      cleanupExpiredAuthRows,
+      FINISHED_JOBS_RETENTION_MS,
+    } = await import("@/lib/jobs/cleanup-expired");
     const { sweepOrphanThreadUploads } = await import("@/lib/uploads/cleanup");
     cleanupExpiredAuthRows();
     sweepOrphanThreadUploads();
+    pruneFinishedJobs({ olderThanMs: FINISHED_JOBS_RETENTION_MS });
     return;
   }
   throw new Error(`unknown_job:${type}`);
@@ -486,4 +490,52 @@ export function listRecentJobs(limit = 20) {
     .all()
     .slice(-limit)
     .reverse();
+}
+
+/** DLQ view: terminal failures, newest first. */
+export function listFailedJobs(limit = 50) {
+  return getDb()
+    .select()
+    .from(backgroundJobs)
+    .where(eq(backgroundJobs.status, "failed"))
+    .orderBy(desc(backgroundJobs.finishedAt))
+    .limit(limit)
+    .all();
+}
+
+/** Re-queue a failed job; payload and type are preserved. */
+export function retryFailedJob(id: string): boolean {
+  const now = new Date();
+  const res = getDb()
+    .update(backgroundJobs)
+    .set({
+      status: "pending",
+      attempts: 0,
+      error: null,
+      scheduledAt: now,
+      startedAt: null,
+      finishedAt: null,
+      leaseUntil: null,
+      workerId: null,
+    })
+    .where(and(eq(backgroundJobs.id, id), eq(backgroundJobs.status, "failed")))
+    .run();
+  return res.changes > 0;
+}
+
+/** Drop old terminal rows (`done` / `failed`) to keep the queue table small. */
+export function pruneFinishedJobs(opts: {
+  olderThanMs: number;
+  now?: Date;
+}): number {
+  const cutoff = new Date((opts.now ?? new Date()).getTime() - opts.olderThanMs);
+  return getDb()
+    .delete(backgroundJobs)
+    .where(
+      and(
+        inArray(backgroundJobs.status, ["done", "failed"]),
+        lt(backgroundJobs.finishedAt, cutoff),
+      ),
+    )
+    .run().changes;
 }

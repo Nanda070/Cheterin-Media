@@ -7,6 +7,7 @@ import {
   exportListsAsShikimoriJson,
   importShikimoriListsForUser,
 } from "@/lib/shikimori/lists-sync";
+import { listShikimoriImportBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -26,13 +27,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as { action?: string; username?: string };
-  if (body.action !== "import") {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const username = (body.username || "").trim();
-  if (!username) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const parsed = await parseJsonBody(req, listShikimoriImportBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const username = parsed.data.username;
 
   try {
     const result = await importShikimoriListsForUser(user.id, username);

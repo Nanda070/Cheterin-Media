@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { enqueueJob, listRecentJobs, type JobType } from "@/lib/jobs/queue";
+import {
+  enqueueJob,
+  listFailedJobs,
+  listRecentJobs,
+  pruneFinishedJobs,
+  retryFailedJob,
+  type JobType,
+} from "@/lib/jobs/queue";
+import { FINISHED_JOBS_RETENTION_MS } from "@/lib/jobs/cleanup-expired";
 
 const VALID_TYPES = new Set<JobType>([
   "catalog_refresh",
@@ -23,9 +31,14 @@ async function requireAdmin() {
   return { user } as const;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
+
+  const status = new URL(req.url).searchParams.get("status");
+  if (status === "failed") {
+    return NextResponse.json({ jobs: listFailedJobs() });
+  }
 
   return NextResponse.json({ jobs: listRecentJobs() });
 }
@@ -34,11 +47,29 @@ export async function POST(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: { type?: string };
+  let body: { type?: string; action?: string; id?: string };
   try {
-    body = (await req.json()) as { type?: string };
+    body = (await req.json()) as { type?: string; action?: string; id?: string };
   } catch {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+
+  const action = (body.action || "").trim();
+  if (action === "retry") {
+    const id = (body.id || "").trim();
+    if (!id) {
+      return NextResponse.json({ error: "missing_id" }, { status: 400 });
+    }
+    const ok = retryFailedJob(id);
+    if (!ok) {
+      return NextResponse.json({ error: "not_found_or_not_failed" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, id });
+  }
+
+  if (action === "prune") {
+    const deleted = pruneFinishedJobs({ olderThanMs: FINISHED_JOBS_RETENTION_MS });
+    return NextResponse.json({ ok: true, deleted });
   }
 
   const type = (body.type || "").trim() as JobType;

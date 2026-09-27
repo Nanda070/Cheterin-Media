@@ -7,6 +7,7 @@ type JobRow = {
   type: string;
   status: string;
   createdAt: string;
+  finishedAt?: string | null;
   error?: string | null;
 };
 
@@ -25,6 +26,7 @@ export function AdminCachePanel() {
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [failedJobs, setFailedJobs] = useState<JobRow[]>([]);
 
   function loadJobs() {
     void fetch("/api/admin/jobs")
@@ -32,6 +34,12 @@ export function AdminCachePanel() {
       .then((data: { jobs?: JobRow[]; items?: JobRow[] } | null) => {
         if (data?.jobs) setJobs(data.jobs);
         else if (data?.items) setJobs(data.items);
+      })
+      .catch(() => undefined);
+    void fetch("/api/admin/jobs?status=failed")
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { jobs?: JobRow[] } | null) => {
+        if (data?.jobs) setFailedJobs(data.jobs);
       })
       .catch(() => undefined);
   }
@@ -66,6 +74,29 @@ export function AdminCachePanel() {
               ? `Каталог обновлён · ${data.catalogTotal ?? "?"} тайтлов`
               : `Онгоинги прогреты · ${data.ongoingCount ?? "?"} шт`),
         );
+        loadJobs();
+      } catch {
+        setError("Сеть недоступна");
+      }
+    });
+  }
+
+  function retryFailed(id: string) {
+    setMsg(null);
+    setError(null);
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/admin/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "retry", id }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setError(data.error || "Не удалось перезапустить задачу");
+          return;
+        }
+        setMsg("Задача снова в очереди");
         loadJobs();
       } catch {
         setError("Сеть недоступна");
@@ -146,6 +177,42 @@ export function AdminCachePanel() {
       </div>
       {msg ? <p className="mt-3 text-sm text-[var(--success)]">{msg}</p> : null}
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+
+      {failedJobs.length ? (
+        <div className="mt-5 space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-red-400/90">
+            Сбойные задачи (DLQ)
+          </p>
+          {failedJobs.slice(0, 12).map((job) => (
+            <div
+              key={job.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/20 bg-red-500/[.06] px-3 py-2 text-sm"
+            >
+              <span className="min-w-0 flex-1">
+                {jobLabel(job.type)}
+                {job.error ? (
+                  <span className="mt-0.5 block truncate text-xs text-red-300/80">{job.error}</span>
+                ) : null}
+              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-xs text-[var(--muted)]">
+                  {(job.finishedAt ? new Date(job.finishedAt) : new Date(job.createdAt)).toLocaleString(
+                    "ru-RU",
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost !rounded-lg !px-2 !py-1 text-xs"
+                  disabled={pending}
+                  onClick={() => retryFailed(job.id)}
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {jobs.length ? (
         <div className="mt-5 space-y-2">

@@ -15,4 +15,18 @@ test.describe("smoke", () => {
     expect(body.overall, "overall level").toMatch(/^(green|yellow|red)$/);
     expect(typeof body.siteOk).toBe("boolean");
   });
+
+  test("tv catalog shell loads", async ({ page }) => {
+    const res = await page.goto("/tv", { waitUntil: "domcontentloaded" });
+    expect(res, "navigation response").toBeTruthy();
+    expect(res!.status(), "tv status").toBeLessThan(500);
+
+    await expect(page.getByRole("heading", { name: "Смотреть", level: 1 })).toBeVisible();
+    await expect(
+      page
+        .locator(".tv-catalog-grid")
+        .or(page.locator('a[href^="/tv/"]'))
+        .or(page.getByText("Каталог временно пуст.")),
+    ).toBeVisible({ timeout: 30_000 });
+  });
 });

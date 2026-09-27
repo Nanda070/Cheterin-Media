@@ -10,23 +10,22 @@ import {
   rateLimitInviteGuess,
   redeemRoomInvite,
 } from "@/lib/room/invites";
+import {
+  parseJsonBody,
+  roomInviteCreateBodySchema,
+  roomInviteRedeemBodySchema,
+} from "@/lib/validation";
 
 /** Host creates a short-lived guest invite code. */
 export async function POST(req: Request) {
   const gate = await getMutableUserOrGuest();
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  let body: { roomCode?: string; hostName?: string; maxUses?: number };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, roomInviteCreateBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const roomCode = (body.roomCode || "").trim().toUpperCase();
-  if (!roomCode) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const roomCode = body.roomCode.trim().toUpperCase();
 
   const db = getDb();
   const room = db.select().from(rooms).where(eq(rooms.code, roomCode)).get();
@@ -72,14 +71,11 @@ export async function PUT(req: Request) {
     );
   }
 
-  let body: { code?: string; displayName?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, roomInviteRedeemBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const result = redeemRoomInvite(body.code || "");
+  const result = redeemRoomInvite(body.code);
   if (!result.ok) {
     return NextResponse.json(
       { error: result.error, message: result.message },

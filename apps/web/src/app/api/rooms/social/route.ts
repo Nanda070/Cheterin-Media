@@ -9,6 +9,7 @@ import {
   rooms,
   roomMessages,
 } from "@/lib/db/schema";
+import { parseJsonBody, roomSocialPostBodySchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -21,32 +22,17 @@ export async function POST(req: Request) {
   const gate = await getMutableUserOrGuest();
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  let body: {
-    code?: string;
-    action?: string;
-    queueItemId?: string;
-    voterKey?: string;
-    rolesJson?: string;
-    visibility?: string;
-    emoji?: string;
-    atSec?: number;
-    body?: string;
-    sender?: string;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const code = String(body.code || "").trim().toUpperCase();
-  const action = String(body.action || "").trim();
+  const parsed = await parseJsonBody(req, roomSocialPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const code = body.code.trim().toUpperCase();
+  const action = body.action;
   const room = await getRoom(code);
   if (!room) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   if (action === "vote") {
-    const queueItemId = String(body.queueItemId || "").trim();
+    const queueItemId = body.queueItemId.trim();
     const voterKey = String(body.voterKey || user?.id || "guest").slice(0, 64);
-    if (!queueItemId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
     try {
       getDb()
         .insert(roomQueueVotes)
@@ -73,12 +59,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
     const patch: Record<string, unknown> = { updatedAt: new Date() };
-    if (action === "set_roles" && typeof body.rolesJson === "string") {
+    if (action === "set_roles") {
       patch.rolesJson = body.rolesJson.slice(0, 4000);
     }
-    if (action === "set_visibility" && body.visibility) {
-      const v = String(body.visibility);
-      if (["public", "friends", "followers"].includes(v)) patch.visibility = v;
+    if (action === "set_visibility") {
+      patch.visibility = body.visibility;
     }
     getDb().update(rooms).set(patch).where(eq(rooms.id, room.id)).run();
     return NextResponse.json({ ok: true });
@@ -129,8 +114,7 @@ export async function POST(req: Request) {
   if (action === "timecode_chat") {
     const sender = String(body.sender || user?.username || "guest").slice(0, 32);
     const at = Math.max(0, Math.floor(Number(body.atSec || 0)));
-    const text = String(body.body || "").trim().slice(0, 400);
-    if (!text) return NextResponse.json({ error: "empty" }, { status: 400 });
+    const text = body.body.trim().slice(0, 400);
     const msg = `[t=${at}] ${text}`;
     getDb()
       .insert(roomMessages)

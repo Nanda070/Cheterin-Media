@@ -6,4 +6,6 @@ export type Migration = {
   id: string;
   description?: string;
   up: (sqlite: Database.Database) => void;
+  /** Optional reverse step; baseline typically omits this — restore `.bak.pre-migrate.*` instead. */
+  down?: (sqlite: Database.Database) => void;
 };

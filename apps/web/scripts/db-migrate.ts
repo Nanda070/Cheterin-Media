@@ -4,9 +4,11 @@
  * Usage (from apps/web):
  *   npm run db:migrate
  *   npm run db:migrate -- --status
+ *   npm run db:migrate -- --down
+ *   npm run db:migrate -- down
  *
- * Direction: up only (apply pending). No down/rollback SQL in this slice —
- * restore from the pre-deploy `.bak.pre-migrate.*` snapshot instead.
+ * Direction: `up` applies pending migrations. `down` runs the last applied migration's
+ * `down` when present; otherwise restore from the pre-deploy `.bak.pre-migrate.*` snapshot.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -30,14 +32,21 @@ function resolveDbPath(url = process.env.DATABASE_URL): string {
   return path.resolve(webRoot, filePath);
 }
 
+function wantsDown(argv: string[]): boolean {
+  return argv.includes("--down") || argv.includes("down");
+}
+
 async function main() {
-  const statusOnly = process.argv.includes("--status");
+  const argv = process.argv.slice(2);
+  const statusOnly = argv.includes("--status");
+  const down = wantsDown(argv);
   const dbPath = resolveDbPath();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
   const {
     applyPendingMigrations,
     getMigrationStatus,
+    rollbackLastMigration,
   } = await import("../src/lib/db/migrate");
   const { MIGRATIONS } = await import("../src/lib/db/migrations");
 
@@ -55,7 +64,30 @@ async function main() {
       console.log(
         `pending (${pending.length}): ${pending.map((m) => m.id).join(", ") || "(none)"}`,
       );
+      console.log(
+        "rollback: use `--down` when the last applied migration defines down; otherwise restore `.bak.pre-migrate.*`",
+      );
       return;
+    }
+
+    if (down) {
+      console.log(`db:migrate down — ${dbPath}`);
+      const result = rollbackLastMigration(sqlite, {
+        log: (msg) => console.log(msg),
+      });
+      if (result.ok) {
+        console.log(`done: rolled back ${result.id}`);
+        return;
+      }
+      if (result.reason === "none_applied") {
+        console.log("nothing to roll back (no applied migrations)");
+        return;
+      }
+      console.error(
+        `Cannot roll back ${result.id}: no down SQL on this migration. ` +
+          "Restore the SQLite file from your pre-migrate backup (`.bak.pre-migrate.*`) instead.",
+      );
+      process.exit(1);
     }
 
     console.log(`db:migrate up — ${dbPath}`);

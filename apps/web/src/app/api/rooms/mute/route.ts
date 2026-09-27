@@ -4,6 +4,7 @@ import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { roomMutes, rooms } from "@/lib/db/schema";
 import { normalizeRoomNickname } from "@/lib/room/mute";
+import { parseJsonBody, roomMutePostBodySchema } from "@/lib/validation";
 
 function canModerateRoom(
   room: { hostId: string | null },
@@ -48,18 +49,12 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  let body: { code?: string; nickname?: string; unmute?: boolean };
-  try {
-    body = (await req.json()) as { code?: string; nickname?: string; unmute?: boolean };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, roomMutePostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const code = (body.code || "").toUpperCase();
-  const nickname = normalizeRoomNickname(body.nickname || "");
-  if (!code || !nickname) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const code = body.code.toUpperCase();
+  const nickname = normalizeRoomNickname(body.nickname);
 
   const db = getDb();
   const room = db.select().from(rooms).where(eq(rooms.code, code)).get();

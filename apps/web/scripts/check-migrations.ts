@@ -6,7 +6,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import type { Migration } from "../src/lib/db/migrations/types";
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 
 let failed = 0;
 
@@ -33,6 +37,24 @@ async function main() {
     prepareSchemaOnOpen,
   } = await import("../src/lib/db/migrate");
   const { MIGRATIONS } = await import("../src/lib/db/migrations");
+
+  const cliPath = path.join(scriptDir, "db-migrate.ts");
+  const cliSrc = fs.readFileSync(cliPath, "utf8");
+  assert(/--down|wantsDown/.test(cliSrc), "db-migrate CLI documents/supports --down");
+  assert(/rollbackLastMigration/.test(cliSrc), "db-migrate CLI calls rollbackLastMigration");
+  assert(/\.bak\.pre-migrate/.test(cliSrc), "db-migrate mentions pre-migrate backup restore");
+
+  const _downAllowed: Migration = {
+    id: "test_down_type",
+    up: () => {},
+    down: () => {},
+  };
+  assert(_downAllowed.down != null, "Migration type allows optional down");
+
+  const {
+    rollbackLastMigration,
+    getLastAppliedMigration,
+  } = await import("../src/lib/db/migrate");
 
   // --- env gate -----------------------------------------------------------
   delete process.env.CHETMEDIA_AUTO_MIGRATE;
@@ -78,6 +100,18 @@ async function main() {
 
   assertNoPendingMigrations(sqlite);
   assert(true, "assertNoPendingMigrations passes when up to date");
+
+  const lastApplied = getLastAppliedMigration(sqlite);
+  assert(lastApplied?.id === "001_baseline", "getLastAppliedMigration returns baseline when only baseline applied");
+  const rollbackBaseline = rollbackLastMigration(sqlite);
+  assert(
+    !rollbackBaseline.ok && rollbackBaseline.reason === "no_down",
+    "baseline rollback refused without down SQL",
+  );
+  assert(
+    listAppliedMigrationIds(sqlite).includes("001_baseline"),
+    "failed baseline rollback leaves schema_migrations untouched",
+  );
 
   // --- AUTO_MIGRATE=0 with a fake pending id ------------------------------
   sqlite

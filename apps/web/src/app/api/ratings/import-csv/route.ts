@@ -4,6 +4,7 @@ import { requireMutableUser } from "@/lib/auth/session";
 import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { ratings } from "@/lib/db/schema";
+import { parseJsonBody, ratingsImportCsvBodySchema } from "@/lib/validation";
 
 function resolveShikimoriId(slugOrId: string): number | null {
   const asNum = Number(slugOrId);
@@ -25,16 +26,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  let body: { csv?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const csv = String(body.csv || "");
-  if (!csv.trim() || csv.length > 2_000_000) {
-    return NextResponse.json({ error: "bad_csv" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, ratingsImportCsvBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const csv = parsed.data.csv;
 
   const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   let imported = 0;

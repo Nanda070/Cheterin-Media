@@ -45,3 +45,38 @@ export type {
 
 export { ratingPostBodySchema } from "./ratings";
 export type { RatingPostBody } from "./ratings";
+
+export {
+  roomPostCreateBodySchema,
+  roomPatchBodySchema,
+  roomSocialPostBodySchema,
+  roomMutePostBodySchema,
+  roomInviteCreateBodySchema,
+  roomInviteRedeemBodySchema,
+} from "./rooms";
+export type {
+  RoomPostCreateBody,
+  RoomPatchBody,
+  RoomSocialPostBody,
+  RoomMutePostBody,
+  RoomInviteCreateBody,
+  RoomInviteRedeemBody,
+} from "./rooms";
+
+export {
+  IMPORT_XML_MAX_BYTES,
+  IMPORT_ANIXART_MAX_BYTES,
+  IMPORT_RATINGS_CSV_MAX_BYTES,
+  listImportXmlBodySchema,
+  listImportAnixartBodySchema,
+  listShikimoriImportBodySchema,
+  listImportDiffPostBodySchema,
+  ratingsImportCsvBodySchema,
+} from "./imports";
+export type {
+  ListImportXmlBody,
+  ListImportAnixartBody,
+  ListShikimoriImportBody,
+  ListImportDiffPostBody,
+  RatingsImportCsvBody,
+} from "./imports";

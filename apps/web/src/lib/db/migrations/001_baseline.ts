@@ -1413,4 +1413,5 @@ export const migration001Baseline: Migration = {
   id: "001_baseline",
   description: "Bootstrap current SQLite schema (CREATE IF NOT EXISTS + additive columns)",
   up: ensureSchema,
+  // No `down`: reversing the full baseline is unsafe — restore `.bak.pre-migrate.*` instead.
 };

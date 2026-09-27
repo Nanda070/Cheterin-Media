@@ -11,6 +11,9 @@ import {
   webauthnChallenges,
 } from "@/lib/db/schema";
 
+/** Retention for finished/failed background_jobs rows (pruned by cleanup_expired). */
+export const FINISHED_JOBS_RETENTION_MS = 14 * 86400_000;
+
 export type CleanupExpiredResult = {
   sessions: number;
   passwordResetTokens: number;

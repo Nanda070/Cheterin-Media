@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMutableUser } from "@/lib/auth/session";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { importAnixartListsForUser } from "@/lib/lists/anixart-import";
-
-const MAX_BYTES = 2_000_000;
+import { listImportAnixartBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function POST(req: Request) {
   const gate = await requireMutableUser();
@@ -26,17 +25,9 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { text?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const text = String(body.text || "");
-  if (!text.trim() || text.length > MAX_BYTES) {
-    return NextResponse.json({ error: "bad_file" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, listImportAnixartBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const text = parsed.data.text;
 
   try {
     const result = importAnixartListsForUser(user.id, text);
