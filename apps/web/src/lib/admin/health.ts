@@ -4,6 +4,7 @@ import { fetchUnifiedCatalogCached } from "@/lib/catalog/fetch-unified";
 import type { AdminHealth } from "@/lib/admin/types";
 import {
   discordBotConfigured,
+  probeRateLimitBackend,
   probeSqlite,
   telegramBotConfigured,
 } from "@/lib/health/probes";
@@ -74,6 +75,7 @@ export async function getAdminHealth(): Promise<AdminHealth> {
 
   const resolveMetrics = getResolveMetricsSummary();
   const sqlite = probeSqlite();
+  const rateLimit = await probeRateLimitBackend();
 
   return {
     bridgeOk,
@@ -83,6 +85,8 @@ export async function getAdminHealth(): Promise<AdminHealth> {
     sqliteSizeMb: sqlite.sizeMb,
     discordConfigured: discordBotConfigured(),
     telegramConfigured: telegramBotConfigured(),
+    rateLimitBackend: rateLimit.backend,
+    rateLimitBackendOk: rateLimit.ok,
     processRssMb,
     processUptime,
     ramUsedMb: mem.ramUsedMb,

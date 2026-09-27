@@ -2,13 +2,13 @@
 
 > ## ⏸ Пауза — ждать команды
 >
-> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D11 DONE**; **D8 + D15 DONE**.  
-> **Остальное D9–D10 / D12–D14 и Android TV — НЕ стартовать** до явной команды пользователя. React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
+> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D10 DONE**; **D11 DONE**; **D8 + D15 DONE**; **D12 DONE** (Redis-required prod RL).  
+> **Остальное D9 / D13–D14 и Android TV — НЕ стартовать** до явной команды пользователя. React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 
 **Date:** 2026-09-22  
 **Scope:** Security / infra holes still real on production shape (single-node SQLite on AWS Ubuntu), plus SEO / architecture / product backlog triage.  
-**Constraints:** Redis optional via `REDIS_URL` (not required to boot); no Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
+**Constraints:** Redis **required in production** via `REDIS_URL` for rate limits (D12; memory only non-prod; site still boots but limits fail-closed without Redis); no Postgres until real multi-node need; no invented legal identity; Discord notify only via `apps/web/scripts/discord-dm.mjs` (UTF-8); maintenance around deploys per ops rules.  
 **This document:** research + plan only. Shipping still requires user approval, then push → maintenance → deploy → live QA → notify.
 
 ## Прогресс
@@ -49,8 +49,10 @@
   - D8: `ci.yml` seed-шаг + обязательный Playwright; `playwright.config.ts` — `reuseExistingServer=false`, `SITE_URL`/`REDIS_URL` в env; `session.ts` — Secure cookie только при `SITE_URL` начинается с `https://`; `seed-local-qa.ts` — сброс 2FA-полей на upsert.
   - D15: `eslint.config.mjs` — React Compiler diagnostics → `warn`; 0 blocking errors в UI/API files (`comments`, `drops/lobby`, `rooms/social`, `settings/privacy`, `watch-player`, `room-player`, `drop-lobby-panel`, `anime-social`, `header-search`, `clubs/page`, `wrapped/[year]/page`).
   - e2e matrix: public routes ok; catalog ok (redirect→no_watch_episodes handled); search ok; login+export 14 PASS 2 SKIP; admin ok; mutable APIs 3/3 → 401.
+- **2026-09-27 — D12 (local, not pushed):** Redis **required** in production for rate limits (`lib/http/rate-limit.ts`); memory fallback only non-prod; prod missing/down Redis → fail-closed deny; health `probeRateLimitBackend` → admin `rateLimitBackend` / `rateLimitBackendOk`; XFF/X-Real-IP only with `RATE_LIMIT_TRUST_FORWARDED=1` (CF-Connecting-IP always). Smoke: `scripts/smoke-rate-limit.ts`. Env: `.env.example` + TECHNICAL §22.
+- **2026-09-27 — D10 (local, not pushed):** HLS full playlist URI rewriter — `lib/proxy/hls-playlist-rewrite.ts` rewrites all `URI=` tags (`EXT-X-KEY`/`MAP`/`MEDIA`/`I-FRAME-STREAM-INF`/`SESSION-KEY`/`PART`/`PRELOAD-HINT`/…) + media lines through proxy policy; disallowed/ad URIs dropped (no upstream leak). Route keeps D9 `fetchHlsUpstream` (DNS/fetch owned by D9). Check: `npm run check:hls-playlist` (в `npm run smoke`).
 
-**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D8, D11, D15 закрыты и закоммичены; остальное D9–D10 / D12–D14 ждёт команды.**
+**Порядок работ (предпочтение):** сначала **каркас / leverage** — то, что разблокирует или упрощает серию фиксов по одному паттерну; затем **лёгкие точечные фиксы** без зависимости от каркаса; остальное — по волнам после фундаментов; **Phase D** — после ship A–C. **Сейчас: D1–D8, D10–D12, D15 закрыты и закоммичены; остальное D9 / D13–D14 ждёт команды.**
 
 ### Progress (local commits; push OK; deploy only on explicit ask)
 
@@ -84,11 +86,13 @@
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22; CI execution made blocking by D8) |
 | D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) |
 | D11 | Phase D medium (`backend` P1) — API key header-only | **DONE** (2026-09-24, local) |
+| D12 | Phase D medium (`backend` P1) — Redis-required RL (prod) | **DONE** (2026-09-27, local) |
 | D7 | Phase D high residual (`backend` P1) | **DONE** (2026-09-24; verified 2026-09-27) |
 | D8 | Phase D high residual (`infra/CI` P2) | **DONE** (2026-09-24) — blocking gate |
-| D9–D10, D12–D14 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
+| D10 | Phase D medium (`backend` P1) — HLS playlist URI rewriter | **DONE** (2026-09-27, local) |
+| D9, D13–D14 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
 | D15 | Phase D medium residual (`frontend`) | **DONE** (2026-09-24) — 0 blocking lint errors |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8/D15 checks done; backend residuals paused |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8/D10/D12/D15 checks done; D9/D13–D14 paused |
 
 ---
 
@@ -635,10 +639,10 @@ Do **not** prioritize these now:
 
 ## H) Phase D — Post-ship hardening (после ship A–C)
 
-> **⏸ Пауза — ждать команды.** P0 (D1–D6) + **D7** + **D8** + **D11** + **D15** закрыты. Не начинать D9–D10 / D12–D14 / Android TV без явного go-ahead.
+> **⏸ Пауза — ждать команды.** P0 (D1–D6) + **D7** + **D8** + **D10** + **D11** + **D12** + **D15** закрыты. Не начинать D9 / D13–D14 / Android TV без явного go-ahead.
 
 **Дата добавления:** 2026-09-23  
-**Статус:** P0 + D11 в коде; остальной backlog на паузе.  
+**Статус:** P0 + D11 + D12 в коде; остальной backlog на паузе.  
 **Зачем:** после закрытия A–C остались security/ops дыры и техдолг, которые не блокировали первый ship, но должны идти отдельной волной hardening.
 
 **Слой (layer):** `backend` = сервер/API/jobs/DB; `frontend` = UI/React tech debt; `infra/CI` = GitHub Actions / pipeline; `mixed` = и сервер, и клиент (критичное — обычно сервер).  
@@ -676,9 +680,9 @@ Do **not** prioritize these now:
 | D7 | **High** | `backend` | **P1 важно** | Account delete media cleanup | **DONE** (2026-09-24) |
 | D8 | **High** | `infra/CI` | **P2 можно позже** | CI real quality gate | **DONE** — blocking gate зелёный (2026-09-24) |
 | D9 | Medium | `backend` | **P1 важно** | HLS DNS TOCTOU | ⏸ **PAUSED** — ждать команды |
-| D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | ⏸ **PAUSED** — ждать команды |
+| D10 | Medium | `backend` | **P1 важно** | HLS full playlist URI rewriter | **DONE** (2026-09-27, local) |
 | D11 | Medium | `backend` | **P1 важно** | API key header-only (`X-Api-Key`) | **DONE** (2026-09-24) |
-| D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | ⏸ **PAUSED** — ждать команды |
+| D12 | Medium | `backend` | **P1 важно** | Redis-required rate limit (prod) | **DONE** (2026-09-27, local) |
 | D13 | Medium | `backend` | **P2 можно позже** | Health liveness probes (TG/Discord) | ⏸ **PAUSED** — ждать команды |
 | D14 | Medium | `backend` | **P1 важно** | Versioned migrations | ⏸ **PAUSED** — ждать команды |
 | D15 | Medium | `frontend` | **P2 можно позже** | Lint debt watch-player / stamp / banner | **DONE** — 0 blocking errors (2026-09-24) |
@@ -812,13 +816,14 @@ Do **not** prioritize these now:
 - **Fix:** resolve once; connect к verified IP с корректным `Host`; validate redirects; manual redirects (off auto).
 - **Effort:** M
 
-#### D10. HLS playlist не переписывает URI в тегах — **Medium** — `backend` — **P1 важно** — ☐
+#### D10. HLS playlist не переписывает URI в тегах — **Medium** — `backend` — **P1 важно** — ✅
 
 - **Слой / важность:** backend · P1 soon (обход proxy / битые ключи)
 - **Проблема:** `EXT-X-KEY` / `MAP` / `MEDIA` / `I-FRAME-STREAM-INF` могут остаться upstream → обход proxy / битые ключи.
-- **Файлы:** `apps/web/src/app/api/proxy/hls/route.ts` (~27–75).
-- **Fix:** полноценный HLS parser/rewriter для всех URI-bearing attributes.
+- **Файлы:** `apps/web/src/lib/proxy/hls-playlist-rewrite.ts`; wired from `apps/web/src/app/api/proxy/hls/route.ts`.
+- **Fix:** полноценный HLS rewriter для всех `URI=` attributes + media URI lines; policy via `parseAllowedHlsUrl` (D9 owns DNS/fetch).
 - **Effort:** L
+- **DONE (2026-09-27):** `rewriteHlsPlaylist` / `rewriteTagUriAttributes`; disallowed/ad tags dropped (no upstream leak); Check: `scripts/check-hls-playlist-rewrite.ts` (в `npm run smoke`). Residual: exotic proprietary attrs beyond `URI=`; D9 TOCTOU still separate.
 
 #### D11. API key в URL (`?key=`) — **Medium** — `backend` — **P1 важно** — ✅
 
@@ -829,13 +834,14 @@ Do **not** prioritize these now:
 - **Effort:** S
 - **DONE (2026-09-24):** `fanApiKeyFromRequest` / `isFanApiKeyShape`; `?key=` игнорируется. Check: `scripts/check-fan-api-key.ts` (в `npm run smoke`). Rotate существующих ключей — ops при ship, если кто-то ещё шлёт query.
 
-#### D12. Rate limiter не fully distributed — **Medium** — `backend` — **P1 важно** — ☐
+#### D12. Rate limiter не fully distributed — **Medium** — `backend` — **P1 важно** — **DONE**
 
 - **Слой / важность:** backend · P1 soon (prod multi-process / auth+HLS+OTP)
 - **Проблема:** без Redis — process-local fallback → обход лимитов при нескольких процессах.
-- **Файлы:** `apps/web/src/lib/rate-limit.ts` (~1–52) / Redis backend.
+- **Файлы:** `apps/web/src/lib/http/rate-limit.ts`; health probe; `.env.example` / TECHNICAL §22.
 - **Fix:** Redis **required** в prod для auth/HLS/OTP; memory только в development; health `rateLimitBackend`; осторожный XFF.
 - **Effort:** M (поверх RL)
+- **DONE (2026-09-27):** `isRateLimitRedisRequired` (`NODE_ENV=production`); async APIs fail-closed без Redis в prod; `probeRateLimitBackend` → admin health; XFF/X-Real-IP только при `RATE_LIMIT_TRUST_FORWARDED=1`. Smoke: `scripts/smoke-rate-limit.ts`. Ops: set `REDIS_URL` on prod before ship.
 
 #### D13. Health: token presence ≠ liveness — **Medium** — `backend` — **P2 можно позже** — ☐
 
@@ -894,7 +900,7 @@ Do **not** prioritize these now:
 | **D9** | backend P1 | unit (hls-policy) | resolve once; connect к verified IP; redirect re-check; rebinding case |
 | **D10** | backend P1 | unit | rewriter трогает `EXT-X-KEY` / `MAP` / `MEDIA` / `I-FRAME-STREAM-INF` URI |
 | **D11** | backend P1 | API | `X-Api-Key` OK; `?key=` → reject / ignore после cutover |
-| **D12** | backend P1 | unit + CI env | prod без Redis → fail/health signal; memory только non-prod; headers стабильны |
+| **D12** | backend P1 | unit + CI env | **DONE** — prod без Redis → fail-closed + unhealthy probe; memory только non-prod; headers стабильны (`smoke-rate-limit.ts`) |
 | **D13** | backend P2 | unit / admin API | probe timeout+cache; public status **без** секретов; configured ≠ live разведены |
 | **D14** | backend P1 | CI / script | чистая БД + `db:migrate` / startup schema check; версия в migration table |
 | **D15** | frontend P2 | lint (не API) | ESLint clean на watch-player / stamp / banner; связка с D8 blocking lint — **не** unit backend |
@@ -914,9 +920,9 @@ Do **not** prioritize these now:
 
 - [x] D7 — account delete media: integration (temp upload dir), `scripts/check-account-delete-media.ts` (2026-09-24)
 - [ ] D9 — HLS DNS TOCTOU: unit `hls-policy`
-- [ ] D10 — playlist URI rewriter: unit fixtures `.m3u8`
+- [x] D10 — playlist URI rewriter: unit fixtures `.m3u8` (`scripts/check-hls-playlist-rewrite.ts`, 2026-09-27, local)
 - [x] D11 — API key header-only: `scripts/check-fan-api-key.ts` + smoke (2026-09-24, local)
-- [ ] D12 — Redis-required prod RL: unit + documented CI/prod env
+- [x] D12 — Redis-required prod RL: unit + documented CI/prod env
 - [ ] D14 — versioned migrations: CI/schema check на чистой БД
 
 **P2 / process:**

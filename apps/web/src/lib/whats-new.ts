@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-27-phase-d7",
+  id: "2026-09-27-phase-d10",
   title: "Что нового · 27.09",
   publishedAt: "2026-09-27",
   items: [
-    "Удаление аккаунта сразу убирает аватар и баннер с диска",
-    "Лишние файлы Чредс без ссылки в БД чистятся автоматически",
+    "HLS: ключи и все URI из плейлиста идут только через наш proxy",
+    "Production rate-limit: Redis обязателен (без обхода через память)",
   ],
 };
 

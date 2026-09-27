@@ -88,7 +88,7 @@ Cheterin-Media/
 | Frontend / SSR | **Next.js 16.2.x** (App Router; pin `16.2.12`), **React 19.2.x**, **Tailwind CSS 4** |
 | Сборка | `next build --webpack`; low-RAM: `CHETMEDIA_LOW_RAM_BUILD=1` |
 | Player | **hls.js**; same-origin proxy `/api/proxy/hls` (hardened allowlist in `lib/proxy/hls-policy.ts`) |
-| БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** (auto-migrate в `getDb()`) |
+| БД | **SQLite** через **better-sqlite3** + **Drizzle ORM** (versioned migrations + `schema_migrations`; `npm run db:migrate`; optional `CHETMEDIA_AUTO_MIGRATE=0`) |
 | Валидация | **zod** |
 | Auth | Cookie-сессии в SQLite (`chetmedia_session` = session id); **bcryptjs** (пароли), **otplib** (TOTP), Node `crypto` (OTP/2FA hashes). JWT/`jose` **не** используются |
 | Почта | **nodemailer** (SMTP OTP / reset) |
@@ -100,7 +100,7 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
-**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint, `tsc --noEmit`, unit smoke, clean-schema smoke, `next build`, установка Chromium и blocking Playwright smoke. Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required (`REDIS_URL` unset in CI). React Compiler compatibility rules дают transparent warnings для legacy effect/ref patterns; обычные lint errors/warnings закрыты D15.
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint, `tsc --noEmit`, unit smoke, clean-schema smoke, `next build`, установка Chromium и blocking Playwright smoke. Env для сборки: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL` / `NEXT_PUBLIC_SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke runs non-prod memory path and asserts prod-without-Redis fail-closed). Production deploys **must** set `REDIS_URL` (D12). React Compiler compatibility rules дают transparent warnings для legacy effect/ref patterns; обычные lint errors/warnings закрыты D15.
 
 ---
 
@@ -733,6 +733,8 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - `CHETMEDIA_LOW_RAM_BUILD`
 - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (только `create-admin.ts`)
 - `NODE_ENV`
+- `REDIS_URL` (required in production for rate limits — §22 / D12)
+- `RATE_LIMIT_TRUST_FORWARDED` (optional; trust XFF / X-Real-IP behind a stripping proxy)
 
 ---
 
@@ -871,8 +873,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/components/cookie-consent-banner.tsx` | RU cookie consent плашка |
 | `apps/web/src/components/legal-page.tsx` | Shared legal layout / TOC / LegalAdminBlock |
 | `apps/web/src/lib/legal/version.ts` | `LEGAL_DOC_VERSION` → `legal_ack_v{N}` |
-| `apps/web/src/lib/http/rate-limit.ts` | Sliding-window limiter: memory default; optional Redis via `REDIS_URL` (§22) |
-| `apps/web/scripts/smoke-rate-limit.ts` | Unit smoke for rate-limit (CI) |
+| `apps/web/src/lib/http/rate-limit.ts` | Sliding-window limiter: Redis **required** in prod; memory only non-prod (§22 / D12) |
+| `apps/web/scripts/smoke-rate-limit.ts` | Unit smoke for rate-limit (CI; includes D12 prod fail-closed + XFF) |
 | `apps/web/playwright.config.ts` + `e2e/` | Blocking minimal Playwright smoke in CI; broader coverage remains backlog |
 | `apps/web/scripts/e2e-smoke.mjs` | Skip-friendly Playwright runner |
 | `.github/workflows/ci.yml` | Blocking lint / typecheck / smoke / schema / build / Playwright e2e |
@@ -901,24 +903,35 @@ cd apps/web && npm run create-admin
 
 ---
 
-## 22. Rate limit (memory + optional Redis)
+## 22. Rate limit (Redis in prod / memory in dev) — D12
 
 Module: `apps/web/src/lib/http/rate-limit.ts`.
 
 | API | Role |
 |-----|------|
-| `clientIpFromHeaders` / `clientIpFromHeaderList` | Prefer `CF-Connecting-IP`, then XFF / X-Real-IP |
+| `clientIpFromHeaders` / `clientIpFromHeaderList` | Prefer `CF-Connecting-IP`; XFF / X-Real-IP **only** if `RATE_LIMIT_TRUST_FORWARDED=1` |
 | `rateLimitKey(route, …parts)` | Stable per-route keys (`login:ip:…`, `reports:ip:…`) |
-| `allowRateLimit` / `isRateLimited` / `consumeRateLimit` / `inspectRateLimit` | Async; Redis when `REDIS_URL` set and reachable, else memory |
+| `allowRateLimit` / `isRateLimited` / `consumeRateLimit` / `inspectRateLimit` | Async; Redis when reachable; memory **only** non-prod; prod fail-closed if Redis down |
 | `consumeRateLimitMemory` / `inspectRateLimitMemory` | Sync in-memory helpers (unit smoke) |
-| `rateLimitBackendConfigured()` | `"redis"` if `REDIS_URL` set, else `"memory"` (env only) |
+| `isRateLimitRedisRequired()` | `true` when `NODE_ENV=production` |
+| `rateLimitBackendConfigured()` | `"redis"` if `REDIS_URL` set **or** required in prod; else `"memory"` |
+| `probeRateLimitBackend()` | Live health: `{ backend, ok, required, configured }` — wired as admin `rateLimitBackend` |
 | `rateLimitHeaders(result)` | `X-RateLimit-Limit|Remaining|Reset` + `Retry-After` on deny |
 
-**Env:** `REDIS_URL` optional. Unset → process-local `Map`. Set but Redis down / connect timeout → warn once and fall back to memory (site still boots).
+**Env:**
 
-**Multi-instance:** Without Redis, N processes ≈ N× softer limits. With Redis, async APIs share a sliding-window ZSET store. Coarse abuse can still use Cloudflare / nginx.
+| Var | Role |
+|-----|------|
+| `REDIS_URL` | **Required in production** for shared auth/HLS/OTP limits. Non-prod: optional (unset → memory). |
+| `RATE_LIMIT_TRUST_FORWARDED` | `1`/`true`/`yes` to trust `X-Forwarded-For` / `X-Real-IP`. Default off (spoofable). CF header always trusted. |
 
-Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`.
+**Production:** missing or unreachable Redis → async APIs **deny** (fail-closed); health `rateLimitBackend=unavailable`, `rateLimitBackendOk=false`. Site still boots; set `REDIS_URL` before serving traffic.
+
+**Non-production:** unset → process-local `Map`. URL set but Redis down → warn once, fall back to memory.
+
+**Multi-instance:** With Redis, async APIs share a sliding-window ZSET store. Without Redis in prod, limits fail-closed instead of N× softer memory buckets.
+
+Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`. OTP send: `OTP_SEND_*`.
 
 ---
 

@@ -134,6 +134,17 @@ export function AdminHealthPanel() {
           ok={health.telegramConfigured}
         />
         <Status
+          label="Rate-limit store"
+          value={
+            health.rateLimitBackend === "redis"
+              ? "redis"
+              : health.rateLimitBackend === "memory"
+                ? "memory"
+                : "недоступен"
+          }
+          ok={health.rateLimitBackendOk}
+        />
+        <Status
           label="Resolve p95 (24 ч)"
           value={health.resolveP95Ms != null ? `${health.resolveP95Ms} мс` : "—"}
           ok={health.resolveP95Ms != null ? health.resolveP95Ms < 4000 : null}

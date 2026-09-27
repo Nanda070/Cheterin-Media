@@ -2,6 +2,13 @@ import fs from "node:fs";
 import { sql } from "drizzle-orm";
 import { getDb, getDbPath } from "@/lib/db";
 import { telegramConfigured } from "@/lib/auth/telegram";
+import {
+  probeRateLimitBackend,
+  type RateLimitBackendProbe,
+} from "@/lib/http/rate-limit";
+
+export type { RateLimitBackendProbe };
+export { probeRateLimitBackend };
 
 export type SqliteProbe = {
   /** True when the DB file opens and answers `SELECT 1`. */

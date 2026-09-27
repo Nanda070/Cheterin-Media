@@ -41,6 +41,13 @@ export type AdminHealth = {
   discordConfigured: boolean;
   /** Telegram bot token + username set — never secrets. */
   telegramConfigured: boolean;
+  /**
+   * Rate-limit store in use: `redis` | `memory` | `unavailable`
+   * (prod requires Redis; unavailable = fail-closed). Never secrets.
+   */
+  rateLimitBackend: "redis" | "memory" | "unavailable";
+  /** True when the limiter can enforce limits as intended for this env. */
+  rateLimitBackendOk: boolean;
   processRssMb: number;
   processUptime: string;
   ramUsedMb: number | null;

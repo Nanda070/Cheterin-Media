@@ -12,6 +12,23 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-27-phase-d10-hls-playlist",
+    date: "2026-09-27",
+    title: "HLS: все URI плейлиста через proxy",
+    items: [
+      "Плейлисты больше не оставляют upstream в тегах KEY/MAP/MEDIA/I-FRAME и др. — все URI идут через `/api/proxy/hls`",
+    ],
+  },
+  {
+    id: "2026-09-27-phase-d12-redis-rl",
+    date: "2026-09-27",
+    title: "Rate-limit: Redis обязателен в production",
+    items: [
+      "В production лимиты auth/HLS/OTP идут через Redis (`REDIS_URL`); без Redis — fail-closed, без process-local обхода",
+      "В development по-прежнему память; health показывает `rateLimitBackend`; X-Forwarded-For только при явном trust",
+    ],
+  },
+  {
     id: "2026-09-27-phase-d7-account-delete-media",
     date: "2026-09-27",
     title: "Удаление аккаунта чистит медиа",

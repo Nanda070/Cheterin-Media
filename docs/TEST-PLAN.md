@@ -29,10 +29,13 @@ Triggers: `push` / `pull_request` on `main`/`master`.
 
 One-time: `npx playwright install chromium` (from `apps/web`).
 
-## Rate-limit backends
+## Rate-limit backends (D12)
 
-- Default: in-memory (no Redis).
-- Optional: set `REDIS_URL` — async limiter APIs use Redis; connect failure → memory (site boots either way). See TECHNICAL §22.
+- Non-production default: in-memory (no Redis).
+- Production (`NODE_ENV=production`): `REDIS_URL` **required**; missing/unreachable Redis → fail-closed (deny), no memory fallback. Health: `rateLimitBackend` / `rateLimitBackendOk` on admin health.
+- Non-prod with `REDIS_URL`: async APIs use Redis; connect failure → memory.
+- XFF / X-Real-IP trusted only when `RATE_LIMIT_TRUST_FORWARDED=1`; prefer `CF-Connecting-IP`.
+- See TECHNICAL §22. Smoke: `scripts/smoke-rate-limit.ts`.
 
 ## Coverage blind spots (residual)
 
