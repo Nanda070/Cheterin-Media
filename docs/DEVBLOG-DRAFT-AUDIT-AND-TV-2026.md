@@ -30,7 +30,7 @@
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D12, D14–D15 — DONE (часть ещё local); D13 — см. §8; Android TV — план + Phase 4c README, реализация shell на паузе.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — план + Phase 4c README, реализация shell на паузе.
 
 ---
 
@@ -91,17 +91,17 @@
 
 ### Product-facing / ops-visible
 
-- Health: SQLite open + размер на диске; Discord/TG «токен задан» (без спама Bot API).
+- Health: SQLite open + размер на диске; Discord/TG «токен задан» **и** live-пробы (`getMe` / Discord REST) в админке — configured ≠ live; публичный `/status` без секретов.
 - Фоновые jobs не зависают после падения воркера (lease) и не плодятся дублями от cron.
 - Nightly cleanup: просроченные sessions/OTP + orphan media.
-- CI на Ubuntu: lint/tsc/build/smoke + Playwright — **blocking** gate.
+- CI на Ubuntu: lint/tsc/build/smoke + `check:invariants` — **blocking** gate; Playwright e2e в CI (без silent green при отсутствии браузеров).
 - Production rate-limit через **Redis** (`REDIS_URL`); без Redis в prod — fail-closed.
 - Схема БД: versioned migrations (`schema_migrations`) + `db:migrate`; бэкап перед migrate на деплое.
 - nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP отложен из‑за плееров).
 
 ### Техзаметки
 
-- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI · D12 Redis RL · D14 migrations · D15 lint.
+- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI · D12 Redis RL · D13 live probes · D14 migrations · D15 lint.
 
 ---
 
@@ -156,11 +156,13 @@
 - D8: CI = настоящий blocking gate; Playwright e2e обязателен.
 - D15: 0 blocking ESLint errors (React Compiler diagnostics остаются warn).
 
-### 2026-09-27 — D9 / D10 / D12 / D14
+### 2026-09-27 — D8 residual / D9 / D10 / D12 / D13 / D14
 
 - D12: Redis обязателен для rate-limit в production (`d9b685a`); без Redis — fail-closed.
 - D9: HLS DNS TOCTOU — resolve once, connect к pinned IP, redirect re-check (local).
-- D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls`.
+- D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls` (`c419022`).
+- D8 residual: CI `check:invariants` hard-fail для оставшихся `check-*`; e2e без silent green при missing browsers.
+- D13: Discord/TG live probes (`getMe` / REST, timeout+cache) → admin `discordLive`/`telegramLive`; public `/status` без изменений (local).
 - D14: versioned SQLite migrations + `db:migrate` + pre-migrate backup на деплое.
 
 ### Android TV (отдельный абзац / будущая entry — только факты)
@@ -177,9 +179,8 @@
 
 | Область | Статус |
 | --- | --- |
-| AUDIT D9 — HLS DNS TOCTOU | DONE в плане (local); не считать «на проде», пока нет ship |
-| AUDIT D13 — live health probes (TG/Discord getMe) | ⏸ пауза / backlog |
-| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite |
+| AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
+| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 down-SQL / Drizzle Kit later |
 | Android TV Phase 0–5 (кроме 4c) | ⏸ ждать команды — APK не shipped |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
