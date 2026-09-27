@@ -216,7 +216,13 @@ APK и release notes публикуются в **`Nanda070/chetmedia.com` Releas
 - [x] **Mirror-publish:** release job → `publish-mirror-release.mjs` → GitHub Release в `Nanda070/chetmedia.com` (тот же tag), APK + notes from `RELEASE-NOTES.template.md`.
 - [x] Secret `CHETMEDIA_RELEASES_PAT` (или аналог): documented by **name** in README — fine-scoped `contents:write` только на зеркало; **никогда не коммитить значение**.
 - [ ] (Опционально / recommended UX) дублировать APK на сайт: `chetmedia.com/downloads/…` или CDN — см. §5a; **не** обязателен, т.к. public Releases уже дают unauthenticated download. Residual until Phase 5 UX if desired.
-- [ ] Residual ops: add GitHub Actions secrets + cut first `shell-v*` / `v*` tag so a signed APK appears on Releases.
+- [ ] **Residual blocker (ops):** APK не выпущен — в GitHub Actions build-репо **нет secrets**. Добавить 5 secrets (Settings → Secrets and variables → Actions; значения никогда в git) + cut tag:
+  1. `ANDROID_KEYSTORE_BASE64`
+  2. `ANDROID_KEYSTORE_PASSWORD`
+  3. `ANDROID_KEY_ALIAS`
+  4. `ANDROID_KEY_PASSWORD`
+  5. `CHETMEDIA_RELEASES_PAT` (`contents:write` только на `Nanda070/chetmedia.com`)
+  Затем: tag `shell-v*` (или `v[0-9]*`) → workflow собирает signed APK и публикует Release на зеркале. Имена: `apps/android-shell/README.md` § «GitHub secrets to add».
 
 **DoD Phase 4:** PR/main собирает debug APK артефакт; release pipeline умеет опубликовать signed APK + notes в Releases `chetmedia.com`; README описывает secrets **без значений**.  
 ✅ **DONE** 2026-09-27 (code path); first live signed Release waits on secrets + tag.
@@ -442,6 +448,7 @@ User confirms system install dialog → new version
 - [x] **P2** Android TV leanback shell + launcher intent — DONE каркас 2026-09-27 (`LEANBACK_LAUNCHER`, banner, `TV_START_URL`, media keys); residual on-device TV QA
 - [x] **P3** TV UI mode на сайте (`/tv` + `?tv=1` redirect) — DONE MVP 2026-09-27; residual on-device / search / iframe
 - [x] **P4** CI: `tv:build` / release, versioning, artifact upload, signing placeholders — **DONE** 2026-09-27
+- [ ] **P4 residual blocker:** в Actions нет secrets → signed APK / first Release не выпущены. Добавить 5 secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `CHETMEDIA_RELEASES_PAT`) и cut tag `shell-v*` / `v[0-9]*`
 - [x] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (script + workflow; опц. site `/downloads` later)
 - [x] **P4c** Refresh & improve README on public `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers — no private-source wording) — **DONE** 2026-09-23
 - [x] **P5** Sideload instruction docs (download from `chetmedia.com` Releases, unknown sources, ADB optional, phone + TV) — **DONE** 2026-09-27; first public APK asset + Play/Amazon — residual / later
