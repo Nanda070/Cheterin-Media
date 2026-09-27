@@ -102,11 +102,16 @@ android {
 
     signingConfigs {
         if (hasReleaseSigning) {
+            // Capture before create{} — inside the SigningConfig receiver, bare
+            // keyAlias/keyPassword resolve to empty getters (Kotlin DSL shadowing).
+            val releaseStorePassword = keystorePassword
+            val releaseKeyAlias = keyAlias
+            val releaseKeyPassword = keyPassword
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = keystorePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
