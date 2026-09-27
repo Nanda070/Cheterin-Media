@@ -31,6 +31,10 @@
 19. [Changelog / devblog](#19-changelog--devblog)
 20. [Ключевые решения «почему так»](#20-ключевые-решения-почему-так)
 21. [Карта важных файлов](#21-карта-важных-файлов)
+22. [Rate limit (Redis in prod / memory in dev) — D12](#22-rate-limit-redis-in-prod--memory-in-dev--d12)
+23. [CI / smoke / test posture](#23-ci--smoke--test-posture)
+24. [Operational safety: DB restore policy](#24-operational-safety-db-restore-policy)
+25. [Observability — request IDs + structured errors (MVP)](#25-observability--request-ids--structured-errors-mvp)
 
 ---
 
@@ -99,7 +103,7 @@ Cheterin-Media/
 | Bridge | **Python 3**, **FastAPI**, **uvicorn**, пакет **anicli-api** (`services/anicli/requirements.txt`) |
 | Edge / reverse proxy | **Cloudflare** (orange-cloud) → **nginx** :80/:443 → Next :3000 |
 | Process manager | **systemd**: `chetmedia-web`, `chetmedia-bridge`, `chetmedia-jobs.timer`, `chetmedia-discord-presence` |
-| A/B guest cookie | Middleware → `chetmedia_ab` (`apps/web/src/middleware.ts`) |
+| A/B guest cookie | `proxy.ts` → `chetmedia_ab` (+ `x-request-id`; replaces deprecated `middleware.ts`) |
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
@@ -134,12 +138,12 @@ AWS VM 16.16.78.165
 **Важные инварианты:**
 
 1. Публичны только HTTP/HTTPS через nginx. Bridge **не** проксируется наружу.
-2. HLS-сегменты для браузера идут через `/api/proxy/hls` (same-origin через CF) — критично для доступности из РФ и CORS/Referer. Политика: exact hostname suffixes (`libria.fun`, Kodik CDN, …) в `lib/proxy/hls-policy.ts`; DNS → reject private/loopback; per-IP rate limit; max playlist/segment body; Content-Type gate для сегментов; один hop redirect только на allowlist.
+2. HLS-сегменты для браузера идут через `/api/proxy/hls` (same-origin через CF) — критично для доступности из РФ и CORS/Referer. Политика: exact hostname suffixes (`libria.fun`, Kodik CDN, …) в `lib/proxy/hls-policy.ts`; DNS → reject private/loopback; per-IP rate limit; **byte budget + concurrent caps + traffic logs** (`lib/proxy/quota.ts`); max playlist/segment body; Content-Type gate для сегментов; один hop redirect только на allowlist.
 3. Alloha iframe **не** проксируется — запасной iframe-источник.
 4. Post-login redirects строятся из `SITE_URL`, не из `req.url` (иначе за nginx получится `127.0.0.1:3000`).
 5. Cloudflare: Rocket Loader **Off** (ломает hls.js); cache bypass для `/api/`; WebSockets On.
-6. Middleware выставляет sticky guest cookie `chetmedia_ab` для A/B feature flags (если ещё нет).
-7. nginx security headers (шаблон `deploy/oracle/nginx/chetmedia.conf`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` (camera/mic/geo/payment/usb off). **HSTS** обычно на edge Cloudflare — в HTTP-only шаблоне не ставим; при TLS на nginx без CF HSTS — только в HTTPS `server`. **CSP** пока не включён (ломает iframe-плееры/embeds); позже Report-Only. `build-web.sh` не перезаписывает certbot SSL-конфиг этим HTTP-шаблоном — после certbot заголовки нужно продублировать в HTTPS-блок.
+6. `proxy.ts` (Next 16 network boundary) выставляет sticky guest cookie `chetmedia_ab` для A/B feature flags (если ещё нет) и **request id** (`x-request-id`) — принимает валидный inbound или генерирует UUID; прокидывает в request headers для Route Handlers и эхо в response.
+7. nginx security headers (шаблон `deploy/oracle/nginx/chetmedia.conf`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` (camera/mic/geo/payment/usb off). **HSTS** обычно на edge Cloudflare — в HTTP-only шаблоне не ставим; при TLS на nginx без CF HSTS — только в HTTPS `server`. **CSP** Report-Only (players allowlist); enforcing later. **Body size:** server `client_max_body_size 10m`; large uploads only on `location /api/admin/db/restore` (`200m`). `build-web.sh` не перезаписывает certbot SSL-конфиг HTTP-шаблоном — патчит HLS location + restore body-size when needed; после certbot заголовки нужно продублировать в HTTPS-блок.
 8. SEO crawl: `apps/web/src/app/robots.ts` → `/robots.txt` (disallow `/admin`, `/api/`, `/settings`); `sitemap.ts` → `/sitemap.xml` (+ чанки `/sitemap/[id].xml` из `catalog_snapshot.json`, лимит 10k URL/чанк).
 9. SEO metadata (C3): root `metadataBase` из `SITE_URL` / `NEXT_PUBLIC_SITE_URL` (`getSiteOrigin`); anime/watch — `alternates.canonical`, Open Graph, Twitter `summary_large_image`; JSON-LD `TVSeries` на `/anime/[slug]`, `VideoObject` на `/watch/...` (`lib/seo/*`).
 
@@ -602,9 +606,9 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - **Admin audit** (`writeAdminAudit` → `admin_audit_log`): impersonate, mega/maintenance, tickets/DMCA, matching, disk purge, **+** ban/unban, role change, admin password reset (`/api/admin/users`), **db_restore** (после swap файла БД).
 - **Zod validation** (`lib/validation/*`, dep `zod`):
   - `parseJsonBody` / `parseSearchParams` — invalid → `400 { error: "bad_request", issues?: [{ path, message }] }`.
-  - Wired first: `/api/progress`, `/api/comments`, `/api/lists`, `/api/ratings` (bodies + key query params).
+  - Wired: `/api/progress`, `/api/comments`, `/api/lists`, `/api/ratings`, rooms + list/ratings imports, **admin** mega + mutating admin APIs (`lib/validation/admin.ts`).
   - **B7 bounds:** `lib/validation/bounds.ts` — trunc + `episode∈[1,10000]`, `seconds∈[0,12h]` on progress/comments (incl. GET `episode` query).
-  - Extend same helpers to rooms / imports / other mutating APIs as needed.
+  - Checks: `check:rooms-imports-zod`, `check:admin-zod` (both in `check:invariants`).
 
 ---
 
@@ -740,6 +744,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - `NODE_ENV`
 - `REDIS_URL` (required in production for rate limits — §22 / D12)
 - `RATE_LIMIT_TRUST_FORWARDED` (optional; trust XFF / X-Real-IP behind a stripping proxy)
+- `SENTRY_DSN` / `ERROR_TRACKING_DSN` (optional; intent for external error reporter — §25; no vendor SDK required)
 
 ---
 
@@ -853,7 +858,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/jobs/queue.ts` | Job types |
 | `apps/web/src/lib/settings/tabs.ts` | Settings IA |
 | `apps/web/src/lib/admin/tabs.ts` | Admin groups/tabs |
-| `apps/web/src/middleware.ts` | A/B guest cookie |
+| `apps/web/src/proxy.ts` | Next 16 network boundary: maintenance gate, A/B cookie, `x-request-id` |
+| `apps/web/src/lib/observability/*` | Request id, structured JSON logs, `reportError` + optional reporter hook (§25) |
 | `apps/web/src/lib/features/flags.ts` | Flags |
 | `apps/web/src/lib/watch/sources.ts` | Providers / episode caps |
 | `apps/web/src/lib/anime/season-label.ts` | RU season labels |
@@ -868,6 +874,7 @@ cd apps/web && npm run create-admin
 | `apps/web/src/lib/lists/xml-import.ts` | Shiki/MAL XML import |
 | `apps/web/src/lib/lists/anixart-import.ts` | Anixart bookmarks import |
 | `apps/web/src/lib/proxy/hls-policy.ts` | HLS proxy allowlist / SSRF / size / Content-Type |
+| `apps/web/src/lib/proxy/quota.ts` | `/api/proxy/*` byte + concurrent quotas + traffic logs |
 | `apps/web/src/app/api/proxy/hls/route.ts` | HLS same-origin proxy route |
 | `apps/web/src/lib/uploads/sniff.ts` | Image upload magic-bytes sniff (JPEG/PNG/WebP/GIF) |
 | `apps/web/src/lib/uploads/sanitize.ts` | Sharp re-encode / strip metadata / dimension caps |
@@ -895,7 +902,8 @@ cd apps/web && npm run create-admin
 | `apps/web/src/app/api/admin/db/restore/route.ts` | Admin SQLite restore (C1 harden; §24) |
 | `apps/web/src/app/api/admin/db/backup/route.ts` | Admin SQLite snapshot download |
 | `apps/web/src/lib/maintenance/gate.ts` | Server maintenance gate (D2); mutating API → 503 |
-| `apps/web/src/proxy.ts` | Next 16 request proxy (maintenance + AB cookie); replaces `middleware.ts` |
+| `apps/web/src/proxy.ts` | Next 16 network boundary: maintenance gate, A/B cookie, `x-request-id` (§25) |
+| `apps/web/src/lib/observability/*` | Request id, structured JSON logs, `reportError` + optional reporter hook |
 | `apps/web/src/components/maintenance-gate.tsx` | Client maintenance splash; exempt `/status`, `/admin`, auth |
 | `services/anicli/server.py` | Bridge |
 | `services/anicli/unified_catalog.py` | Kodik/unified crawl |
@@ -906,7 +914,6 @@ cd apps/web && npm run create-admin
 | `apps/web/src/app/sitemap.ts` | `/sitemap.xml` + chunked anime URLs from catalog snapshot (C2) |
 | `apps/web/src/lib/seo/page-metadata.ts` | Shared OG/Twitter/canonical builder (C3) |
 | `apps/web/src/lib/seo/json-ld.tsx` | TVSeries / VideoObject JSON-LD helpers (C3) |
-| `deploy/oracle/.env.production.example` | Env name template |
 | `.cursor/rules/production-access.mdc` | SSH / IP (секреты путей ключей — только там, не в публичном doc) |
 | `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
 | `.cursor/rules/post-deploy-qa.mdc` | Live QA |
@@ -1011,8 +1018,27 @@ Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
 
 - CLI/systemd-only restore path (HTTP admin-only remains).
 - Regular scheduled restore drills (backlog).
-- Tighter nginx `client_max_body_size` scoped only to restore (backlog).
 - Wiring additional sibling `check-*` into `npm run check:invariants` when new scripts land (D8).
+
+**nginx body size (done):** template default `10m`; `client_max_body_size 200m` only on `/api/admin/db/restore`. App still caps via `DB_RESTORE_MAX_BYTES` (default 512 MiB) — effective upload ceiling is the tighter of nginx vs app (currently **200m** at the edge).
+
+---
+
+## 25. Observability — request IDs + structured errors (MVP)
+
+Module: `apps/web/src/lib/observability/*`. Wired in `src/proxy.ts`.
+
+| Piece | Role |
+|-------|------|
+| `x-request-id` | Accept safe inbound id or mint UUID; echo on response; forward into request headers for Route Handlers |
+| `structuredLog` | One JSON object per line (`ts`, `level`, `msg`, optional `requestId` / `err` / …) |
+| `reportError` | Structured-log + optional `registerErrorReporter` callback |
+| `apiErrorResponse` | `{ error, requestId, issues? }` + header; auto-logs on status ≥ 500 |
+| `errorTrackingConfigured` | `true` when `SENTRY_DSN` or `ERROR_TRACKING_DSN` is set |
+
+**Env (optional):** `SENTRY_DSN` / `ERROR_TRACKING_DSN` — documents intent only. **No** `@sentry/*` package is required. Future vendor: `registerErrorReporter` from `instrumentation.ts` after dynamic import.
+
+Check: `npm run check:observability` (also in `check:invariants`).
 
 ---
 

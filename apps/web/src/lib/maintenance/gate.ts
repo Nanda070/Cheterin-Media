@@ -17,6 +17,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { siteMaintenance } from "@/lib/db/schema";
+import { structuredLog } from "@/lib/observability/log";
 
 /** HTTP methods that mutate state; only these are ever gated during maintenance. */
 export const MAINTENANCE_MUTATING_METHODS: ReadonlySet<string> = new Set([
@@ -79,7 +80,10 @@ export function readMaintenanceState(): MaintenanceState {
       .get();
     return { enabled: Boolean(row?.enabled), message: row?.message || null };
   } catch (err) {
-    console.error("[maintenance-gate] failed to read site_maintenance state:", err);
+    structuredLog("error", "maintenance-gate: failed to read site_maintenance", {
+      err,
+      route: "maintenance-gate",
+    });
     return { enabled: false, message: null };
   }
 }

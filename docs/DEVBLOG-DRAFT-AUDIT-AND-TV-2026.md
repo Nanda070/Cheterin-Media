@@ -48,10 +48,10 @@
 - Регистрация по коду: предпросмотр не тратит попытки; спам с одного IP режется; по ответам API нельзя угадать, занят ли email.
 - Вход: лимиты при подборе пароля + подтверждение приложением-аутентификатором; **Passkeys** (Face ID / отпечаток) в настройках и на странице входа.
 - Аватар, баннер и картинки Чредс перекодируются на сервере; метаданные срезаются; слишком большие стороны ужимаются; «бомбы» по пикселям и поддельные файлы отклоняются.
-- Просмотр через сайт безопаснее: поток и ключи не уходят мимо ChetMedia на чужие адреса.
+- Просмотр через сайт безопаснее: поток и ключи не уходят мимо ChetMedia на чужие адреса; лишняя нагрузка на прокси режется, обычный просмотр не ломается.
 - Удаление аккаунта: с диска уходят аватар и баннер; «осиротевшие» картинки Чредс подчищаются сразу и ночью.
 - В режиме обслуживания сайт не принимает изменения «сзади» — только показывает заставку, пока обновляется.
-- Восстановление из бэкапа — только в обслуживании и с проверками, без падения сервера на огромном файле.
+- Восстановление из бэкапа — только в обслуживании и с проверками, без падения сервера на огромном файле; большие загрузки разрешены только для этого пути.
 
 ### Техзаметки
 
@@ -101,7 +101,7 @@
 - Ночью подчищаются просроченные сессии, коды регистрации и лишние файлы.
 - В админке видно, живы ли Discord/Telegram-боты по-настоящему (не только «токен прописан»).
 - Обновления схемы данных на деплое — с бэкапом перед миграцией.
-- Если что-то пошло не так, поддержку проще найти сбой по номеру запроса — сайт отвечает быстрее и понятнее при ошибках.
+- Если что-то сломалось, поддержку проще найти сбой по номеру запроса.
 
 ### Техзаметки
 
@@ -236,8 +236,8 @@
 | Область | Статус |
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
-| AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports + **admin mega / admin APIs**; DLQ; catalog/title + `/tv` + HLS play soft + passkey options Playwright; D14 `--down` CLI; **error tracking / request IDs MVP** |
-| AUDIT residual **blocked / later** | Enforcing CSP; Passkey ceremony e2e; Postgres; full Sentry/alerts (hook ready) |
+| AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports + **admin mega / admin APIs**; DLQ; catalog/title + `/tv` + HLS play soft + passkey options Playwright; D14 `--down` CLI; **error tracking / request IDs MVP**; **proxy quotas + restore-only body size** |
+| AUDIT residual **blocked / later** | Enforcing CSP; Passkey ceremony e2e; Postgres; full Sentry/alerts (hook ready); React Compiler warnings |
 | Ops | Prod `CHETMEDIA_AUTO_MIGRATE=0` (2026-09-27); android-shell README PAT rotation docs |
 | Android TV Phase 0–5 MVP | DONE каркасы; Devblog synced |
 | Android TV Phase 3 residuals **DONE code** | Поиск/логин на `/tv`, предпочтение HLS, богаче dock, smokes |
@@ -253,8 +253,10 @@
 - Управление просмотром на ТВ: видно Play/Паузу, время и прогресс серии.
 - Сайт аккуратнее принимает данные комнат и импортов списков (меньше «битых» запросов).
 - Сбойные фоновые задачи можно перезапустить; старые подчищаются сами.
+- Просмотр через сайт: защита от лишней нагрузки на поток — обычный просмотр как раньше.
+- Крупные загрузки на сайт ограничены; полный бэкап базы по-прежнему можно восстановить в админке.
 - Админ-панель надёжнее отклоняет кривые запросы (обслуживание сайта, пользователи, жалобы, тикеты) — меньше случайных сбоев при управлении.
-- При сбоях поддержке проще найти проблему: у запросов есть номер, ошибки пишутся понятнее (без обязательного стороннего сервиса).
+- При сбоях поддержку проще найти проблему по номеру запроса.
 
 ---
 
@@ -277,10 +279,10 @@
 ### Security / auth / uploads / proxy
 
 - A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin (`962c6a8`, `check:hls-dns`) · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
-- HLS: CDN allowlist, SSRF/private IP / DNS rebinding — resolve once, connect to verified IP with `Host`/`SNI`, max 1 allowlisted redirect; body limits; playlist `URI=` rewrite via proxy.
+- HLS: CDN allowlist, SSRF/private IP / DNS rebinding — resolve once, connect to verified IP with `Host`/`SNI`, max 1 allowlisted redirect; body limits; playlist `URI=` rewrite via proxy; **byte/concurrent quotas + `[proxy]` logs** (`lib/proxy/quota.ts`, `check:proxy-quota`).
 - Fan API: `X-Api-Key` header only (not `?key=`).
 - Maintenance: mutating API server-side gate, not UI-only splash.
-- Restore: maintenance-only, integrity + schema probe, streamed upload size limit (no OOM).
+- Restore: maintenance-only, integrity + schema probe, streamed upload size limit (no OOM); nginx **200m only** on `/api/admin/db/restore` (server default 10m).
 
 ### Player / mobile
 
@@ -299,9 +301,10 @@
 - Prod rate-limit via Redis (`REDIS_URL`); without Redis in prod — fail-closed.
 - DB: versioned `schema_migrations` + `npm run db:migrate` (+ optional `--down`); pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; baseline has no down (restore `.bak`); **prod** `CHETMEDIA_AUTO_MIGRATE=0` (2026-09-27).
 - Android shell README: optional fine-scoped `CHETMEDIA_RELEASES_PAT` rotation steps (secret value never in git/chat).
-- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy + **CSP Report-Only** (players allowlist); enforcing CSP deferred.
+- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy + **CSP Report-Only** (players allowlist); enforcing CSP deferred; **body 10m** default / **200m** restore-only.
 - Jobs DLQ: `listFailedJobs` / `retryFailedJob` / `pruneFinishedJobs` (14d) + admin UI; checks `check:job-dlq`.
 - Zod rooms/imports + `check:rooms-imports-zod`; admin mega + admin mutating APIs + `check:admin-zod`; D14 `db:migrate --down` / restore `.bak` when no down.
+- Observability MVP: `lib/observability/*` + `proxy.ts` `x-request-id`; `structuredLog` / `reportError` / `apiErrorResponse`; optional `SENTRY_DSN`/`ERROR_TRACKING_DSN` + `registerErrorReporter` (no vendor SDK); `check:observability`.
 - TV: `pick-source` preferNative; `/tv/search` `/tv/login`; dock chrome; `check:watch-source-pick`.
 
 ### Хроно ↔ тикеты (быстрый указатель)

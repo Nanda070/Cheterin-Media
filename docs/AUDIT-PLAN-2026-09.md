@@ -5,6 +5,7 @@
 > **Status:** Phase D **D1–D15 DONE**. Residuals wave **landed locally**: CSP Report-Only (nginx), Zod rooms/imports + **admin mega / admin mutating APIs**, jobs DLQ (retry/prune), Playwright catalog/title + `/tv` smoke, D14 optional `--down` CLI, reality-matrix sync.  
 > Still open / blocked: enforcing CSP (after report data), Passkey **ceremony** e2e (options API covered), React Compiler ~90 warnings.  
 > **Error tracking / request IDs:** MVP **DONE (local)** — `lib/observability/*` + `proxy.ts` `x-request-id`; optional `SENTRY_DSN` / `ERROR_TRACKING_DSN` hook (no vendor SDK).  
+> **Proxy quotas + restore body size:** **DONE (local)** — `lib/proxy/quota.ts` + nginx restore-only `200m`.  
 > Ops: prod `CHETMEDIA_AUTO_MIGRATE=0` set (2026-09-27); service restarted + healthy.  
 > **No push/deploy** from residuals agents — sibling owns ship.
 >
@@ -17,6 +18,7 @@
 
 ## Прогресс
 
+- **2026-09-27 — Proxy quotas + restore-only body size (local, not pushed):** `lib/proxy/quota.ts` — per-IP byte budget (256 MiB/min) + concurrent (8) + structured `[proxy]` logs; wired into `/api/proxy/hls`. nginx: server `client_max_body_size 10m`, `200m` only on `/api/admin/db/restore` (+ `build-web.sh` SSL patch). Check: `npm run check:proxy-quota` (in `check:invariants`). Reality matrix proxy quotas + body size → **Уже есть**.
 - **2026-09-27 — Error tracking / request IDs MVP (local, not pushed):** `lib/observability/*` — `x-request-id` in `proxy.ts` (accept/mint + echo + forward); structured JSON `structuredLog` / `reportError`; `apiErrorResponse`; optional `SENTRY_DSN`/`ERROR_TRACKING_DSN` + `registerErrorReporter` (no vendor SDK). Check: `npm run check:observability` (in `check:invariants`). Reality matrix error tracking + architecture «Unified error handler + request ID» → MVP done.
 - **2026-09-27 — Zod admin mega + admin APIs (local, not pushed):** `lib/validation/admin.ts` + `parseJsonBody`/`parseSearchParams` on admin mega, impersonate, users, flags, jobs, cache, disk, challenge, dmca, drops, matching, rooms, reports, tickets, ticket-templates. Check: `check:admin-zod` (in `check:invariants`). Reality matrix #10 → admin mutating closed in code (non-admin leftovers still optional).
 - **2026-09-27 — Playwright HLS + passkey options (local, not pushed):** Soft e2e `catalog-watch-hls.spec.ts` (catalog→title→watch player/resolve; HLS proxy play when sources exist, soft-skip without bridge/CDN); `passkey-options.spec.ts` (login options API + optional UI, **no** WebAuthn ceremony); shared `e2e/helpers/*`; `local-qa.spec.ts` `testIgnore` so soft CI stays lean. Ceremony e2e still residual.
@@ -187,8 +189,8 @@ Status legend:
 | OG / Twitter / JSON-LD                       | **Уже есть** — C3: root `metadataBase` + OG/Twitter; anime/watch canonical + Twitter; JSON-LD TVSeries / VideoObject |
 | Canonical / slug duplicates                  | **Уже есть** — alias/recover redirects + `alternates.canonical` on anime/watch (C3)                                  |
 | nginx CSP / HSTS / XFO / …                   | **Частично** — B8 headers + **CSP Report-Only** (players allowlist); HSTS via CF; enforcing CSP deferred         |
-| Quotas / monitoring `/api/proxy/*`           | **Частично** — nginx timeouts; no app quotas / traffic logs                                                      |
-| `client_max_body_size 200m`                  | **Частично** — intentional for restore; tighter restore-only limit = backlog                                     |
+| Quotas / monitoring `/api/proxy/*`           | **Уже есть** — byte budget + concurrent + `[proxy]` traffic logs (`lib/proxy/quota.ts`); nginx timeouts remain |
+| `client_max_body_size 200m`                  | **Уже есть** — server default **10m**; **200m** only on `/api/admin/db/restore` (template + build-web SSL patch) |
 | Health SQLite / SMTP / AniCLI / Discord / TG | **Уже есть** — **B9:** SQLite open+size; Discord/TG `*Configured` booleans (no API spam); SMTP/AniCLI already in admin health + `/status` |
 | Error tracking / request IDs / alerts        | **Уже есть (MVP local)** — `x-request-id` + structured logs + optional reporter hook; full Sentry/alerts later |
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
@@ -384,14 +386,14 @@ Do **not** prioritize these now:
 
 - **Goal:** Exact hostname allowlist; block private IP after resolve; rate limit; max body; Content-Type allowlist for segments.
 - **Why:** Одна точка политики для `/api/proxy/hls` (и позже других proxy).
-- **Files:** `lib/proxy/hls-policy.ts`, `api/proxy/hls/route.ts`; optional nginx rate for `/api/proxy/` (still backlog).
+- **Files:** `lib/proxy/hls-policy.ts`, `api/proxy/hls/route.ts`; **quotas/logs:** `lib/proxy/quota.ts` (byte + concurrent + `[proxy]` logs) — DONE 2026-09-27.
 - **Acceptance:** `http://127.0.0.1/...` and non-CDN hosts → 400; normal AniLibria/Kodik play works.
 - **Risk:** Rare CDN breakage — keep allowlist in one place.
 - **Effort:** M  
 - **Deps:** none.  
 - **Shipped:** exact suffix match (`host === base || endsWith('.'+base)`); DNS lookup rejects private/loopback/link-local/CGNAT; 240 req/min/IP; playlist ≤2MiB / segment ≤48MiB; segment Content-Type allowlist; manual one-hop redirect re-checked.
-- **Разблокирует:** закрытие #3; квоты/мониторинг proxy; позже CDN/separate service (SKIP сейчас) строится на жёстком allowlist.  
-- **X →:** A6 → #3; A6 → proxy quotas; A6 → future CDN (после harden).
+- **Разблокирует:** закрытие #3; квоты/мониторинг proxy (**DONE**); позже CDN/separate service (SKIP сейчас) строится на жёстком allowlist.
+- **X →:** A6 → #3; A6 → proxy quotas (**closed**); A6 → future CDN (после harden).
 
 
 
