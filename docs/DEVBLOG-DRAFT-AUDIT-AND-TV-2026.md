@@ -1,0 +1,200 @@
+# Devblog draft — Audit wave + Android TV plan (2026)
+
+> **Рабочий черновик** для публичного Devblog (русский, product-facing bullets + короткие техзаметки).  
+> **Источники:** `docs/AUDIT-PLAN-2026-09.md` + `docs/PLAN-ANDROID-TV-APK-2026-09.md` + связанные локальные/запушенные коммиты + `apps/web/src/lib/changelog/entries.ts`.  
+> **Lifecycle:** обновлять по мере закрытия пунктов планов. Когда **оба** плана полностью закрыты **и** сайт-Devblog (`entries.ts` + `whats-new.ts`) массово обновлён из этого черновика → **удалить этот файл**.
+
+---
+
+## Оглавление
+
+1. [Meta / lifecycle](#1-meta--lifecycle)
+2. [Security / auth / uploads / proxy](#2-security--auth--uploads--proxy)
+3. [Player / mobile](#3-player--mobile)
+4. [Catalog / lists / notify / search / SEO](#4-catalog--lists--notify--search--seo)
+5. [Ops / CI / jobs / health / DB](#5-ops--ci--jobs--health--db)
+6. [Android TV / APK plan — статус](#6-android-tv--apk-plan--статус)
+7. [Хронологический конспект для `entries.ts`](#7-хронологический-конспект-для-entriests)
+8. [Ещё в работе](#8-ещё-в-работе)
+9. [Удалить этот файл когда…](#9-удалить-этот-файл-когда)
+
+---
+
+## 1. Meta / lifecycle
+
+| | |
+|---|---|
+| Назначение | Агрегат всего уже сделанного по двум планам → позже одна (или несколько) крупных записей Devblog |
+| Язык черновика | Русский (можно копировать bullets почти как есть) |
+| Не писать сюда | Private monorepo / «код не зеркалится» / source-split (см. `.cursor/rules/no-private-source-docs.mdc`) |
+| Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
+| Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
+
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D12, D14–D15 — DONE (часть ещё local); D13 — см. §8; Android TV — план + Phase 4c README, реализация shell на паузе.
+
+---
+
+## 2. Security / auth / uploads / proxy
+
+### Product-facing
+
+- Impersonation: просмотр чужого аккаунта без права менять данные от его имени.
+- OAuth Discord/Shikimori: CSRF `state`; привязка аккаунта только у реального админа-актора (не у impersonated target).
+- Смена/сброс пароля сбрасывает остальные сессии.
+- OTP регистрации: preview не сжигает попытки; лимит отправки по IP/подсети; одинаковый ответ API (нет enumeration).
+- Вход: лимиты по IP/аккаунту + серверный TOTP challenge; **Passkeys** (Face ID / отпечаток) в настройках и на `/login`.
+- Загрузки аватара/баннера/Чредс: проверка magic bytes + перекодирование (EXIF срезается, pixel-bomb отказ).
+- HLS-прокси: жёсткий CDN allowlist, защита от SSRF/private IP / DNS rebinding (resolve once + pin), лимиты тела; плейлисты переписывают все `URI=` через proxy (ключи/карты/медиа не уходят мимо сайта).
+- Fan API: ключ только в заголовке `X-Api-Key` (не в `?key=` — не светится в логах/Referer).
+- Удаление аккаунта: с диска уходят аватар и баннер; orphan-файлы Чредс чистятся сразу и ночным cron.
+- Maintenance: mutating API режется на сервере, не только splash в UI.
+- Restore БД: только в maintenance, integrity + schema probe, стрим upload с лимитом размера (без OOM).
+
+### Короткие техзаметки
+
+- A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
+
+---
+
+## 3. Player / mobile
+
+### Product-facing
+
+- Сравнение источников **A|B** под плеером (две озвучки/качества, общий таймкод).
+- Индикатор **доверия источников** (стабильность resolve за период) в меню провайдеров и «Ещё».
+- Мобильный плеер: закрываемый оверлей продолжения; компактный chrome; шторка настроек снизу поверх tabbar; тап по кадру показывает/прячет chrome.
+
+### Техзаметки
+
+- C9 side-by-side + `provider_sla_samples` / `GET /api/watch/source-trust`; mobile chrome fixes 2026-09-23; D15 — 0 blocking lint errors в player/UI.
+
+---
+
+## 4. Catalog / lists / notify / search / SEO
+
+### Product-facing
+
+- Поиск: ё→е, цифры↔слова (RU), мягкие склонения, лимит запроса 120 символов.
+- Уведомления о новых сериях: детект по **реально выложенным** эпизодам, а не по плану сезона 12/13/24.
+- Главная: полка «Потому что…» с общими жанрами.
+- Списки: массово вкл/выкл notify по вкладке; массовый перенос/удаление тайтлов; экспорт JSON/CSV.
+- Комментарии: цитаты + @упоминания + уведомления в колокольчик.
+- SEO: `robots` + chunked `sitemap`; canonical / OG / Twitter / JSON-LD (TVSeries, VideoObject).
+
+### Техзаметки
+
+- A4 `normalizeTitleKey` · EP-NOTIFY `new-episodes.ts` · C6 because · C7 notify-bulk · C8 bulk-edit · C9 quotes · C2–C3 SEO.
+
+---
+
+## 5. Ops / CI / jobs / health / DB
+
+### Product-facing / ops-visible
+
+- Health: SQLite open + размер на диске; Discord/TG «токен задан» (без спама Bot API).
+- Фоновые jobs не зависают после падения воркера (lease) и не плодятся дублями от cron.
+- Nightly cleanup: просроченные sessions/OTP + orphan media.
+- CI на Ubuntu: lint/tsc/build/smoke + Playwright — **blocking** gate.
+- Production rate-limit через **Redis** (`REDIS_URL`); без Redis в prod — fail-closed.
+- Схема БД: versioned migrations (`schema_migrations`) + `db:migrate`; бэкап перед migrate на деплое.
+- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP отложен из‑за плееров).
+
+### Техзаметки
+
+- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI · D12 Redis RL · D14 migrations · D15 lint.
+
+---
+
+## 6. Android TV / APK plan — статус
+
+**Решено / зафиксировано (не путать с «APK уже в сторах»):**
+
+- План: тонкий **APK shell** (Capacitor или custom WebView) грузит сайт; опциональный TV UI mode (`/tv` / `?tv=1` / subdomain).
+- Платформы в scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
+- **Auto-update (решение):** primary — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (unauthenticated `releases/download`); сайт/CDN — optional nicer UX.
+- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update note, TV/sideload, disclaimers; **без** private-source wording.
+
+**Не сделано (не заявлять в публичном Devblog как shipped):**
+
+- Phase 0–3 shell / TV UI — ⏸ пауза.
+- Phase 4 CI + mirror-publish APK — ⏸.
+- Phase 5 sideload/store + in-app updater — ⏸.
+- **APK ещё не собран и не опубликован** — только план + README landing.
+
+---
+
+## 7. Хронологический конспект для `entries.ts`
+
+Готовые блоки (можно склеить в одну massive entry или оставить волнами).
+
+### 2026-09-22 — Аудит-волна A/B/C
+
+- Безопасность: impersonation mute, OAuth state, Telegram webhook fail-closed, сброс сессий при смене пароля, OTP preview без сжигания попыток.
+- Вход: лимиты IP/аккаунт + TOTP challenge; Passkeys (WebAuthn).
+- Загрузки: magic bytes + sharp (EXIF / pixel-bomb).
+- HLS-прокси: CDN allowlist + SSRF-guard; Zod на progress/comments/lists/ratings; bounds episode/seconds.
+- Jobs: атомарный claim; nightly cleanup; rate-limit headers + опциональный Redis.
+- Notify новых серий по listed ordinals (не season plan).
+- Поиск: ё/е, числа↔слова, склонения, clamp 120.
+- SEO: robots/sitemap, metadataBase, canonical, Twitter, JSON-LD; nginx security headers.
+- Health SQLite + Discord/TG configured; CI Ubuntu + Playwright smoke scaffold.
+- Продукт: «Потому что…»; notify-bulk + mass list edit; цитаты/@; плеер A|B + trust; экспорт списков.
+
+### 2026-09-23 — Phase D P0 + mobile player
+
+- D1: OAuth link только у актора; impersonation не может привязать Discord/Shikimori к жертве.
+- D2: maintenance режет mutating API на сервере.
+- D3: restore БД стримит upload с лимитом размера.
+- D4–D5: job lease/crash recovery + dedupe cron.
+- D6: OTP send — лимит IP/подсеть + одинаковый API-ответ.
+- Мобильный плеер: dismissible resume overlay, компактный chrome, settings sheet над tabbar.
+
+### 2026-09-24 — D7 / D8 / D11 / D15
+
+- D11: Fan API — только `X-Api-Key` (`2c2683e`).
+- D7: удаление аккаунта чистит avatar/banner + orphan threads (verify усилен 2026-09-27, `7563cf0`).
+- D8: CI = настоящий blocking gate; Playwright e2e обязателен.
+- D15: 0 blocking ESLint errors (React Compiler diagnostics остаются warn).
+
+### 2026-09-27 — D9 / D10 / D12 / D14
+
+- D12: Redis обязателен для rate-limit в production (`d9b685a`); без Redis — fail-closed.
+- D9: HLS DNS TOCTOU — resolve once, connect к pinned IP, redirect re-check (local).
+- D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls`.
+- D14: versioned SQLite migrations + `db:migrate` + pre-migrate backup на деплое.
+
+### Android TV (отдельный абзац / будущая entry — только факты)
+
+- Зафиксирован план APK-оболочки + TV mode; публичный home Releases — `chetmedia.com`.
+- README зеркала обновлён под sideload/Releases/auto-update.
+- Сборка APK / TV shell / in-app updater — ещё впереди (на паузе).
+
+---
+
+## 8. Ещё в работе
+
+Кратко, чтобы черновик не врал:
+
+| Область | Статус |
+| --- | --- |
+| AUDIT D9 — HLS DNS TOCTOU | DONE в плане (local); не считать «на проде», пока нет ship |
+| AUDIT D13 — live health probes (TG/Discord getMe) | ⏸ пауза / backlog |
+| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite |
+| Android TV Phase 0–5 (кроме 4c) | ⏸ ждать команды — APK не shipped |
+| Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
+
+---
+
+## 9. Удалить этот файл когда…
+
+Чеклист (все пункты обязательны):
+
+- [ ] `docs/AUDIT-PLAN-2026-09.md` — все целевые пункты закрыты (включая D9/D13 или явно SKIP)
+- [ ] `docs/PLAN-ANDROID-TV-APK-2026-09.md` — фазы 0–5 по DoD (или план формально закрыт/отменён)
+- [ ] `apps/web/src/lib/changelog/entries.ts` — massive entry(ies) перенесены из этого черновика
+- [ ] `apps/web/src/lib/whats-new.ts` — обновлён под тот же ship
+- [ ] После выполнения выше — **удалить** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` и убрать указатели из обоих plan docs
+
+---
+
+*Последнее обновление черновика: 2026-09-27.*

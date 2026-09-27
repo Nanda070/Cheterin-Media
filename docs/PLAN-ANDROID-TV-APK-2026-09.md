@@ -4,6 +4,8 @@
 >
 > **Status (2026-09-23):** план зафиксирован; **реализацию Phase 0–5 / Android TV shell НЕ стартовать** до явной команды пользователя.  
 > Phase **4c** (README зеркала) можно закрывать отдельно как docs-only без shell-кода.
+>
+> **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).
 
 **Date:** 2026-09-23  
 **Scope:** Android / Google TV / Fire TV через **APK-оболочку** (Capacitor или custom WebView), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
