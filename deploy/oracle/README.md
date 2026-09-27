@@ -183,6 +183,10 @@ sudo certbot --nginx -d chetmedia.com -d www.chetmedia.com
 
 Плеер тянет AniLibria/Kodik HLS через same-origin `/api/proxy/hls` (браузер → CF → origin → CDN). Alloha iframe проксировать нельзя — это запасной вариант.
 
+App quotas (поверх nginx timeouts): per-IP byte budget + concurrent streams + structured `[proxy]` logs — см. `apps/web/src/lib/proxy/quota.ts`.
+
+**nginx body size:** server default `client_max_body_size 10m` (avatars/threads). Large SQLite restore only under `location /api/admin/db/restore { client_max_body_size 200m; }`. `build-web.sh` patches SSL-managed site configs that still have a server-wide 200m.
+
 В дашборде CF обязательно:
 
 | Раздел | Настройка |

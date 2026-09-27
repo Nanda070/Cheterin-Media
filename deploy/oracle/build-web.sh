@@ -143,8 +143,45 @@ elif [[ -f "$NGINX_DST" ]] && grep -q "ssl_certificate" "$NGINX_DST"; then
   if grep -q "location /api/proxy/hls" "$NGINX_DST"; then
     echo "Patching HLS location → /api/proxy/ (SSL config preserved)"
     sed -i 's|location /api/proxy/hls {|location /api/proxy/ {|' "$NGINX_DST"
+  fi
+  # Restore-only large body: server-wide 200m → 10m; ensure /api/admin/db/restore has 200m.
+  if grep -qE 'client_max_body_size[[:space:]]+200m' "$NGINX_DST" \
+    && ! grep -q 'location /api/admin/db/restore' "$NGINX_DST"; then
+    echo "Patching client_max_body_size: server 10m; restore location 200m (SSL preserved)"
+    # Only rewrite the first (server-level) 200m occurrence to 10m.
+    awk '
+      /client_max_body_size[[:space:]]+200m/ && !done {
+        sub(/client_max_body_size[[:space:]]+200m/, "client_max_body_size 10m")
+        done=1
+      }
+      { print }
+    ' "$NGINX_DST" > "${NGINX_DST}.tmp.body" && mv "${NGINX_DST}.tmp.body" "$NGINX_DST"
+    # Insert restore location before the existing /api/admin/db/ block if present.
+    if grep -q 'location /api/admin/db/' "$NGINX_DST"; then
+      awk '
+        /location \/api\/admin\/db\// && !ins {
+          print "    # Admin SQLite restore only — large body (patched by build-web.sh)"
+          print "    location /api/admin/db/restore {"
+          print "        proxy_pass http://chetmedia_next;"
+          print "        proxy_http_version 1.1;"
+          print "        proxy_set_header Host $host;"
+          print "        proxy_set_header X-Real-IP $remote_addr;"
+          print "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+          print "        proxy_set_header X-Forwarded-Proto $scheme;"
+          print "        proxy_buffering off;"
+          print "        proxy_request_buffering off;"
+          print "        proxy_read_timeout 300s;"
+          print "        proxy_send_timeout 300s;"
+          print "        client_max_body_size 200m;"
+          print "    }"
+          print ""
+          ins=1
+        }
+        { print }
+      ' "$NGINX_DST" > "${NGINX_DST}.tmp.restore" && mv "${NGINX_DST}.tmp.restore" "$NGINX_DST"
+    fi
   else
-    echo "SSL nginx config present — skip full copy (template is HTTP-only)."
+    echo "SSL nginx config present — skip full template copy (HTTP-only); body-size already patched or custom."
   fi
   nginx -t && systemctl reload nginx
 else
