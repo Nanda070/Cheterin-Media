@@ -277,7 +277,7 @@
 | 2026-09-22 | A/B/C волна (см. планы) |
 | 2026-09-23 | D1–D6 + mobile player |
 | 2026-09-24 | D11 `2c2683e` · D7 `7563cf0` · D8 · D15 |
-| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 `0152997` · Phase 1 `a6abcb9` · Phase 2 `9d53e2a` · Phase 3 `042d59d` + docs `baf8ac2` · Phase 4 (this commit) |
+| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 `0152997` · Phase 1 `a6abcb9` · Phase 2 `9d53e2a` · Phase 3 `042d59d` + docs `baf8ac2` · Phase 4 `585088f` |
 
 ### Android TV / shell
 
