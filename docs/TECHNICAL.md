@@ -794,7 +794,9 @@ cd apps/web && npm run create-admin
 
 ## 19. Changelog / devblog
 
-Продуктовая история: `/devblog` ← `apps/web/src/lib/changelog/entries.ts`.
+Продуктовая история: `/devblog` ← `apps/web/src/lib/changelog/entries.ts`.  
+«Что нового» modal ← `apps/web/src/lib/whats-new.ts`.  
+Рабочий агрегат audit + Android TV (пока не удалён): `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced** в entries/`whats-new` 2026-09-27.
 
 Краткая линия 2026:
 
@@ -803,6 +805,7 @@ cd apps/web && npm run create-admin
 - 09-03…04 — кабинет **9** вкладок (вкл. «Данные»), admin groups + instant tabs, mega/feature packs, Discord slash `/info`…
 - 09 (позже) — search aliases, franchise collapse в «Оформление», catalog aliases / Shippuuden suppress + Naruto mainline seeds
 - 09 (ops) — await SQLite backup download; `/status` reachable during maintenance; `/admin`+auth exempt so maintenance can be toggled off
+- 09-22…27 — audit A/B/C + Phase D (аккаунт, загрузки, просмотр через сайт, поиск/списки/плеер) + Android TV shell `/tv` + sideload/updater path — см. Devblog волны `2026-09-27-android-tv-mvp`, `2026-09-27-stability-proxy`, `2026-09-22-audit-wave-ship`
 
 Использовать entries как историю продукта, не как API.
 

@@ -31,8 +31,10 @@
 | Не писать сюда | Private monorepo / «код не зеркалится» / source-split (см. `.cursor/rules/no-private-source-docs.mdc`) |
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
+| Sync | **synced to entries.ts** + `whats-new.ts` (2026-09-27) — публичные волны перенесены; **не удалять** черновик, пока residuals sibling / оба плана не закрыты формально |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0–5 MVP DONE (`/tv` + shell + CI path + sideload/updater); первый публичный APK на Releases — после secrets + tag.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0–5 MVP DONE (`/tv` + shell + CI path + sideload/updater); первый публичный APK на Releases — после secrets + tag.  
+**Parent note:** после ship QA и закрытия residuals можно удалить этот файл (чеклист §9); пока residuals в работе — держать.
 
 ---
 
@@ -249,9 +251,9 @@
 
 - [ ] `docs/AUDIT-PLAN-2026-09.md` — все целевые пункты закрыты (включая D9/D13 или явно SKIP)
 - [ ] `docs/PLAN-ANDROID-TV-APK-2026-09.md` — фазы 0–5 по DoD (или план формально закрыт/отменён)
-- [ ] `apps/web/src/lib/changelog/entries.ts` — massive entry(ies) перенесены из этого черновика
-- [ ] `apps/web/src/lib/whats-new.ts` — обновлён под тот же ship
-- [ ] После выполнения выше — **удалить** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` и убрать указатели из обоих plan docs
+- [x] `apps/web/src/lib/changelog/entries.ts` — massive entry(ies) перенесены из этого черновика (**synced** 2026-09-27)
+- [x] `apps/web/src/lib/whats-new.ts` — обновлён под тот же ship (`2026-09-27-audit-tv-wave`)
+- [ ] После выполнения выше **и** закрытия обоих планов — **удалить** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` и убрать указатели из обоих plan docs (parent после ship QA / residuals)
 
 ---
 
@@ -303,4 +305,4 @@
 
 ---
 
-*Последнее обновление черновика: 2026-09-27 (Phase 5 sideload + in-app updater).*
+*Последнее обновление черновика: 2026-09-27 — **synced to entries.ts** / `whats-new.ts` (massive user-facing waves); Phase 5 sideload + updater в черновике сохранены.*

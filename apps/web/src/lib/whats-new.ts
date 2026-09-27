@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-27-phase-d9",
-  title: "Что нового · 27.09",
+  id: "2026-09-27-audit-tv-wave",
+  title: "Что нового · большая волна",
   publishedAt: "2026-09-27",
   items: [
-    "HLS-прокси жёстче к DNS rebinding: один resolve + ручные редиректы",
-    "Phase D: точечный hardening плеера / proxy продолжается",
+    "Режим под телевизор и приложение-оболочка: крупный каталог и просмотр с пульта",
+    "Аккаунт и просмотр через сайт безопаснее; поиск и списки удобнее; сайт стабильнее",
   ],
 };
 

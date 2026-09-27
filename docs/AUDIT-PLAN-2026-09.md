@@ -6,7 +6,7 @@
 > **Остальное Android TV — НЕ стартовать** до явной команды. React Compiler diagnostics ~90 warnings (lint debt; errors still hard-fail CI).
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 >
-> **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).
+> **Devblog draft:** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced to entries.ts** + `whats-new.ts` (2026-09-27 massive user-facing waves). **Не удалять** пока residuals / оба плана не закрыты формально; parent может удалить после ship QA.
 
 **Date:** 2026-09-22  
 **Scope:** Security / infra holes still real on production shape (single-node SQLite on AWS Ubuntu), plus SEO / architecture / product backlog triage.  
@@ -15,6 +15,7 @@
 
 ## Прогресс
 
+- **2026-09-27 — Devblog massive sync:** user-facing волны из `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` → `entries.ts` + `whats-new.ts` (`2026-09-27-audit-tv-wave`); draft помечен **synced** (не удалён — residuals / formal close). Local commit only.
 - **2026-09-22 — A4 verify (local, not pushed):** Search normalize edge cases — soft RU declension rank, `clampSearchQuery` (120) + history reject over-length, extended `check-search-normalize.ts`. Code in `88c7097` (+ changelog); no push.
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
 - **2026-09-22 — A5 (local, not pushed):** `lib/uploads/sniff.ts` magic bytes on avatar / banner / threads uploads; spoofed MIME rejected. Reality matrix #8 → закрыт в коде.
@@ -150,16 +151,16 @@ Status legend:
 | 1   | Discord OAuth without CSRF `state`               | **Уже есть**                 | **B1 done + verify:** Discord + Shikimori mint/verify via `lib/auth/oauth-state.ts`; cookie on redirect; timing-safe compare. Check: `scripts/check-oauth-state.ts`. |
 | 2   | Impersonation can mutate as victim               | **Уже есть** (local sweep)   | A1 + full user-mutate sweep: settings/profile/imports/reactions/bookmarks/categories/skip-marks/reports/mega/vibe/guest-merge/… → `requireMutableUser` / `getMutableUserOrGuest`. Exceptions: admin/mod actor paths, anon DMCA/drop-join, OTP/cron/webhook. |
 | 3   | HLS proxy weak allowlist / relay                 | **Уже есть**                 | A6: exact suffixes in `lib/proxy/hls-policy.ts`; DNS private-IP reject; rate limit; max body; segment Content-Type; one-hop allowlisted redirect.         |
-| 4   | Login / TOTP brute-force                         | **Верно / дыра**             | `loginAction` without IP/account rate limit; TOTP trusts client `pendingUserId`. Telegram 2FA challenge is stronger.                                      |
-| 5   | OTP preview burns attempts                       | **Верно / дыра**             | `checkRegistrationOtp` → `failAttempt`; preview `/api/auth/otp/verify` increments attempts.                                                               |
-| 6   | Telegram webhook fail-open                       | **Верно / дыра**             | Empty `TELEGRAM_WEBHOOK_SECRET` accepts posts (`telegram/webhook/route.ts`).                                                                              |
-| 7   | Sessions survive password change/reset           | **Верно / дыра**             | `changePasswordAction` / `resetPasswordAction` do not call `destroyAllSessions` (helper exists for settings sessions UI).                                 |
+| 4   | Login / TOTP brute-force                         | **Уже есть**                 | **A3 done:** IP + account fail rate limits; server `login_totp_challenges` (no client `pendingUserId`). |
+| 5   | OTP preview burns attempts                       | **Уже есть**                 | **B4 done:** `checkRegistrationOtp` does not call `failAttempt`; consume only on register. |
+| 6   | Telegram webhook fail-open                       | **Уже есть**                 | **B2 done:** empty `TELEGRAM_WEBHOOK_SECRET` in prod → 503. |
+| 7   | Sessions survive password change/reset           | **Уже есть**                 | **B3 done:** `destroyAllSessions` on password change/reset (+ admin patch). |
 | 8   | Upload trusts MIME                               | **Уже есть**                 | A5 + **A5b**: magic bytes + `sanitize.ts` sharp re-encode (strip EXIF), edge resize, pixel-bomb reject; spoofed MIME → `type_mismatch`. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
 | 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
-| 11  | Rate limiter in-memory                           | **Ок / pluggable**           | `rate-limit.ts` memory by default; optional Redis when `REDIS_URL` set (async APIs; fail-open to memory). `rateLimitKey` + headers. CF-Connecting-IP. |
+| 11  | Rate limiter in-memory                           | **Уже есть** (D12)           | Redis **required** in production; memory only non-prod; prod missing/down Redis → fail-closed. |
 | 12  | DB restore over HTTP                             | **Уже есть**                 | **C1 done (local):** maintenance required; `PRAGMA integrity_check`; required-table schema probe; staging `.incoming` → rename + bak rollback; HTTP admin path kept; audit after swap. |
-| 13  | Migrations without versions                      | **Верно / дыра** (tech debt) | `ensureSchema` / `addColumnIfMissing` in `db/index.ts` — not versioned Drizzle Kit.                                                                       |
+| 13  | Migrations without versions                      | **Уже есть** (D14)           | `schema_migrations` + `001_baseline`; `npm run db:migrate`; residual: optional down SQL / Drizzle Kit rewrite. |
 | 14  | `lastSeenAt` every request                       | **Уже есть**                 | **B5 done (local):** `getActorUser` writes `lastSeenAt` at most every 10 min per session.                                                                  |
 | 15  | Unbounded `.all()`                               | **Частично**                 | Many limits exist; admin/users/rooms/jobs still wide in places. Risk grows with DB size.                                                                  |
 | 16  | Progress/comments bounds                         | **Уже есть**                 | **B7 done (local):** `lib/validation/bounds.ts` — trunc + `episode∈[1,10000]`, `seconds∈[0,12h]`; bad → 400. Comments GET episode query same.              |
@@ -188,7 +189,7 @@ Status legend:
 | Cleanup sessions / OTP / cache               | **Уже есть** — C5: daily `cleanup_expired` + on-read OTP; `.next/cache` in build-web.sh                     |
 | Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke + Playwright smoke scaffold (`e2e/`); full suite / live HTTP still manual (`docs/TEST-PLAN.md`) |
 | Bridge `allow_origins=["*"]`                 | **Частично** — risky only if `:5055` exposed; nginx does not proxy bridge                                        |
-| Redis / Postgres for scale                   | **PARTIAL** — optional `REDIS_URL` rate-limit store; Postgres still SKIP until needed                            |
+| Redis / Postgres for scale                   | **Уже есть** (D12 Redis required in prod) / Postgres still SKIP until needed                                      |
 
 
 

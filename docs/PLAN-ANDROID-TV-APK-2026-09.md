@@ -6,7 +6,7 @@
 > Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE**; Phase **4** CI + signing placeholders + mirror-publish path — **DONE** (workflow/scripts/docs ready; real GitHub secrets + first public Release — user action); Phase **5** sideload docs + in-app updater — **DONE** (first public APK + Play/Amazon — residual).  
 > Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
-> **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
+> **Devblog draft:** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced to entries.ts** + `whats-new.ts` (2026-09-27; Android TV MVP + audit waves). **Не удалять** пока residuals / оба плана не закрыты; parent может удалить после ship QA.  
 > **Spike report:** `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
 **Date:** 2026-09-23 (progress updated 2026-09-27)  
@@ -28,7 +28,8 @@
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
 | 5 | Sideload / store + **in-app auto-update** (version check → download → install) | **DONE** MVP (2026-09-27) — README sideload + Releases updater; residual: first public APK, Play/Amazon |
 
-*(Отметки обновлять по мере локальных коммитов / ship.)*
+*(Отметки обновлять по мере локальных коммитов / ship.)*  
+**2026-09-27 — Devblog:** MVP TV + shell bullets **synced** в `entries.ts` / `whats-new.ts` из draft; draft не удалён (residuals + formal plan close).
 
 ---
 
