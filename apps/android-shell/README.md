@@ -4,7 +4,7 @@ Thin **WebView** APK that loads the live site. Stack choice: see `docs/SPIKE-AND
 
 - **Phone / tablet:** launcher icon → `START_URL` (default site home).
 - **Android TV / Google TV / Fire TV:** leanback launcher + banner → `TV_START_URL` (default `/tv`).
-- **Public APK home:** [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) (sideload + future auto-update).
+- **Public APK home:** [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) (sideload + in-app auto-update).
 
 ## Requirements
 
@@ -20,6 +20,8 @@ Thin **WebView** APK that loads the live site. Stack choice: see `docs/SPIKE-AND
 | `TV_START_URL` | `https://chetmedia.com/tv` | TV start URL when leanback / `UI_MODE_TYPE_TELEVISION` |
 | `ANDROID_VERSION_NAME` / `VERSION_NAME` | `0.2.0` | Semver string (`versionName`) |
 | `ANDROID_VERSION_CODE` / `VERSION_CODE` | `2` | Integer for updater / stores |
+| `UPDATE_RELEASES_API` | GitHub `…/chetmedia.com/releases/latest` | Public Releases API URL (empty = disable check) |
+| `ENABLE_SIDELOAD_UPDATER` | `true` | Sideload in-app updater; set `false` for future Play flavor |
 
 UA hint: phone `ChetMediaShell/<versionCode>`; TV `ChetMediaTVShell/<versionCode>`.
 
@@ -100,12 +102,12 @@ Same command for phone and TV once `adb devices` shows the target.
 ### Updates
 
 - **Manual:** download a newer APK from the same Releases page and install over the existing app (same signing key required).
-- **In-app:** shell may prompt when a newer build is available (Phase 5 updater) — you can always update by hand via Releases.
+- **In-app (Phase 5):** on launch the shell checks the public Releases API (no token). If a newer `versionCode` (from release notes line `versionCode: N`) or semver tag is available, it prompts → downloads the `.apk` → opens the system installer (`REQUEST_INSTALL_PACKAGES` / FileProvider). Disable with `-PENABLE_SIDELOAD_UPDATER=false`.
 
 ### Notes
 
-- Sideload is outside Google Play / Amazon; you install and update the APK yourself (or via the in-app prompt when it ships).
-- Until the first signed Release is published, the Releases page may have no APK yet — check again after a tagged release appears.
+- Sideload is outside Google Play / Amazon; you install and update the APK yourself (or via the in-app prompt).
+- Until the first signed Release is published, the Releases page may have no APK yet — the updater stays quiet (HTTP/empty assets).
 
 ## Release signing (local / CI)
 
@@ -187,5 +189,5 @@ Phase **3** ships `/tv` 10-foot UI (catalog → title → episode → dock play/
 
 - Hardware **Back** goes through WebView history, then finishes the Activity.
 - Debug builds use the default Android debug keystore.
-- Phase **5**: sideload docs (this README § Sideload) + in-app version check → download from public Releases → PackageInstaller.
+- Phase **5**: sideload docs (this README § Sideload) + in-app updater (Releases API → prompt → download → install) — DONE; first public APK still needs CI secrets + tag.
 - On-device QA (TV emulator / stick + phone): residual until a device/AVD is available.

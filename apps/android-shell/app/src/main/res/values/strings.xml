@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ChetMedia</string>
+    <string name="update_available_title">Доступно обновление</string>
+    <string name="update_available_message">Версия %1$s → %2$s\n\nСкачать и установить с публичных Releases?</string>
+    <string name="update_later">Позже</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_need_unknown_sources">Разрешите установку из этого источника, затем нажмите «Обновить» снова.</string>
+    <string name="update_download_failed">Не удалось скачать обновление. Попробуйте позже или скачайте APK с Releases вручную.</string>
+    <string name="update_install_failed">Не удалось запустить установку. Скачайте APK с Releases вручную.</string>
 </resources>

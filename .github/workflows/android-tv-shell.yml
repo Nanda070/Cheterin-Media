@@ -235,8 +235,11 @@ jobs:
         run: |
           set -euo pipefail
           NAME="${{ steps.ver.outputs.version_name }}"
+          CODE="${{ steps.ver.outputs.version_code }}"
           [[ -n "$NAME" ]] || NAME="${{ steps.ver.outputs.tag }}"
-          sed "s/{VERSION_NAME}/${NAME}/g" RELEASE-NOTES.template.md > "$RUNNER_TEMP/NOTES.md"
+          [[ -n "$CODE" ]] || CODE="0"
+          sed -e "s/{VERSION_NAME}/${NAME}/g" -e "s/{VERSION_CODE}/${CODE}/g" \
+            RELEASE-NOTES.template.md > "$RUNNER_TEMP/NOTES.md"
 
       - name: Mirror-publish → chetmedia.com Releases
         if: >

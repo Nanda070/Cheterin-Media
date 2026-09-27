@@ -1,6 +1,7 @@
 package com.chetmedia.shell
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -18,6 +19,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
@@ -28,11 +30,13 @@ import androidx.core.view.WindowCompat
  * and a TV UA suffix; otherwise [BuildConfig.START_URL].
  * Back walks WebView history before finishing the activity.
  * Media remote keys are forwarded to the WebView (not swallowed by the Activity).
+ * Sideload builds optionally check public Releases for updates (Phase 5).
  */
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var audioFocusRequest: AudioFocusRequest? = null
     private var isTvDevice: Boolean = false
+    private var updatePromptShown: Boolean = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +111,40 @@ class MainActivity : ComponentActivity() {
         } else {
             webView.loadUrl(startUrl)
         }
+
+        maybeCheckForUpdates()
+    }
+
+    private fun maybeCheckForUpdates() {
+        if (!BuildConfig.ENABLE_SIDELOAD_UPDATER) return
+        if (updatePromptShown) return
+        val localCode = BuildConfig.VERSION_CODE
+        val localName = BuildConfig.VERSION_NAME
+        UpdateChecker.checkAsync(localCode, localName) { info ->
+            if (info == null) return@checkAsync
+            runOnUiThread {
+                if (isFinishing || updatePromptShown) return@runOnUiThread
+                updatePromptShown = true
+                showUpdateDialog(info, localName)
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: UpdateInfo, localName: String) {
+        val message =
+            getString(R.string.update_available_message, localName, info.versionName)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_available_title)
+            .setMessage(message)
+            .setNegativeButton(R.string.update_later, null)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                ApkInstaller.downloadAndInstall(this, info.apkUrl) { err ->
+                    Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                    // Allow retry after enabling unknown sources
+                    updatePromptShown = false
+                }
+            }
+            .show()
     }
 
     /**

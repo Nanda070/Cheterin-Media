@@ -69,6 +69,22 @@ android {
         )
         buildConfigField("String", "UA_SUFFIX", "\"ChetMediaShell/$appVersionCode\"")
         buildConfigField("String", "UA_SUFFIX_TV", "\"ChetMediaTVShell/$appVersionCode\"")
+        // Public Releases API (no token). Empty disables in-app updater (e.g. future Play flavor).
+        val updateApi =
+            propOrEnv(
+                "UPDATE_RELEASES_API",
+                "https://api.github.com/repos/Nanda070/chetmedia.com/releases/latest",
+            )
+        buildConfigField(
+            "String",
+            "UPDATE_RELEASES_API",
+            "\"${escapeBuildConfigString(updateApi)}\"",
+        )
+        buildConfigField(
+            "boolean",
+            "ENABLE_SIDELOAD_UPDATER",
+            propOrEnv("ENABLE_SIDELOAD_UPDATER", "true"),
+        )
     }
 
     buildFeatures {

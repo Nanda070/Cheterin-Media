@@ -1,5 +1,7 @@
 # ChetMedia Android shell {VERSION_NAME}
 
+versionCode: {VERSION_CODE}
+
 - Thin WebView shell for phone / tablet / Android TV (leanback launcher).
 - TV opens https://chetmedia.com/tv (10-foot catalog → watch).
 - Phone opens https://chetmedia.com.
