@@ -44,7 +44,7 @@
 - OTP регистрации: preview не сжигает попытки; лимит отправки по IP/подсети; одинаковый ответ API (нет enumeration).
 - Вход: лимиты по IP/аккаунту + серверный TOTP challenge; **Passkeys** (Face ID / отпечаток) в настройках и на `/login`.
 - Загрузки аватара/баннера/Чредс: проверка magic bytes + перекодирование (EXIF срезается, pixel-bomb отказ).
-- HLS-прокси: жёсткий CDN allowlist, защита от SSRF/private IP / DNS rebinding (resolve once + pin), лимиты тела; плейлисты переписывают все `URI=` через proxy (ключи/карты/медиа не уходят мимо сайта).
+- HLS-прокси: жёсткий CDN allowlist, защита от SSRF/private IP / DNS rebinding — CDN-хост резолвится один раз, соединение к проверенному IP с `Host`/`SNI`, не больше одного allowlisted redirect; лимиты тела; плейлисты переписывают все `URI=` через proxy (ключи/карты/медиа не уходят мимо сайта).
 - Fan API: ключ только в заголовке `X-Api-Key` (не в `?key=` — не светится в логах/Referer).
 - Удаление аккаунта: с диска уходят аватар и баннер; orphan-файлы Чредс чистятся сразу и ночным cron.
 - Maintenance: mutating API режется на сервере, не только splash в UI.
@@ -52,7 +52,7 @@
 
 ### Короткие техзаметки
 
-- A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
+- A1 `requireMutableUser` · A3 login/TOTP · A5/A5b sniff+sharp · A6 HLS policy · B1–B4 OAuth/TG/sessions/OTP · D1 OAuth actor · D2 `proxy.ts` gate · D3 stream restore · D6 OTP IP · D7 media cleanup (`7563cf0`) · D9 DNS TOCTOU pin (`962c6a8`, `check:hls-dns`) · D10 playlist rewriter · D11 fan key (`2c2683e`) · D12 Redis-required RL prod (`d9b685a`).
 
 ---
 
@@ -159,7 +159,7 @@
 ### 2026-09-27 — D8 residual / D9 / D10 / D12 / D13 / D14
 
 - D12: Redis обязателен для rate-limit в production (`d9b685a`); без Redis — fail-closed.
-- D9: HLS DNS TOCTOU — resolve once, connect к pinned IP, redirect re-check (local).
+- D9: HLS DNS TOCTOU — CDN-хост резолвится один раз, connect к verified IP с `Host`/`SNI`, max 1 allowlisted redirect; smoke `check:hls-dns` (`962c6a8`).
 - D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls` (`c419022`).
 - D8 residual: CI `check:invariants` hard-fail для оставшихся `check-*`; e2e без silent green при missing browsers.
 - D13: Discord/TG live probes (`getMe` / REST, timeout+cache) → admin `discordLive`/`telegramLive`; public `/status` без изменений (local).
