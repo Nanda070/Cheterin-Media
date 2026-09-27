@@ -1,10 +1,10 @@
 # ChetMedia audit reality-check + implementation plan
 
-> ## ⏸ Пауза — ждать команды
+> ## Residuals pass — DONE in code (2026-09-27)
 >
-> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D9 DONE**; **D10 DONE**; **D11 DONE**; **D8 + D15 DONE**; **D12 DONE** (Redis-required prod RL); **D13 DONE** (Discord/TG live probes); **D14 DONE** (versioned migrations).  
-> **Остальное Android TV — НЕ стартовать** до явной команды. React Compiler diagnostics ~90 warnings (lint debt; errors still hard-fail CI).
-> Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
+> **Status:** Phase D **D1–D15 DONE**. Residuals wave **landed locally**: CSP Report-Only (nginx), Zod rooms/imports, jobs DLQ (retry/prune), Playwright catalog/title + `/tv` smoke, D14 optional `--down` CLI, reality-matrix sync.  
+> Still open / blocked: enforcing CSP (after report data), remaining Zod routes (admin mega etc.), full Playwright HLS/passkey, error tracking, `CHETMEDIA_AUTO_MIGRATE=0` ops, React Compiler ~90 warnings.  
+> **No push/deploy** from residuals agents — sibling owns ship.
 >
 > **Devblog draft:** `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` — **synced to entries.ts** + `whats-new.ts` (2026-09-27 massive user-facing waves). **Не удалять** пока residuals / оба плана не закрыты формально; parent может удалить после ship QA.
 
@@ -15,6 +15,7 @@
 
 ## Прогресс
 
+- **2026-09-27 — Residuals wave (local, not pushed):** CSP Report-Only in nginx; Zod on rooms + list imports; jobs DLQ (`listFailedJobs` / retry / prune); D14 `db:migrate --down` + check; Playwright `catalog-title` + `/tv` smoke; reality matrix #4–#7/#11/#13 synced. Checks: `check:rooms-imports-zod`, `check:job-dlq`, `check:watch-source-pick`.
 - **2026-09-27 — Devblog massive sync:** user-facing волны из `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` → `entries.ts` + `whats-new.ts` (`2026-09-27-audit-tv-wave`); draft помечен **synced** (не удалён — residuals / formal close). Local commit only.
 - **2026-09-22 — A4 verify (local, not pushed):** Search normalize edge cases — soft RU declension rank, `clampSearchQuery` (120) + history reject over-length, extended `check-search-normalize.ts`. Code in `88c7097` (+ changelog); no push.
 - **2026-09-22 — Phase B1–B4 (local, not pushed):** Discord OAuth CSRF `state`; Telegram webhook fail-closed in production; `destroyAllSessions` on password change/reset (+ admin password patch); OTP preview no longer calls `failAttempt`. Reality matrix #1/#5/#6/#7 → закрыты в коде (статус матрицы обновить после ship).
@@ -100,7 +101,7 @@
 | D14 | Phase D medium (`backend` P1) — versioned migrations | **DONE** (2026-09-27, local) — residual: no down SQL; auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0` |
 | D13 | Phase D medium (`backend` P2) — Discord/TG live probes | **DONE** (2026-09-27, local) |
 | D15 | Phase D medium residual (`frontend`) | **DONE** (2026-09-24) — 0 blocking lint errors |
-| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **PARTIAL** — D8–D15 checks largely done; residual catalog e2e |
+| D-Tests | Phase D test coverage goals (D1–D14 unit/API; D8 gate; D15 lint) | **DONE** + residuals catalog/title + `/tv` e2e; HLS/passkey still manual |
 
 ---
 
@@ -157,7 +158,7 @@ Status legend:
 | 7   | Sessions survive password change/reset           | **Уже есть**                 | **B3 done:** `destroyAllSessions` on password change/reset (+ admin patch). |
 | 8   | Upload trusts MIME                               | **Уже есть**                 | A5 + **A5b**: magic bytes + `sanitize.ts` sharp re-encode (strip EXIF), edge resize, pixel-bomb reject; spoofed MIME → `type_mismatch`. |
 | 9   | Jobs claim race                                  | **Уже есть**                 | A7: atomic `UPDATE … WHERE id=? AND status='pending'`; skip if `changes=0`.                                                                              |
-| 10  | No Zod runtime validation                        | **Частично**                 | **A2 done (local):** `lib/validation/*` + wired progress/comments/lists/ratings. Still `as {…}` on other routes (rooms, imports, …).                      |
+| 10  | No Zod runtime validation                        | **Частично**                 | **A2 + residuals:** progress/comments/lists/ratings + **rooms** + list/ratings **imports**. Admin mega / remaining APIs still backlog. |
 | 11  | Rate limiter in-memory                           | **Уже есть** (D12)           | Redis **required** in production; memory only non-prod; prod missing/down Redis → fail-closed. |
 | 12  | DB restore over HTTP                             | **Уже есть**                 | **C1 done (local):** maintenance required; `PRAGMA integrity_check`; required-table schema probe; staging `.incoming` → rename + bak rollback; HTTP admin path kept; audit after swap. |
 | 13  | Migrations without versions                      | **Уже есть** (D14)           | `schema_migrations` + `001_baseline`; `npm run db:migrate`; residual: optional down SQL / Drizzle Kit rewrite. |
@@ -179,7 +180,7 @@ Status legend:
 | No `robots.ts` / `sitemap.ts`                | **Уже есть** — C2: `app/robots.ts` + chunked `app/sitemap.ts` from catalog snapshot (disallow admin/api/settings) |
 | OG / Twitter / JSON-LD                       | **Уже есть** — C3: root `metadataBase` + OG/Twitter; anime/watch canonical + Twitter; JSON-LD TVSeries / VideoObject |
 | Canonical / slug duplicates                  | **Уже есть** — alias/recover redirects + `alternates.canonical` on anime/watch (C3)                                  |
-| nginx CSP / HSTS / XFO / …                   | **Частично** — B8: XCTO/Referrer/XFO/Permissions-Policy in template; HSTS via CF; CSP deferred (players)         |
+| nginx CSP / HSTS / XFO / …                   | **Частично** — B8 headers + **CSP Report-Only** (players allowlist); HSTS via CF; enforcing CSP deferred         |
 | Quotas / monitoring `/api/proxy/*`           | **Частично** — nginx timeouts; no app quotas / traffic logs                                                      |
 | `client_max_body_size 200m`                  | **Частично** — intentional for restore; tighter restore-only limit = backlog                                     |
 | Health SQLite / SMTP / AniCLI / Discord / TG | **Уже есть** — **B9:** SQLite open+size; Discord/TG `*Configured` booleans (no API spam); SMTP/AniCLI already in admin health + `/status` |
@@ -187,7 +188,7 @@ Status legend:
 | Automated perf budget                        | **Идея / бэклог**                                                                                                |
 | Regular backup restore drill                 | **Идея / бэклог** (UI exists)                                                                                    |
 | Cleanup sessions / OTP / cache               | **Уже есть** — C5: daily `cleanup_expired` + on-read OTP; `.next/cache` in build-web.sh                     |
-| Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke + Playwright smoke scaffold (`e2e/`); full suite / live HTTP still manual (`docs/TEST-PLAN.md`) |
+| Tests SSE / HLS / PWA                        | **Частично** — CI + unit smoke + Playwright catalog/title + `/tv`; HLS play / passkey ceremony still manual |
 | Bridge `allow_origins=["*"]`                 | **Частично** — risky only if `:5055` exposed; nginx does not proxy bridge                                        |
 | Redis / Postgres for scale                   | **Уже есть** (D12 Redis required in prod) / Postgres still SKIP until needed                                      |
 
@@ -203,7 +204,7 @@ Status legend:
 | Impersonation mute mutations         | **Done (local)** — see #2 / TECHNICAL §13 exceptions                                                                             |
 | Zod in `lib/validation`              | **Частично** — A2: helpers + high-traffic schemas; rooms / remaining APIs still backlog                  |
 | Unified error handler + request ID   | **Идея / бэклог**                                                                                        |
-| Jobs atomic claim / DLQ              | **Частично** — atomic claim (#9 / A7) done; DLQ still backlog                                            |
+| Jobs atomic claim / DLQ              | **Уже есть** — claim/leases + **DLQ** on `failed` (list/retry/prune + admin UI) |
 | Admin audit log                      | **Уже есть** — **B6 done (local):** + ban/unban, role, admin password reset, DB restore; also impersonate/mega/tickets/… |
 | Split user vs ops admin API          | **Идея / бэклог**                                                                                        |
 | Restore → CLI / systemd              | **Идея / бэклог** (keep HTTP admin-only + harden first)                                                  |

@@ -23,13 +23,14 @@
 | 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
 | 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; residual: on-device QA |
 | 2 | Android TV leanback shell + launcher | **DONE** каркас (2026-09-27) — LEANBACK_LAUNCHER + banner + `TV_START_URL`; residual: on-device TV QA |
-| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP (2026-09-27) — `/tv` каталог→тайтл→watch + spatial focus; residual: on-device QA, поиск/логин, iframe prefer |
+| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP + residuals (2026-09-27) — search/login IME, HLS-prefer, richer dock; residual: on-device QA, subdomain |
 | 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | **DONE** path (2026-09-27) — workflow + scripts + secrets docs; residual: add GitHub secrets + first tagged Release |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
 | 5 | Sideload / store + **in-app auto-update** (version check → download → install) | **DONE** MVP (2026-09-27) — README sideload + Releases updater; residual: first public APK, Play/Amazon |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*  
-**2026-09-27 — Devblog:** MVP TV + shell bullets **synced** в `entries.ts` / `whats-new.ts` из draft; draft не удалён (residuals + formal plan close).
+**2026-09-27 — Devblog:** MVP TV + shell bullets **synced** в `entries.ts` / `whats-new.ts` из draft; draft не удалён (residuals + formal plan close).  
+**2026-09-27 — Phase 3 residuals (local):** `/tv/search` + `/tv/login` (крупные поля), `preferNativeSources` на TV watch, dock с прогрессом + iframe-подсказкой, smokes (`check:tv-links`, `check:watch-source-pick`, e2e `/tv`, semver CI step). On-device / secrets / first Release — still blocked.
 
 ---
 
@@ -187,7 +188,7 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 - [x] Watch flow: выбор эпизода + плеер без мелких hover-only контролов (dock Play/Pause/±10s).
 - [x] Скрыть/упростить: треды, сложные настройки, hover menus (TV shell без SiteHeader/footer/tabbar).
 - [x] Shell передаёт hint (fixed path `/tv`; `?tv=1` → redirect; UA `ChetMediaTVShell/` детектится) — desktop/mobile без регрессий.
-- [ ] Residual: on-device D-pad smoke; TV search/login IME; prefer/filter HLS vs iframe sources in player; subdomain later.
+- [ ] Residual: on-device D-pad smoke; subdomain later. **Code residuals DONE:** TV search/login IME; prefer HLS vs iframe (`preferNativeSources`); richer dock chrome.
 
 **DoD Phase 3:** с пульта можно: открыть каталог → тайтл → эпизод → play/pause/seek на 10-foot UI; desktop/mobile без регрессий.  
 ✅ MVP **DONE** 2026-09-27 (`/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`, spatial grid, player dock); on-device residual.

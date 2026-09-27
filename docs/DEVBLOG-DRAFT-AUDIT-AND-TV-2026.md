@@ -127,13 +127,9 @@
 - **Автообновление (решение):** основной канал — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com); сайт/CDN — опционально для удобства.
 - **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update, TV/sideload, disclaimers.
 
-**Не сделано (не заявлять в публичном Devblog как shipped):**
-
-- Phase 1 phone/tablet — каркас DONE; residual: проверка на реальном телефоне (логин / каталог / watch).
-- Phase 2 TV leanback — каркас DONE; residual: проверка на TV-эмуляторе / стике (иконка в лаунчере, пульт).
-- Phase 3 TV UI — MVP DONE; residual: on-device D-pad QA, поиск/логин с пульта, предпочтение HLS vs iframe.
-- Phase 4 CI + mirror-publish path — DONE; residual ops: GitHub secrets + первый tagged Release с APK.
-- Phase 5 sideload + in-app updater — DONE; residual: первый APK на Releases (secrets + tag), Play/Amazon later, on-device smoke.
+- **Не сделано (не заявлять в публичном Devblog как shipped на проде без ship):**
+- Phase 1–2/5 — каркасы DONE; residual: on-device QA; secrets + первый APK на Releases; Play/Amazon.
+- Phase 3 — MVP + **code residuals DONE** (поиск/логин, HLS-prefer, dock); residual: on-device D-pad QA, subdomain.
 - On-device residual: HLS play/seek/fullscreen + smoke с пультом + phone QA (нет AVD/устройства на машине сборки).
 - **Release APK ещё не в Releases** — пайплайн готов; нужен первый tagged signed build.
 
@@ -234,14 +230,22 @@
 | Область | Статус |
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
-| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 residual: down-SQL / Drizzle Kit later; prod `CHETMEDIA_AUTO_MIGRATE=0` когда ops готов |
-| Android TV Phase 0 | **DONE** (spike report); residual on-device verify |
-| Android TV Phase 1 | **DONE** каркас (`apps/android-shell`); residual on-device QA |
-| Android TV Phase 2 | **DONE** каркас (leanback launcher + TV URL); residual on-device TV QA |
-| Android TV Phase 3 | **DONE** MVP (`/tv` catalog→watch + focus dock); residual on-device / search / iframe |
-| Android TV Phase 4 | **DONE** path (CI debug artifact + release/mirror scripts); residual: secrets + first public APK |
-| Android TV Phase 5 | **DONE** MVP — sideload docs + in-app Releases updater; residual: first public APK, stores |
-| Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
+| AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports; DLQ; catalog/title + `/tv` Playwright; D14 `--down` CLI |
+| AUDIT residual **blocked / later** | Enforcing CSP; полный Zod (admin mega…); HLS/passkey e2e; error tracking; Postgres; prod `CHETMEDIA_AUTO_MIGRATE=0` |
+| Android TV Phase 0–5 MVP | DONE каркасы; Devblog synced |
+| Android TV Phase 3 residuals **DONE code** | Поиск/логин на `/tv`, предпочтение HLS, богаче dock, smokes |
+| Android TV **blocked** | On-device QA; GitHub secrets + первый APK на Releases; Play/Amazon; subdomain |
+| Push/deploy | Sibling owns ship; residuals local only |
+
+---
+
+### 2026-09-27 — Residuals (добавить в Devblog при ship)
+
+- На телевизоре: поиск и вход с крупными полями под пульт.
+- На ТВ плеер предпочитает прямой поток (HLS), а не встроенное окно; если открыт только embed — понятная подсказка.
+- Управление просмотром на ТВ: видно Play/Паузу, время и прогресс серии.
+- Сайт аккуратнее принимает данные комнат и импортов списков (меньше «битых» запросов).
+- Сбойные фоновые задачи можно перезапустить; старые подчищаются сами.
 
 ---
 
@@ -283,8 +287,11 @@
 - Health: SQLite open + disk size; Discord/TG token-present **and** live probes (`getMe` / Discord REST, timeout+cache) admin-only; public `/status` unchanged/no secrets.
 - CI Ubuntu: lint errors / tsc / build / smoke + `check:invariants` hard-fail; Playwright e2e soft (`continue-on-error`), no silent skip without browsers.
 - Prod rate-limit via Redis (`REDIS_URL`); without Redis in prod — fail-closed.
-- DB: versioned `schema_migrations` + `npm run db:migrate`; pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; residual — no down-SQL (restore `.bak`); auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0`.
-- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP deferred — players).
+- DB: versioned `schema_migrations` + `npm run db:migrate` (+ optional `--down`); pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; baseline has no down (restore `.bak`); auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0`.
+- nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy + **CSP Report-Only** (players allowlist); enforcing CSP deferred.
+- Jobs DLQ: `listFailedJobs` / `retryFailedJob` / `pruneFinishedJobs` (14d) + admin UI; checks `check:job-dlq`.
+- Zod rooms/imports + `check:rooms-imports-zod`; D14 `db:migrate --down` / restore `.bak` when no down.
+- TV: `pick-source` preferNative; `/tv/search` `/tv/login`; dock chrome; `check:watch-source-pick`.
 
 ### Хроно ↔ тикеты (быстрый указатель)
 
@@ -301,8 +308,9 @@
 - Phase 3: routes `/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`; `HideWhenTv` chrome; spatial `TvFocusGrid`; `TvPlayerDock`; `WatchPlayer` `pathPrefix="/tv"`; proxy `?tv=1` → `mapPathToTv`; `npm run check:tv-links`; shared `loadAnimeTitle`.
 - Phase 4: `.github/workflows/android-tv-shell.yml`; `ANDROID_VERSION_*` + release signing env; `decode-keystore.sh`; `publish-mirror-release.mjs` → `Nanda070/chetmedia.com`; `RELEASE-NOTES.template.md`; secrets names in README / TECHNICAL.
 - Phase 5: README § Sideload; `UpdateChecker` + `ApkInstaller` + FileProvider; `REQUEST_INSTALL_PACKAGES`; `UPDATE_RELEASES_API` / `ENABLE_SIDELOAD_UPDATER`; release notes `versionCode: N`; `check-update-semver.mjs`.
-- Residual: on-device D-pad/HLS smoke; TV search/login IME; HLS-prefer / iframe filter; first live signed Release (secrets + tag); Play/Amazon later.
+- Residual: on-device D-pad/HLS smoke; first live signed Release (secrets + tag); Play/Amazon later.
+- Phase 3 residuals **DONE code (2026-09-27):** `/tv/search`, `/tv/login`, `preferNativeSources`, dock progress/iframe note, `check:tv-links` / `check:watch-source-pick`, e2e `/tv`.
 
 ---
 
-*Последнее обновление черновика: 2026-09-27 — **synced to entries.ts** / `whats-new.ts` (massive user-facing waves); Phase 5 sideload + updater в черновике сохранены.*
+*Последнее обновление черновика: 2026-09-27 — residuals wave landed locally; **synced to entries.ts** / `whats-new.ts` earlier; draft kept for formal plan close.*
