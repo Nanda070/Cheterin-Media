@@ -20,6 +20,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: process.env.CI ? "list" : "list",
+  // Absolute local QA matrix is manual (`npx playwright test e2e/local-qa.spec.ts`).
+  // Soft CI smoke stays on home/status/catalog/tv/HLS/passkey-options.
+  testIgnore: ["**/local-qa.spec.ts"],
   use: {
     baseURL,
     trace: "on-first-retry",

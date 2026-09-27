@@ -53,12 +53,13 @@ One-time: `npx playwright install chromium` (from `apps/web`).
 ## Coverage blind spots (residual)
 
 - No Jest/Vitest harness yet — prefer targeted `tsx` scripts over a heavy framework until needed.
-- Playwright: smoke only (home + status). Catalog / title / auth / HLS paths not automated.
+- Playwright soft CI: home + public status + `/tv` + catalog/title + catalog→watch HLS (soft-skip without bridge/CDN) + passkey **options** API (no WebAuthn ceremony). `local-qa.spec.ts` is manual-only (`testIgnore`).
+- Full Passkey register/login ceremony (virtual authenticator / resident key) still not automated.
 - Live HTTP smoke (`scripts/smoke.py`) is **manual / post-deploy**, not CI (needs bridge + catalog + secrets).
-- Auth / OAuth / upload / search / HLS deep paths — covered by code review + live QA checklist, not automated e2e.
+- Auth / OAuth / upload / search deep paths — covered by code review + live QA checklist, not automated e2e.
 
 ## Suggested expansion order (when capacity)
 
 1. More `tsx` unit smokes for pure helpers (validation bounds, sniff, hls-policy parse).
-2. Broader Playwright catalog/title coverage when CI time allows.
+2. Virtual-authenticator Passkey ceremony e2e when CI Chromium CDP setup is stable.
 3. Clear React Compiler lint-debt warnings file-by-file (D15 residual).

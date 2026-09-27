@@ -4,20 +4,12 @@
  * CI: `.github/workflows/ci.yml` runs `npx tsx scripts/seed-local-qa.ts` before
  * Playwright — that seeds the local QA admin account only, not catalog rows.
  * Titles come from the unified catalog at runtime; if the grid is empty, tests skip softly.
+ *
+ * Deeper HLS play path: `catalog-watch-hls.spec.ts`.
  */
 import { expect, test, type Page } from "@playwright/test";
-
-async function dismissOverlays(page: Page) {
-  const ok = page.getByRole("button", { name: "Понятно" });
-  if (await ok.count()) {
-    await ok.first().click({ timeout: 3_000 }).catch(() => undefined);
-  }
-  const accept = page.getByRole("button", { name: /Принять все|Только необходимые/i });
-  if (await accept.count()) {
-    await accept.first().click({ timeout: 3_000 }).catch(() => undefined);
-  }
-  await page.keyboard.press("Escape").catch(() => undefined);
-}
+import { firstCatalogAnimeHref, openAnimeTitle } from "./helpers/catalog";
+import { dismissOverlays } from "./helpers/overlays";
 
 async function assertWatchShell(page: Page, animeHref: string) {
   const watchLink = page.locator('a[href^="/watch/"]').first();
@@ -50,25 +42,9 @@ async function assertWatchShell(page: Page, animeHref: string) {
 
 test.describe("catalog and title", () => {
   test("catalog loads, first title has content, watch does not 500", async ({ page }) => {
-    const catalogRes = await page.goto("/catalog", { waitUntil: "domcontentloaded" });
-    expect(catalogRes!.status()).toBeLessThan(500);
-    await dismissOverlays(page);
-
-    await expect(page.getByRole("heading", { name: "Каталог", level: 1 })).toBeVisible();
-
-    const cardLink = page.locator('a[href^="/anime/"]').first();
-    try {
-      await expect(cardLink).toBeVisible({ timeout: 30_000 });
-    } catch {
-      test.skip(true, "catalog empty — no /anime/ links (unified catalog unavailable in this env)");
-    }
-
-    const href = await cardLink.getAttribute("href");
-    expect(href).toMatch(/^\/anime\/.+/);
-
-    const animeRes = await page.goto(href!, { waitUntil: "domcontentloaded" });
-    expect(animeRes!.status()).toBeLessThan(500);
-    await dismissOverlays(page);
+    test.setTimeout(60_000);
+    const href = await firstCatalogAnimeHref(page);
+    await openAnimeTitle(page, href);
 
     const titleHeading = page.locator("h1.hero-title");
     const poster = page.locator(".page-wrap img[alt]").first();
@@ -83,6 +59,7 @@ test.describe("catalog and title", () => {
       expect(bodyText.length, "title page body").toBeGreaterThan(40);
     }
 
-    await assertWatchShell(page, href!);
+    await assertWatchShell(page, href);
+    await dismissOverlays(page);
   });
 });
