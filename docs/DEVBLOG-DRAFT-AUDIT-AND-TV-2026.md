@@ -32,7 +32,7 @@
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0+1+2+3 MVP DONE (`/tv` 10-foot UI); Phase 4 CI + mirror-publish path — DONE (первый публичный Release — после secrets); Phase 5 — next.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0+1+2+3 MVP DONE (`/tv` 10-foot UI); Phase 4 CI + mirror-publish path — DONE (первый публичный Release — после secrets); Phase 5 — sideload-инструкция в README DONE; in-app updater — next.
 
 ---
 
@@ -116,6 +116,7 @@
 - **Phase 2 каркас DONE (2026-09-27):** приложение видно в ряду приложений на Android TV; на телевизоре открывается страница под ТВ (`/tv`); пульт play/pause не «съедается» оболочкой.
 - **Phase 3 MVP DONE (2026-09-27):** на `/tv` — крупный каталог с навигацией пультом, карточка тайтла с кнопкой «Смотреть», выбор серии и просмотр с крупными кнопками Play/Pause и перемотки. Обычный сайт на телефоне и компьютере без изменений.
 - **Phase 4 path DONE (2026-09-27):** сборка APK в CI и путь публикации в публичные Releases; первый скачиваемый Release появится после настройки ключей/секретов и тега.
+- **Phase 5 sideload docs DONE (2026-09-27):** понятная инструкция — скачать APK с Releases, разрешить установку из источника, поставить на телефон или Android TV (ADB по желанию). In-app updater — ещё в работе.
 - Просмотр через сайт (hls.js + proxy): в современном System WebView — условный GO; встроенные iframe-провайдеры на TV — известный пробел.
 - Пульт (D-pad): на `/tv` — spatial focus по сетке; soft-launch ближе (остаётся проверка на реальном ТВ).
 - Телевизор стартует на `https://chetmedia.com/tv`; телефон — на главную.
@@ -129,7 +130,7 @@
 - Phase 2 TV leanback — каркас DONE; residual: проверка на TV-эмуляторе / стике (иконка в лаунчере, пульт).
 - Phase 3 TV UI — MVP DONE; residual: on-device D-pad QA, поиск/логин с пульта, предпочтение HLS vs iframe.
 - Phase 4 CI + mirror-publish path — DONE; residual ops: GitHub secrets + первый tagged Release с APK.
-- Phase 5 sideload/store + in-app updater ← **next**.
+- Phase 5 sideload-инструкция — DONE (README); in-app updater + store listings ← **next** / residual.
 - On-device residual: HLS play/seek/fullscreen + smoke с пультом + phone QA (нет AVD/устройства на машине сборки).
 - **Release APK ещё не в Releases** — пайплайн готов; нужен первый tagged signed build.
 
@@ -185,6 +186,7 @@
 - **Phase 2:** приложение можно поставить на Android TV — оно появляется в списке приложений на ТВ; на телевизоре сразу открывается режим под большой экран (страница `/tv`); кнопки пульта play/pause доходят до плеера.
 - **Phase 3:** на телевизоре удобный режим: крупный каталог, выбор серии и просмотр с большими кнопками управления с пульта; обычный сайт на телефоне и ПК не менялся.
 - **Phase 4:** готовим публичные сборки приложения — скачивать APK для телефона и Android TV можно будет с Releases (пока пайплайн готов, первый файл появится после публикации).
+- **Phase 5:** есть понятная инструкция sideload — скачать с Releases, разрешить установку из источника, поставить на телефон или ТВ; автообновление в приложении ещё впереди.
 
 ### 2026-09-27 — Android TV Phase 0 + Phase 1 каркас
 
@@ -209,6 +211,12 @@
 - Готовим публичные сборки приложения для телефона и Android TV — скачивать можно будет с Releases на GitHub.
 - Пока первый APK ещё не выложен: после настройки публикации появится понятная ссылка «скачать Latest».
 
+### 2026-09-27 — Android TV Phase 5 sideload path
+
+- APK для телефона и Android TV скачивается с публичных Releases (одна ссылка на Latest).
+- Установка вручную: разрешить «установку из этого источника» / unknown apps, открыть файл и подтвердить — на телефоне и на ТВ одинаково.
+- По желанию можно поставить через ADB; обновления — скачать новую версию с той же страницы Releases (позже приложение сможет предложить обновление само).
+
 ---
 
 ## 8. Ещё в работе
@@ -224,7 +232,7 @@
 | Android TV Phase 2 | **DONE** каркас (leanback launcher + TV URL); residual on-device TV QA |
 | Android TV Phase 3 | **DONE** MVP (`/tv` catalog→watch + focus dock); residual on-device / search / iframe |
 | Android TV Phase 4 | **DONE** path (CI debug artifact + release/mirror scripts); residual: secrets + first public APK |
-| Android TV Phase 5 | ☐ next — sideload docs + in-app updater |
+| Android TV Phase 5 | **partial** — sideload docs DONE; in-app updater ☐ |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
 ---
@@ -284,8 +292,9 @@
 - Phase 2: `LEANBACK_LAUNCHER` + `android:banner` (`tv_banner`); `TV_START_URL` default `/tv`; UA `ChetMediaTVShell/<versionCode>`; audio focus + media transport → WebView; version `0.2.0` / code `2`.
 - Phase 3: routes `/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`; `HideWhenTv` chrome; spatial `TvFocusGrid`; `TvPlayerDock`; `WatchPlayer` `pathPrefix="/tv"`; proxy `?tv=1` → `mapPathToTv`; `npm run check:tv-links`; shared `loadAnimeTitle`.
 - Phase 4: `.github/workflows/android-tv-shell.yml`; `ANDROID_VERSION_*` + release signing env; `decode-keystore.sh`; `publish-mirror-release.mjs` → `Nanda070/chetmedia.com`; `RELEASE-NOTES.template.md`; secrets names in README / TECHNICAL.
-- Residual: on-device D-pad/HLS smoke; TV search/login IME; HLS-prefer / iframe filter; Phase 5 updater; first live signed Release (secrets + tag).
+- Phase 5 docs: `apps/android-shell/README.md` § Sideload — Releases URL, unknown sources / «установка из этого источника», ADB optional, phone + TV; plan checkboxes + Devblog draft bullets.
+- Residual: on-device D-pad/HLS smoke; TV search/login IME; HLS-prefer / iframe filter; Phase 5 in-app updater; first live signed Release (secrets + tag).
 
 ---
 
-*Последнее обновление черновика: 2026-09-27 (Phase 4 CI + mirror-publish path).*
+*Последнее обновление черновика: 2026-09-27 (Phase 5 sideload instruction docs).*

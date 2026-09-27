@@ -53,7 +53,7 @@ npm run tv:install            # adb installDebug
 npm run tv:publish-mirror     # APK → chetmedia.com Releases (needs PAT + gh)
 ```
 
-## Install
+## Install (developer / local APK)
 
 ```powershell
 # Phone / emulator
@@ -62,6 +62,50 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 # Android TV emulator / device (same APK)
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+## Sideload (end users)
+
+One APK for **phone** and **Android TV / Google TV / Fire TV**. Public downloads live on GitHub Releases — no login required:
+
+**https://github.com/Nanda070/chetmedia.com/releases**
+
+1. Open **Latest** (or the version you want) and download the `.apk` asset.
+2. Copy the file to the device (download on the device, USB, shared folder, or ADB — see below).
+3. Allow install from that source, then open the APK and confirm.
+
+### Phone / tablet
+
+1. Download the APK from Releases (browser on the phone, or transfer from a PC).
+2. When Android asks, allow **Install unknown apps** / **установка из этого источника** for the app you used (Files, Chrome, Telegram, etc.).
+3. Open the APK → **Install**. After that you can turn the permission off again if you prefer.
+4. Launch **ChetMedia** from the app drawer.
+
+### Android TV / Google TV / Fire TV
+
+1. Download the same APK (on a phone/PC, then copy to the TV, or open the Releases URL in the TV browser if available).
+2. On the TV, allow installs from unknown sources / **установка из этого источника** for the file manager or browser that opens the APK (wording varies by OEM / Fire OS).
+3. Open the APK → install → find **ChetMedia** in the TV apps row (leanback launcher).
+4. First launch opens the TV-friendly site (`/tv`). Use the remote (D-pad) to browse and play.
+
+### Optional: ADB install
+
+If you have USB debugging / network ADB enabled (devs and power users):
+
+```powershell
+adb install -r path\to\chetmedia-shell.apk
+```
+
+Same command for phone and TV once `adb devices` shows the target.
+
+### Updates
+
+- **Manual:** download a newer APK from the same Releases page and install over the existing app (same signing key required).
+- **In-app:** shell may prompt when a newer build is available (Phase 5 updater) — you can always update by hand via Releases.
+
+### Notes
+
+- Sideload is outside Google Play / Amazon; you install and update the APK yourself (or via the in-app prompt when it ships).
+- Until the first signed Release is published, the Releases page may have no APK yet — check again after a tagged release appears.
 
 ## Release signing (local / CI)
 
@@ -143,5 +187,5 @@ Phase **3** ships `/tv` 10-foot UI (catalog → title → episode → dock play/
 
 - Hardware **Back** goes through WebView history, then finishes the Activity.
 - Debug builds use the default Android debug keystore.
-- Phase **5**: sideload docs + in-app version check → download from public Releases → PackageInstaller.
+- Phase **5**: sideload docs (this README § Sideload) + in-app version check → download from public Releases → PackageInstaller.
 - On-device QA (TV emulator / stick + phone): residual until a device/AVD is available.

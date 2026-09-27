@@ -3,7 +3,7 @@
 > ## Status
 >
 > **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
-> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE**; Phase **4** CI + signing placeholders + mirror-publish path — **DONE** (workflow/scripts/docs ready; real GitHub secrets + first public Release — user action); Phase **5** — next.  
+> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE**; Phase **4** CI + signing placeholders + mirror-publish path — **DONE** (workflow/scripts/docs ready; real GitHub secrets + first public Release — user action); Phase **5** sideload docs — **partial DONE** (README instructions); in-app updater — next (sibling).  
 > Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
 > **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
@@ -26,7 +26,7 @@
 | 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP (2026-09-27) — `/tv` каталог→тайтл→watch + spatial focus; residual: on-device QA, поиск/логин, iframe prefer |
 | 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | **DONE** path (2026-09-27) — workflow + scripts + secrets docs; residual: add GitHub secrets + first tagged Release |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
-| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ next |
+| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | **partial** — sideload instruction docs DONE; in-app updater ← sibling |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*
 
@@ -255,8 +255,8 @@ APK и release notes публикуются в **`Nanda070/chetmedia.com` Releas
 
 **Effort:** M–L (+ календарь store review) · **Depends on:** Phase 2–3 usable; Phase 4 signing + mirror-publish path.
 
-- [ ] Sideload: подписанный release APK + короткая инструкция (скачать → установить unknown sources / ADB).
-- [ ] **Канал раздачи для end users (first-class):** публичные GitHub Releases `Nanda070/chetmedia.com` (`releases/download` без auth). Опционально: сайт CDN / `chetmedia.com/downloads` и/или update-manifest на сайте — nicer UX, branding, меньше зависимость от GitHub CDN.
+- [x] Sideload: короткая инструкция (скачать → установить unknown sources / ADB) — **DONE** 2026-09-27 в `apps/android-shell/README.md` (раздел **Sideload**); подписанный release APK на Releases — residual ops (secrets + tag, Phase 4).
+- [x] **Канал раздачи для end users (first-class):** публичные GitHub Releases `Nanda070/chetmedia.com` (`releases/download` без auth) — задокументирован как primary download URL; опц. сайт CDN / `chetmedia.com/downloads` — later. Первый файл на Releases — residual ops.
 - [ ] **In-app / shell updater** (один из вариантов §5a):
   - [ ] Version check: сравнить локальный `versionCode` / semver с latest из API/manifest / GitHub Releases API (public).
   - [ ] Prompt: «Доступно обновление X → Y» + краткие notes.
@@ -374,7 +374,7 @@ User confirms system install dialog → new version
 - [x] README зеркала актуален (Phase **4c**): продукт, сайт, Releases, auto-update, TV/sideload, disclaimers — без private-source wording. *(2026-09-23)*
 - [ ] Update source (`versionCode` / semver / `apkUrl` / notes) — Releases API и/или site manifest.
 - [ ] Shell: check → prompt → download → PackageInstaller.
-- [ ] Документация sideload + TV «unknown sources»; Play flavor без GitHub updater.
+- [x] Документация sideload + TV «unknown sources» / «установка из этого источника» — **DONE** 2026-09-27 (`apps/android-shell/README.md` § Sideload); Play flavor без GitHub updater — later with updater.
 
 ---
 
@@ -441,8 +441,8 @@ User confirms system install dialog → new version
 - [x] **P4** CI: `tv:build` / release, versioning, artifact upload, signing placeholders — **DONE** 2026-09-27
 - [x] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (script + workflow; опц. site `/downloads` later)
 - [x] **P4c** Refresh & improve README on public `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers — no private-source wording) — **DONE** 2026-09-23
-- [ ] **P5** Sideload distribution (+ опционально Play / Amazon) ← **next**
-- [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller
+- [x] **P5** Sideload instruction docs (download from `chetmedia.com` Releases, unknown sources, ADB optional, phone + TV) — **DONE** 2026-09-27; first public APK asset + Play/Amazon — residual / later
+- [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller ← **next** (sibling)
 
 ### Зависимости (граф)
 
