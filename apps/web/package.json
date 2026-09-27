@@ -21,7 +21,11 @@
     "check:schema": "tsx scripts/check-schema.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:migrate:status": "tsx scripts/db-migrate.ts --status",
-    "check:migrations": "tsx scripts/check-migrations.ts"
+    "check:migrations": "tsx scripts/check-migrations.ts",
+    "check:health-probes": "tsx scripts/check-health-probes.ts",
+    "check:invariants": "tsx scripts/check-schema.ts && tsx scripts/check-job-lease.ts && tsx scripts/check-cron-dedupe.ts && tsx scripts/check-oauth-state.ts && tsx scripts/check-search-normalize.ts && tsx scripts/check-maintenance-gate.ts && tsx scripts/check-db-restore.ts && tsx scripts/check-episode-ceiling.ts && tsx scripts/check-franchise-cour.ts && tsx scripts/check-new-episode-detect.ts && tsx scripts/check-health-probes.ts",
+    "check:hls-dns": "tsx scripts/check-hls-dns-toctou.ts",
+    "check:hls-playlist": "tsx scripts/check-hls-playlist-rewrite.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

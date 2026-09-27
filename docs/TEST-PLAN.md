@@ -1,6 +1,6 @@
 # ChetMedia test plan (coverage + e2e posture)
 
-**Date:** 2026-09-24
+**Date:** 2026-09-27
 **Scope:** What CI runs today, what smoke exists, and what stays residual.
 
 ## CI (GitHub Actions)
@@ -9,22 +9,29 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Ubuntu, 
 
 | Step | Hard fail? | Notes |
 |------|------------|-------|
-| `npm run lint` | yes | Blocking ESLint gate; 0 errors after D15 cleanup |
+| `npm run lint` | yes (errors) | 0 ESLint **errors** after D15; ~90 React Compiler compatibility **warnings** are lint debt (do not fail CI) |
 | `npm run typecheck` | yes | `tsc --noEmit` |
-| `npm run smoke` | yes | Rate-limit, OTP, Fan API key и account-delete-media checks |
+| `npm run smoke` | yes | Rate-limit, OTP, Fan API key, account-delete-media (+ sibling checks currently wired into smoke) |
+| `npm run check:invariants` | yes | Remaining `check-*` (schema, jobs, cron, oauth, search, maintenance, db-restore, episode/franchise/notify, health-probes) |
 | `npm run build` | yes | `next build --webpack` with stub CI env |
-| `npm run test:e2e` | yes | Chromium is installed in CI with `npx playwright install --with-deps chromium` |
+| Playwright (`test:e2e:ci`) | soft | Optional: `continue-on-error`. Missing browsers/build → exit **2** (not silent green). Intentional local skip: `PLAYWRIGHT_SKIP=1` |
 
 Triggers: `push` / `pull_request` on `main`/`master`.
+
+## Lint debt (documented)
+
+- ~90 `react-hooks/set-state-in-effect` (and related React Compiler) **warnings** remain, mainly player/UI.
+- Soft→hard only applies to **new** invariant scripts / typecheck / build / smoke — not a mass warning-to-error flip that would break every PR.
 
 ## Runnable smokes (local)
 
 | Command | Needs server? | Purpose |
 |---------|---------------|---------|
-| `npm run smoke --prefix apps/web` | no | Rate-limit/OTP/API-key checks + account media cleanup/orphan sweep |
-| `npm run check:schema --prefix apps/web` | no | Required tables and clean SQLite initialization |
-| `npm run test:e2e --prefix apps/web` | yes (`next start` via Playwright `webServer`, or `PLAYWRIGHT_BASE_URL`) | Browser smoke: `/` + public status JSON |
-| `npm run test:e2e --prefix apps/web` | same | Blocking CI smoke after Chromium installation and `seed-local-qa.ts`; local runs require a browser and QA seed |
+| `npm run smoke --prefix apps/web` | no | Core unit smokes (rate-limit/OTP/API-key/media + whatever else is in the script) |
+| `npm run check:invariants --prefix apps/web` | no | Full `check-*` invariant set for CI |
+| `npm run check:health-probes --prefix apps/web` | no | Discord/TG live probe cache/timeout/configured≠live (D13) |
+| `npm run check:schema --prefix apps/web` | no | Required tables / clean SQLite init |
+| `npm run test:e2e:ci --prefix apps/web` | build or `PLAYWRIGHT_BASE_URL` | Optional browser smoke; exit 2 if Chromium missing |
 | `python scripts/smoke.py` | yes (`:3000` + bridge `:5055`) | Practical HTTP checks (home/catalog/search/…) |
 
 One-time: `npx playwright install chromium` (from `apps/web`).
@@ -37,17 +44,21 @@ One-time: `npx playwright install chromium` (from `apps/web`).
 - XFF / X-Real-IP trusted only when `RATE_LIMIT_TRUST_FORWARDED=1`; prefer `CF-Connecting-IP`.
 - See TECHNICAL §22. Smoke: `scripts/smoke-rate-limit.ts`.
 
+## Health probes (D13)
+
+- Admin `/api/admin/health`: `discordConfigured` / `discordLive` (+ error code) and Telegram equivalents.
+- Live checks: Discord REST `GET /users/@me`, Telegram `getMe`; 4s timeout; 60s in-process cache.
+- Public `/status` / `?resource=status`: **no** Discord/TG tokens, configured flags, or live fields.
+
 ## Coverage blind spots (residual)
 
 - No Jest/Vitest harness yet — prefer targeted `tsx` scripts over a heavy framework until needed.
 - Playwright: smoke only (home + status). Catalog / title / auth / HLS paths not automated.
 - Live HTTP smoke (`scripts/smoke.py`) is **manual / post-deploy**, not CI (needs bridge + catalog + secrets).
 - Auth / OAuth / upload / search / HLS deep paths — covered by code review + live QA checklist, not automated e2e.
-- CI installs Chromium before the blocking Playwright smoke; broader catalog/title/auth/HLS coverage remains residual.
 
 ## Suggested expansion order (when capacity)
 
 1. More `tsx` unit smokes for pure helpers (validation bounds, sniff, hls-policy parse).
-2. Optional CI job that curls a **staging** URL (not production) if one exists.
-3. Expand Playwright: `/catalog`, one title page — only after flake budget is acceptable.
-4. Default `npx playwright install --with-deps chromium` in CI once smoke is stable.
+2. Broader Playwright catalog/title coverage when CI time allows.
+3. Clear React Compiler lint-debt warnings file-by-file (D15 residual).

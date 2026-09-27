@@ -39,8 +39,22 @@ export type AdminHealth = {
   sqliteSizeMb: number | null;
   /** `DISCORD_BOT_TOKEN` set — never the token itself. */
   discordConfigured: boolean;
+  /**
+   * Live Discord REST probe (`/users/@me`). `null` when not configured.
+   * Never secrets / bot username / raw API body.
+   */
+  discordLive: boolean | null;
+  /** Short safe Discord probe error (`timeout`, `http_401`, …) or null. */
+  discordLiveError: string | null;
   /** Telegram bot token + username set — never secrets. */
   telegramConfigured: boolean;
+  /**
+   * Live Telegram `getMe` probe. `null` when not configured.
+   * Never secrets / bot username / raw API body.
+   */
+  telegramLive: boolean | null;
+  /** Short safe Telegram probe error (`timeout`, `http_401`, …) or null. */
+  telegramLiveError: string | null;
   /**
    * Rate-limit store in use: `redis` | `memory` | `unavailable`
    * (prod requires Redis; unavailable = fail-closed). Never secrets.

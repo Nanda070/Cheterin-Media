@@ -1,6 +1,13 @@
 /**
  * Optional Playwright smoke runner for CI / local.
- * Exits 0 (skip) when browsers are missing or PLAYWRIGHT_SKIP=1.
+ *
+ * Exit codes:
+ *   0 — tests ran and passed
+ *   1 — tests ran and failed (or spawn error)
+ *   2 — skipped because browsers/build missing (NOT a silent success)
+ *
+ * Intentional skip: set PLAYWRIGHT_SKIP=1 → exit 0 with a loud warning
+ * (local/dev only; do not set in CI).
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -13,13 +20,18 @@ const appRoot = path.dirname(fileURLToPath(import.meta.url));
 // scripts/ → apps/web
 const webRoot = path.dirname(appRoot);
 
-function skip(msg) {
-  console.log(`playwright smoke: skip — ${msg}`);
-  process.exit(0);
+/** Exit 2 = skipped without running — CI must not treat as green success. */
+function skipMissing(msg) {
+  console.error(`playwright smoke: SKIP (non-success) — ${msg}`);
+  console.error(
+    "Install Chromium (`npx playwright install chromium`) or set PLAYWRIGHT_SKIP=1 for an intentional local skip.",
+  );
+  process.exit(2);
 }
 
 if (process.env.PLAYWRIGHT_SKIP === "1" || process.env.PLAYWRIGHT_SKIP === "true") {
-  skip("PLAYWRIGHT_SKIP set");
+  console.warn("playwright smoke: intentional skip (PLAYWRIGHT_SKIP set)");
+  process.exit(0);
 }
 
 let executablePath;
@@ -28,11 +40,11 @@ try {
   const { chromium } = require("playwright-core");
   executablePath = chromium.executablePath();
 } catch (err) {
-  skip(`playwright-core unavailable (${err instanceof Error ? err.message : err})`);
+  skipMissing(`playwright-core unavailable (${err instanceof Error ? err.message : err})`);
 }
 
 if (!executablePath || !fs.existsSync(executablePath)) {
-  skip(
+  skipMissing(
     `chromium not installed${executablePath ? ` at ${executablePath}` : ""} (run: npx playwright install chromium)`,
   );
 }
@@ -41,7 +53,7 @@ if (
   !process.env.PLAYWRIGHT_BASE_URL &&
   !fs.existsSync(path.join(webRoot, ".next"))
 ) {
-  skip("no .next build (run npm run build first, or set PLAYWRIGHT_BASE_URL)");
+  skipMissing("no .next build (run npm run build first, or set PLAYWRIGHT_BASE_URL)");
 }
 
 const result = spawnSync(

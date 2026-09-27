@@ -125,13 +125,45 @@ export function AdminHealthPanel() {
         />
         <Status
           label="Discord bot"
-          value={health.discordConfigured ? "токен задан" : "не задан"}
-          ok={health.discordConfigured}
+          value={
+            !health.discordConfigured
+              ? "не задан"
+              : health.discordLive === true
+                ? "live"
+                : health.discordLive === false
+                  ? health.discordLiveError
+                    ? `down · ${health.discordLiveError}`
+                    : "down"
+                  : "токен задан"
+          }
+          ok={
+            !health.discordConfigured
+              ? false
+              : health.discordLive == null
+                ? true
+                : health.discordLive
+          }
         />
         <Status
           label="Telegram bot"
-          value={health.telegramConfigured ? "токен задан" : "не задан"}
-          ok={health.telegramConfigured}
+          value={
+            !health.telegramConfigured
+              ? "не задан"
+              : health.telegramLive === true
+                ? "live"
+                : health.telegramLive === false
+                  ? health.telegramLiveError
+                    ? `down · ${health.telegramLiveError}`
+                    : "down"
+                  : "токен задан"
+          }
+          ok={
+            !health.telegramConfigured
+              ? false
+              : health.telegramLive == null
+                ? true
+                : health.telegramLive
+          }
         />
         <Status
           label="Rate-limit store"
