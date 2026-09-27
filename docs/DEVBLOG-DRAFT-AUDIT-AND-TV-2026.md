@@ -91,17 +91,17 @@
 
 ### Product-facing / ops-visible
 
-- Health: SQLite open + размер на диске; Discord/TG «токен задан» **и** live-пробы (`getMe` / Discord REST) в админке — configured ≠ live; публичный `/status` без секретов.
+- Health: SQLite open + размер на диске; Discord/TG «токен задан» **и** live-пробы (`getMe` / Discord REST, timeout+cache) только в админке — configured ≠ live; публичный `/status` без изменений/секретов.
 - Фоновые jobs не зависают после падения воркера (lease) и не плодятся дублями от cron.
 - Nightly cleanup: просроченные sessions/OTP + orphan media.
-- CI на Ubuntu: lint/tsc/build/smoke + `check:invariants` — **blocking** gate; Playwright e2e в CI (без silent green при отсутствии браузеров).
+- CI на Ubuntu: lint errors / tsc / build / smoke + `check:invariants` — **hard-fail**; Playwright e2e soft (`continue-on-error`), но без silent skip при отсутствии браузеров.
 - Production rate-limit через **Redis** (`REDIS_URL`); без Redis в prod — fail-closed.
 - Схема БД: versioned migrations (`schema_migrations`) + `db:migrate`; бэкап перед migrate на деплое.
 - nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP отложен из‑за плееров).
 
 ### Техзаметки
 
-- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI · D12 Redis RL · D13 live probes · D14 migrations · D15 lint.
+- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations · D15 lint.
 
 ---
 
@@ -161,8 +161,8 @@
 - D12: Redis обязателен для rate-limit в production (`d9b685a`); без Redis — fail-closed.
 - D9: HLS DNS TOCTOU — CDN-хост резолвится один раз, connect к verified IP с `Host`/`SNI`, max 1 allowlisted redirect; smoke `check:hls-dns` (`962c6a8`).
 - D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls` (`c419022`).
-- D8 residual: CI `check:invariants` hard-fail для оставшихся `check-*`; e2e без silent green при missing browsers.
-- D13: Discord/TG live probes (`getMe` / REST, timeout+cache) → admin `discordLive`/`telegramLive`; public `/status` без изменений (local).
+- D8 residual (`5639b87`): CI `check:invariants` hard-fail; Playwright soft без silent skip; lint errors блокируют.
+- D13 (`5639b87`): Discord/TG live probes (`getMe` / REST, timeout+cache) только admin; public `/status` без изменений.
 - D14: versioned SQLite migrations + `db:migrate` + pre-migrate backup на деплое.
 
 ### Android TV (отдельный абзац / будущая entry — только факты)
