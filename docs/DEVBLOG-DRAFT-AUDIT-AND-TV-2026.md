@@ -33,7 +33,7 @@
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 | Sync | **synced to entries.ts** + `whats-new.ts` (2026-09-27) — публичные волны перенесены; **не удалять** черновик, пока residuals sibling / оба плана не закрыты формально |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0–5 MVP DONE (`/tv` + shell + CI path + sideload/updater); первый публичный APK на Releases — после secrets + tag.  
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0–5 MVP DONE (`/tv` + shell + CI + sideload/updater); **первый публичный APK** — [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0) на Releases.  
 **Parent note:** после ship QA и закрытия residuals можно удалить этот файл (чеклист §9); пока residuals в работе — держать.
 
 ---
@@ -117,7 +117,7 @@
 - **Phase 1 каркас DONE (2026-09-27):** оболочка `apps/android-shell` открывает сайт, кнопка «назад» по истории страниц; локально собирается debug APK (`npm run tv:build`).
 - **Phase 2 каркас DONE (2026-09-27):** приложение видно в ряду приложений на Android TV; на телевизоре открывается страница под ТВ (`/tv`); пульт play/pause не «съедается» оболочкой.
 - **Phase 3 MVP DONE (2026-09-27):** на `/tv` — крупный каталог с навигацией пультом, карточка тайтла с кнопкой «Смотреть», выбор серии и просмотр с крупными кнопками Play/Pause и перемотки. Обычный сайт на телефоне и компьютере без изменений.
-- **Phase 4 path DONE (2026-09-27):** сборка APK в CI и путь публикации в публичные Releases; первый скачиваемый Release появится после настройки ключей/секретов и тега.
+- **Phase 4 DONE (2026-09-27):** сборка APK в CI; первый скачиваемый signed Release [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0) (`app-release.apk`).
 - **Phase 5 sideload docs DONE (2026-09-27):** понятная инструкция — скачать APK с Releases, разрешить установку из источника, поставить на телефон или Android TV (ADB по желанию).
 - **Phase 5 in-app updater DONE (2026-09-27):** приложение само проверяет публичные Releases и предлагает скачать/установить новую версию (нужно разрешить установку из источника).
 - Просмотр через сайт (hls.js + proxy): в современном System WebView — условный GO; встроенные iframe-провайдеры на TV — известный пробел.
@@ -125,13 +125,13 @@
 - Телевизор стартует на `https://chetmedia.com/tv`; телефон — на главную.
 - В scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
 - **Автообновление (решение):** основной канал — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com); сайт/CDN — опционально для удобства.
-- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update, TV/sideload, disclaimers.
+- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK, auto-update, TV/sideload, disclaimers.
 
 - **Не сделано (не заявлять в публичном Devblog как shipped на проде без ship):**
-- Phase 1–2/5 — каркасы DONE; residual: on-device QA; secrets + первый APK на Releases; Play/Amazon.
+- Phase 1–2/5 — каркасы DONE; residual: on-device QA; Play/Amazon.
 - Phase 3 — MVP + **code residuals DONE** (поиск/логин, HLS-prefer, dock); residual: on-device D-pad QA, subdomain.
 - On-device residual: HLS play/seek/fullscreen + smoke с пультом + phone QA (нет AVD/устройства на машине сборки).
-- **Release APK ещё не в Releases** — пайплайн готов; нужен первый tagged signed build.
+- **Release APK live** — [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0).
 
 ---
 
@@ -207,8 +207,13 @@
 
 ### 2026-09-27 — Android TV Phase 4 CI / Releases path
 
-- Готовим публичные сборки приложения для телефона и Android TV — скачивать можно будет с Releases на GitHub.
-- Пока первый APK ещё не выложен: после настройки публикации появится понятная ссылка «скачать Latest».
+- Готовим публичные сборки приложения для телефона и Android TV — скачивать можно с Releases на GitHub.
+- **Первый signed APK live:** [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0).
+
+### 2026-09-27 — первый публичный APK (`shell-v0.2.0`)
+
+- На Releases появился скачиваемый APK для телефона и Android TV (sideload).
+- Приложение можно ставить по инструкции из README; in-app updater сможет видеть новые версии.
 
 ### 2026-09-27 — Android TV Phase 5 sideload path
 
@@ -234,7 +239,7 @@
 | AUDIT residual **blocked / later** | Enforcing CSP; полный Zod (admin mega…); HLS/passkey e2e; error tracking; Postgres; prod `CHETMEDIA_AUTO_MIGRATE=0` |
 | Android TV Phase 0–5 MVP | DONE каркасы; Devblog synced |
 | Android TV Phase 3 residuals **DONE code** | Поиск/логин на `/tv`, предпочтение HLS, богаче dock, smokes |
-| Android TV **blocked** | On-device QA; GitHub secrets + первый APK на Releases; Play/Amazon; subdomain |
+| Android TV **residuals** | On-device QA; Play/Amazon; subdomain |
 | Push/deploy | Sibling owns ship; residuals local only |
 
 ---
@@ -308,7 +313,8 @@
 - Phase 3: routes `/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`; `HideWhenTv` chrome; spatial `TvFocusGrid`; `TvPlayerDock`; `WatchPlayer` `pathPrefix="/tv"`; proxy `?tv=1` → `mapPathToTv`; `npm run check:tv-links`; shared `loadAnimeTitle`.
 - Phase 4: `.github/workflows/android-tv-shell.yml`; `ANDROID_VERSION_*` + release signing env; `decode-keystore.sh`; `publish-mirror-release.mjs` → `Nanda070/chetmedia.com`; `RELEASE-NOTES.template.md`; secrets names in README / TECHNICAL.
 - Phase 5: README § Sideload; `UpdateChecker` + `ApkInstaller` + FileProvider; `REQUEST_INSTALL_PACKAGES`; `UPDATE_RELEASES_API` / `ENABLE_SIDELOAD_UPDATER`; release notes `versionCode: N`; `check-update-semver.mjs`.
-- Residual: on-device D-pad/HLS smoke; first live signed Release (secrets + tag); Play/Amazon later.
+- Residual: on-device D-pad/HLS smoke; Play/Amazon later. First live signed Release: `shell-v0.2.0` (2026-09-27).
+- CI fixes for first ship: workflow path + setup-android v4; gradlew +x; SigningConfig Kotlin DSL shadowing.
 - Phase 3 residuals **DONE code (2026-09-27):** `/tv/search`, `/tv/login`, `preferNativeSources`, dock progress/iframe note, `check:tv-links` / `check:watch-source-pick`, e2e `/tv`.
 
 ---
