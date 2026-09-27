@@ -48,12 +48,16 @@ export async function POST(req: Request) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  if ("action" in body && body.action === "retry") {
-    const ok = retryFailedJob(body.id);
+  if (body.action === "retry") {
+    const id = body.id?.trim();
+    if (!id) {
+      return NextResponse.json({ error: "id_required" }, { status: 400 });
+    }
+    const ok = retryFailedJob(id);
     if (!ok) {
       return NextResponse.json({ error: "not_found_or_not_failed" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, id: body.id });
+    return NextResponse.json({ ok: true, id });
   }
 
   if ("action" in body && body.action === "prune") {
