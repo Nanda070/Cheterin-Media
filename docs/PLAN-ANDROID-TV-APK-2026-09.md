@@ -12,7 +12,8 @@
 **Date:** 2026-09-23 (progress updated 2026-09-27)  
 **Scope:** Android / Google TV / Fire TV через **APK-оболочку** (custom WebView — см. Phase 0), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
 **Constraints:** не полный native rewrite; не продавать PWA как основной продукт; без секретов в репо; store/policy — осознанный риск.  
-**This document:** plan + progress. Реализация — локальные коммиты по фазам; **no push/deploy** без явной команды.
+**This document:** plan + progress. Реализация — локальные коммиты по фазам; **no push/deploy** без явной команды.  
+**Related:** Desktop shell + Discord Rich Presence + общая страница скачиваний — `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md` (Windows/mac + site `/downloads`; тот же Releases home `chetmedia.com`).
 
 ---
 
@@ -42,7 +43,7 @@
 | On-device phone + Android TV QA (HLS play/seek, D-pad, launcher) | **SKIP / user** |
 | Google Play / Amazon Appstore listings | **SKIP / user** |
 | TV DNS / subdomain `tv.chetmedia.com` | **SKIP / user** |
-| Optional `chetmedia.com/downloads` CDN mirror of APK | **SKIP / user** (Releases already primary) |
+| Optional `chetmedia.com/downloads` CDN mirror of APK | **SKIP / user** (Releases already primary); full downloads page (APK + desktop) tracked in `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md` Phase 5 |
 
 ---
 
