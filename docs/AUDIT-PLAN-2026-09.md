@@ -3,7 +3,7 @@
 > ## Residuals pass — DONE in code (2026-09-27)
 >
 > **Status:** Phase D **D1–D15 DONE**. Residuals wave **landed locally**: CSP Report-Only (nginx), Zod rooms/imports + **admin mega / admin mutating APIs**, jobs DLQ (retry/prune), Playwright catalog/title + `/tv` smoke, D14 optional `--down` CLI, reality-matrix sync.  
-> Still open / blocked: enforcing CSP (after report data), Passkey **ceremony** e2e (options API covered), React Compiler ~90 warnings.  
+> Still open / blocked: enforcing CSP (after report data), Passkey **ceremony** e2e (options API covered). React Compiler warnings in `apps/web/src` **cleared** (was ~90; 2026-09-27).  
 > **Error tracking / request IDs:** MVP **DONE (local)** — `lib/observability/*` + `proxy.ts` `x-request-id`; optional `SENTRY_DSN` / `ERROR_TRACKING_DSN` hook (no vendor SDK).  
 > **Proxy quotas + restore body size:** **DONE (local)** — `lib/proxy/quota.ts` + nginx restore-only `200m`.  
 > Ops: prod `CHETMEDIA_AUTO_MIGRATE=0` set (2026-09-27); service restarted + healthy.  
@@ -952,9 +952,9 @@ Do **not** prioritize these now:
 
 **P2 / process:**
 
-- [x] D8 — CI = реальный gate: lint errors hard; tsc/build/smoke/`check:invariants` hard; Playwright optional but skip!=exit 0; ~90 compiler warnings documented. (2026-09-27 residual)
+- [x] D8 — CI = реальный gate: lint errors hard; tsc/build/smoke/`check:invariants` hard; Playwright optional but skip!=exit 0; compiler warnings cleared in `src/` (2026-09-27). (2026-09-27 residual)
 - [x] D13 — health live probes: admin discordLive/telegramLive; public без секретов; `check-health-probes` (2026-09-27)
-- [x] D15 — lint debt player/UI/API: 0 blocking errors, ordinary warnings closed; compiler compatibility rules transparent at warning level (2026-09-24)
+- [x] D15 — lint debt player/UI/API: 0 blocking errors; React Compiler `src/` warnings cleared (useSyncExternalStore / derive / deferred mount loads, 2026-09-27)
 
 **Связка с D8:** каждый новый `scripts/check-*.ts` / расширение `npm run smoke` для D1–D7/D9–D12/D14 должен попасть в CI **как hard step** к моменту закрытия D8 (или раньше — добавить в `ci.yml` сразу при появлении скрипта). Пока D8 backlog — локально гонять те же команды до «done» по chunk.
 

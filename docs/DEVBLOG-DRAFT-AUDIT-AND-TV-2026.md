@@ -237,7 +237,7 @@
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
 | AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports + **admin mega / admin APIs**; DLQ; catalog/title + `/tv` + HLS play soft + passkey options Playwright; D14 `--down` CLI; **error tracking / request IDs MVP**; **proxy quotas + restore-only body size** |
-| AUDIT residual **blocked / later** | Enforcing CSP; Passkey ceremony e2e; Postgres; full Sentry/alerts (hook ready); React Compiler warnings |
+| AUDIT residual **blocked / later** | Enforcing CSP; Passkey ceremony e2e; Postgres; full Sentry/alerts (hook ready) |
 | Ops | Prod `CHETMEDIA_AUTO_MIGRATE=0` (2026-09-27); android-shell README PAT rotation docs |
 | Android TV Phase 0–5 MVP | DONE каркасы; Devblog synced |
 | Android TV Phase 3 residuals **DONE code** | Поиск/логин на `/tv`, предпочтение HLS, богаче dock, smokes |
@@ -286,7 +286,7 @@
 
 ### Player / mobile
 
-- C9 side-by-side + `provider_sla_samples` / `GET /api/watch/source-trust`; mobile chrome fixes 2026-09-23; D15 — 0 blocking lint errors в player/UI.
+- C9 side-by-side + `provider_sla_samples` / `GET /api/watch/source-trust`; mobile chrome fixes 2026-09-23; D15 — 0 blocking lint errors в player/UI; **React Compiler `src/` warnings cleared** (2026-09-27: `useSyncExternalStore` / derive-during-render / `queueMicrotask` mount loads / refs via effect).
 
 ### Catalog / search / SEO
 

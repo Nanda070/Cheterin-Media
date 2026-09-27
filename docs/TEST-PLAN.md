@@ -9,7 +9,7 @@ Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Ubuntu, 
 
 | Step | Hard fail? | Notes |
 |------|------------|-------|
-| `npm run lint` | yes (errors) | 0 ESLint **errors** after D15; ~90 React Compiler compatibility **warnings** are lint debt (do not fail CI) |
+| `npm run lint` | yes (errors) | 0 ESLint **errors** in UI after D15; React Compiler compatibility rules are at `warn` and currently **0** warnings in `src/` (cleared 2026-09-27). Scripts may still have unrelated lint errors. |
 | `npm run typecheck` | yes | `tsc --noEmit` |
 | `npm run smoke` | yes | Rate-limit, OTP, Fan API key, account-delete-media (+ sibling checks currently wired into smoke) |
 | `npm run check:invariants` | yes | Remaining `check-*` (schema, jobs, cron, oauth, search, maintenance, db-restore, episode/franchise/notify, health-probes) |
@@ -20,8 +20,9 @@ Triggers: `push` / `pull_request` on `main`/`master`.
 
 ## Lint debt (documented)
 
-- ~90 `react-hooks/set-state-in-effect` (and related React Compiler) **warnings** remain, mainly player/UI.
-- Soft→hard only applies to **new** invariant scripts / typecheck / build / smoke — not a mass warning-to-error flip that would break every PR.
+- React Compiler compatibility rules (`set-state-in-effect`, `refs`, …) stay at **warn** by policy.
+- **2026-09-27:** UI/`src` compiler warnings cleared (was ~90) via `useSyncExternalStore`, derive-during-render, and deferred mount loads — not blanket `eslint-disable`.
+- Soft→hard only applies to **new** invariant scripts / typecheck / build / smoke — not a mass warning-to-error flip.
 
 ## Runnable smokes (local)
 
@@ -62,4 +63,4 @@ One-time: `npx playwright install chromium` (from `apps/web`).
 
 1. More `tsx` unit smokes for pure helpers (validation bounds, sniff, hls-policy parse).
 2. Virtual-authenticator Passkey ceremony e2e when CI Chromium CDP setup is stable.
-3. Clear React Compiler lint-debt warnings file-by-file (D15 residual).
+3. ~~Clear React Compiler lint-debt warnings file-by-file (D15 residual).~~ **Done 2026-09-27** (`src/` = 0 compiler warnings).

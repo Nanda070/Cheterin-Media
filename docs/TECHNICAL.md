@@ -107,7 +107,7 @@ Cheterin-Media/
 
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
-**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint **errors**, `tsc --noEmit`, `npm run smoke`, `npm run check:invariants` (остальные `check-*`), `next build`; Playwright optional (`continue-on-error`, но skip без Chromium → exit 2, не silent green). ~90 React Compiler warnings = lint debt (см. `docs/TEST-PLAN.md`). Env: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke asserts prod-without-Redis fail-closed). Production **must** set `REDIS_URL` (D12).
+**CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint **errors**, `tsc --noEmit`, `npm run smoke`, `npm run check:invariants` (остальные `check-*`), `next build`; Playwright optional (`continue-on-error`, но skip без Chromium → exit 2, не silent green). React Compiler diagnostics = `warn` in `eslint.config.mjs`; **0** remaining in `apps/web/src` after 2026-09-27 cleanup (см. `docs/TEST-PLAN.md`). Env: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke asserts prod-without-Redis fail-closed). Production **must** set `REDIS_URL` (D12).
 
 **Android shell CI:** `.github/workflows/android-tv-shell.yml` — debug APK artifact on PR/push to `apps/android-shell/**`; release + mirror-publish to [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases on tags `shell-v*` / `v*` (needs signing + `CHETMEDIA_RELEASES_PAT` secrets — names only in `apps/android-shell/README.md`).
 
@@ -986,7 +986,7 @@ Then restart `chetmedia-web` so systemd reloads `EnvironmentFile`.
 - Health live probes (D13): `npm run check:health-probes` — Discord `@me` / Telegram `getMe`, timeout+cache; admin-only; public status has no secrets.
 - Practical HTTP smoke (needs local Next + bridge): `python scripts/smoke.py`.
 - Playwright: `e2e/smoke.spec.ts`. Local: `npx playwright install chromium` then `npm run test:e2e`. Intentional skip: `PLAYWRIGHT_SKIP=1`.
-- Residual: broader catalog/title Playwright suite; ~90 React Compiler lint warnings (debt).
+- Residual: broader catalog/title Playwright suite.
 - This chunk does **not** ship to production by itself; push/deploy remains a separate user-approved ship.
 
 ---
