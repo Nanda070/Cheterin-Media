@@ -3,19 +3,22 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction, type AuthState } from "@/lib/auth/actions";
+import { defaultTvAuthNext, safeAuthNext } from "@/lib/auth/safe-next";
 import { tvHomeHref } from "@/lib/tv/links";
 import "./tv-ime.css";
 
-export function TvLoginForm() {
+export function TvLoginForm({ next }: { next?: string }) {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(
     loginAction,
     {},
   );
 
   const needs2fa = Boolean(state.needs2fa && state.pendingChallengeId);
+  const returnTo = safeAuthNext(next, defaultTvAuthNext());
 
   return (
     <form action={formAction} className="tv-ime-panel space-y-6">
+      <input type="hidden" name="next" value={returnTo} />
       <div>
         <h1 className="font-logo text-4xl font-black tracking-tight">
           {needs2fa ? "Двухфакторная проверка" : "Вход"}

@@ -14,9 +14,12 @@ type Mode = "login" | "register";
 export function AuthForm({
   mode,
   action,
+  next = "/",
 }: {
   mode: Mode;
   action: (prev: AuthState, formData: FormData) => Promise<AuthState>;
+  /** Same-origin path after successful login (e.g. `/tv`, `/settings`). */
+  next?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [email, setEmail] = useState("");
@@ -117,7 +120,7 @@ export function AuthForm({
         setPasskeyError(result.error);
         return;
       }
-      window.location.href = "/";
+      window.location.href = next || "/";
     } catch {
       setPasskeyError("Не удалось войти по Passkey");
     } finally {
@@ -125,8 +128,14 @@ export function AuthForm({
     }
   }
 
+  const discordHref =
+    next && next !== "/"
+      ? `/api/auth/discord?next=${encodeURIComponent(next)}`
+      : "/api/auth/discord";
+
   return (
     <form action={formAction} className="card-panel mx-auto w-full max-w-md space-y-4 p-6 sm:p-8">
+      <input type="hidden" name="next" value={next || "/"} />
       <div>
         <h1 className="font-logo text-3xl font-black tracking-tight">
           {needs2fa
@@ -362,7 +371,7 @@ export function AuthForm({
               {passkeyBusy ? "Passkey…" : "Войти с Passkey"}
             </button>
           ) : null}
-          <a href="/api/auth/discord" className="btn btn-ghost w-full !rounded-xl">
+          <a href={discordHref} className="btn btn-ghost w-full !rounded-xl">
             Войти через Discord
           </a>
         </div>

@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { logoutAction } from "@/lib/auth/logout";
+import { defaultTvAuthNext } from "@/lib/auth/safe-next";
 import { tvHomeHref, tvLoginHref, tvSearchHref } from "@/lib/tv/links";
 
 export function TvShell({
   children,
   title,
+  loggedIn = false,
 }: {
   children: React.ReactNode;
   title?: string;
+  loggedIn?: boolean;
 }) {
   const pathname = usePathname();
   const isHome = pathname === "/tv" || pathname === "/tv/";
@@ -58,7 +62,18 @@ export function TvShell({
                 Поиск
               </Link>
             ) : null}
-            {!onLogin ? (
+            {loggedIn ? (
+              <form action={logoutAction}>
+                <input type="hidden" name="next" value={defaultTvAuthNext()} />
+                <button
+                  type="submit"
+                  className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"
+                  data-tv-focus
+                >
+                  Выйти
+                </button>
+              </form>
+            ) : !onLogin ? (
               <Link
                 href={tvLoginHref()}
                 className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"

@@ -7,15 +7,20 @@ import {
   clearOAuthStateCookie,
   resolveOAuthFlow,
 } from "@/lib/auth/oauth-state";
+import {
+  clearOAuthNextCookie,
+  readOAuthNextCookie,
+} from "@/lib/auth/oauth-next";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
-import { DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
+import { DISCORD_OAUTH_NEXT_COOKIE, DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
 import { absoluteUrl, getDiscordRedirectUri } from "@/lib/site-url";
 
 function redirectClearingState(path: string) {
   const res = NextResponse.redirect(absoluteUrl(path));
   clearOAuthStateCookie(res, DISCORD_OAUTH_STATE_COOKIE);
+  clearOAuthNextCookie(res);
   return res;
 }
 
@@ -108,13 +113,18 @@ export async function GET(req: Request) {
     return redirectClearingState("/settings");
   }
 
+  const loginNext = readOAuthNextCookie(
+    cookieStore.get(DISCORD_OAUTH_NEXT_COOKIE)?.value,
+    "/",
+  );
+
   const byDiscord = db.select().from(users).where(eq(users.discordId, me.id)).get();
   if (byDiscord) {
     if (byDiscord.banned) {
       return redirectClearingState("/login?error=banned");
     }
     await createSession(byDiscord.id);
-    return redirectClearingState("/");
+    return redirectClearingState(loginNext);
   }
 
   const email = me.email || `${me.id}@discord.chetmedia.local`;
@@ -146,5 +156,5 @@ export async function GET(req: Request) {
     .run();
 
   await createSession(id);
-  return redirectClearingState("/");
+  return redirectClearingState(loginNext);
 }

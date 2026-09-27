@@ -15,6 +15,7 @@ import {
   createLoginTotpChallenge,
 } from "@/lib/auth/login-totp-challenge";
 import { createSession, destroyAllSessions } from "@/lib/auth/session";
+import { safeAuthNext } from "@/lib/auth/safe-next";
 import {
   consumeTelegramTwoFactorChallenge,
   createTelegramTwoFactorChallenge,
@@ -30,6 +31,10 @@ import {
 } from "@/lib/http/rate-limit";
 import { sendMail, getSmtpConfig } from "@/lib/mail/smtp";
 import { absoluteUrl } from "@/lib/site-url";
+
+function authNextFromForm(formData: FormData, fallback = "/"): string {
+  return safeAuthNext(formData.get("next"), fallback);
+}
 
 export type AuthState = {
   error?: string;
@@ -124,7 +129,7 @@ export async function registerAction(
     .run();
 
   await createSession(id);
-  redirect("/");
+  redirect(authNextFromForm(formData));
 }
 
 export async function loginAction(
@@ -138,6 +143,7 @@ export async function loginAction(
   const twoFactorMethod = String(formData.get("twoFactorMethod") || "").trim();
   // Legacy client field — must never grant a session without a server challenge.
   const legacyPendingUserId = String(formData.get("pendingUserId") || "").trim();
+  const next = authNextFromForm(formData);
 
   const ip = await loginClientIp();
   const ipKey = `login:ip:${ip}`;
@@ -161,7 +167,7 @@ export async function loginAction(
         return { error: "Сессия 2FA истекла — войди снова" };
       }
       await createSession(user.id);
-      redirect("/");
+      redirect(next);
     }
 
     if (twoFactorMethod === "totp") {
@@ -175,7 +181,7 @@ export async function loginAction(
         };
       }
       await createSession(userId);
-      redirect("/");
+      redirect(next);
     }
 
     return { error: "Сессия 2FA истекла — войди снова" };
@@ -252,7 +258,7 @@ export async function loginAction(
   }
 
   await createSession(user.id);
-  redirect("/");
+  redirect(next);
 }
 
 export async function forgotPasswordAction(
@@ -364,5 +370,5 @@ export async function resetPasswordAction(
   // Password reset must revoke every existing session, then mint a fresh one.
   destroyAllSessions(row.userId);
   await createSession(row.userId);
-  redirect("/");
+  redirect(authNextFromForm(formData));
 }

@@ -3,6 +3,10 @@
  * Usage: npx tsx scripts/check-tv-links.ts
  */
 import {
+  defaultTvAuthNext,
+  safeAuthNext,
+} from "../src/lib/auth/safe-next";
+import {
   mapPathToTv,
   tvHomeHref,
   tvLoginHref,
@@ -31,6 +35,10 @@ assert(tvWatchHref("naruto-al1", 3) === "/tv/naruto-al1/3", "tv watch href");
 assert(tvSearchHref() === "/tv/search", "tv search href");
 assert(tvSearchHref("jjk") === "/tv/search?q=jjk", "tv search href q");
 assert(tvLoginHref() === "/tv/login", "tv login href");
+assert(
+  tvLoginHref("/tv/search") === "/tv/login?next=%2Ftv%2Fsearch",
+  "tv login href with next",
+);
 
 assert(mapPathToTv("/") === "/tv", "map /");
 assert(mapPathToTv("/catalog") === "/tv", "map catalog");
@@ -49,6 +57,15 @@ assert(hasTvQuery(["true"]), "hasTvQuery true");
 assert(!hasTvQuery("0"), "hasTvQuery 0 false");
 assert(isTvShellUserAgent("Mozilla ChetMediaTVShell/2"), "UA shell");
 assert(!isTvShellUserAgent("Mozilla Chrome"), "UA chrome");
+
+assert(defaultTvAuthNext() === "/tv", "default TV auth next");
+assert(safeAuthNext("/tv", "/") === "/tv", "safe next /tv");
+assert(safeAuthNext("/tv/search?q=a", "/") === "/tv/search?q=a", "safe next query");
+assert(safeAuthNext("//evil.com", "/tv") === "/tv", "reject protocol-relative");
+assert(safeAuthNext("https://evil.com", "/tv") === "/tv", "reject absolute");
+assert(safeAuthNext("../x", "/tv") === "/tv", "reject relative traversal");
+assert(safeAuthNext("", "/tv") === "/tv", "empty → fallback");
+assert(safeAuthNext(null, "/tv") === "/tv", "null → fallback");
 
 // Spatial move math without DOM: stub focusables
 const stubs = [0, 1, 2, 3, 4, 5].map((i) => {

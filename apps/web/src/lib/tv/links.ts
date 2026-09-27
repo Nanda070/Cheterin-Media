@@ -21,7 +21,10 @@ export function tvSearchHref(q?: string): string {
   return "/tv/search";
 }
 
-export function tvLoginHref(): string {
+export function tvLoginHref(next?: string): string {
+  if (next && next !== "/tv" && next.startsWith("/tv")) {
+    return `/tv/login?next=${encodeURIComponent(next)}`;
+  }
   return "/tv/login";
 }
 
