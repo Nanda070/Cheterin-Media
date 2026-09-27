@@ -30,7 +30,7 @@
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — план + Phase 4c README, реализация shell на паузе.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — план + Phase 4c README + **Phase 0 spike DONE** (custom WebView); Phase 1+ — next.
 
 ---
 
@@ -109,17 +109,24 @@
 
 **Решено / зафиксировано (не путать с «APK уже в сторах»):**
 
-- План: тонкий **APK shell** (Capacitor или custom WebView) грузит сайт; опциональный TV UI mode (`/tv` / `?tv=1` / subdomain).
+- План: тонкий **APK shell** грузит сайт; опциональный TV UI mode (`/tv` / `?tv=1` / subdomain).
+- **Phase 0 DONE (2026-09-27):** выбран **minimal custom WebView (Kotlin)** (не Capacitor — сайт remote, leanback/updater проще без Cap). Spike: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
+- HLS (hls.js + proxy): условный GO в современном System WebView; **iframe-провайдеры** — known gap на TV.
+- D-pad на текущем UI: **NO-GO** для TV soft-launch без Phase 3 (нет spatial nav).
+- `TV_START_URL` → `https://chetmedia.com/tv`; phone → `https://chetmedia.com`.
 - Платформы в scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
 - **Auto-update (решение):** primary — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (unauthenticated `releases/download`); сайт/CDN — optional nicer UX.
-- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update note, TV/sideload, disclaimers; **без** private-source wording.
+- **Phase 4c DONE (2026-09-23):** README зеркала `Nanda070/chetmedia.com` обновлён — продукт, сайт, Releases/APK placeholder, auto-update note, TV/sideload, disclaimers.
 
 **Не сделано (не заявлять в публичном Devblog как shipped):**
 
-- Phase 0–3 shell / TV UI — ⏸ пауза.
-- Phase 4 CI + mirror-publish APK — ⏸.
-- Phase 5 sideload/store + in-app updater — ⏸.
-- **APK ещё не собран и не опубликован** — только план + README landing.
+- Phase 1 phone/tablet APK shell — **next**.
+- Phase 2 TV leanback launcher.
+- Phase 3 TV UI mode (`/tv`) — обязателен до soft-launch с пульта.
+- Phase 4 CI + mirror-publish APK.
+- Phase 5 sideload/store + in-app updater.
+- On-device residual Phase 0: HLS play/seek/fullscreen + D-pad smoke (нет AVD/устройства на spike-машине).
+- **APK ещё не собран и не опубликован** — план + README + spike.
 
 ---
 
@@ -169,7 +176,13 @@
 
 - Зафиксирован план APK-оболочки + TV mode; публичный home Releases — `chetmedia.com`.
 - README зеркала обновлён под sideload/Releases/auto-update.
-- Сборка APK / TV shell / in-app updater — ещё впереди (на паузе).
+- **Phase 0:** выбран тонкий custom WebView; hls.js-путь ожидаемо ок; iframe и D-pad — блокеры до TV UI.
+- Сборка APK / TV shell / in-app updater — ещё впереди (Phase 1+).
+
+### 2026-09-27 — Android TV Phase 0
+
+- Spike: custom WebView вместо Capacitor; `TV_START_URL=/tv`; Phase 3 обязателен до soft-launch с пульта.
+- Отчёт: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
 ---
 
@@ -181,7 +194,8 @@
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
 | AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 residual: down-SQL / Drizzle Kit later; prod `CHETMEDIA_AUTO_MIGRATE=0` когда ops готов |
-| Android TV Phase 0–5 (кроме 4c) | ⏸ ждать команды — APK не shipped |
+| Android TV Phase 0 | **DONE** (spike report); residual on-device verify |
+| Android TV Phase 1–5 (кроме 4c) | Phase 1 next — APK ещё не shipped |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
 ---

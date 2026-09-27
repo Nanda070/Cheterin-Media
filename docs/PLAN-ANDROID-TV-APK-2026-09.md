@@ -1,16 +1,18 @@
 # ChetMedia — план: WebView/shell APK + Smart/Android TV
 
-> ## ⏸ Пауза — ждать команды
+> ## Status
 >
-> **Status (2026-09-23):** план зафиксирован; **реализацию Phase 0–5 / Android TV shell НЕ стартовать** до явной команды пользователя.  
-> Phase **4c** (README зеркала) можно закрывать отдельно как docs-only без shell-кода.
+> **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
+> Phase **0** spike — **DONE** (письменный отчёт); Phase **1+** — в работе по порядку.  
+> Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
-> **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).
+> **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
+> **Spike report:** `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
-**Date:** 2026-09-23  
-**Scope:** Android / Google TV / Fire TV через **APK-оболочку** (Capacitor или custom WebView), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
+**Date:** 2026-09-23 (progress updated 2026-09-27)  
+**Scope:** Android / Google TV / Fire TV через **APK-оболочку** (custom WebView — см. Phase 0), которая грузит сайт ChetMedia; опциональный TV frontend-mode; **auto-update** через **публичные** GitHub Releases зеркала `chetmedia.com` (first-class) и опционально site/CDN.  
 **Constraints:** не полный native rewrite; не продавать PWA как основной продукт; без секретов в репо; store/policy — осознанный риск.  
-**This document:** research + plan only. Реализация кода — отдельными задачами после spike; **no push/deploy** из этого документа.
+**This document:** plan + progress. Реализация — локальные коммиты по фазам; **no push/deploy** без явной команды.
 
 ---
 
@@ -18,13 +20,13 @@
 
 | Phase | Item | Status |
 | --- | --- | --- |
-| 0 | Research / spike (WebView HLS, D-pad) | ⏸ **PAUSED** — ждать команды |
-| 1 | Android phone/tablet APK shell | ⏸ **PAUSED** — ждать команды |
-| 2 | Android TV leanback shell + launcher | ⏸ **PAUSED** — ждать команды |
-| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ⏸ **PAUSED** — ждать команды |
-| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ⏸ **PAUSED** — ждать команды |
+| 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
+| 1 | Android phone/tablet APK shell | ☐ next |
+| 2 | Android TV leanback shell + launcher | ☐ |
+| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ☐ (обязателен до TV soft-launch) |
+| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
-| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ⏸ **PAUSED** — ждать команды |
+| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*
 
@@ -89,19 +91,20 @@
 └─────────────────────────────────────┘
 ```
 
-### Решения (черновик)
+### Решения (Phase 0 — зафиксировано 2026-09-27)
 
-| Вопрос | Предложение | Заметки |
+| Вопрос | Решение | Заметки |
 | --- | --- | --- |
-| Shell | **Capacitor** (быстрее старт) **или** тонкий custom WebView Activity | Spike Phase 0 выбирает; оба грузят URL |
-| Start URL | `https://chetmedia.com` по умолчанию; override `TV_START_URL` | Dev/staging без хардкода prod-only |
-| TV mode | `/tv`, `?tv=1` или subdomain | Один канал детекта в shell + на сайте |
+| Shell | **Minimal custom WebView (Kotlin)** — не Capacitor | Remote URL only; leanback/updater проще без Cap runtime. См. spike. |
+| Start URL | Phone: `https://chetmedia.com`; TV: `https://chetmedia.com/tv` | Override `START_URL` / `TV_START_URL` в сборке |
+| TV mode | Path **`/tv` primary**; `?tv=1` debug; subdomain later | Phase 3 обязателен до TV soft-launch |
 | Auth / cookies | WebView cookie jar = как браузер | Same-site / Secure уже на сайте |
 | Deep links | Опционально позже (`chetmedia://…`) | Не блокер Phase 1–2 |
+| UA hint | `ChetMediaTVShell/<versionCode>` | Сайт может детектить позже |
 
-### Stub folder (когда начнём код)
+### Stub folder (Phase 1)
 
-Предлагаемое место (не создавать в этом коммите): `apps/android-shell/` или `apps/tv-shell/` — Capacitor/`android/` + README «build with `npm run tv:build`». Документ только фиксирует имя.
+`apps/android-shell/` — Kotlin WebView Activity + README «build with `npm run tv:build`». Создавать в Phase 1.
 
 ---
 
@@ -126,13 +129,13 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** S–M · **Depends on:** доступ к устройству/эмулятору Android TV + тестовый HLS URL с prod/staging.
 
-- [ ] Сравнить Capacitor vs minimal custom WebView (размер APK, WebView version, TV leanback hooks).
-- [ ] Проверить **HLS в WebView** (текущий плеер / iframe providers): play, seek, fullscreen, audio focus.
-- [ ] Проверить **D-pad / focus**: навигация по каталогу и плееру без мыши; где focus trap ломается.
-- [ ] Зафиксировать минимальный `TV_START_URL` и нужен ли сразу TV UI mode.
-- [ ] Короткий spike-отчёт (раздел Progress или issue): go/no-go по WebView игрокам.
+- [x] Сравнить Capacitor vs minimal custom WebView (размер APK, WebView version, TV leanback hooks). → **custom WebView**
+- [x] Проверить **HLS в WebView** (код-анализ + ожидания): hls.js path = условный GO; iframe = known gap. On-device residual → Phase 1/2.
+- [x] Проверить **D-pad / focus** (код-анализ): нет spatial nav → NO-GO TV soft-launch без Phase 3.
+- [x] Зафиксировать минимальный `TV_START_URL` (`/tv`) и нужен ли сразу TV UI mode → **да, Phase 3 обязателен**.
+- [x] Spike-отчёт: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 
-**DoD Phase 0:** есть письменный выбор shell-стека + список блокеров HLS/D-pad; решение «нужен ли Phase 3 до TV soft-launch».
+**DoD Phase 0:** есть письменный выбор shell-стека + список блокеров HLS/D-pad; решение «нужен ли Phase 3 до TV soft-launch». ✅ **DONE** 2026-09-27 (residual: on-device HLS/D-pad smoke при появлении AVD/устройства).
 
 ---
 
@@ -418,7 +421,7 @@ User confirms system install dialog → new version
 
 | Phase | Definition of Done (кратко) |
 | --- | --- |
-| **0** | Выбор стека + отчёт HLS/D-pad; список блокеров |
+| **0** | Выбор стека (**custom WebView**) + отчёт HLS/D-pad; Phase 3 обязателен до TV soft-launch — **DONE** 2026-09-27 (`SPIKE-ANDROID-TV-SHELL-2026-09.md`) |
 | **1** | Phone debug APK → сайт usable; README сборки |
 | **2** | TV launcher + D-pad до плеера; gaps записаны |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
@@ -434,8 +437,8 @@ User confirms system install dialog → new version
 
 Дублирует таблицу в начале — отмечать здесь по ходу работ:
 
-- [ ] **P0** Research / spike (WebView HLS, D-pad, выбор Capacitor vs custom)
-- [ ] **P1** Android phone/tablet APK shell + README
+- [x] **P0** Research / spike (WebView HLS, D-pad, выбор **custom WebView**) — DONE 2026-09-27; report `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual on-device verify
+- [ ] **P1** Android phone/tablet APK shell + README ← **next**
 - [ ] **P2** Android TV leanback shell + launcher intent
 - [ ] **P3** TV UI mode на сайте (`/tv` | `?tv=1` | subdomain)
 - [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
@@ -461,4 +464,4 @@ Tizen / webOS — **отдельная ветка** после Android TV MVP, �
 
 ## Summary verdict
 
-Делаем **тонкий APK shell + опциональный TV mode сайта**, не native rewrite и не PWA-as-product. APK и release notes живут в **Releases** `Nanda070/chetmedia.com`; CI в build-репо собирает и публикует туда. End-user download и auto-update могут идти **напрямую с GitHub Releases** (unauthenticated); **сайт/CDN** — optional/recommended для nicer UX, не единственный путь. Критический путь: **spike HLS/D-pad → phone shell → TV launcher → TV UI → CI + mirror → sideload + auto-update**. Сторы и non-Android TV OS — после доказанного sideload MVP.
+Делаем **тонкий APK shell (custom WebView) + опциональный TV mode сайта**, не native rewrite и не PWA-as-product. APK и release notes живут в **Releases** `Nanda070/chetmedia.com`; CI в build-репо собирает и публикует туда. End-user download и auto-update могут идти **напрямую с GitHub Releases** (unauthenticated); **сайт/CDN** — optional/recommended для nicer UX, не единственный путь. Критический путь: **spike HLS/D-pad (DONE) → phone shell → TV launcher → TV UI → CI + mirror → sideload + auto-update**. Сторы и non-Android TV OS — после доказанного sideload MVP.
