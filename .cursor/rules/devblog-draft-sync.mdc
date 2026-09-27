@@ -1,0 +1,28 @@
+---
+description: Sync DEVBLOG draft while audit/TV plans progress; delete when both done and changelog shipped
+alwaysApply: true
+---
+
+# Devblog draft sync (audit + Android TV plans)
+
+When completing items from either plan:
+
+- `docs/AUDIT-PLAN-2026-09.md`
+- `docs/PLAN-ANDROID-TV-APK-2026-09.md`
+
+also **append/update** bullets in `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` so the draft tracks what landed.
+
+## Draft file may be missing
+
+If `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` does **not** exist yet, **skip** draft updates until it appears (a sibling may create it in parallel). Do not invent the draft path early.
+
+## When to delete the draft
+
+Delete `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` only when **all** of these are true:
+
+1. **Both** plans above are fully done.
+2. `apps/web/src/lib/changelog/entries.ts` and `apps/web/src/lib/whats-new.ts` have been **massively updated** from that draft (shipped into the real Devblog / What’s new).
+
+## Safety
+
+- Follow `no-private-source-docs.mdc`: never mention private monorepo / source-split wording in the draft or related docs.
