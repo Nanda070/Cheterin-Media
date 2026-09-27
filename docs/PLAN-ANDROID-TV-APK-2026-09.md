@@ -3,7 +3,7 @@
 > ## Status
 >
 > **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
-> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE** (`assembleDebug` OK; residual: on-device TV QA); Phase **3** — next.  
+> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE** (каталог→тайтл→серия→dock; residual: on-device D-pad QA, поиск/логин, iframe filter); Phase **4** — next.  
 > Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
 > **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
@@ -23,8 +23,8 @@
 | 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
 | 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; residual: on-device QA |
 | 2 | Android TV leanback shell + launcher | **DONE** каркас (2026-09-27) — LEANBACK_LAUNCHER + banner + `TV_START_URL`; residual: on-device TV QA |
-| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | ☐ next (обязателен до TV soft-launch) |
-| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ |
+| 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP (2026-09-27) — `/tv` каталог→тайтл→watch + spatial focus; residual: on-device QA, поиск/логин, iframe prefer |
+| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ next |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
 | 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ |
 
@@ -181,13 +181,15 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 - query `?tv=1`;
 - subdomain `tv.chetmedia.com` (DNS/Cloudflare — ops отдельно).
 
-- [ ] Упрощённый layout: крупные карточки, меньше chrome, один primary CTA «Смотреть».
-- [ ] Focus management: `tabIndex` / roving tabindex / spatial nav; видимый focus ring.
-- [ ] Watch flow: выбор эпизода + плеер без мелких hover-only контролов.
-- [ ] Скрыть/упростить: треды, сложные настройки, hover menus.
-- [ ] Shell передаёт hint (UA suffix или fixed path), сайт не ломает desktop/mobile.
+- [x] Упрощённый layout: крупные карточки, меньше chrome, один primary CTA «Смотреть».
+- [x] Focus management: `tabIndex` / roving tabindex / spatial nav; видимый focus ring.
+- [x] Watch flow: выбор эпизода + плеер без мелких hover-only контролов (dock Play/Pause/±10s).
+- [x] Скрыть/упростить: треды, сложные настройки, hover menus (TV shell без SiteHeader/footer/tabbar).
+- [x] Shell передаёт hint (fixed path `/tv`; `?tv=1` → redirect; UA `ChetMediaTVShell/` детектится) — desktop/mobile без регрессий.
+- [ ] Residual: on-device D-pad smoke; TV search/login IME; prefer/filter HLS vs iframe sources in player; subdomain later.
 
-**DoD Phase 3:** с пульта можно: открыть каталог → тайтл → эпизод → play/pause/seek на 10-foot UI; desktop/mobile без регрессий.
+**DoD Phase 3:** с пульта можно: открыть каталог → тайтл → эпизод → play/pause/seek на 10-foot UI; desktop/mobile без регрессий.  
+✅ MVP **DONE** 2026-09-27 (`/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`, spatial grid, player dock); on-device residual.
 
 ---
 
@@ -428,7 +430,7 @@ User confirms system install dialog → new version
 | **0** | Выбор стека (**custom WebView**) + отчёт HLS/D-pad; Phase 3 обязателен до TV soft-launch — **DONE** 2026-09-27 (`SPIKE-ANDROID-TV-SHELL-2026-09.md`) |
 | **1** | Phone debug APK → сайт usable; README сборки — каркас **DONE** 2026-09-27; on-device residual |
 | **2** | TV launcher + D-pad wiring; gaps записаны — каркас **DONE** 2026-09-27; on-device residual |
-| **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile |
+| **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile — MVP **DONE** 2026-09-27; on-device residual |
 | **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
 | **4c** | README зеркала `chetmedia.com` актуален: сайт, Releases APK, TV/sideload, auto-update note, disclaimers (без private-source) — **DONE** 2026-09-23 |
 | **5** | Sideload канал (public Releases `chetmedia.com`, опц. сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
@@ -444,8 +446,8 @@ User confirms system install dialog → new version
 - [x] **P0** Research / spike (WebView HLS, D-pad, выбор **custom WebView**) — DONE 2026-09-27; report `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual on-device verify
 - [x] **P1** Android phone/tablet APK shell + README — DONE каркас 2026-09-27 (`apps/android-shell`, `npm run tv:build`); residual on-device QA
 - [x] **P2** Android TV leanback shell + launcher intent — DONE каркас 2026-09-27 (`LEANBACK_LAUNCHER`, banner, `TV_START_URL`, media keys); residual on-device TV QA
-- [ ] **P3** TV UI mode на сайте (`/tv` | `?tv=1` | subdomain) ← **next**
-- [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders
+- [x] **P3** TV UI mode на сайте (`/tv` + `?tv=1` redirect) — DONE MVP 2026-09-27; residual on-device / search / iframe
+- [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders ← **next**
 - [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)
 - [x] **P4c** Refresh & improve README on public `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers — no private-source wording) — **DONE** 2026-09-23
 - [ ] **P5** Sideload distribution (+ опционально Play / Amazon)

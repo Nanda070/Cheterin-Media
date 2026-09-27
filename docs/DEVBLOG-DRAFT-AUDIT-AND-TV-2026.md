@@ -32,7 +32,7 @@
 | Публичный APK home | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) — Releases + project info |
 | Когда удалить | Оба плана DONE **и** massive update `entries.ts` + `whats-new.ts` из этого файла |
 
-**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0+1+2 каркас DONE (`apps/android-shell`, leanback); Phase 3 TV UI — next.
+**Срез статуса (2026-09-27):** Phase A/B/C аудита — закрыты; Phase D: D1–D15 — DONE (часть ещё local / не на проде); Android TV — Phase 0+1+2+3 MVP DONE (`/tv` 10-foot UI); Phase 4 CI — next.
 
 ---
 
@@ -113,9 +113,10 @@
 - План: тонкое **приложение-оболочка** открывает сайт; отдельно — удобный режим под телевизор (страница `/tv`, параметр или поддомен).
 - **Phase 0 DONE (2026-09-27):** выбран минимальный WebView на Kotlin (не Capacitor — сайт remote, пульт и обновления проще без Cap). Spike: `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`.
 - **Phase 1 каркас DONE (2026-09-27):** оболочка `apps/android-shell` открывает сайт, кнопка «назад» по истории страниц; локально собирается debug APK (`npm run tv:build`).
-- **Phase 2 каркас DONE (2026-09-27):** приложение видно в ряду приложений на Android TV; на телевизоре открывается страница под ТВ (`/tv`); пульт play/pause не «съедается» оболочкой. Удобная навигация с пульта по каталогу — после Phase 3.
+- **Phase 2 каркас DONE (2026-09-27):** приложение видно в ряду приложений на Android TV; на телевизоре открывается страница под ТВ (`/tv`); пульт play/pause не «съедается» оболочкой.
+- **Phase 3 MVP DONE (2026-09-27):** на `/tv` — крупный каталог с навигацией пультом, карточка тайтла с кнопкой «Смотреть», выбор серии и просмотр с крупными кнопками Play/Pause и перемотки. Обычный сайт на телефоне и компьютере без изменений.
 - Просмотр через сайт (hls.js + proxy): в современном System WebView — условный GO; встроенные iframe-провайдеры на TV — известный пробел.
-- Пульт (D-pad) на текущем сайте: **NO-GO** для soft-launch без отдельного TV-интерфейса (нет навигации «с пульта»).
+- Пульт (D-pad): на `/tv` — spatial focus по сетке; soft-launch ближе (остаётся проверка на реальном ТВ).
 - Телевизор стартует на `https://chetmedia.com/tv`; телефон — на главную.
 - В scope: phone/tablet → Android TV / Google TV / Fire TV; Tizen/webOS — later; iOS — out of scope.
 - **Автообновление (решение):** основной канал — публичные GitHub Releases [`chetmedia.com`](https://github.com/Nanda070/chetmedia.com); сайт/CDN — опционально для удобства.
@@ -125,8 +126,8 @@
 
 - Phase 1 phone/tablet — каркас DONE; residual: проверка на реальном телефоне (логин / каталог / watch).
 - Phase 2 TV leanback — каркас DONE; residual: проверка на TV-эмуляторе / стике (иконка в лаунчере, пульт).
-- Phase 3 TV UI mode (`/tv`) — **next**; обязателен до soft-launch с пульта.
-- Phase 4 CI + mirror-publish APK.
+- Phase 3 TV UI — MVP DONE; residual: on-device D-pad QA, поиск/логин с пульта, предпочтение HLS vs iframe.
+- Phase 4 CI + mirror-publish APK ← **next**.
 - Phase 5 sideload/store + in-app updater.
 - On-device residual: HLS play/seek/fullscreen + smoke с пультом + phone QA (нет AVD/устройства на машине сборки).
 - **Release APK ещё не в Releases** — debug APK собирается локально (`apps/android-shell`).
@@ -180,7 +181,8 @@
 - README зеркала обновлён под sideload, Releases и автообновление.
 - **Phase 0:** выбран тонкий WebView; путь через сайт ожидаемо ок; iframe-провайдеры и пульт — блокеры до отдельного TV-интерфейса.
 - **Phase 1:** есть debug-оболочка для телефона (открывает сайт); проверка на устройстве и публикация Releases — ещё впереди.
-- **Phase 2:** приложение можно поставить на Android TV — оно появляется в списке приложений на ТВ; на телевизоре сразу открывается режим под большой экран (страница `/tv`); кнопки пульта play/pause доходят до плеера. Удобный каталог с пульта — в следующей фазе.
+- **Phase 2:** приложение можно поставить на Android TV — оно появляется в списке приложений на ТВ; на телевизоре сразу открывается режим под большой экран (страница `/tv`); кнопки пульта play/pause доходят до плеера.
+- **Phase 3:** на телевизоре удобный режим: крупный каталог, выбор серии и просмотр с большими кнопками управления с пульта; обычный сайт на телефоне и ПК не менялся.
 
 ### 2026-09-27 — Android TV Phase 0 + Phase 1 каркас
 
@@ -193,7 +195,12 @@
 - На Android TV приложение видно в лаунчере (рядом с другими ТВ-приложениями), со своим баннером.
 - На телевизоре открывается страница под ТВ; на телефоне по-прежнему обычный сайт.
 - Пульт: play/pause и транспортные кнопки не перехватываются оболочкой — уходят в страницу/плеер.
-- Пока нет отдельного TV-интерфейса, навигация по каталогу с пульта ограничена — это следующий шаг.
+
+### 2026-09-27 — Android TV Phase 3 TV UI
+
+- На телевизоре — отдельный режим: крупные карточки каталога, понятная кнопка «Смотреть», выбор серии пультом.
+- Во время просмотра — крупные кнопки Play/Pause и перемотки (±10 сек), переход к соседним сериям.
+- Обычный сайт на телефоне и компьютере без изменений; лишние меню и треды в TV-режиме не мешают.
 
 ---
 
@@ -208,7 +215,8 @@
 | Android TV Phase 0 | **DONE** (spike report); residual on-device verify |
 | Android TV Phase 1 | **DONE** каркас (`apps/android-shell`); residual on-device QA |
 | Android TV Phase 2 | **DONE** каркас (leanback launcher + TV URL); residual on-device TV QA |
-| Android TV Phase 3–5 (кроме 4c) | Phase 3 TV UI next — release APK не shipped |
+| Android TV Phase 3 | **DONE** MVP (`/tv` catalog→watch + focus dock); residual on-device / search / iframe |
+| Android TV Phase 4–5 (кроме 4c) | Phase 4 CI next — release APK не shipped |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
 ---
@@ -261,13 +269,14 @@
 | 2026-09-22 | A/B/C волна (см. планы) |
 | 2026-09-23 | D1–D6 + mobile player |
 | 2026-09-24 | D11 `2c2683e` · D7 `7563cf0` · D8 · D15 |
-| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 `0152997` · Phase 1 `a6abcb9` · Phase 2 leanback (LEANBACK_LAUNCHER, `TV_START_URL`, banner, media-key pass-through) |
+| 2026-09-27 | D12 `d9b685a` · D9 `962c6a8` · D10 `c419022` · D8 residual / D13 `5639b87` · D14 `fdc1380` · Android TV Phase 0 `0152997` · Phase 1 `a6abcb9` · Phase 2 `9d53e2a` · Phase 3 `/tv` MVP (spatial focus, dock, `?tv=1` → `/tv`) |
 
 ### Android TV / shell
 
 - Phase 2: `LEANBACK_LAUNCHER` + `android:banner` (`tv_banner`); `TV_START_URL` default `/tv`; UA `ChetMediaTVShell/<versionCode>`; audio focus + media transport → WebView; version `0.2.0` / code `2`.
-- Residual: no AVD/device on build machine — on-device launcher + D-pad smoke pending; `/tv` page until Phase 3 may 404 (override `TV_START_URL` to home).
+- Phase 3: routes `/tv`, `/tv/[slug]`, `/tv/[slug]/[episode]`; `HideWhenTv` chrome; spatial `TvFocusGrid`; `TvPlayerDock`; `WatchPlayer` `pathPrefix="/tv"`; proxy `?tv=1` → `mapPathToTv`; `npm run check:tv-links`; shared `loadAnimeTitle`.
+- Residual: on-device D-pad/HLS smoke; TV search/login IME; HLS-prefer / iframe filter in TV player; subdomain later.
 
 ---
 
-*Последнее обновление черновика: 2026-09-27 (Phase 2 leanback + user-facing TV bullets).*
+*Последнее обновление черновика: 2026-09-27 (Phase 3 `/tv` MVP + user-facing TV bullets).*
