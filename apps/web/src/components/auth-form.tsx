@@ -398,7 +398,10 @@ export function AuthForm({
           </>
         )}
         {" · "}
-        <Link href="/" className="text-[var(--accent)] hover:underline">
+        <Link
+          href={next.startsWith("/tv") ? "/tv" : "/"}
+          className="text-[var(--accent)] hover:underline"
+        >
           Как гость
         </Link>
       </p>

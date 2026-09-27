@@ -75,7 +75,7 @@ export function TvShell({
               </form>
             ) : !onLogin ? (
               <Link
-                href={tvLoginHref()}
+                href={tvLoginHref(pathname)}
                 className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"
                 data-tv-focus
               >
