@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import {
-  HLS_AD_PATH_RE,
   HLS_MAX_PLAYLIST_BYTES,
   HLS_MAX_SEGMENT_BYTES,
   HLS_RATE_LIMIT,
@@ -14,58 +13,10 @@ import {
   segmentContentTypeAllowed,
   upstreamHeadersFor,
 } from "@/lib/proxy/hls-policy";
+import { rewriteHlsPlaylist } from "@/lib/proxy/hls-playlist-rewrite";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function isAdSegmentLine(absolute: string) {
-  try {
-    const u = new URL(absolute);
-    return HLS_AD_PATH_RE.test(u.pathname) || /[?&](?:ad|vast|promo)=/i.test(u.search);
-  } catch {
-    return false;
-  }
-}
-
-function rewritePlaylist(body: string, playlistUrl: string) {
-  const base = new URL(playlistUrl);
-  const out: string[] = [];
-  let skipNextUri = false;
-
-  for (const line of body.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      out.push(line);
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
-      if (/EXT-X-DATERANGE/i.test(trimmed) && /CLASS="?ad/i.test(trimmed)) {
-        skipNextUri = true;
-        continue;
-      }
-      if (/EXT-X-SCTE35|EXT-X-CUE-OUT|EXT-X-CUE-IN/i.test(trimmed)) {
-        continue;
-      }
-      out.push(line);
-      continue;
-    }
-    if (skipNextUri) {
-      skipNextUri = false;
-      continue;
-    }
-    try {
-      const absolute = new URL(trimmed, base).toString();
-      const allowed = parseAllowedHlsUrl(absolute);
-      if (isAdSegmentLine(absolute) || !allowed.ok) {
-        continue;
-      }
-      out.push(`/api/proxy/hls?url=${encodeURIComponent(absolute)}`);
-    } catch {
-      out.push(line);
-    }
-  }
-  return out.join("\n");
-}
 
 function deny(reason: string, status = 400) {
   return NextResponse.json(
@@ -153,7 +104,7 @@ export async function GET(req: NextRequest) {
       }
       const limited = await readBodyLimited(final, HLS_MAX_PLAYLIST_BYTES);
       if (!limited.ok) return deny("body_too_large", 413);
-      const rewritten = rewritePlaylist(limited.text, finalUrl);
+      const rewritten = rewriteHlsPlaylist(limited.text, finalUrl);
       return new NextResponse(rewritten, {
         status: 200,
         headers: {
