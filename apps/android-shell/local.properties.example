@@ -1,4 +1,4 @@
-## Local SDK path (gitignored as local.properties)
+## Config
 
 Copy this file to `local.properties` and set your SDK:
 
@@ -11,6 +11,18 @@ Optional:
 ```
 START_URL=https://chetmedia.com
 TV_START_URL=https://chetmedia.com/tv
+ANDROID_VERSION_NAME=0.2.0
+ANDROID_VERSION_CODE=2
 ```
 
 On CI, set `ANDROID_HOME` / `ANDROID_SDK_ROOT` instead of committing `local.properties`.
+
+Release signing (local only — **never commit** keystore or passwords):
+
+```
+# Prefer env vars; do not put passwords in this file if it might be shared.
+# ANDROID_KEYSTORE_PATH=/absolute/path/chetmedia-release.jks
+# ANDROID_KEYSTORE_PASSWORD=
+# ANDROID_KEY_ALIAS=
+# ANDROID_KEY_PASSWORD=
+```

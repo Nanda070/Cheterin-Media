@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "tv:build": "node ./scripts/gradle-run.js assembleDebug",
-    "tv:install": "node ./scripts/gradle-run.js installDebug"
+    "tv:build:release": "node ./scripts/gradle-run.js assembleRelease",
+    "tv:install": "node ./scripts/gradle-run.js installDebug",
+    "tv:publish-mirror": "node ./scripts/publish-mirror-release.mjs"
   }
 }

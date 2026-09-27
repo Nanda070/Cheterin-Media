@@ -25,8 +25,26 @@ fun escapeBuildConfigString(value: String): String =
 
 val startUrl = propOrEnv("START_URL", "https://chetmedia.com")
 val tvStartUrl = propOrEnv("TV_START_URL", "https://chetmedia.com/tv")
-val appVersionCode = 2
-val appVersionName = "0.2.0"
+
+// Defaults for local/debug. CI / release override via -P or env:
+// ANDROID_VERSION_CODE, ANDROID_VERSION_NAME (or VERSION_CODE / VERSION_NAME).
+val appVersionCode =
+    propOrEnv("ANDROID_VERSION_CODE", propOrEnv("VERSION_CODE", "2")).toIntOrNull()
+        ?: 2
+val appVersionName = propOrEnv("ANDROID_VERSION_NAME", propOrEnv("VERSION_NAME", "0.2.0"))
+
+// Release signing — CI secrets / local env only. Never commit keystore or passwords.
+// ANDROID_KEYSTORE_PATH | ANDROID_KEYSTORE_PASSWORD | ANDROID_KEY_ALIAS | ANDROID_KEY_PASSWORD
+val keystorePath = propOrEnv("ANDROID_KEYSTORE_PATH", "")
+val keystorePassword = propOrEnv("ANDROID_KEYSTORE_PASSWORD", "")
+val keyAlias = propOrEnv("ANDROID_KEY_ALIAS", "")
+val keyPassword = propOrEnv("ANDROID_KEY_PASSWORD", "")
+val hasReleaseSigning =
+    keystorePath.isNotEmpty() &&
+        keystorePassword.isNotEmpty() &&
+        keyAlias.isNotEmpty() &&
+        keyPassword.isNotEmpty() &&
+        file(keystorePath).isFile
 
 android {
     namespace = "com.chetmedia.shell"
@@ -66,6 +84,17 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -73,6 +102,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

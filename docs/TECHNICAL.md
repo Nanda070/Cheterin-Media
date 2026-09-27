@@ -55,18 +55,20 @@ Production на **AWS** (`16.16.78.165`). Скрипты деплоя истор
 ```
 Cheterin-Media/
 ├── apps/web/                 # Next.js 16 приложение (основной продукт)
+├── apps/android-shell/       # Thin WebView APK (phone + Android TV leanback)
 ├── services/anicli/          # Python FastAPI bridge к провайдерам стримов/каталога
 ├── deploy/oracle/            # Production bootstrap, systemd, nginx, build-web.sh
 ├── scripts/                  # Вспомогательные smoke/debug (Python)
 ├── docs/                     # Документация для разработчиков (этот файл)
 ├── .cursor/rules/            # Правила агента: access, deploy, QA, Discord notify
-├── package.json              # Корневые npm-скрипты → apps/web + anicli
+├── package.json              # Корневые npm-скрипты → apps/web + anicli + tv:*
 └── README.md                 # Пользовательско-продуктовое описание репо
 ```
 
 | Путь | Назначение |
 |------|------------|
 | `apps/web` | UI, Route Handlers, SQLite (Drizzle + better-sqlite3), auth, jobs, admin |
+| `apps/android-shell` | Kotlin WebView shell; `npm run tv:build` / CI `.github/workflows/android-tv-shell.yml`; public APK Releases → [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) |
 | `services/anicli` | Локальный HTTP API на `:5055`: поиск/каталог/resolve стримов |
 | `deploy/oracle` | `setup.sh`, `build-web.sh`, unit-файлы, nginx conf, `.env.production.example` |
 | `scripts/` | `smoke.py`, `debug_stream.py` — ручная диагностика, не runtime |
@@ -76,6 +78,7 @@ Cheterin-Media/
 
 - `npm run dev|build|start|lint` → `apps/web`
 - `npm run anicli` → `python services/anicli/server.py`
+- `npm run tv:build` / `tv:build:release` / `tv:install` / `tv:publish-mirror` → `apps/android-shell`
 
 Рабочая директория web при `next start`: `apps/web` (отсюда `data/chetmedia.db`, `data/catalog_snapshot.json`).
 
@@ -101,6 +104,8 @@ Cheterin-Media/
 Node на production: **22**. Шрифты self-hosted в `apps/web/src/fonts` — build не ходит в Google Fonts. Отдельного Flutter/native-клиента в монорепо **нет**.
 
 **CI:** `.github/workflows/ci.yml` — на каждом push/PR в `main`: Ubuntu Node 20, blocking ESLint **errors**, `tsc --noEmit`, `npm run smoke`, `npm run check:invariants` (остальные `check-*`), `next build`; Playwright optional (`continue-on-error`, но skip без Chromium → exit 2, не silent green). ~90 React Compiler warnings = lint debt (см. `docs/TEST-PLAN.md`). Env: `DATABASE_URL=file:./data/ci-chetmedia.db`, `SITE_URL`. Redis **not** required in CI (`REDIS_URL` unset; unit smoke asserts prod-without-Redis fail-closed). Production **must** set `REDIS_URL` (D12).
+
+**Android shell CI:** `.github/workflows/android-tv-shell.yml` — debug APK artifact on PR/push to `apps/android-shell/**`; release + mirror-publish to [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases on tags `shell-v*` / `v*` (needs signing + `CHETMEDIA_RELEASES_PAT` secrets — names only in `apps/android-shell/README.md`).
 
 ---
 

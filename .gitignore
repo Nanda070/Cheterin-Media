@@ -61,6 +61,10 @@ apps/android-shell/.gradle/
 apps/android-shell/**/build/
 apps/android-shell/*.iml
 apps/android-shell/captures/
+apps/android-shell/**/*.jks
+apps/android-shell/**/*.keystore
+*.jks
+*.keystore
 *.apk
 *.aab
 *.ap_

@@ -3,7 +3,7 @@
 > ## Status
 >
 > **Unpaused (2026-09-27):** пользователь дал команду «Переходи к следующему плану» после Phase D аудита.  
-> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE** (каталог→тайтл→серия→dock; residual: on-device D-pad QA, поиск/логин, iframe filter); Phase **4** — next.  
+> Phase **0** spike — **DONE**; Phase **1** phone shell каркас — **DONE**; Phase **2** leanback launcher + TV start URL — **DONE**; Phase **3** TV UI `/tv` MVP — **DONE**; Phase **4** CI + signing placeholders + mirror-publish path — **DONE** (workflow/scripts/docs ready; real GitHub secrets + first public Release — user action); Phase **5** — next.  
 > Phase **4c** README зеркала — **DONE** (2026-09-23).
 >
 > **Devblog draft:** агрегат закрытого → `docs/DEVBLOG-DRAFT-AUDIT-AND-TV-2026.md` (обновлять по мере прогресса; **удалить**, когда оба плана DONE и публичный Devblog/`whats-new` массово обновлены из черновика).  
@@ -24,9 +24,9 @@
 | 1 | Android phone/tablet APK shell | **DONE** каркас (2026-09-27) — `apps/android-shell`, `assembleDebug` OK; residual: on-device QA |
 | 2 | Android TV leanback shell + launcher | **DONE** каркас (2026-09-27) — LEANBACK_LAUNCHER + banner + `TV_START_URL`; residual: on-device TV QA |
 | 3 | TV UI mode на сайте (`/tv` / `?tv=1` / subdomain) | **DONE** MVP (2026-09-27) — `/tv` каталог→тайтл→watch + spatial focus; residual: on-device QA, поиск/логин, iframe prefer |
-| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | ☐ next |
+| 4 | CI / automation (build APK, signing, **mirror-publish → chetmedia.com Releases**) | **DONE** path (2026-09-27) — workflow + scripts + secrets docs; residual: add GitHub secrets + first tagged Release |
 | 4c | Refresh & improve README on public mirror `Nanda070/chetmedia.com` | **DONE** (2026-09-23) — README updated via `gh` |
-| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ |
+| 5 | Sideload / store + **in-app auto-update** (version check → download → install) | ☐ next |
 
 *(Отметки обновлять по мере локальных коммитов / ship.)*
 
@@ -206,16 +206,18 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 APK и release notes публикуются в **`Nanda070/chetmedia.com` Releases**. Unauthenticated `releases/download` **работает** для end users.
 
-- [ ] Скрипты: `npm run tv:build` (или `pnpm`/`workspace`) → gradle assemble.
-- [ ] GitHub Actions **в main repo**: Ubuntu + JDK + Android SDK; matrix debug (обязательно) / release (когда ключи).
-- [ ] Env: `TV_START_URL`, версия из git tag / `ANDROID_VERSION_CODE` / `ANDROID_VERSION_NAME`.
-- [ ] Artifact upload в Actions: `.apk` (и позже `.aab` если Play).
-- [ ] Signing: **placeholders** only в CI secrets docs — ключи не в git.
-- [ ] **Mirror-publish:** после успешного release-билда — создать/обновить GitHub Release в `Nanda070/chetmedia.com` (тот же tag / semver), залить APK + release notes.
-- [ ] Secret `CHETMEDIA_RELEASES_PAT` (или аналог): fine-scoped PAT / GitHub App token с `contents:write` **только** на зеркало `chetmedia.com` — описать в README/ops, **никогда не коммитить значение**.
-- [ ] (Опционально / recommended UX) дублировать APK на сайт: `chetmedia.com/downloads/…` или CDN — см. §5a; **не** обязателен, т.к. public Releases уже дают unauthenticated download.
+- [x] Скрипты: `npm run tv:build` / `tv:build:release` / `tv:publish-mirror` → gradle assemble + mirror helper.
+- [x] GitHub Actions **в main repo**: `.github/workflows/android-tv-shell.yml` — Ubuntu + JDK 17 + Android SDK; debug on PR/push; release on tags / dispatch.
+- [x] Env: `TV_START_URL` / `START_URL`; версия из git tag / `ANDROID_VERSION_CODE` / `ANDROID_VERSION_NAME`.
+- [x] Artifact upload в Actions: debug + release `.apk`.
+- [x] Signing: env/secrets placeholders in README + `decode-keystore.sh` — ключи не в git.
+- [x] **Mirror-publish:** release job → `publish-mirror-release.mjs` → GitHub Release в `Nanda070/chetmedia.com` (тот же tag), APK + notes from `RELEASE-NOTES.template.md`.
+- [x] Secret `CHETMEDIA_RELEASES_PAT` (или аналог): documented by **name** in README — fine-scoped `contents:write` только на зеркало; **никогда не коммитить значение**.
+- [ ] (Опционально / recommended UX) дублировать APK на сайт: `chetmedia.com/downloads/…` или CDN — см. §5a; **не** обязателен, т.к. public Releases уже дают unauthenticated download. Residual until Phase 5 UX if desired.
+- [ ] Residual ops: add GitHub Actions secrets + cut first `shell-v*` / `v*` tag so a signed APK appears on Releases.
 
-**DoD Phase 4:** PR/main собирает debug APK артефакт; release pipeline умеет опубликовать signed APK + notes в Releases `chetmedia.com`; README описывает secrets **без значений**.
+**DoD Phase 4:** PR/main собирает debug APK артефакт; release pipeline умеет опубликовать signed APK + notes в Releases `chetmedia.com`; README описывает secrets **без значений**.  
+✅ **DONE** 2026-09-27 (code path); first live signed Release waits on secrets + tag.
 
 ---
 
@@ -268,63 +270,52 @@ APK и release notes публикуются в **`Nanda070/chetmedia.com` Releas
 
 ---
 
-## 5) Автоматизация (план, без реализации)
+## 5) Автоматизация (реализовано Phase 4)
 
 ### Репозитории и артефакты
 
 | Repo | Роль |
 | --- | --- |
-| `Nanda070/Cheterin-Media` | Build / CI: GitHub Actions собирает APK |
+| Build repo (this tree) | GitHub Actions собирает APK (`.github/workflows/android-tv-shell.yml`) |
 | `Nanda070/chetmedia.com` | GitHub Releases: APK assets + release notes + project info (+ **README** — см. Phase **4c**) |
 
 **Правило:** end-user / in-app download **может** идти напрямую с unauthenticated GitHub Releases URL `chetmedia.com` — «голый» `releases/download` для случайных пользователей **работает**. Site/CDN / свой `update.json` — **опционально / recommended** для nicer UX (branding, контроль CDN, меньше зависимость от github.com), но **не** единственный путь.
 
 ### Локально
 
-| Команда (предложение) | Назначение |
+| Команда | Назначение |
 | --- | --- |
-| `npm run tv:sync` | Capacitor sync / copy web assets если нужны |
-| `npm run tv:build` | `./gradlew assembleDebug` (или release) |
-| `npm run tv:install` | `adb install -r …apk` |
+| `npm run tv:build` | `assembleDebug` |
+| `npm run tv:build:release` | `assembleRelease` (needs signing env) |
+| `npm run tv:install` | `adb installDebug` |
+| `npm run tv:publish-mirror -- --apk … --tag vX.Y.Z` | Upload APK to `chetmedia.com` Releases |
 
 ### Env / config
 
 | Variable | Назначение |
 | --- | --- |
-| `TV_START_URL` | Стартовый HTTPS URL (prod / staging / `/tv`) |
+| `TV_START_URL` / `START_URL` | Стартовые HTTPS URL |
 | `ANDROID_VERSION_NAME` | строка версии (semver) |
 | `ANDROID_VERSION_CODE` | integer для сторов / сравнения updater’ом |
-| Signing secrets (CI only) | keystore path/pass/alias — **не коммитить** |
-| `CHETMEDIA_RELEASES_PAT` (CI only) | PAT / App token с `contents:write` на `Nanda070/chetmedia.com` — **secret, не в док и не в git** |
-| (опц.) `UPDATE_MANIFEST_URL` | URL публичного JSON manifest на chetmedia.com |
+| `ANDROID_KEYSTORE_PATH` + pass/alias (CI: `ANDROID_KEYSTORE_BASE64` + passwords) | Release signing — **не коммитить** |
+| `CHETMEDIA_RELEASES_PAT` (CI only) | PAT / App token с `contents:write` на `Nanda070/chetmedia.com` — **secret name only in README** |
+| (опц.) `UPDATE_MANIFEST_URL` | URL публичного JSON manifest на chetmedia.com (Phase 5) |
 
-### CI (sketch)
+### CI (landed)
 
-```yaml
-# .github/workflows/android-tv-shell.yml (будущее) — в Cheterin-Media
-# on: push tags: v*  /  workflow_dispatch
-# jobs:
-#   build:
-#     - setup-java 17, android-sdk
-#     - npm ci && npm run tv:build   # → signed release APK
-#     - upload-artifact: *-release.apk
-#   publish-mirror:
-#     needs: build
-#     # gh release create|upload на Nanda070/chetmedia.com
-#     # env: GH_TOKEN=${{ secrets.CHETMEDIA_RELEASES_PAT }}
-#     # assets: APK + NOTES.md (тот же tag / semver)
-#   # опционально: rsync/curl APK → prod downloads path / CDN
-```
+Workflow: `.github/workflows/android-tv-shell.yml`
 
-Debug job на PR/main — отдельно (только artifact upload, без зеркала). Release job — когда появятся signing + `CHETMEDIA_RELEASES_PAT`. Matrix phone vs `leanback` productFlavor — опционально.
+- **Debug:** PR / push (paths under `apps/android-shell`) / dispatch → `assembleDebug` → artifact `chetmedia-shell-debug`.
+- **Release:** tags `shell-v*` / `v[0-9]*` or dispatch with `build_release` → decode keystore → `assembleRelease` → artifact; on tag (or dispatch `publish_mirror`) → `publish-mirror-release.mjs` → `Nanda070/chetmedia.com` Releases.
+- Secrets required for release/mirror — see `apps/android-shell/README.md` (names only).
 
 ### Mirror-publish (Phase 4)
 
-1. Tag / bump `versionCode` + `versionName` в shell.
-2. CI в build-репо собирает signed APK.
-3. CI создаёт Release в `chetmedia.com` с тем же tag; кладёт APK + notes.
-4. (Опционально / recommended UX) копирует APK на `https://chetmedia.com/downloads/…` или отдаёт через публичный API/static JSON.
-5. Updater читает **latest Release** `chetmedia.com` (GitHub Releases API / asset URL) и/или site endpoint — без токена у end user.
+1. Tag / bump `versionCode` + `versionName` (CI inputs or tag `v0.x.y` / `shell-v0.x.y`).
+2. CI собирает signed APK.
+3. CI создаёт/обновляет Release в `chetmedia.com` с тем же tag; кладёт APK + notes.
+4. (Опционально / recommended UX) копирует APK на `https://chetmedia.com/downloads/…` — later.
+5. Updater (Phase 5) читает **latest Release** `chetmedia.com` — без токена у end user.
 
 ### Версионирование
 
@@ -378,8 +369,8 @@ User confirms system install dialog → new version
 
 ### Checklist (Phase 4–5, дубль для трекинга)
 
-- [ ] CI mirror-publish APK + notes → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
-- [ ] Публичный канал APK: **Releases зеркала** (first-class); опц. downloads/CDN / auth API.
+- [x] CI mirror-publish APK + notes → `Nanda070/chetmedia.com` Releases (workflow + script; PAT secret name documented).
+- [ ] Публичный канал APK: **Releases зеркала** (first-class) — path ready; first signed asset waits on secrets + tag; опц. downloads/CDN later.
 - [x] README зеркала актуален (Phase **4c**): продукт, сайт, Releases, auto-update, TV/sideload, disclaimers — без private-source wording. *(2026-09-23)*
 - [ ] Update source (`versionCode` / semver / `apkUrl` / notes) — Releases API и/или site manifest.
 - [ ] Shell: check → prompt → download → PackageInstaller.
@@ -431,7 +422,7 @@ User confirms system install dialog → new version
 | **1** | Phone debug APK → сайт usable; README сборки — каркас **DONE** 2026-09-27; on-device residual |
 | **2** | TV launcher + D-pad wiring; gaps записаны — каркас **DONE** 2026-09-27; on-device residual |
 | **3** | 10-foot flow каталог→watch; нет регресса desktop/mobile — MVP **DONE** 2026-09-27; on-device residual |
-| **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders |
+| **4** | CI собирает APK; mirror-publish в `chetmedia.com` Releases; secrets только placeholders — **DONE** 2026-09-27 (first live Release = residual ops) |
 | **4c** | README зеркала `chetmedia.com` актуален: сайт, Releases APK, TV/sideload, auto-update note, disclaimers (без private-source) — **DONE** 2026-09-23 |
 | **5** | Sideload канал (public Releases `chetmedia.com`, опц. сайт/CDN) **или** store; in-app check→download→install **или** явная ручная инструкция |
 
@@ -447,10 +438,10 @@ User confirms system install dialog → new version
 - [x] **P1** Android phone/tablet APK shell + README — DONE каркас 2026-09-27 (`apps/android-shell`, `npm run tv:build`); residual on-device QA
 - [x] **P2** Android TV leanback shell + launcher intent — DONE каркас 2026-09-27 (`LEANBACK_LAUNCHER`, banner, `TV_START_URL`, media keys); residual on-device TV QA
 - [x] **P3** TV UI mode на сайте (`/tv` + `?tv=1` redirect) — DONE MVP 2026-09-27; residual on-device / search / iframe
-- [ ] **P4** CI: `tv:build`, versioning, artifact upload, signing placeholders ← **next**
-- [ ] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (+ опц. site `/downloads`)
+- [x] **P4** CI: `tv:build` / release, versioning, artifact upload, signing placeholders — **DONE** 2026-09-27
+- [x] **P4b** Mirror-publish: CI → GitHub Releases `Nanda070/chetmedia.com` (script + workflow; опц. site `/downloads` later)
 - [x] **P4c** Refresh & improve README on public `Nanda070/chetmedia.com` (product blurb, site link, Releases APK, auto-update note, Android TV / sideload, disclaimers — no private-source wording) — **DONE** 2026-09-23
-- [ ] **P5** Sideload distribution (+ опционально Play / Amazon)
+- [ ] **P5** Sideload distribution (+ опционально Play / Amazon) ← **next**
 - [ ] **P5b** Auto-update: public Releases (и/или site manifest) → version check → prompt → download → PackageInstaller
 
 ### Зависимости (граф)
