@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";
+import { adminDropsPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -46,19 +47,11 @@ export async function PATCH(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: { id?: string; action?: "cancel" | "end" };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminDropsPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const { id, action } = parsed.data;
 
-  const id = (body.id || "").trim();
-  if (!id || (body.action !== "cancel" && body.action !== "end")) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const status = body.action === "cancel" ? "cancelled" : "ended";
+  const status = action === "cancel" ? "cancelled" : "ended";
   getDb()
     .update(dropNights)
     .set({ status, updatedAt: new Date() })

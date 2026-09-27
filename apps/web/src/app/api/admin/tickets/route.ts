@@ -4,8 +4,7 @@ import { writeAdminAudit } from "@/lib/admin/audit";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { supportTickets, users } from "@/lib/db/schema";
-
-const STATUSES = new Set(["open", "in_progress", "resolved", "closed"]);
+import { adminTicketsPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 async function requireStaff() {
   const user = await getCurrentUser();
@@ -54,20 +53,14 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const gate = await requireStaff();
   if ("error" in gate) return gate.error;
-  let body: { id?: string; ids?: string[]; status?: string; adminNote?: string; reason?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminTicketsPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const bulkIds = Array.isArray(body.ids)
     ? body.ids.map((x) => String(x).trim()).filter(Boolean)
     : [];
-  const status = String(body.status || "").trim();
-  if (!STATUSES.has(status)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const status = body.status;
 
   const ids = bulkIds.length ? bulkIds.slice(0, 100) : [String(body.id || "").trim()].filter(Boolean);
   if (!ids.length) {

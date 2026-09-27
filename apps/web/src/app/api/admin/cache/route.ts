@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enqueueJob } from "@/lib/jobs/queue";
+import { adminCachePostBodySchema, parseJsonBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +12,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Только для админов" }, { status: 403 });
   }
 
-  let body: { action?: unknown };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Некорректный JSON" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminCachePostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const action = parsed.data.action;
 
-  const action = String(body.action || "");
   if (action === "refresh_catalog") {
     const id = enqueueJob("catalog_refresh");
     return NextResponse.json({

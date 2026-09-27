@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { writeAdminAudit } from "@/lib/admin/audit";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDbPath } from "@/lib/db";
+import { adminDiskPostBodySchema, parseJsonBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -50,15 +51,8 @@ export async function POST(req: Request) {
   if (!user?.isAdmin) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-  let body: { action?: string };
-  try {
-    body = (await req.json()) as { action?: string };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  if (body.action !== "purge_fetch_cache") {
-    return NextResponse.json({ error: "unknown_action" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminDiskPostBodySchema);
+  if (!parsed.ok) return parsed.response;
   const dir = path.join(process.cwd(), ".next", "cache", "fetch-cache");
   try {
     if (fs.existsSync(dir)) {

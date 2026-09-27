@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/schema";
 import type { AdminUnifiedReport } from "@/lib/admin/types";
 import { reasonLabel } from "@/lib/reports/reasons";
+import { adminReportsPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 async function requireModeratorApi() {
   const user = await getCurrentUser();
@@ -148,16 +149,11 @@ export async function GET(req: Request) {
   return NextResponse.json({ reports: merged });
 }
 
-type PatchBody = {
-  reportId?: string;
-  ids?: string[];
-  action?: "dismiss" | "resolve" | "hide_content" | "delete_comment";
-  reason?: string;
-};
+type ReportAction = "dismiss" | "resolve" | "hide_content" | "delete_comment";
 
 function applyReportAction(
   reportId: string,
-  action: NonNullable<PatchBody["action"]>,
+  action: ReportAction,
   adminId: string,
 ): { ok: true; status?: string; deleted?: boolean; resolved?: boolean; hidden?: boolean; dismissed?: boolean } | { error: "not_found" } {
   const db = getDb();
@@ -247,22 +243,10 @@ export async function PATCH(req: Request) {
   if ("error" in gate) return gate.error;
   const admin = gate.user;
 
-  let body: PatchBody;
-  try {
-    body = (await req.json()) as PatchBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
+  const parsed = await parseJsonBody(req, adminReportsPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const action = body.action;
-  if (
-    action !== "dismiss" &&
-    action !== "resolve" &&
-    action !== "hide_content" &&
-    action !== "delete_comment"
-  ) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
 
   const bulkIds = Array.isArray(body.ids)
     ? body.ids.map((x) => String(x).trim()).filter(Boolean)

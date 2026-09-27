@@ -13,6 +13,7 @@ import {
   sessions,
   users,
 } from "@/lib/db/schema";
+import { adminUsersPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 export type { AdminUserRow };
 
@@ -110,30 +111,15 @@ export async function GET() {
   });
 }
 
-type PatchBody = {
-  userId?: string;
-  password?: string;
-  banned?: boolean;
-  commentsShadowBanned?: boolean;
-  role?: "admin" | "moderator" | "user";
-};
-
 export async function PATCH(req: Request) {
   const gate = await requireStaffApi();
   if ("error" in gate) return gate.error;
   const admin = gate.user;
 
-  let body: PatchBody;
-  try {
-    body = (await req.json()) as PatchBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const userId = typeof body.userId === "string" ? body.userId.trim() : "";
-  if (!userId) {
-    return NextResponse.json({ error: "user_required" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminUsersPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const userId = body.userId;
 
   const db = getDb();
   const target = db.select().from(users).where(eq(users.id, userId)).get();

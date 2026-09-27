@@ -6,6 +6,10 @@ import { IMPERSONATE_COOKIE } from "@/lib/auth/impersonation";
 import { getActorUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import {
+  adminImpersonatePostBodySchema,
+  parseJsonBody,
+} from "@/lib/validation";
 
 export async function POST(req: Request) {
   const admin = await getActorUser();
@@ -13,12 +17,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  let body: { username?: string; clear?: boolean };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminImpersonatePostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const cookieStore = await cookies();
 

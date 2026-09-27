@@ -17,6 +17,12 @@ import {
 import { gte, sql } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  adminMegaGetQuerySchema,
+  adminMegaPostBodySchema,
+  parseJsonBody,
+  parseSearchParams,
+} from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +38,9 @@ async function requireAdmin() {
 export async function GET(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
-  const kind = new URL(req.url).searchParams.get("kind") || "overview";
+  const query = parseSearchParams(req.url, adminMegaGetQuerySchema);
+  if (!query.ok) return query.response;
+  const kind = query.data.kind;
   const db = getDb();
 
   if (kind === "sla") {
@@ -153,33 +161,13 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
-  let body: {
-    action?: string;
-    enabled?: boolean;
-    message?: string;
-    provider?: string;
-    ok?: boolean;
-    latencyMs?: number;
-    slug?: string;
-    name?: string;
-    primaryColor?: string;
-    label?: string;
-    snapshotId?: string;
-    userId?: string;
-    abuseScore?: number;
-    variant?: string;
-    event?: "impression" | "play";
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const action = String(body.action || "");
+  const parsed = await parseJsonBody(req, adminMegaPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const db = getDb();
   const now = new Date();
 
-  if (action === "maintenance") {
+  if (body.action === "maintenance") {
     const existing = db
       .select()
       .from(siteMaintenance)
@@ -215,11 +203,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "sla_sample") {
+  if (body.action === "sla_sample") {
     db.insert(providerSlaSamples)
       .values({
         id: crypto.randomUUID(),
-        provider: String(body.provider || "unknown").slice(0, 32),
+        provider: body.provider.slice(0, 32),
         ok: Boolean(body.ok),
         latencyMs: body.latencyMs ?? null,
         createdAt: now,
@@ -229,7 +217,7 @@ export async function POST(req: Request) {
     const recent = db
       .select()
       .from(providerSlaSamples)
-      .where(eq(providerSlaSamples.provider, String(body.provider || "")))
+      .where(eq(providerSlaSamples.provider, body.provider))
       .orderBy(desc(providerSlaSamples.createdAt))
       .limit(20)
       .all();
@@ -240,9 +228,8 @@ export async function POST(req: Request) {
     });
   }
 
-  if (action === "bump_watch") {
-    const slug = String(body.slug || "").trim();
-    if (!slug) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  if (body.action === "bump_watch") {
+    const slug = body.slug.trim();
     const row = db.select().from(slugWatchCounters).where(eq(slugWatchCounters.slug, slug)).get();
     if (row) {
       db.update(slugWatchCounters)
@@ -257,8 +244,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "ab_event") {
-    const id = String(body.variant || "default").slice(0, 64);
+  if (body.action === "ab_event") {
+    const id = (body.variant || "default").slice(0, 64);
     const row = db.select().from(abPlayStats).where(eq(abPlayStats.id, id)).get();
     if (!row) {
       db.insert(abPlayStats)
@@ -282,13 +269,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "white_label_upsert") {
-    const slug = String(body.slug || "")
+  if (body.action === "white_label_upsert") {
+    const slug = body.slug
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .slice(0, 40);
-    const name = String(body.name || "").trim().slice(0, 80);
+    const name = body.name.trim().slice(0, 80);
     if (!slug || !name) return NextResponse.json({ error: "bad_request" }, { status: 400 });
     const existing = db
       .select()
@@ -323,21 +310,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, slug });
   }
 
-  if (action === "set_abuse") {
-    const userId = String(body.userId || "");
-    if (!userId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  if (body.action === "set_abuse") {
     db.update(users)
       .set({
-        abuseScore: Math.max(0, Math.floor(Number(body.abuseScore || 0))),
+        abuseScore: Math.max(0, Math.floor(Number(body.abuseScore ?? 0))),
         updatedAt: now,
       })
-      .where(eq(users.id, userId))
+      .where(eq(users.id, body.userId))
       .run();
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "snapshot_remember") {
-    const label = String(body.label || `snap-${Date.now()}`).slice(0, 80);
+  if (body.action === "snapshot_remember") {
+    const label = (body.label || `snap-${Date.now()}`).slice(0, 80);
     const src = path.join(process.cwd(), "data", "catalog_snapshot.json");
     const destName = `catalog_snapshot_${Date.now()}.json`;
     const dest = path.join(process.cwd(), "data", destName);
@@ -356,12 +341,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "no_snapshot" }, { status: 404 });
   }
 
-  if (action === "snapshot_rollback") {
-    const id = String(body.snapshotId || "");
+  if (body.action === "snapshot_rollback") {
     const meta = db
       .select()
       .from(catalogSnapshotMeta)
-      .where(eq(catalogSnapshotMeta.id, id))
+      .where(eq(catalogSnapshotMeta.id, body.snapshotId))
       .get();
     if (!meta) return NextResponse.json({ error: "not_found" }, { status: 404 });
     const src = path.join(process.cwd(), "data", meta.path);
@@ -377,11 +361,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "incident") {
+  if (body.action === "incident") {
     db.insert(statusIncidents)
       .values({
         id: crypto.randomUUID(),
-        title: String(body.message || "Инцидент").slice(0, 120),
+        title: (body.message || "Инцидент").slice(0, 120),
         body: null,
         severity: "minor",
         status: "investigating",

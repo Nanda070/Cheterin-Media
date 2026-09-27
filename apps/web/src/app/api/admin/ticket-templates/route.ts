@@ -3,6 +3,12 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { supportReplyTemplates } from "@/lib/db/schema";
+import {
+  adminTicketTemplatesDeleteQuerySchema,
+  adminTicketTemplatesPostBodySchema,
+  parseJsonBody,
+  parseSearchParams,
+} from "@/lib/validation";
 
 async function requireStaff() {
   const user = await getCurrentUser();
@@ -35,20 +41,14 @@ export async function GET() {
 export async function POST(req: Request) {
   const gate = await requireStaff();
   if ("error" in gate) return gate.error;
-  let body: { title?: string; body?: string; id?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const title = String(body.title || "").trim();
-  const text = String(body.body || "").trim();
-  if (!title || !text) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminTicketTemplatesPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const title = body.title.trim();
+  const text = body.body.trim();
   const now = new Date();
   const db = getDb();
-  const id = String(body.id || "").trim();
+  const id = (body.id || "").trim();
   if (id) {
     const existing = db
       .select()
@@ -79,8 +79,11 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const gate = await requireStaff();
   if ("error" in gate) return gate.error;
-  const id = new URL(req.url).searchParams.get("id")?.trim() || "";
-  if (!id) return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  getDb().delete(supportReplyTemplates).where(eq(supportReplyTemplates.id, id)).run();
+  const query = parseSearchParams(req.url, adminTicketTemplatesDeleteQuerySchema);
+  if (!query.ok) return query.response;
+  getDb()
+    .delete(supportReplyTemplates)
+    .where(eq(supportReplyTemplates.id, query.data.id))
+    .run();
   return NextResponse.json({ ok: true });
 }

@@ -9,16 +9,12 @@ import {
   type JobType,
 } from "@/lib/jobs/queue";
 import { FINISHED_JOBS_RETENTION_MS } from "@/lib/jobs/cleanup-expired";
-
-const VALID_TYPES = new Set<JobType>([
-  "catalog_refresh",
-  "catalog_warmup",
-  "resolve_warmup",
-  "notify_new_episodes",
-  "db_vacuum",
-  "notify_digest",
-  "cleanup_expired",
-]);
+import {
+  adminJobsGetQuerySchema,
+  adminJobsPostBodySchema,
+  parseJsonBody,
+  parseSearchParams,
+} from "@/lib/validation";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -35,8 +31,9 @@ export async function GET(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  const status = new URL(req.url).searchParams.get("status");
-  if (status === "failed") {
+  const query = parseSearchParams(req.url, adminJobsGetQuerySchema);
+  if (!query.ok) return query.response;
+  if (query.data.status === "failed") {
     return NextResponse.json({ jobs: listFailedJobs() });
   }
 
@@ -47,36 +44,27 @@ export async function POST(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: { type?: string; action?: string; id?: string };
-  try {
-    body = (await req.json()) as { type?: string; action?: string; id?: string };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminJobsPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const action = (body.action || "").trim();
-  if (action === "retry") {
-    const id = (body.id || "").trim();
-    if (!id) {
-      return NextResponse.json({ error: "missing_id" }, { status: 400 });
-    }
-    const ok = retryFailedJob(id);
+  if ("action" in body && body.action === "retry") {
+    const ok = retryFailedJob(body.id);
     if (!ok) {
       return NextResponse.json({ error: "not_found_or_not_failed" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, id });
+    return NextResponse.json({ ok: true, id: body.id });
   }
 
-  if (action === "prune") {
+  if ("action" in body && body.action === "prune") {
     const deleted = pruneFinishedJobs({ olderThanMs: FINISHED_JOBS_RETENTION_MS });
     return NextResponse.json({ ok: true, deleted });
   }
 
-  const type = (body.type || "").trim() as JobType;
-  if (!VALID_TYPES.has(type)) {
+  if (!("type" in body) || !body.type) {
     return NextResponse.json({ error: "unknown_job" }, { status: 400 });
   }
 
-  const id = enqueueJob(type);
+  const id = enqueueJob(body.type as JobType);
   return NextResponse.json({ ok: true, id });
 }

@@ -4,9 +4,13 @@ import {
   getAllFeatureFlags,
   setFeatureFlag,
   setFeatureFlagRollout,
-  type FeatureFlagKey,
 } from "@/lib/features/flags";
 import { getCurrentUser } from "@/lib/auth/session";
+import {
+  adminFlagsPatchBodySchema,
+  adminFlagsPostBodySchema,
+  parseJsonBody,
+} from "@/lib/validation";
 
 async function requireAdmin() {
   const user = await getCurrentUser();
@@ -30,22 +34,15 @@ export async function POST(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: { key?: string; enabled?: boolean };
-  try {
-    body = (await req.json()) as { key?: string; enabled?: boolean };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminFlagsPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const { key, enabled } = parsed.data;
 
-  const key = (body.key || "").trim() as FeatureFlagKey;
   if (!FEATURE_FLAG_KEYS.includes(key)) {
     return NextResponse.json({ error: "unknown_flag" }, { status: 400 });
   }
-  if (typeof body.enabled !== "boolean") {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
 
-  setFeatureFlag(key, body.enabled, gate.user.id);
+  setFeatureFlag(key, enabled, gate.user.id);
   return NextResponse.json({ ok: true, flags: getAllFeatureFlags() });
 }
 
@@ -53,23 +50,19 @@ export async function PATCH(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: { key?: string; enabled?: boolean; rolloutPercent?: number };
-  try {
-    body = (await req.json()) as { key?: string; enabled?: boolean; rolloutPercent?: number };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminFlagsPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const key = (body.key || "").trim() as FeatureFlagKey;
-  if (!FEATURE_FLAG_KEYS.includes(key)) {
+  if (!FEATURE_FLAG_KEYS.includes(body.key)) {
     return NextResponse.json({ error: "unknown_flag" }, { status: 400 });
   }
 
   if (typeof body.enabled === "boolean") {
-    setFeatureFlag(key, body.enabled, gate.user.id);
+    setFeatureFlag(body.key, body.enabled, gate.user.id);
   }
-  if (typeof body.rolloutPercent === "number" && Number.isFinite(body.rolloutPercent)) {
-    setFeatureFlagRollout(key, body.rolloutPercent, gate.user.id);
+  if (typeof body.rolloutPercent === "number") {
+    setFeatureFlagRollout(body.key, body.rolloutPercent, gate.user.id);
   }
 
   return NextResponse.json({ ok: true, flags: getAllFeatureFlags() });

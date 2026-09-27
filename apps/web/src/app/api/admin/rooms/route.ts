@@ -8,6 +8,11 @@ import type {
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, rooms } from "@/lib/db/schema";
+import {
+  adminRoomsDeleteBodySchema,
+  adminRoomsPatchBodySchema,
+  parseJsonBody,
+} from "@/lib/validation";
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 
@@ -144,24 +149,16 @@ export async function GET(req: Request) {
   return NextResponse.json({ rooms: list });
 }
 
-type DeleteBody = {
-  roomId?: string;
-  code?: string;
-};
-
 export async function DELETE(req: Request) {
   const gate = await requireAdminApi();
   if ("error" in gate) return gate.error;
 
-  let body: DeleteBody;
-  try {
-    body = (await req.json()) as DeleteBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminRoomsDeleteBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  const roomId = typeof body.roomId === "string" ? body.roomId.trim() : "";
-  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+  const roomId = body.roomId?.trim() || "";
+  const code = body.code?.trim().toUpperCase() || "";
   if (!roomId && !code) {
     return NextResponse.json({ error: "room_required" }, { status: 400 });
   }
@@ -179,30 +176,14 @@ export async function DELETE(req: Request) {
   return NextResponse.json({ ok: true, deleted: true, id: room.id, code: room.code });
 }
 
-type PatchBody = {
-  roomId?: string;
-  action?: "clear_messages" | "set_club";
-  isClub?: boolean;
-  clubFranchise?: string | null;
-  clubSchedule?: string | null;
-  clubListed?: boolean;
-};
-
 export async function PATCH(req: Request) {
   const gate = await requireAdminApi();
   if ("error" in gate) return gate.error;
 
-  let body: PatchBody;
-  try {
-    body = (await req.json()) as PatchBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const roomId = typeof body.roomId === "string" ? body.roomId.trim() : "";
-  if (!roomId) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminRoomsPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const roomId = body.roomId;
 
   const db = getDb();
   const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get();

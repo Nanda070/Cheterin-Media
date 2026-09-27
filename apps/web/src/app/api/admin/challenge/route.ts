@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, isAdminUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { editorialChallenges } from "@/lib/db/schema";
+import { adminChallengePostBodySchema, parseJsonBody } from "@/lib/validation";
 
 function weekKey(d = new Date()) {
   const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -49,19 +50,10 @@ export async function POST(req: Request) {
   const gate = await requireAdmin();
   if ("error" in gate) return gate.error;
 
-  let body: {
-    title?: string;
-    description?: string | null;
-    targetSlug?: string | null;
-    badgeLabel?: string;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const title = String(body.title || "").trim();
-  if (!title) return NextResponse.json({ error: "title_required" }, { status: 400 });
+  const parsed = await parseJsonBody(req, adminChallengePostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const title = body.title.trim();
 
   const now = new Date();
   const key = weekKey(now);

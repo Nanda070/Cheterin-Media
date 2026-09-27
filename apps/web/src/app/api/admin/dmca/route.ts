@@ -4,6 +4,7 @@ import { writeAdminAudit } from "@/lib/admin/audit";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dmcaTickets } from "@/lib/db/schema";
+import { adminDmcaPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 async function requireStaff() {
   const user = await getCurrentUser();
@@ -40,17 +41,9 @@ export async function GET() {
 export async function PATCH(req: Request) {
   const gate = await requireStaff();
   if ("error" in gate) return gate.error;
-  let body: { id?: string; status?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-  const id = String(body.id || "").trim();
-  const status = String(body.status || "").trim();
-  if (!id || !["open", "in_review", "resolved", "rejected"].includes(status)) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, adminDmcaPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const { id, status } = parsed.data;
   getDb()
     .update(dmcaTickets)
     .set({
