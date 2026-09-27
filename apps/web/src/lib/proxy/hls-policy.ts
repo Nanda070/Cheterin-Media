@@ -4,8 +4,10 @@
  * private-IP / DNS checks, size + Content-Type gates.
  */
 
+import type { LookupAddress } from "node:dns";
 import dns from "node:dns/promises";
 import net from "node:net";
+import type { LookupFunction } from "node:net";
 import { Agent, fetch as undiciFetch } from "undici";
 
 /** Base domains: host must equal base or end with `.${base}` (blocks evilkodik.info). */
@@ -218,33 +220,35 @@ export function pickPinnedAddress(addresses: HlsResolvedAddress[]): HlsResolvedA
  */
 export function createPinnedLookup(
   addresses: HlsResolvedAddress[],
-): (
-  hostname: string,
-  options: unknown,
-  callback?: (...args: unknown[]) => void,
-) => void {
+): LookupFunction {
   const pinned = pickPinnedAddress(addresses);
-  return (_hostname, options, callback) => {
-    const opts = typeof options === "function" ? undefined : (options as { all?: boolean } | undefined);
-    const cb = (typeof options === "function" ? options : callback) as
-      | ((err: Error | null, address: string, family: number) => void)
-      | ((err: Error | null, addresses: HlsResolvedAddress[]) => void)
-      | undefined;
+  const lookup: LookupFunction = (_hostname, options, callback) => {
+    const opts =
+      typeof options === "function"
+        ? undefined
+        : (options as { all?: boolean } | undefined);
+    const cb = typeof options === "function" ? options : callback;
     if (typeof cb !== "function") {
       throw new Error("pinned_lookup_no_callback");
     }
     if (opts?.all) {
-      (cb as (err: Error | null, addresses: HlsResolvedAddress[]) => void)(null, [
-        { address: pinned.address, family: pinned.family },
-      ]);
+      (
+        cb as (
+          err: NodeJS.ErrnoException | null,
+          addresses: LookupAddress[],
+        ) => void
+      )(null, [{ address: pinned.address, family: pinned.family }]);
       return;
     }
-    (cb as (err: Error | null, address: string, family: number) => void)(
-      null,
-      pinned.address,
-      pinned.family,
-    );
+    (
+      cb as (
+        err: NodeJS.ErrnoException | null,
+        address: string,
+        family: number,
+      ) => void
+    )(null, pinned.address, pinned.family);
   };
+  return lookup;
 }
 
 export type HlsPinnedFetchOnce = (
