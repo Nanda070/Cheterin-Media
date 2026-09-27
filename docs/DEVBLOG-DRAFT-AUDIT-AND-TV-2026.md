@@ -101,6 +101,7 @@
 - Ночью подчищаются просроченные сессии, коды регистрации и лишние файлы.
 - В админке видно, живы ли Discord/Telegram-боты по-настоящему (не только «токен прописан»).
 - Обновления схемы данных на деплое — с бэкапом перед миграцией.
+- Если что-то пошло не так, поддержку проще найти сбой по номеру запроса — сайт отвечает быстрее и понятнее при ошибках.
 
 ### Техзаметки
 
@@ -235,8 +236,9 @@
 | Область | Статус |
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
-| AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports; DLQ; catalog/title + `/tv` Playwright; D14 `--down` CLI |
-| AUDIT residual **blocked / later** | Enforcing CSP; полный Zod (admin mega…); HLS/passkey e2e; error tracking; Postgres; prod `CHETMEDIA_AUTO_MIGRATE=0` |
+| AUDIT residual **DONE code** | CSP Report-Only; Zod rooms/imports + **admin mega / admin APIs**; DLQ; catalog/title + `/tv` + HLS play soft + passkey options Playwright; D14 `--down` CLI; **error tracking / request IDs MVP** |
+| AUDIT residual **blocked / later** | Enforcing CSP; Passkey ceremony e2e; Postgres; full Sentry/alerts (hook ready) |
+| Ops | Prod `CHETMEDIA_AUTO_MIGRATE=0` (2026-09-27); android-shell README PAT rotation docs |
 | Android TV Phase 0–5 MVP | DONE каркасы; Devblog synced |
 | Android TV Phase 3 residuals **DONE code** | Поиск/логин на `/tv`, предпочтение HLS, богаче dock, smokes |
 | Android TV **residuals** | On-device QA; Play/Amazon; subdomain |
@@ -251,6 +253,8 @@
 - Управление просмотром на ТВ: видно Play/Паузу, время и прогресс серии.
 - Сайт аккуратнее принимает данные комнат и импортов списков (меньше «битых» запросов).
 - Сбойные фоновые задачи можно перезапустить; старые подчищаются сами.
+- Админ-панель надёжнее отклоняет кривые запросы (обслуживание сайта, пользователи, жалобы, тикеты) — меньше случайных сбоев при управлении.
+- При сбоях поддержке проще найти проблему: у запросов есть номер, ошибки пишутся понятнее (без обязательного стороннего сервиса).
 
 ---
 
@@ -291,11 +295,13 @@
 - A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations (`fdc1380`) · D15 lint.
 - Health: SQLite open + disk size; Discord/TG token-present **and** live probes (`getMe` / Discord REST, timeout+cache) admin-only; public `/status` unchanged/no secrets.
 - CI Ubuntu: lint errors / tsc / build / smoke + `check:invariants` hard-fail; Playwright e2e soft (`continue-on-error`), no silent skip without browsers.
+- Playwright soft: `catalog-watch-hls` (catalog→watch; soft-skip without bridge/CDN) + `passkey-options` (login options API, no ceremony); `local-qa` ignored in default config.
 - Prod rate-limit via Redis (`REDIS_URL`); without Redis in prod — fail-closed.
-- DB: versioned `schema_migrations` + `npm run db:migrate` (+ optional `--down`); pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; baseline has no down (restore `.bak`); auto-migrate default until `CHETMEDIA_AUTO_MIGRATE=0`.
+- DB: versioned `schema_migrations` + `npm run db:migrate` (+ optional `--down`); pre-migrate `*.bak.pre-migrate.*`; CI `check:migrations`; baseline has no down (restore `.bak`); **prod** `CHETMEDIA_AUTO_MIGRATE=0` (2026-09-27).
+- Android shell README: optional fine-scoped `CHETMEDIA_RELEASES_PAT` rotation steps (secret value never in git/chat).
 - nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy + **CSP Report-Only** (players allowlist); enforcing CSP deferred.
 - Jobs DLQ: `listFailedJobs` / `retryFailedJob` / `pruneFinishedJobs` (14d) + admin UI; checks `check:job-dlq`.
-- Zod rooms/imports + `check:rooms-imports-zod`; D14 `db:migrate --down` / restore `.bak` when no down.
+- Zod rooms/imports + `check:rooms-imports-zod`; admin mega + admin mutating APIs + `check:admin-zod`; D14 `db:migrate --down` / restore `.bak` when no down.
 - TV: `pick-source` preferNative; `/tv/search` `/tv/login`; dock chrome; `check:watch-source-pick`.
 
 ### Хроно ↔ тикеты (быстрый указатель)
@@ -319,4 +325,4 @@
 
 ---
 
-*Последнее обновление черновика: 2026-09-27 — residuals wave landed locally; **synced to entries.ts** / `whats-new.ts` earlier; draft kept for formal plan close.*
+*Последнее обновление черновика: 2026-09-27 — Zod admin mega / admin APIs + residuals; **synced to entries.ts** / `whats-new.ts` earlier; draft kept for formal plan close.*

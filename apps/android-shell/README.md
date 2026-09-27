@@ -152,6 +152,19 @@ Add under the **build** repo → Settings → Secrets and variables → Actions:
 
 Until these exist, debug CI still works; release + mirror steps will fail with a clear error.
 
+### Optional: rotate `CHETMEDIA_RELEASES_PAT`
+
+Do this when the token leaked, expired, or you want a tighter scope. Prefer a **fine-scoped** PAT (or GitHub App installation token) — never a classic PAT with org-wide access.
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new.
+2. Resource owner / repository access: **only** [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com).
+3. Permissions: **Contents → Read and write** (nothing else). No `repo` classic scope, no workflow/admin.
+4. Copy the token once; paste it into the **build** repo → Settings → Secrets and variables → Actions → update secret `CHETMEDIA_RELEASES_PAT` (overwrite).
+5. Revoke the old token in GitHub immediately after the secret is updated.
+6. Smoke: `workflow_dispatch` with mirror publish, or tag a test `shell-v*` build and confirm the Release appears on [`chetmedia.com` Releases](https://github.com/Nanda070/chetmedia.com/releases).
+
+Never commit the PAT, paste it into chat/PRs/logs, or print it in CI. Agents should **not** rotate this secret unless they can create the fine-scoped token without exposing the value (e.g. you paste it into GitHub Secrets yourself).
+
 ### Mirror-publish (manual)
 
 With `gh` + PAT in env:

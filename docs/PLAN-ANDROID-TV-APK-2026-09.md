@@ -18,6 +18,8 @@
 
 ## Прогресс
 
+- **2026-09-27 — PAT rotation docs:** `apps/android-shell/README.md` § Optional rotate `CHETMEDIA_RELEASES_PAT` (fine-scoped `contents:write` only on `chetmedia.com`; no token rotate in-chat).
+
 | Phase | Item | Status |
 | --- | --- | --- |
 | 0 | Research / spike (WebView HLS, D-pad) | **DONE** (2026-09-27) — `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md`; residual: on-device verify |
@@ -394,7 +396,7 @@ User confirms system install dialog → new version
 | **Cookies / logout** | Очистка данных приложения ≠ «выйти на сайте» | Документировать; кнопка logout в TV UI |
 | **Deep links / App Links** | Позже конфликт с браузером | Отложить до стабильного shell |
 | **Wrong download target** | End user или updater смотрит не туда / тащит CI artifacts вместо Releases | Primary updater: `chetmedia.com` Releases (§5a A); site/CDN optional; не класть PAT в APK |
-| **PAT / mirror token leak** | `CHETMEDIA_RELEASES_PAT` в логах/форках (write в public mirror) | CI secrets only; fine scope `contents:write` на зеркало; rotate при утечке |
+| **PAT / mirror token leak** | `CHETMEDIA_RELEASES_PAT` в логах/форках (write в public mirror) | CI secrets only; fine scope `contents:write` на зеркало; rotate при утечке — steps in `apps/android-shell/README.md` § Optional rotate |
 | **Updater vs Play policy** | Sideload updater в Play-билде = reject | ProductFlavor / flag: GitHub updater только sideload |
 | **Public APK mirror exposure** | Любой может скачать/зеркалить APK; project info на open repo | Ожидаемо для sideload; не класть секреты/keystore в `chetmedia.com`; только APK + notes + публичная info |
 
