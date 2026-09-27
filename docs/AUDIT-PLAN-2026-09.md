@@ -2,7 +2,7 @@
 
 > ## ⏸ Пауза — ждать команды
 >
-> **Status (2026-09-24):** Phase D **P0 (D1–D6) DONE**; **D7 DONE**; **D11 DONE**; **D8 + D15 DONE** (commit `7bcdf1c`; e2e 6/6 green).  
+> **Status (2026-09-27):** Phase D **P0 (D1–D6) DONE**; **D7 DONE** (verified + stronger check); **D11 DONE**; **D8 + D15 DONE**.  
 > **Остальное D9–D10 / D12–D14 и Android TV — НЕ стартовать** до явной команды пользователя. React Compiler compatibility diagnostics остаются warnings и не блокируют CI.
 > Android TV / APK shell тоже на паузе — см. `docs/PLAN-ANDROID-TV-APK-2026-09.md`.
 
@@ -44,6 +44,7 @@
 - **2026-09-23 — Phase D P0 DONE + PAUSED:** D1–D6 закрыты в коде + checks; docs/changelog/whats-new обновлены. **Пауза — ждать команды** перед D7–D15. Push to GitHub OK; production deploy / Discord — только по отдельной команде.
 - **2026-09-24 — D11 (local, not pushed):** Fan API key header-only — `lib/api/fan-key.ts` (`fanApiKeyFromRequest` / `isFanApiKeyShape`); `GET /api/public?resource=fan` больше не читает `?key=`. Check: `npm run check:fan-api-key` (в `npm run smoke`). **Пауза остаётся** для D9–D10 / D12–D15.
 - **2026-09-24 — D7 DONE:** удаление аккаунта теперь удаляет avatar/banner до удаления пользователя; thread uploads проходят безопасный orphan sweep по DB-ссылкам. Sweep также запускается в `cleanup_expired`. Check: `npm run check:account-delete-media` (в `npm run smoke`).
+- **2026-09-27 — D7 verify (local, not pushed):** strengthened `check-account-delete-media` — referenced thread kept, orphan sweep idempotent, cascade-delete frees thread image; Devblog + what’s-new. Пауза остаётся для D9–D10 / D12–D14.
 - **2026-09-24 — D8 + D15 DONE (commit `7bcdf1c`):** Blocking CI gate + 0 lint errors; e2e **6/6 green** (29.4s).
   - D8: `ci.yml` seed-шаг + обязательный Playwright; `playwright.config.ts` — `reuseExistingServer=false`, `SITE_URL`/`REDIS_URL` в env; `session.ts` — Secure cookie только при `SITE_URL` начинается с `https://`; `seed-local-qa.ts` — сброс 2FA-полей на upsert.
   - D15: `eslint.config.mjs` — React Compiler diagnostics → `warn`; 0 blocking errors в UI/API files (`comments`, `drops/lobby`, `rooms/social`, `settings/privacy`, `watch-player`, `room-player`, `drop-lobby-panel`, `anime-social`, `header-search`, `clubs/page`, `wrapped/[year]/page`).
@@ -83,7 +84,7 @@
 | E2E | Playwright smoke scaffold (home + public status) | **DONE** (2026-09-22; CI execution made blocking by D8) |
 | D1–D6 | Phase D **P0** (`backend`/`mixed`) | **DONE** (2026-09-23) |
 | D11 | Phase D medium (`backend` P1) — API key header-only | **DONE** (2026-09-24, local) |
-| D7 | Phase D high residual (`backend` P1) | **DONE** (2026-09-24) |
+| D7 | Phase D high residual (`backend` P1) | **DONE** (2026-09-24; verified 2026-09-27) |
 | D8 | Phase D high residual (`infra/CI` P2) | **DONE** (2026-09-24) — blocking gate |
 | D9–D10, D12–D14 | Phase D medium residual | **PAUSED** — backlog; ждать команды |
 | D15 | Phase D medium residual (`frontend`) | **DONE** (2026-09-24) — 0 blocking lint errors |
@@ -783,6 +784,7 @@ Do **not** prioritize these now:
   - не удалять referenced thread files: текущий thread upload — модераторский и не имеет прямого owner id.
 - **Effort:** M
 - **DONE (2026-09-24):** `lib/uploads/cleanup.ts` удаляет avatar/banner по `userId` и удаляет только неиспользуемые thread images; account delete использует транзакцию для `sessions`/`users`, а nightly `cleanup_expired` повторяет orphan sweep. Check: `scripts/check-account-delete-media.ts`.
+- **Verified (2026-09-27):** check covers referenced-keep + idempotent sweep + cascade-free after user delete.
 
 #### D8. CI не настоящий quality gate — **High** — `infra/CI` — **P2 можно позже** — ☐
 

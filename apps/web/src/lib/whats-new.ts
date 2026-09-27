@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-24-phase-d11",
-  title: "Что нового · 24.09",
-  publishedAt: "2026-09-24",
+  id: "2026-09-27-phase-d7",
+  title: "Что нового · 27.09",
+  publishedAt: "2026-09-27",
   items: [
-    "Fan API: ключ только в заголовке X-Api-Key (без ?key= в URL)",
-    "Безопасность Phase D: P0 закрыт; точечный hardening продолжается",
+    "Удаление аккаунта сразу убирает аватар и баннер с диска",
+    "Лишние файлы Чредс без ссылки в БД чистятся автоматически",
   ],
 };
 

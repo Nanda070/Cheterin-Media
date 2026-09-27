@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-27-phase-d7-account-delete-media",
+    date: "2026-09-27",
+    title: "Удаление аккаунта чистит медиа",
+    items: [
+      "При удалении аккаунта с диска уходят аватар и баннер (`data/uploads/avatars|banners/{userId}.*`)",
+      "Orphan-файлы Чредс без DB-ссылки убираются сразу и в nightly `cleanup_expired`",
+    ],
+  },
+  {
     id: "2026-09-24-phase-d11-fan-api-key",
     date: "2026-09-24",
     title: "Fan API: ключ только в заголовке",
