@@ -53,9 +53,15 @@ export function TvPlayerDock({
   }, []);
 
   useEffect(() => {
-    syncFromVideo();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) syncFromVideo();
+    });
     const id = window.setInterval(syncFromVideo, 500);
-    return () => window.clearInterval(id);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
   }, [syncFromVideo]);
 
   useEffect(() => {

@@ -55,7 +55,13 @@ export function AnimeSocial({
   }, [shikimoriId]);
 
   useEffect(() => {
-    void reload();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void reload();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [reload]);
 
   async function sendComment() {

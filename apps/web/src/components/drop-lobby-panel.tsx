@@ -38,9 +38,15 @@ export function DropLobbyPanel({
   }, [publicId]);
 
   useEffect(() => {
-    void refresh();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refresh();
+    });
     const id = window.setInterval(() => void refresh(), 4000);
-    return () => window.clearInterval(id);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
   }, [refresh]);
 
   useEffect(() => {

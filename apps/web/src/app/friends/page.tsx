@@ -66,9 +66,16 @@ export default function FriendsPage() {
   }
 
   useEffect(() => {
-    void reloadFriends();
-    void reloadFollows();
-    void reloadFeed();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void reloadFriends();
+      void reloadFollows();
+      void reloadFeed();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function addFriend() {

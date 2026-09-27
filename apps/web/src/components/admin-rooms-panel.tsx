@@ -110,11 +110,23 @@ export function AdminRoomsPanel({
 
   useEffect(() => {
     if (initialRooms.length > 0) return;
-    void refreshList();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refreshList();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [initialRooms.length, refreshList]);
 
   useEffect(() => {
-    void loadOnline();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadOnline();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadOnline]);
 
   const openDetail = useCallback(async (roomId: string) => {
@@ -455,7 +467,7 @@ export function AdminRoomsPanel({
           </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
-            <ClubFieldsPanel detail={detail} onUpdated={(room) => setDetail(room)} />
+            <ClubFieldsPanel key={detail.id} detail={detail} onUpdated={(room) => setDetail(room)} />
             <section className="space-y-3">
               <h3 className="text-xs uppercase tracking-wider text-[var(--muted)]">
                 Мьюты ({detail.mutes.length})
@@ -581,13 +593,6 @@ function ClubFieldsPanel({
   const [isClub, setIsClub] = useState(Boolean(detail.isClub));
   const [listed, setListed] = useState(Boolean(detail.clubListed));
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setFranchise(detail.clubFranchise || "");
-    setSchedule(detail.clubSchedule || "");
-    setIsClub(Boolean(detail.isClub));
-    setListed(Boolean(detail.clubListed));
-  }, [detail]);
 
   async function save() {
     setBusy(true);

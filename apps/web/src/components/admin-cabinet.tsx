@@ -78,24 +78,32 @@ export function AdminCabinet({
 }) {
   const router = useRouter();
   const [active, setActive] = useState<AdminTabId>(initialTab);
-
-  useEffect(() => {
+  const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
+  if (initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
     setActive(initialTab);
-  }, [initialTab]);
+  }
 
   useEffect(() => {
     if (hasExplicitTab) return;
-    try {
-      const raw = localStorage.getItem(ADMIN_LAST_TAB_KEY);
-      if (!raw) return;
-      const remembered = parseAdminTab(raw, role === "admin");
-      if (remembered !== initialTab) {
-        setActive(remembered);
-        router.replace(`/admin?tab=${remembered}`, { scroll: false });
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const raw = localStorage.getItem(ADMIN_LAST_TAB_KEY);
+        if (!raw) return;
+        const remembered = parseAdminTab(raw, role === "admin");
+        if (remembered !== initialTab) {
+          setActive(remembered);
+          router.replace(`/admin?tab=${remembered}`, { scroll: false });
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -87,9 +87,15 @@ export function NotificationsBell({
   }, [browserAlertsEnabled]);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
     const id = window.setInterval(() => void load(), 60_000);
-    return () => window.clearInterval(id);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
   }, [load]);
 
   useEffect(() => {

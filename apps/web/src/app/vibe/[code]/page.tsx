@@ -47,9 +47,15 @@ export default function VibeSessionPage({
   }, [code]);
 
   useEffect(() => {
-    void refresh();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refresh();
+    });
     const t = setInterval(() => void refresh(), 8000);
-    return () => clearInterval(t);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
   }, [refresh]);
 
   async function join() {

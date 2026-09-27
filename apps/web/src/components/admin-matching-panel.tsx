@@ -46,7 +46,13 @@ export function AdminMatchingPanel() {
   }, []);
 
   useEffect(() => {
-    void loadOverrides();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadOverrides();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadOverrides]);
 
   async function search(e?: FormEvent) {

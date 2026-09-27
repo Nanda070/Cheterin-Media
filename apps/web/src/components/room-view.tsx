@@ -70,13 +70,20 @@ export function RoomView({
   const guestHostClaim = !room.hostId ? guestClaim : null;
 
   useEffect(() => {
-    const claim = readRoomHostClaim(code);
-    if (claim) {
-      setGuestClaim(claim);
-      setSender(claim);
-    } else if (initialIsHost) {
-      setSender(room.hostName);
-    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const claim = readRoomHostClaim(code);
+      if (claim) {
+        setGuestClaim(claim);
+        setSender(claim);
+      } else if (initialIsHost) {
+        setSender(room.hostName);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [code, initialIsHost, room.hostName]);
 
   async function refresh() {
@@ -96,7 +103,10 @@ export function RoomView({
   }
 
   useEffect(() => {
-    void refresh();
+    const cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refresh();
+    });
     let pollId: number | null = null;
     let es: EventSource | null = null;
     try {

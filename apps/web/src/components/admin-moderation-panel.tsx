@@ -51,7 +51,13 @@ export function AdminModerationPanel({
   }, []);
 
   useEffect(() => {
-    void load(filter);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load(filter);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [filter, load]);
 
   function toggle(id: string) {

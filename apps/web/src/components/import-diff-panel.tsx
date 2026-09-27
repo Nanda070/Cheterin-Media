@@ -107,7 +107,13 @@ export function ImportDiffPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   }
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [refreshKey]);
 
   async function rollback(id: string) {

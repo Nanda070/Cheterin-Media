@@ -78,18 +78,29 @@ export function CategoriesManager({
   }, []);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   useEffect(() => {
-    if (!selected) {
-      setItems([]);
-      return;
-    }
+    if (!selected) return;
+    let cancelled = false;
     void fetch(`/api/categories?id=${selected}`)
       .then((r) => r.json())
-      .then((data) => setItems(data.items || []));
+      .then((data) => {
+        if (!cancelled) setItems(data.items || []);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selected]);
+
+  const visibleItems = selected ? items : [];
 
   async function createCategory() {
     if (!name.trim()) return;
@@ -401,9 +412,9 @@ export function CategoriesManager({
           <p className="text-sm text-[var(--muted)]">Пока нет своих списков — создай первый.</p>
         )}
 
-        {selected && items.length ? (
+        {selected && visibleItems.length ? (
           <div className="grid gap-2 sm:grid-cols-2">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <div
                 key={item.id}
                 className="flex items-center gap-3 rounded-xl border border-[var(--card-border)] bg-[#ffffff04] p-2"

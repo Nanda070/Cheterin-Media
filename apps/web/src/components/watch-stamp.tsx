@@ -185,8 +185,12 @@ export function WatchStampModal({
     if (!open || !payload) return;
     let cancelled = false;
     let objectUrl: string | null = null;
-    setBusy(true);
-    setMsg(null);
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setBusy(true);
+        setMsg(null);
+      }
+    });
     void renderStamp(payload).then((blob) => {
       if (cancelled) return;
       setBusy(false);

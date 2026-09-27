@@ -150,7 +150,7 @@ export function AdminUsersPanel({
         `Режим «глазами юзера» для @${username} (только чтение). ${data.note || ""}`,
       );
       if (data.href) {
-        window.location.href = data.href;
+        window.location.assign(data.href);
         return;
       }
     } catch (e) {

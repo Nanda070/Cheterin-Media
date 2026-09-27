@@ -52,7 +52,7 @@ export default async function TvWatchPage({
   const episode = Number(episodeRaw);
   if (!Number.isFinite(episode) || episode < 1) notFound();
 
-  let loaded = await loadAnimeTitle(slug);
+  const loaded = await loadAnimeTitle(slug);
   if (!loaded) {
     const parsed = parseCatalogSlug(slug);
     if (parsed && parsed.source !== "shikimori") {
