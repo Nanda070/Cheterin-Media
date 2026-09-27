@@ -1,6 +1,11 @@
 /** Public staff badges — match by email and/or username, never expose email. */
 const TEAM_404_EMAILS = new Set(["turkapahf@gmail.com"]);
-const TEAM_404_USERNAMES = new Set(["nanda"]);
+const TEAM_404_USERNAMES = new Set([
+  "nanda",
+  "schizophrenogenic",
+  "ruihui",
+  "bes",
+]);
 
 export function isTeam404Member(user: {
   email?: string | null;
