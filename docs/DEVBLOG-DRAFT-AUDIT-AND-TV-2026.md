@@ -2,7 +2,8 @@
 
 > **Рабочий черновик** для публичного Devblog (русский, product-facing bullets + короткие техзаметки).  
 > **Источники:** `docs/AUDIT-PLAN-2026-09.md` + `docs/PLAN-ANDROID-TV-APK-2026-09.md` + связанные локальные/запушенные коммиты + `apps/web/src/lib/changelog/entries.ts`.  
-> **Lifecycle:** обновлять по мере закрытия пунктов планов. Когда **оба** плана полностью закрыты **и** сайт-Devblog (`entries.ts` + `whats-new.ts`) массово обновлён из этого черновика → **удалить этот файл**.
+> **Lifecycle:** обновлять по мере закрытия пунктов планов. Когда **оба** плана полностью закрыты **и** сайт-Devblog (`entries.ts` + `whats-new.ts`) массово обновлён из этого черновика → **удалить этот файл**.  
+> **Публичные bullets:** только понятный UX/product для обычных пользователей — не infra/ops-жаргон (`REDIS_URL`, nginx headers, Playwright, atomic claim, SQLite size…). Env/CI/DB-механику — в техзаметки или опустить. См. `.cursor/rules/devblog-draft-sync.mdc` (BAD vs GOOD).
 
 ---
 
