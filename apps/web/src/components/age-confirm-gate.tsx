@@ -1,8 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 const KEY = "chetmedia_age16_ok";
+
+function readAgeOk(): boolean {
+  try {
+    return localStorage.getItem(KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function subscribeAgeOk(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+}
 
 export function AgeConfirmGate({
   needsConfirm,
@@ -11,17 +24,11 @@ export function AgeConfirmGate({
   needsConfirm: boolean;
   children: React.ReactNode;
 }) {
-  const [ok, setOk] = useState(!needsConfirm);
-  useEffect(() => {
-    if (!needsConfirm) return;
-    try {
-      setOk(localStorage.getItem(KEY) === "1");
-    } catch {
-      setOk(false);
-    }
-  }, [needsConfirm]);
+  const storedOk = useSyncExternalStore(subscribeAgeOk, readAgeOk, () => false);
+  const [sessionOk, setSessionOk] = useState(false);
+  const ok = !needsConfirm || storedOk || sessionOk;
 
-  if (!needsConfirm || ok) return <>{children}</>;
+  if (ok) return <>{children}</>;
   return (
     <div className="card-panel mx-auto my-10 max-w-md p-6 text-center">
       <h2 className="font-logo text-2xl font-bold">Подтверждение возраста</h2>
@@ -39,7 +46,7 @@ export function AgeConfirmGate({
           } catch {
             /* ignore */
           }
-          setOk(true);
+          setSessionOk(true);
         }}
       >
         Мне есть 16 лет

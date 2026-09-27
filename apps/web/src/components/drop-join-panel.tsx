@@ -20,14 +20,14 @@ export function DropJoinPanel({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [live, setLive] = useState(
-    status === "live" || new Date(startsAt).getTime() <= Date.now(),
-  );
+  const [live, setLive] = useState(status === "live");
 
   useEffect(() => {
-    const id = window.setInterval(() => {
+    const tick = () => {
       setLive(status === "live" || new Date(startsAt).getTime() <= Date.now());
-    }, 1000);
+    };
+    queueMicrotask(tick);
+    const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [startsAt, status]);
 

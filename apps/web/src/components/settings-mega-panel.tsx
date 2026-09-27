@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   browserSupportsWebAuthn,
   startRegistration,
@@ -14,6 +14,7 @@ import {
   SettingsCard,
   SettingsRow,
 } from "@/components/settings-ui";
+import { subscribeNever } from "@/lib/react/client-store";
 
 type Prefs = {
   hideCompletedCatalog?: boolean;
@@ -47,7 +48,11 @@ export function SettingsMegaPanel({ sections }: Props) {
   const [pin, setPin] = useState("");
   const [cap, setCap] = useState("");
   const [apiKey, setApiKey] = useState<string | null>(null);
-  const [webauthnOk, setWebauthnOk] = useState(false);
+  const webauthnOk = useSyncExternalStore(
+    subscribeNever,
+    () => browserSupportsWebAuthn(),
+    () => false,
+  );
 
   const show = (s: MegaPanelSection) => sections.includes(s);
 
@@ -61,11 +66,13 @@ export function SettingsMegaPanel({ sections }: Props) {
   }, []);
 
   useEffect(() => {
-    setWebauthnOk(browserSupportsWebAuthn());
-  }, []);
-
-  useEffect(() => {
-    void load();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   async function save(patch: Record<string, unknown>) {

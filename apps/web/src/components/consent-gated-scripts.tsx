@@ -6,26 +6,24 @@
  * for future trackers so they stay gated by default.
  */
 
-import { useEffect, useState } from "react";
-import {
-  type CookieConsentChoice,
-  hasAnalyticsConsent,
-  readCookieConsent,
-} from "@/lib/cookies/consent";
+import { useSyncExternalStore } from "react";
+import { hasAnalyticsConsent } from "@/lib/cookies/consent";
+
+function subscribeConsent(onStoreChange: () => void) {
+  window.addEventListener("chetmedia:cookie-consent", onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener("chetmedia:cookie-consent", onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
 
 export function ConsentGatedScripts() {
-  const [allowed, setAllowed] = useState(false);
-
-  useEffect(() => {
-    setAllowed(hasAnalyticsConsent());
-    const onConsent = (e: Event) => {
-      const detail = (e as CustomEvent<{ choice?: CookieConsentChoice }>).detail;
-      const choice = detail?.choice ?? readCookieConsent();
-      setAllowed(choice === "all");
-    };
-    window.addEventListener("chetmedia:cookie-consent", onConsent);
-    return () => window.removeEventListener("chetmedia:cookie-consent", onConsent);
-  }, []);
+  const allowed = useSyncExternalStore(
+    subscribeConsent,
+    hasAnalyticsConsent,
+    () => false,
+  );
 
   if (!allowed) return null;
 

@@ -6,9 +6,15 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import type { CatalogGenreMeta } from "@/lib/catalog-url";
+import {
+  clientTrueSnapshot,
+  serverFalseSnapshot,
+  subscribeNever,
+} from "@/lib/react/client-store";
 
 /** Display label: «мультфильм» → «Мультфильм». URL values stay raw. */
 export function formatGenreLabel(name: string): string {
@@ -40,17 +46,18 @@ export function CatalogGenrePicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pos, setPos] = useState<MenuPos | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    clientTrueSnapshot,
+    serverFalseSnapshot,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const selectedCount = selectedGenres.length;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const activeQuery = open ? query : "";
 
   useEffect(() => {
     if (!open) return;
@@ -93,11 +100,13 @@ export function CatalogGenrePicker({
       const t = e.target as Node;
       if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return;
       setOpen(false);
+      setQuery("");
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         setOpen(false);
+        setQuery("");
         triggerRef.current?.focus();
       }
     };
@@ -129,13 +138,9 @@ export function CatalogGenrePicker({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
-
   if (!genres.length) return null;
 
-  const needle = query.trim().toLocaleLowerCase("ru-RU");
+  const needle = activeQuery.trim().toLocaleLowerCase("ru-RU");
   const filtered = needle
     ? genres.filter((g) => {
         const label = formatGenreLabel(g.name).toLocaleLowerCase("ru-RU");

@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import {
+  clientTrueSnapshot,
+  serverFalseSnapshot,
+  subscribeNever,
+} from "@/lib/react/client-store";
 import { WHATS_NEW, whatsNewStorageKey } from "@/lib/whats-new";
 
 const LEGACY_STORAGE_KEY = "chetmedia:whats-new:dismissed";
@@ -31,19 +36,23 @@ function markDismissed() {
  * (z-850), nav-progress (z-200), and other chrome — not trapped under them.
  */
 export function WhatsNewBanner() {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    clientTrueSnapshot,
+    serverFalseSnapshot,
+  );
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setMounted(true);
+    if (!mounted) return;
     if (!WHATS_NEW.id || !WHATS_NEW.items.length) return;
     if (isDismissed()) return;
     // Defer one frame so first paint / hydration finish before overlay.
     const raf = requestAnimationFrame(() => setOpen(true));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [mounted]);
 
   useEffect(() => {
     if (!open) return;

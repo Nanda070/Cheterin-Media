@@ -320,22 +320,36 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
   const [totpSetup, setTotpSetup] = useState<SettingsState | null>(null);
   const [totpBusy, setTotpBusy] = useState(false);
   const [shownBackupCodes, setShownBackupCodes] = useState<string[] | null>(null);
+  const [seenTotpConfirm, setSeenTotpConfirm] = useState(totpConfirmState);
+  const [seenRegen, setSeenRegen] = useState(regenState);
+  const [seenDisable, setSeenDisable] = useState(disableState);
+
+  if (totpConfirmState !== seenTotpConfirm) {
+    setSeenTotpConfirm(totpConfirmState);
+    if (totpConfirmState.ok && totpConfirmState.backupCodes) {
+      setShownBackupCodes(totpConfirmState.backupCodes);
+    }
+  }
+  if (regenState !== seenRegen) {
+    setSeenRegen(regenState);
+    if (regenState.backupCodes) setShownBackupCodes(regenState.backupCodes);
+  }
+  if (disableState !== seenDisable) {
+    setSeenDisable(disableState);
+    if (disableState.ok) {
+      setShownBackupCodes(null);
+      setTotpSetup(null);
+    }
+  }
 
   useEffect(() => {
     if (totpConfirmState.ok && totpConfirmState.backupCodes) {
-      setShownBackupCodes(totpConfirmState.backupCodes);
       router.refresh();
     }
   }, [totpConfirmState, router]);
 
   useEffect(() => {
-    if (regenState.backupCodes) setShownBackupCodes(regenState.backupCodes);
-  }, [regenState]);
-
-  useEffect(() => {
     if (disableState.ok) {
-      setShownBackupCodes(null);
-      setTotpSetup(null);
       router.refresh();
     }
   }, [disableState, router]);

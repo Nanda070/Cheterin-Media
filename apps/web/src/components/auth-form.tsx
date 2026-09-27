@@ -1,6 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  subscribeNever,
+} from "@/lib/react/client-store";
 import Link from "next/link";
 import type { AuthState } from "@/lib/auth/actions";
 import { passkeysSupported, runPasskeyLogin } from "@/lib/auth/passkey-client";
@@ -29,7 +32,11 @@ export function AuthForm({
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [canPasskey, setCanPasskey] = useState(false);
+  const canPasskey = useSyncExternalStore(
+    subscribeNever,
+    () => passkeysSupported(),
+    () => false,
+  );
 
   const needs2fa = Boolean(state.needs2fa && state.pendingChallengeId);
   const showPasswordHints =
@@ -41,10 +48,6 @@ export function AuthForm({
     (confirmFocused || passwordConfirm.length > 0) &&
     passwordConfirm.length > 0 &&
     password !== passwordConfirm;
-
-  useEffect(() => {
-    setCanPasskey(passkeysSupported());
-  }, []);
 
   useEffect(() => {
     return () => {

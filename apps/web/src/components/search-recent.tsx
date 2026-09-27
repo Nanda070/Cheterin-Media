@@ -13,17 +13,25 @@ export function SearchRecent({ loggedIn }: { loggedIn: boolean }) {
   const [server, setServer] = useState<string[]>([]);
 
   useEffect(() => {
-    setLocal(getSearchHistory());
-    if (!loggedIn) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setLocal(getSearchHistory());
+    });
+    if (!loggedIn) return () => {
+      cancelled = true;
+    };
     void fetch("/api/search/history")
       .then(async (res) => {
         if (!res.ok) return null;
         return (await res.json()) as { items?: string[] };
       })
       .then((data) => {
-        if (data?.items?.length) setServer(data.items);
+        if (!cancelled && data?.items?.length) setServer(data.items);
       })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [loggedIn]);
 
   const merged = [...server, ...local].filter((q, i, arr) => {

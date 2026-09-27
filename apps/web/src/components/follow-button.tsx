@@ -11,13 +11,10 @@ export function FollowButton({
 }) {
   const [following, setFollowing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(!viewerLoggedIn);
 
   useEffect(() => {
-    if (!viewerLoggedIn) {
-      setLoaded(true);
-      return;
-    }
+    if (!viewerLoggedIn) return;
     let cancelled = false;
     void fetch(`/api/follows?username=${encodeURIComponent(username)}`)
       .then(async (res) => {

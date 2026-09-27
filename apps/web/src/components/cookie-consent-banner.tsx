@@ -1,23 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import {
   type CookieConsentChoice,
   hasAnyCookieConsent,
   writeCookieConsent,
 } from "@/lib/cookies/consent";
 
-export function CookieConsentBanner() {
-  const [show, setShow] = useState(false);
+function subscribeConsent(onStoreChange: () => void) {
+  window.addEventListener("chetmedia:cookie-consent", onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener("chetmedia:cookie-consent", onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
 
-  useEffect(() => {
-    setShow(!hasAnyCookieConsent());
-  }, []);
+export function CookieConsentBanner() {
+  const show = useSyncExternalStore(
+    subscribeConsent,
+    () => !hasAnyCookieConsent(),
+    () => false,
+  );
 
   function accept(choice: CookieConsentChoice) {
     writeCookieConsent(choice);
-    setShow(false);
     window.dispatchEvent(
       new CustomEvent("chetmedia:cookie-consent", { detail: { choice } }),
     );

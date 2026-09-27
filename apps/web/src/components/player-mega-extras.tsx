@@ -31,11 +31,18 @@ export function PlayerMegaExtras({
   const [trust, setTrust] = useState<ProviderTrust[]>([]);
 
   useEffect(() => {
-    try {
-      setDualSubs(localStorage.getItem("chm_dual_subs") === "1");
-    } catch {
-      /* ignore */
-    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        setDualSubs(localStorage.getItem("chm_dual_subs") === "1");
+      } catch {
+        /* ignore */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
