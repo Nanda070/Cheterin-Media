@@ -121,6 +121,12 @@ import {
   parsePlayerKeybinds,
   type PlayerKeybinds,
 } from "@/lib/player/keybinds";
+import {
+  isIframe,
+  pickBestInPool,
+  pickDefaultSource,
+  voiceOf,
+} from "@/lib/watch/pick-source";
 
 export type { WatchSource };
 
@@ -153,10 +159,6 @@ const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
   "collaps",
   "alloha",
 ];
-
-function isIframe(source: WatchSource) {
-  return source.type === "iframe";
-}
 
 function formatPlaybackRate(rate: number) {
   return `${rate}×`;
@@ -194,40 +196,6 @@ function isProgressiveMp4(source: WatchSource) {
   return path.includes(".mp4");
 }
 
-function voiceOf(s: WatchSource): string {
-  return (s.voiceLabel || s.translation || "").trim();
-}
-
-function providerRank(p: StreamProvider, order: StreamProvider[] = PROVIDER_ORDER) {
-  const i = order.indexOf(p);
-  return i >= 0 ? i : 99;
-}
-
-function pickBestInPool(
-  pool: { s: WatchSource; i: number }[],
-  preferQuality?: number | null,
-) {
-  if (!pool.length) return 0;
-  const native = pool.filter(({ s }) => !isIframe(s));
-  const use = native.length ? native : pool;
-  const preferred = preferQuality ?? getPlayerQuality();
-  if (preferred) {
-    const hit = use.find(({ s }) => s.quality === preferred);
-    if (hit) return hit.i;
-    // Near-match (e.g. saved 1080 vs source labeled 1079 / 1080p master).
-    const near = use.find(
-      ({ s }) =>
-        typeof s.quality === "number" &&
-        s.quality > 0 &&
-        Math.abs(s.quality - preferred) <= 24,
-    );
-    if (near) return near.i;
-  }
-  // No saved pref — pick the highest available (1080 when present).
-  const ranked = [...use].sort((a, b) => (b.s.quality || 0) - (a.s.quality || 0));
-  return ranked[0]?.i ?? pool[0].i;
-}
-
 /** Height from an hls.js level (playlist may omit height; fall back to width/bitrate). */
 function hlsLevelHeight(level: {
   height?: number;
@@ -253,44 +221,6 @@ function snapQualityHeight(height: number): number {
   if (height >= 450) return 480;
   if (height >= 300) return 360;
   return height;
-}
-
-function pickDefaultSource(sources: WatchSource[], order: StreamProvider[] = PROVIDER_ORDER) {
-  if (!sources.length) return 0;
-
-  const savedProvider = getPlayerProvider();
-  const savedVoice = getPlayerVoice();
-  const indexed = sources.map((s, i) => ({ s, i }));
-
-  // 1. Prefer saved provider when present for this title; else AniLibria / chain order.
-  //    However, if the saved provider only has iframe embeds and a higher-priority
-  //    provider offers real HLS streams, prefer the better source (avoids Alloha stickiness).
-  let pool: { s: WatchSource; i: number }[];
-  const savedHits = savedProvider ? indexed.filter(({ s }) => s.provider === savedProvider) : [];
-  const savedOnlyIframe = savedHits.length > 0 && savedHits.every(({ s }) => isIframe(s));
-  const betterNonIframe = savedOnlyIframe && indexed.some(({ s }) => !isIframe(s) && providerRank(s.provider, order) < providerRank(savedProvider!, order));
-  if (savedProvider && savedHits.length > 0 && !betterNonIframe) {
-    pool = savedHits;
-  } else {
-    const ranked = [...indexed].sort((a, b) => {
-      const pr = providerRank(a.s.provider, order) - providerRank(b.s.provider, order);
-      if (pr !== 0) return pr;
-      const an = isIframe(a.s) ? 1 : 0;
-      const bn = isIframe(b.s) ? 1 : 0;
-      if (an !== bn) return an - bn;
-      return 0;
-    });
-    const topProvider = ranked[0].s.provider;
-    pool = ranked.filter(({ s }) => s.provider === topProvider);
-  }
-
-  // 2. Prefer saved озвучка among that provider’s dubs; else best quality in pool.
-  if (savedVoice) {
-    const withVoice = pool.filter(({ s }) => voiceOf(s) === savedVoice);
-    if (withVoice.length) return pickBestInPool(withVoice);
-  }
-
-  return pickBestInPool(pool);
 }
 
 function uniqueProviders(sources: WatchSource[], order: StreamProvider[] = PROVIDER_ORDER): StreamProvider[] {
@@ -453,6 +383,7 @@ export function WatchPlayer({
   resolveQuery,
   providerOrderV2 = false,
   pathPrefix = "/watch",
+  preferNativeSources = false,
 }: {
   shikimoriId: number;
   slug: string;
@@ -471,9 +402,15 @@ export function WatchPlayer({
   providerOrderV2?: boolean;
   /** Base path for episode navigation (`/watch` or `/tv`). */
   pathPrefix?: "/watch" | "/tv";
+  /** TV: prefer HLS/MP4 over iframe embeds when picking default source. */
+  preferNativeSources?: boolean;
 }) {
   const router = useRouter();
   const providerOrder = providerOrderV2 ? PROVIDER_ORDER_V2 : PROVIDER_ORDER;
+  const pickSourceOptions = useMemo(
+    () => ({ preferNative: preferNativeSources }),
+    [preferNativeSources],
+  );
   const shellRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const compareVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -567,7 +504,7 @@ export function WatchPlayer({
 
   const [sources, setSources] = useState(sourcesProp);
   const [episodesTotal, setEpisodesTotal] = useState(episodesTotalProp);
-  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder));
+  const [active, setActive] = useState(() => pickDefaultSource(sourcesProp, providerOrder, pickSourceOptions));
   const [compareMode, setCompareMode] = useState(false);
   const [compareBIndex, setCompareBIndex] = useState<number | null>(null);
   const [compareAudioFocus, setCompareAudioFocus] = useState<"a" | "b">("a");
@@ -776,7 +713,7 @@ export function WatchPlayer({
         isOngoing: Boolean(episodeLimit && episodeLimit > 0),
       }),
     );
-    setActive(pickDefaultSource(sourcesProp, providerOrder));
+    setActive(pickDefaultSource(sourcesProp, providerOrder, pickSourceOptions));
     autoNextArmedRef.current = true;
     hardReloadUrlRef.current = null;
     streamRefreshAttemptsRef.current = 0;
@@ -936,7 +873,7 @@ export function WatchPlayer({
                 return;
               }
             }
-            setActive(pickDefaultSource(merged, providerOrder));
+            setActive(pickDefaultSource(merged, providerOrder, pickSourceOptions));
           });
           return merged;
         });
@@ -1051,8 +988,15 @@ export function WatchPlayer({
         out.push(p);
       }
     }
+    if (preferNativeSources && sources.length) {
+      return [...out].sort((a, b) => {
+        const an = sources.some((s) => s.provider === a && !isIframe(s)) ? 0 : 1;
+        const bn = sources.some((s) => s.provider === b && !isIframe(s)) ? 0 : 1;
+        return an - bn;
+      });
+    }
     return out;
-  }, [bridgeOk, resolveQuery?.title, loadedProviders]);
+  }, [bridgeOk, resolveQuery?.title, loadedProviders, preferNativeSources, sources]);
   const activeProvider = source?.provider || loadedProviders[0] || "anilibria";
   const dubs = useMemo(
     () => uniqueDubs(sources, activeProvider),
@@ -1399,9 +1343,9 @@ export function WatchPlayer({
           match >= 0
             ? match
             : incoming.findIndex((s) => s.provider === current.provider);
-        nextIdx = soft >= 0 ? soft : pickDefaultSource(incoming, providerOrder);
+        nextIdx = soft >= 0 ? soft : pickDefaultSource(incoming, providerOrder, pickSourceOptions);
       } else {
-        nextIdx = pickDefaultSource(incoming, providerOrder);
+        nextIdx = pickDefaultSource(incoming, providerOrder, pickSourceOptions);
       }
 
       const next = incoming[nextIdx];
@@ -1950,7 +1894,7 @@ export function WatchPlayer({
 
     setActive((cur) => {
       const current = sources[cur];
-      if (!current) return pickDefaultSource(sources, providerOrder);
+      if (!current) return pickDefaultSource(sources, providerOrder, pickSourceOptions);
 
       const savedProvAvailable =
         !!savedProvider && sources.some((s) => s.provider === savedProvider);
@@ -1977,9 +1921,9 @@ export function WatchPlayer({
         !savedQualityAvailable || current.quality === savedQuality;
 
       if (providerOk && voiceOk && qualityOk) return cur;
-      return pickDefaultSource(sources, providerOrder);
+      return pickDefaultSource(sources, providerOrder, pickSourceOptions);
     });
-  }, [sources, providerOrder]);
+  }, [sources, providerOrder, pickSourceOptions]);
 
   // Media attach (HLS / MP4 / iframe last-resort)
   useEffect(() => {
@@ -3609,7 +3553,12 @@ export function WatchPlayer({
                               type="button"
                               role="menuitemradio"
                               aria-checked={on}
-                              className={`cm-q-item ${on ? "is-on" : ""}`}
+                              className={`cm-q-item ${on ? "is-on" : ""} ${
+                                preferNativeSources &&
+                                !sources.some((s) => s.provider === p && !isIframe(s))
+                                  ? "cm-chip-iframe-fallback"
+                                  : ""
+                              }`}
                               disabled={providersLoading && !loaded && emptyPreferProvider === p}
                               onClick={() => changeProvider(p)}
                             >
@@ -4037,7 +3986,12 @@ export function WatchPlayer({
                     <button
                       key={p}
                       type="button"
-                      className={`cm-chip ${on ? "cm-chip-accent" : ""}`}
+                      className={`cm-chip ${on ? "cm-chip-accent" : ""} ${
+                        preferNativeSources &&
+                        !sources.some((s) => s.provider === p && !isIframe(s))
+                          ? "cm-chip-iframe-fallback"
+                          : ""
+                      }`}
                       disabled={providersLoading && emptyPreferProvider === p}
                       onClick={() => changeProvider(p)}
                     >

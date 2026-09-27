@@ -5,6 +5,8 @@
 import {
   mapPathToTv,
   tvHomeHref,
+  tvLoginHref,
+  tvSearchHref,
   tvTitleHref,
   tvWatchHref,
 } from "../src/lib/tv/links";
@@ -26,9 +28,14 @@ assert(tvHomeHref() === "/tv", "tv home");
 assert(tvHomeHref(2) === "/tv?page=2", "tv home page 2");
 assert(tvTitleHref("naruto-al1") === "/tv/naruto-al1", "tv title href");
 assert(tvWatchHref("naruto-al1", 3) === "/tv/naruto-al1/3", "tv watch href");
+assert(tvSearchHref() === "/tv/search", "tv search href");
+assert(tvSearchHref("jjk") === "/tv/search?q=jjk", "tv search href q");
+assert(tvLoginHref() === "/tv/login", "tv login href");
 
 assert(mapPathToTv("/") === "/tv", "map /");
 assert(mapPathToTv("/catalog") === "/tv", "map catalog");
+assert(mapPathToTv("/search") === "/tv/search", "map search");
+assert(mapPathToTv("/login") === "/tv/login", "map login");
 assert(mapPathToTv("/anime/foo-al1") === "/tv/foo-al1", "map anime");
 assert(mapPathToTv("/watch/foo-al1/7") === "/tv/foo-al1/7", "map watch");
 assert(mapPathToTv("/tv") === null, "map already tv");

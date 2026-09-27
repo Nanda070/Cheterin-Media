@@ -13,10 +13,24 @@ export function tvWatchHref(slug: string, episode: number): string {
   return `/tv/${encodeURIComponent(slug)}/${episode}`;
 }
 
+export function tvSearchHref(q?: string): string {
+  const trimmed = q?.trim();
+  if (trimmed) {
+    return `/tv/search?q=${encodeURIComponent(trimmed)}`;
+  }
+  return "/tv/search";
+}
+
+export function tvLoginHref(): string {
+  return "/tv/login";
+}
+
 /** Map a normal site path to its TV counterpart when `?tv=1` is used. */
 export function mapPathToTv(pathname: string): string | null {
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (path === "/" || path === "/catalog" || path === "/search" || path === "/top") {
+  if (path === "/search") return "/tv/search";
+  if (path === "/login") return "/tv/login";
+  if (path === "/" || path === "/catalog" || path === "/top") {
     return "/tv";
   }
   const anime = path.match(/^\/anime\/([^/]+)$/);

@@ -106,6 +106,7 @@ export default async function TvWatchPage({
           bridgeOk
           resolveQuery={resolveQuery}
           pathPrefix="/tv"
+          preferNativeSources
         />
       </div>
       <TvPlayerDock

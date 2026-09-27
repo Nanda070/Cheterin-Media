@@ -52,7 +52,7 @@ html {
   }
 }
 
-/* Safari (macOS + iOS): CSS zoom is unreliable / breaks layout — keep 1:1 */
+/* Safari (macOS + iOS): CSS zoom is unreliable / breaks layout â keep 1:1 */
 @supports (font: -apple-system-body) {
   html {
     zoom: 1;
@@ -761,7 +761,7 @@ a {
   transition: 0.15s ease;
 }
 
-/* Subtle density tweaks — stored on users.ui_density, applied via <body data-density> */
+/* Subtle density tweaks â stored on users.ui_density, applied via <body data-density> */
 [data-density="compact"] .page-wrap {
   padding-inline: 0.75rem;
 }
@@ -932,7 +932,7 @@ a {
   }
 }
 
-/* Fluid cards inside catalog / top grids — keep aspect-ratio stable across pages */
+/* Fluid cards inside catalog / top grids â keep aspect-ratio stable across pages */
 .anime-grid .anime-card {
   width: 100%;
   min-width: 0;
@@ -1186,7 +1186,7 @@ a {
   }
 }
 
-/* —— Watch player —— */
+/* ââ Watch player ââ */
 .cm-chip {
   display: inline-flex;
   align-items: center;
@@ -1213,7 +1213,7 @@ a {
   background: color-mix(in oklab, var(--accent) 28%, transparent);
 }
 
-/* Episode picker (watch header) — portaled fixed dropdown */
+/* Episode picker (watch header) â portaled fixed dropdown */
 .cm-ep-picker {
   position: relative;
   z-index: 6;
@@ -1515,7 +1515,7 @@ a {
   opacity: 1;
 }
 
-/* Buffering: small corner chip — never dim / center-block the picture. */
+/* Buffering: small corner chip â never dim / center-block the picture. */
 .cm-player-loading {
   pointer-events: none;
   position: absolute;
@@ -2268,7 +2268,7 @@ a {
   color: #ffffff44;
 }
 
-/* Continue-watching overlay — full-stage modal so it never sits on chrome */
+/* Continue-watching overlay â full-stage modal so it never sits on chrome */
 .cm-resume {
   position: absolute;
   inset: 0;
@@ -2427,7 +2427,7 @@ a {
   .cm-player.is-fs .cm-player-controls {
     padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
-  /* Single chrome row — settings chips live in the bottom sheet */
+  /* Single chrome row â settings chips live in the bottom sheet */
   .cm-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2456,11 +2456,11 @@ a {
   .cm-bar-extra {
     order: unset;
   }
-  /* Hide mid-frame chip row; reopen as sheet via ⚙ (portaled to body) */
+  /* Hide mid-frame chip row; reopen as sheet via â (portaled to body) */
   .cm-sels {
     display: none;
   }
-  /* Sheet lives on document.body — above .mobile-tabbar (z-index: 80) */
+  /* Sheet lives on document.body â above .mobile-tabbar (z-index: 80) */
   .cm-player-sheet-scrim {
     display: block;
     position: fixed;
@@ -2501,7 +2501,7 @@ a {
     background: #0c0c0cfa;
     backdrop-filter: blur(18px);
     box-shadow: 0 -12px 40px #00000088;
-    /* Mount already at bottom; slide up only — no top flash */
+    /* Mount already at bottom; slide up only â no top flash */
     transform: translate3d(0, 100%, 0);
     visibility: hidden;
     pointer-events: none;
@@ -2557,7 +2557,7 @@ a {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    /* Clear fixed tabbar (~56px) + safe area so «Скорость» is fully reachable */
+    /* Clear fixed tabbar (~56px) + safe area so Â«Ð¡ÐºÐ¾ÑÐ¾ÑÑÑÂ» is fully reachable */
     padding: 0 12px calc(20px + 56px + env(safe-area-inset-bottom, 0px));
   }
   .cm-player-settings-sheet .cm-quality {
@@ -2742,7 +2742,7 @@ a {
   display: none;
 }
 
-/* ——— Cinema Mode ——— */
+/* âââ Cinema Mode âââ */
 .cm-cinema-body {
   background: #050505 !important;
 }
@@ -2982,7 +2982,7 @@ a {
   font-weight: 600;
 }
 
-/* �� TV 10-foot UI (Phase 3) �� */
+/*  TV 10-foot UI (Phase 3)  */
 body[data-tv="1"] {
   --header-h: 0px;
 }
@@ -3067,6 +3067,42 @@ body[data-tv="1"] .cm-player-shell,
 body[data-tv="1"] .tv-watch-stage {
   /* Prefer larger hit targets inside player chrome when present */
   --tv-control-scale: 1.15;
+}
+
+/* TV watch: hide desktop-only chrome that fights D-pad focus */
+body[data-tv="1"] .tv-watch .cm-watch-toolbar,
+body[data-tv="1"] .tv-watch .cm-compare-bar,
+body[data-tv="1"] .tv-watch .page-wrap > .mb-4.flex.flex-wrap.items-end {
+  display: none !important;
+}
+
+body[data-tv="1"] .tv-watch .cm-player button.cm-icon[aria-label="Watch stamp"],
+body[data-tv="1"] .tv-watch .cm-player button.cm-icon[title*="Cinema"] {
+  display: none !important;
+}
+
+body[data-tv="1"] .tv-watch .cm-chip-iframe-fallback {
+  opacity: 0.45;
+  order: 99;
+}
+
+body[data-tv="1"] .tv-watch-stage .page-wrap {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.tv-dock-progress-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--card-border) 70%, transparent);
+  overflow: hidden;
+}
+
+.tv-dock-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--accent) 85%, white);
+  transition: width 0.25s ease;
 }
 
 body[data-tv="1"] a.anime-card:focus-visible {

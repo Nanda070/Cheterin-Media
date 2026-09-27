@@ -68,6 +68,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Update semver smoke (no secrets)
+        run: node apps/android-shell/scripts/check-update-semver.mjs
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

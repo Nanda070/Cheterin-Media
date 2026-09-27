@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { tvHomeHref } from "@/lib/tv/links";
+import { tvHomeHref, tvLoginHref, tvSearchHref } from "@/lib/tv/links";
 
 export function TvShell({
   children,
@@ -14,6 +14,8 @@ export function TvShell({
 }) {
   const pathname = usePathname();
   const isHome = pathname === "/tv" || pathname === "/tv/";
+  const onSearch = pathname.startsWith("/tv/search");
+  const onLogin = pathname.startsWith("/tv/login");
 
   useEffect(() => {
     document.body.dataset.tv = "1";
@@ -37,7 +39,7 @@ export function TvShell({
           {title ? (
             <p className="truncate text-lg text-[var(--muted-2)]">{title}</p>
           ) : null}
-          <div className="ml-auto flex items-center gap-3">
+          <nav className="ml-auto flex items-center gap-3" aria-label="TV навигация">
             {!isHome ? (
               <Link
                 href={tvHomeHref()}
@@ -47,7 +49,25 @@ export function TvShell({
                 Каталог
               </Link>
             ) : null}
-          </div>
+            {!onSearch ? (
+              <Link
+                href={tvSearchHref()}
+                className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"
+                data-tv-focus
+              >
+                Поиск
+              </Link>
+            ) : null}
+            {!onLogin ? (
+              <Link
+                href={tvLoginHref()}
+                className="tv-nav-btn btn btn-ghost px-5 py-3 text-base"
+                data-tv-focus
+              >
+                Войти
+              </Link>
+            ) : null}
+          </nav>
         </div>
       </header>
       <div className="mx-auto max-w-[1600px] px-8 py-8">{children}</div>

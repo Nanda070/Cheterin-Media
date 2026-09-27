@@ -33,6 +33,7 @@ export function proxy(req: NextRequest) {
     if (dest) {
       const url = req.nextUrl.clone();
       url.pathname = dest;
+      // Drop only `tv`; keep route params (e.g. `/search?q=` → `/tv/search?q=`).
       url.searchParams.delete("tv");
       return NextResponse.redirect(url);
     }
