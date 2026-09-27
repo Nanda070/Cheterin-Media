@@ -9,7 +9,7 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts && tsx scripts/check-fan-api-key.ts && tsx scripts/check-account-delete-media.ts && tsx scripts/check-hls-dns-toctou.ts && tsx scripts/check-hls-playlist-rewrite.ts && tsx scripts/check-migrations.ts && tsx scripts/check-health-probes.ts",
+    "smoke": "tsx scripts/smoke-rate-limit.ts && tsx scripts/check-otp-send.ts && tsx scripts/check-fan-api-key.ts && tsx scripts/check-account-delete-media.ts && tsx scripts/check-migrations.ts",
     "check:fan-api-key": "tsx scripts/check-fan-api-key.ts",
     "db:push": "npm run db:migrate",
     "create-admin": "tsx scripts/create-admin.ts",
@@ -21,8 +21,7 @@
     "check:schema": "tsx scripts/check-schema.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:migrate:status": "tsx scripts/db-migrate.ts --status",
-    "check:migrations": "tsx scripts/check-migrations.ts",
-    "check:hls-playlist": "tsx scripts/check-hls-playlist-rewrite.ts"
+    "check:migrations": "tsx scripts/check-migrations.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

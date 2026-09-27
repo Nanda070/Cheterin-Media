@@ -4,14 +4,13 @@ import {
   HLS_MAX_PLAYLIST_BYTES,
   HLS_MAX_SEGMENT_BYTES,
   HLS_RATE_LIMIT,
-  assertResolvedPublic,
+  fetchHlsUpstream,
   limitedBodyStream,
   looksLikePlaylist,
   parseAllowedHlsUrl,
   playlistContentTypeAllowed,
   readBodyLimited,
   segmentContentTypeAllowed,
-  upstreamHeadersFor,
 } from "@/lib/proxy/hls-policy";
 import { rewriteHlsPlaylist } from "@/lib/proxy/hls-playlist-rewrite";
 
@@ -40,48 +39,22 @@ export async function GET(req: NextRequest) {
   const parsed = parseAllowedHlsUrl(raw);
   if (!parsed.ok) return deny(parsed.reason);
 
-  const dnsCheck = await assertResolvedPublic(parsed.url.hostname);
-  if (!dnsCheck.ok) return deny(dnsCheck.reason);
-
   try {
-    const target = parsed.url;
-    const range = req.headers.get("range");
-    const upstreamHeaders: Record<string, string> = upstreamHeadersFor(target.hostname);
-    if (range) upstreamHeaders.Range = range;
-
     const expectPlaylist = looksLikePlaylist(raw, "");
     const timeoutMs = expectPlaylist ? 15000 : 20000;
-    const upstream = await fetch(raw, {
-      headers: upstreamHeaders,
-      cache: "no-store",
-      redirect: "manual",
+    // D9: resolve-once + connect to verified IP (Host/SNI preserved); one manual redirect hop.
+    const upstream = await fetchHlsUpstream(parsed.url, {
+      range: req.headers.get("range"),
       signal: AbortSignal.timeout(timeoutMs),
+      maxRedirects: 1,
     });
-
-    // Follow one hop only if Location stays on allowlist + public DNS
-    let final = upstream;
-    let finalUrl = raw;
-    if ([301, 302, 303, 307, 308].includes(upstream.status)) {
-      const loc = upstream.headers.get("location");
-      if (!loc) return deny("upstream_redirect", 502);
-      const abs = new URL(loc, raw).toString();
-      const reParsed = parseAllowedHlsUrl(abs);
-      if (!reParsed.ok) return deny(reParsed.reason);
-      const reDns = await assertResolvedPublic(reParsed.url.hostname);
-      if (!reDns.ok) return deny(reDns.reason);
-      const reHeaders = upstreamHeadersFor(reParsed.url.hostname);
-      if (range) reHeaders.Range = range;
-      final = await fetch(abs, {
-        headers: reHeaders,
-        cache: "no-store",
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      finalUrl = abs;
-      if ([301, 302, 303, 307, 308].includes(final.status)) {
-        return deny("upstream_redirect", 502);
-      }
+    if (!upstream.ok) {
+      const status = upstream.reason === "upstream_redirect" ? 502 : 400;
+      return deny(upstream.reason, status);
     }
+
+    const final = upstream.response;
+    const finalUrl = upstream.finalUrl;
 
     if (!final.ok && final.status !== 206) {
       return NextResponse.json(
@@ -104,6 +77,7 @@ export async function GET(req: NextRequest) {
       }
       const limited = await readBodyLimited(final, HLS_MAX_PLAYLIST_BYTES);
       if (!limited.ok) return deny("body_too_large", 413);
+      // D10: full tag URI rewrite (sibling-owned module).
       const rewritten = rewriteHlsPlaylist(limited.text, finalUrl);
       return new NextResponse(rewritten, {
         status: 200,

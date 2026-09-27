@@ -6,6 +6,7 @@
 
 import dns from "node:dns/promises";
 import net from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 
 /** Base domains: host must equal base or end with `.${base}` (blocks evilkodik.info). */
 export const HLS_ALLOWED_HOST_SUFFIXES = [
@@ -146,25 +147,221 @@ export function parseAllowedHlsUrl(raw: string): HlsUrlCheck {
   }
 }
 
-/** Resolve DNS and reject private / loopback / link-local answers (DNS-rebinding soft guard). */
-export async function assertResolvedPublic(hostname: string): Promise<HlsUrlCheck> {
+export type HlsResolvedAddress = { address: string; family: 4 | 6 };
+
+export type HlsResolveResult =
+  | { ok: true; hostname: string; addresses: HlsResolvedAddress[] }
+  | { ok: false; reason: "bad_url" | "private_ip" | "dns_failed" };
+
+export type HlsDnsLookup = (hostname: string) => Promise<HlsResolvedAddress[]>;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+async function defaultDnsLookup(hostname: string): Promise<HlsResolvedAddress[]> {
+  const records = await dns.lookup(hostname, { all: true, verbatim: true });
+  return records.map((r) => ({
+    address: r.address,
+    family: (r.family === 6 ? 6 : 4) as 4 | 6,
+  }));
+}
+
+/**
+ * Resolve hostname once and reject private / loopback / link-local answers.
+ * Callers must connect via {@link fetchPinnedOnce} / {@link fetchHlsUpstream}
+ * so undici does not re-resolve (DNS TOCTOU / rebinding).
+ */
+export async function resolveHlsHost(
+  hostname: string,
+  lookup: HlsDnsLookup = defaultDnsLookup,
+): Promise<HlsResolveResult> {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (net.isIP(host)) {
     return isPrivateOrLocalIp(host)
       ? { ok: false, reason: "private_ip" }
       : { ok: false, reason: "bad_url" };
   }
+  if (!host || host.includes(":")) return { ok: false, reason: "bad_url" };
   try {
-    const records = await dns.lookup(host, { all: true, verbatim: true });
+    const records = await lookup(host);
     if (!records.length) return { ok: false, reason: "dns_failed" };
     for (const r of records) {
       if (isPrivateOrLocalIp(r.address)) {
         return { ok: false, reason: "private_ip" };
       }
     }
-    return { ok: true, url: new URL(`https://${host}/`) };
+    return { ok: true, hostname: host, addresses: records };
   } catch {
     return { ok: false, reason: "dns_failed" };
+  }
+}
+
+/** Soft guard used by older callers — prefer {@link resolveHlsHost}. */
+export async function assertResolvedPublic(hostname: string): Promise<HlsUrlCheck> {
+  const r = await resolveHlsHost(hostname);
+  if (!r.ok) return { ok: false, reason: r.reason };
+  return { ok: true, url: new URL(`https://${r.hostname}/`) };
+}
+
+/** Prefer IPv4 when the resolver returned both (CDN common case). */
+export function pickPinnedAddress(addresses: HlsResolvedAddress[]): HlsResolvedAddress {
+  if (!addresses.length) {
+    throw new Error("no_addresses");
+  }
+  return addresses.find((a) => a.family === 4) ?? addresses[0]!;
+}
+
+/**
+ * undici `connect.lookup` that always returns the pre-verified address
+ * (no second DNS round-trip).
+ * Node/undici often call with `{ all: true }` → callback(err, addresses[]).
+ * Also handles `(hostname, cb)` and `(hostname, options, cb)`.
+ */
+export function createPinnedLookup(
+  addresses: HlsResolvedAddress[],
+): (
+  hostname: string,
+  options: unknown,
+  callback?: (...args: unknown[]) => void,
+) => void {
+  const pinned = pickPinnedAddress(addresses);
+  return (_hostname, options, callback) => {
+    const opts = typeof options === "function" ? undefined : (options as { all?: boolean } | undefined);
+    const cb = (typeof options === "function" ? options : callback) as
+      | ((err: Error | null, address: string, family: number) => void)
+      | ((err: Error | null, addresses: HlsResolvedAddress[]) => void)
+      | undefined;
+    if (typeof cb !== "function") {
+      throw new Error("pinned_lookup_no_callback");
+    }
+    if (opts?.all) {
+      (cb as (err: Error | null, addresses: HlsResolvedAddress[]) => void)(null, [
+        { address: pinned.address, family: pinned.family },
+      ]);
+      return;
+    }
+    (cb as (err: Error | null, address: string, family: number) => void)(
+      null,
+      pinned.address,
+      pinned.family,
+    );
+  };
+}
+
+export type HlsPinnedFetchOnce = (
+  url: URL,
+  opts: {
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+    addresses: HlsResolvedAddress[];
+  },
+) => Promise<Response>;
+
+/**
+ * GET `url` while connecting only to a previously verified IP.
+ * Logical Host / SNI stay on the original hostname (URL is unchanged);
+ * undici's custom lookup returns the pinned address.
+ * Never auto-follows redirects (`redirect: "manual"`).
+ */
+export async function fetchPinnedOnce(
+  url: URL,
+  opts: {
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+    addresses: HlsResolvedAddress[];
+  },
+): Promise<Response> {
+  const dispatcher = new Agent({
+    connect: {
+      lookup: createPinnedLookup(opts.addresses),
+    },
+  });
+  try {
+    const headers: Record<string, string> = {
+      ...opts.headers,
+      // Explicit Host so IP-level connect still sends the CDN hostname.
+      Host: url.host,
+    };
+    const res = await undiciFetch(url.href, {
+      method: "GET",
+      headers,
+      dispatcher,
+      redirect: "manual",
+      signal: opts.signal,
+    });
+    return res as unknown as Response;
+  } finally {
+    await dispatcher.close();
+  }
+}
+
+export type HlsUpstreamResult =
+  | { ok: true; response: Response; finalUrl: string }
+  | { ok: false; reason: string };
+
+/**
+ * Resolve once → pin-connect → optional single allowlisted redirect hop
+ * (re-resolve + re-pin on the Location host; never blind auto-follow).
+ */
+export async function fetchHlsUpstream(
+  target: URL,
+  opts: {
+    range?: string | null;
+    signal?: AbortSignal;
+    /** Default 1 — one hop only. */
+    maxRedirects?: number;
+    resolve?: typeof resolveHlsHost;
+    fetchOnce?: HlsPinnedFetchOnce;
+  } = {},
+): Promise<HlsUpstreamResult> {
+  const resolve = opts.resolve ?? resolveHlsHost;
+  const fetchOnce = opts.fetchOnce ?? fetchPinnedOnce;
+  let redirectsLeft = opts.maxRedirects ?? 1;
+  let current = target;
+
+  for (;;) {
+    const parsed = parseAllowedHlsUrl(current.href);
+    if (!parsed.ok) return { ok: false, reason: parsed.reason };
+
+    const resolved = await resolve(parsed.url.hostname);
+    if (!resolved.ok) return { ok: false, reason: resolved.reason };
+
+    const headers = upstreamHeadersFor(parsed.url.hostname);
+    if (opts.range) headers.Range = opts.range;
+
+    const response = await fetchOnce(parsed.url, {
+      headers,
+      signal: opts.signal,
+      addresses: resolved.addresses,
+    });
+
+    if (REDIRECT_STATUSES.has(response.status)) {
+      if (redirectsLeft <= 0) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          /* ignore */
+        }
+        return { ok: false, reason: "upstream_redirect" };
+      }
+      const loc = response.headers.get("location");
+      try {
+        await response.body?.cancel();
+      } catch {
+        /* ignore */
+      }
+      if (!loc) return { ok: false, reason: "upstream_redirect" };
+      let next: URL;
+      try {
+        next = new URL(loc, current);
+      } catch {
+        return { ok: false, reason: "upstream_redirect" };
+      }
+      current = next;
+      redirectsLeft -= 1;
+      continue;
+    }
+
+    return { ok: true, response, finalUrl: current.href };
   }
 }
 
