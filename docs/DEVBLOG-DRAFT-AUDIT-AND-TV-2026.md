@@ -96,12 +96,12 @@
 - Nightly cleanup: просроченные sessions/OTP + orphan media.
 - CI на Ubuntu: lint errors / tsc / build / smoke + `check:invariants` — **hard-fail**; Playwright e2e soft (`continue-on-error`), но без silent skip при отсутствии браузеров.
 - Production rate-limit через **Redis** (`REDIS_URL`); без Redis в prod — fail-closed.
-- Схема БД: versioned migrations (`schema_migrations`) + `db:migrate`; бэкап перед migrate на деплое.
+- Схема БД: versioned migrations (`schema_migrations`) + `npm run db:migrate`; перед migrate на деплое — бэкап `*.bak.pre-migrate.*`; CI `check:migrations`. Residual: нет down-SQL (откат через `.bak`); auto-migrate по умолчанию, пока не `CHETMEDIA_AUTO_MIGRATE=0`.
 - nginx: XCTO / Referrer-Policy / X-Frame-Options / Permissions-Policy (CSP отложен из‑за плееров).
 
 ### Техзаметки
 
-- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations · D15 lint.
+- A7 atomic claim · D4 leases · D5 cron dedupe · C5 cleanup · B8/B9 · C4→D8 CI (`5639b87`) · D12 Redis RL · D13 live probes (`5639b87`) · D14 migrations (`fdc1380`) · D15 lint.
 
 ---
 
@@ -163,7 +163,7 @@
 - D10: все URI HLS-плейлиста (KEY/MAP/MEDIA/…) через `/api/proxy/hls` (`c419022`).
 - D8 residual (`5639b87`): CI `check:invariants` hard-fail; Playwright soft без silent skip; lint errors блокируют.
 - D13 (`5639b87`): Discord/TG live probes (`getMe` / REST, timeout+cache) только admin; public `/status` без изменений.
-- D14: versioned SQLite migrations + `db:migrate` + pre-migrate backup на деплое.
+- D14 (`fdc1380`): versioned SQLite `schema_migrations` + `npm run db:migrate` + pre-migrate backup на деплое + CI `check:migrations`; residual — нет down-SQL (restore `.bak`), auto-migrate default до `CHETMEDIA_AUTO_MIGRATE=0`.
 
 ### Android TV (отдельный абзац / будущая entry — только факты)
 
@@ -180,7 +180,7 @@
 | Область | Статус |
 | --- | --- |
 | AUDIT D1–D15 | DONE в коде (часть local); не считать «на проде», пока нет ship |
-| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 down-SQL / Drizzle Kit later |
+| AUDIT residual | Strict CSP; Postgres; полный Zod на все routes; DLQ; full Playwright suite; D14 residual: down-SQL / Drizzle Kit later; prod `CHETMEDIA_AUTO_MIGRATE=0` когда ops готов |
 | Android TV Phase 0–5 (кроме 4c) | ⏸ ждать команды — APK не shipped |
 | Push/deploy части Phase D | Многое local; прод-ship только по явной команде |
 
