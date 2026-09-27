@@ -78,10 +78,16 @@ assert(
       "pinned lookup all:true returns address array",
     );
   });
-  lookup("cdn.libria.fun", ((err: Error | null, address: string) => {
+  // Runtime still accepts (hostname, cb); net.LookupFunction is typed as 3-arg only.
+  (
+    lookup as unknown as (
+      hostname: string,
+      callback: (err: Error | null, address: string, family: number) => void,
+    ) => void
+  )("cdn.libria.fun", (err, address) => {
     calls += 1;
     assert(!err && address === "203.0.113.10", "pinned lookup (hostname, cb) form");
-  }) as unknown as never);
+  });
   assert(calls === 3, "pinned lookup callable repeatedly");
 }
 
