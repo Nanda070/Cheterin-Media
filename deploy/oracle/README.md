@@ -106,6 +106,7 @@ sudo chmod 600 /opt/chetmedia/apps/web/.env.local
   - после правки: `sudo systemctl restart chetmedia-web`
 - `SITE_URL=https://chetmedia.com`
 - `DISCORD_REDIRECT_URI=https://chetmedia.com/api/auth/discord/callback`
+- `REDIS_URL=redis://127.0.0.1:6379` — **required in production** for shared auth/HLS/OTP rate limits (D12). Without it the site still boots, but limits **fail-closed** (deny). Prefer local `redis-server` on `127.0.0.1` (do not open 6379 publicly). See `docs/TECHNICAL.md` §22.
 - SMTP / Discord / Kodik (и пр.) — **только плейсхолдеры в репо**, реальные секреты только на VM
 
 Bridge читает тот же `apps/web/.env.local` (`env_loader.py`).

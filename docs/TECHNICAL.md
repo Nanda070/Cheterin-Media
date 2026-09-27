@@ -934,13 +934,38 @@ Module: `apps/web/src/lib/http/rate-limit.ts`.
 | `REDIS_URL` | **Required in production** for shared auth/HLS/OTP limits. Non-prod: optional (unset → memory). |
 | `RATE_LIMIT_TRUST_FORWARDED` | `1`/`true`/`yes` to trust `X-Forwarded-For` / `X-Real-IP`. Default off (spoofable). CF header always trusted. |
 
-**Production:** missing or unreachable Redis → async APIs **deny** (fail-closed); health `rateLimitBackend=unavailable`, `rateLimitBackendOk=false`. Site still boots; set `REDIS_URL` before serving traffic.
+**Production:** missing or unreachable Redis → async APIs **deny** (fail-closed); health `rateLimitBackend=unavailable`, `rateLimitBackendOk=false`. Site still boots (does **not** refuse boot); set `REDIS_URL` before serving traffic.
 
 **Non-production:** unset → process-local `Map`. URL set but Redis down → warn once, fall back to memory.
 
 **Multi-instance:** With Redis, async APIs share a sliding-window ZSET store. Without Redis in prod, limits fail-closed instead of N× softer memory buckets.
 
 Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`. OTP send: `OTP_SEND_*`.
+
+### Ops: where to get Redis (prod)
+
+**Why:** auth / HLS / OTP rate limits must be shared across Node workers / processes. Process-local memory would let each worker enforce its own softer cap (bypass).
+
+**Simplest on this single VPS:** bind Redis to localhost only — no cloud account needed.
+
+```bash
+sudo apt-get update && sudo apt-get install -y redis-server
+# ensure bind 127.0.0.1 (default Ubuntu package) — do NOT expose 6379 publicly
+sudo systemctl enable --now redis-server
+redis-cli ping   # → PONG
+```
+
+In production `apps/web/.env.local` (never commit):
+
+```bash
+REDIS_URL=redis://127.0.0.1:6379
+```
+
+Then restart `chetmedia-web` so systemd reloads `EnvironmentFile`.
+
+**Alternative:** managed Redis (e.g. Upstash) if you later leave the single-VM layout — put the provider URL in `REDIS_URL`. Prefer localhost Redis for the current AWS VPS.
+
+**Do not** commit real `REDIS_URL` values or Redis passwords into git.
 
 ---
 
