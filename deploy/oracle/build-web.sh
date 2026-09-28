@@ -88,22 +88,8 @@ if [[ $NPM_RC -ne 0 ]]; then
   exit 1
 fi
 
-echo "==> build (npm run build)"
-set +e
-run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run build"
-BUILD_RC=$?
-set -e
-
-BUILD_ID="$WEB_DIR/.next/BUILD_ID"
-if [[ $BUILD_RC -ne 0 || ! -f "$BUILD_ID" ]]; then
-  echo "Build failed (exit=$BUILD_RC) or missing $BUILD_ID — services left stopped." >&2
-  echo "==> journalctl -u chetmedia-web -n 30 --no-pager"
-  journalctl -u chetmedia-web -n 30 --no-pager || true
-  exit 1
-fi
-echo "==> ok BUILD_ID=$(cat "$BUILD_ID")"
-
-# D14: pre-migrate SQLite backup, then explicit db:migrate while services are stopped.
+# D14: pre-migrate SQLite backup + migrate BEFORE build.
+# Next prerender opens getDb(); pending migrations fail the build when AUTO_MIGRATE is off.
 DB_FILE="$WEB_DIR/data/chetmedia.db"
 if [[ -f "$DB_FILE" ]]; then
   ts="$(date +%Y%m%d%H%M%S)"
@@ -126,6 +112,21 @@ if [[ $MIG_RC -ne 0 ]]; then
   echo "db:migrate failed (exit=$MIG_RC) — services left stopped. Restore from *.bak.pre-migrate.* if needed." >&2
   exit 1
 fi
+
+echo "==> build (npm run build)"
+set +e
+run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run build"
+BUILD_RC=$?
+set -e
+
+BUILD_ID="$WEB_DIR/.next/BUILD_ID"
+if [[ $BUILD_RC -ne 0 || ! -f "$BUILD_ID" ]]; then
+  echo "Build failed (exit=$BUILD_RC) or missing $BUILD_ID — services left stopped." >&2
+  echo "==> journalctl -u chetmedia-web -n 30 --no-pager"
+  journalctl -u chetmedia-web -n 30 --no-pager || true
+  exit 1
+fi
+echo "==> ok BUILD_ID=$(cat "$BUILD_ID")"
 
 echo "==> restart ${SERVICES[*]}"
 systemctl restart "${SERVICES[@]}"
