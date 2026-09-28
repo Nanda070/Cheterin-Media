@@ -48,6 +48,7 @@ export type { RatingPostBody } from "./ratings";
 
 export {
   roomPostCreateBodySchema,
+  roomJoinBodySchema,
   roomPatchBodySchema,
   roomSocialPostBodySchema,
   roomMutePostBodySchema,
@@ -56,6 +57,7 @@ export {
 } from "./rooms";
 export type {
   RoomPostCreateBody,
+  RoomJoinBody,
   RoomPatchBody,
   RoomSocialPostBody,
   RoomMutePostBody,

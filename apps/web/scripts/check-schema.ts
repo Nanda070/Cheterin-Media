@@ -46,6 +46,8 @@ async function main() {
       }
       const applied = listAppliedMigrationIds(sqlite);
       assert(applied.includes("001_baseline"), "001_baseline recorded in schema_migrations");
+      assert(applied.includes("002_room_members"), "002_room_members recorded in schema_migrations");
+      assert(tables.has("room_members"), "required table exists: room_members");
     } finally {
       sqlite.close();
     }

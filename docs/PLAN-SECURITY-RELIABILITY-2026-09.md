@@ -13,16 +13,16 @@
 
 | Phase | Item | Status |
 | --- | --- | --- |
-| A | Authz: mod password reset + guest-room host binding | ☐ |
-| B | Rooms: strong codes + membership / host-only mutations | ☐ |
+| A | Authz: mod password reset + guest-room host binding | ✅ DONE (local) |
+| B | Rooms: strong codes + membership / host-only mutations | ✅ DONE (local) |
 | C | Rate-limit parity: watch resolve + HLS quotas | ✅ DONE (local) |
 | D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ✅ DONE (local) |
 | E | Notify: cursor after delivery + external retry | ✅ DONE |
 | F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ☐ |
-| G | Bridge / HLS / API: fail visibility + Cache-Control | ☐ |
-| H | Observability: wire `apiErrorResponse` / `reportError` | ☐ |
-| I | Hardening leftovers (TG timing, parental PIN, maintenance) | ☐ |
-| J | Android/TV shell trust residuals | ☐ |
+| G | Bridge / HLS / API: fail visibility + Cache-Control | ✅ DONE (local) |
+| H | Observability: wire `apiErrorResponse` / `reportError` | ✅ DONE (local) |
+| I | Hardening leftovers (TG timing, parental PIN, maintenance) | ✅ DONE (local) |
+| J | Android/TV shell trust residuals | ✅ DONE (local, agent-doable) |
 | K | Docs / checks / Devblog polish | ☐ |
 
 ---
@@ -107,13 +107,13 @@
 
 **Effort:** S–M · **Depends:** — · **Layer:** backend
 
-- [ ] **A1** Admin users password reset: только `isAdmin`; модеру — 403. Опционально: админ не может сбросить пароль другому админу без отдельного confirm / или только self+recovery (выбрать одно, задокументировать).
-- [ ] **A2** Guest host claim: не доверять клиентскому `hostName` из GET/PATCH. Варианты (предпочтение **A2a**):
-  - **A2a** HttpOnly cookie / signed token, выданный при `POST` create guest room; PATCH/invite требуют token.
-  - **A2b** Одноразовый `hostSecret` в create response (не в публичном GET).
-- [ ] **A3** GET `/api/rooms?code=` не отдаёт поля, достаточные для takeover (минимум: не светить секреты; `hostName` можно оставить как display, если claim больше не по нему).
-- [ ] Check: `npx tsx scripts/check-admin-password-authz.ts` (или расширить admin-zod) + `check-room-host-claim.ts`.
-- [ ] Wire в `npm run check:invariants` / smoke.
+- [x] **A1** Admin users password reset: только `isAdmin`; модеру — 403. Policy: админ **не** может сбросить пароль другому админу (self + recovery).
+- [x] **A2** Guest host claim: не доверять клиентскому `hostName` из GET/PATCH.
+  - **A2a** ✅ HttpOnly cookie / signed token (`host-token.ts`), выданный при `POST` create guest room; PATCH/invite требуют token.
+  - **A2b** (не выбран).
+- [x] **A3** GET `/api/rooms?code=` отдаёт `publicRoom` (без секретов); `hostName` display-only.
+- [x] Check: `npx tsx scripts/check-admin-password-authz.ts` + `check-room-host-claim.ts`.
+- [x] Wire в `npm run check:invariants`.
 
 **DoD:** модер не может сбросить пароль админу/юзеру; гость-хост без cookie/secret не управляет playback.
 
@@ -121,14 +121,16 @@
 
 ### Phase B — Rooms hardening
 
-**Effort:** M · **Depends:** A2 · **Layer:** backend (+ лёгкий UI)
+**Effort:** M · **Depends:** A2 · **Layer:** backend (+ лёгкий UI) · **Status:** ✅ DONE (local)
 
-- [ ] **B1** `makeCode()` → `crypto.getRandomValues` (энтропия ≥ invite tokens).
-- [ ] **B2** Membership / capability: chat, queue_add/remove, react — либо session+join roster, либо signed guest nick token; host-only для cinema/silent/playback уже через A2.
-- [ ] **B3** Rate-limit chat/SSE join per IP (D12 Redis path).
-- [ ] Check: room code entropy + host/member mutations.
+- [x] **B1** `makeCode()` → `crypto.getRandomValues` (энтропия ≥ invite tokens).
+- [x] **B2** Membership / capability: chat, queue_add/remove, react — signed guest nick token + `room_members` roster; host-only cinema/silent/playback via A2 host cookie.
+- [x] **B3** Rate-limit chat/SSE join per IP (D12 Redis path via `allowRateLimit`).
+- [x] Check: `npm run check:room-membership` (+ schema `002_room_members`).
 
-**DoD:** знание только 6-char code не даёт host; spam chat ограничен.
+**DoD:** знание только 6-char code не даёт host (A2); spam chat ограничен (B3 + membership).
+
+**Landed:** `lib/room/codes.ts` (`getRandomValues`); `lib/room/membership.ts` + `POST /api/rooms/join`; PATCH chat/queue/react + social vote/highlight/timecode require member token; create/invite redeem mint membership cookie; SSE/chat/join rate limits.
 
 ---
 
@@ -193,10 +195,10 @@
 
 **Effort:** S–M · **Depends:** H полезен · **Layer:** backend + ops docs
 
-- [ ] **G1** Bridge failures: structured log / `reportError` + опционально admin health already `bridgeOk` — user-facing resolve error code стабильный (`bridge_unavailable`).
-- [ ] **G2** `Cache-Control: no-store` (или `private, no-store`) на мутабельные `/api/*` (auth, resolve, progress, rooms, lists) — allowlist статики аватаров.
-- [ ] **G3** Ops note: CF Cache Bypass `/api/` + Rocket Loader Off (уже в deploy README) — checklist в TECHNICAL §18.
-- [ ] **G4** Residual doc: origin IP firewall / CF-only (accepted CF header trust из §0 требует сети, не кода).
+- [x] **G1** Bridge failures: structured log / `reportError` + опционально admin health already `bridgeOk` — user-facing resolve error code стабильный (`bridge_unavailable`).
+- [x] **G2** `Cache-Control: no-store` (или `private, no-store`) на мутабельные `/api/*` (auth, resolve, progress, rooms, lists) — allowlist статики аватаров.
+- [x] **G3** Ops note: CF Cache Bypass `/api/` + Rocket Loader Off (уже в deploy README) — checklist в TECHNICAL §18.
+- [x] **G4** Residual doc: origin IP firewall / CF-only (accepted CF header trust из §0 требует сети, не кода).
 
 **DoD:** stale CF cache не должен кэшировать resolve при нормальных response headers; bridge outage виден в логах.
 
@@ -206,9 +208,9 @@
 
 **Effort:** S · **Depends:** — · **Layer:** backend
 
-- [ ] **H1** Пройти критичные Route Handlers: auth, jobs, proxy/hls, rooms, admin restore — `apiErrorResponse` / `reportError` на unexpected.
-- [ ] **H2** `instrumentation.ts`: optional `registerErrorReporter` если `SENTRY_DSN` / `ERROR_TRACKING_DSN` (без обязательного vendor SDK).
-- [ ] Check: `check:observability` + spot that at least N routes import helper.
+- [x] **H1** Пройти критичные Route Handlers: auth, jobs, proxy/hls, rooms, admin restore — `apiErrorResponse` / `reportError` на unexpected.
+- [x] **H2** `instrumentation.ts`: optional `registerErrorReporter` если `SENTRY_DSN` / `ERROR_TRACKING_DSN` (без обязательного vendor SDK).
+- [x] Check: `check:observability` + spot that at least N routes import helper.
 
 **DoD:** unexpected 500 на HLS/jobs оставляет structured JSON + request id; не silent empty catch на критичных путях.
 
@@ -218,10 +220,10 @@
 
 **Effort:** S · **Depends:** — · **Layer:** backend
 
-- [ ] **I1** Telegram webhook secret: `timingSafeEqual` на буферах фиксированной длины.
-- [ ] **I2** Parental PIN: salt + slow hash (или reuse password hasher) — 4–8 digit space.
-- [ ] **I3** Maintenance gate: document fail-open; опционально fail-closed для mutating если SQLite unreadable (осторожно — lockout).
-- [ ] **I4** Cron Bearer: `timingSafeEqual` (низкий приоритет).
+- [x] **I1** Telegram webhook secret: `timingSafeEqual` на буферах фиксированной длины.
+- [x] **I2** Parental PIN: salt + slow hash (или reuse password hasher) — 4–8 digit space.
+- [x] **I3** Maintenance gate: document fail-open; опционально fail-closed для mutating если SQLite unreadable (осторожно — lockout).
+- [x] **I4** Cron Bearer: `timingSafeEqual` (низкий приоритет).
 
 **DoD:** checks green; PIN offline brute сильно дороже.
 
@@ -229,12 +231,12 @@
 
 ### Phase J — Android / TV shell residuals (agent-doable)
 
-**Effort:** S–M · **Depends:** — · **Layer:** android-shell + web TV
+**Effort:** S–M · **Depends:** — · **Layer:** android-shell + web TV · **Status:** ✅ DONE (local, agent-doable)
 
-- [ ] **J1** CookieManager third-party cookies для WebView (iframe providers) — с осторожностью / feature flag.
-- [ ] **J2** APK updater: verify sha256 из Releases asset digest / manifest, если доступно.
-- [ ] **J3** TV login: Discord OAuth с `next=/tv` (уже есть cookie path — добавить кнопку на `/tv/login` если ещё нет).
-- [ ] **SKIP / user:** on-device D-pad/HLS QA, Play/Amazon, `tv.` DNS (как в TV plan).
+- [x] **J1** CookieManager third-party cookies для WebView (iframe providers) — feature flag `ACCEPT_THIRD_PARTY_COOKIES`.
+- [x] **J2** APK updater: verify sha256 из Releases asset `digest` / `sha256:` line in notes.
+- [x] **J3** TV login: Discord OAuth кнопка с `next=/tv` (или safe next) на `/tv/login`.
+- [x] **SKIP / user:** on-device D-pad/HLS QA, Play/Amazon, `tv.` DNS (как в TV plan).
 
 **DoD:** agent pieces merged; device QA остаётся user.
 

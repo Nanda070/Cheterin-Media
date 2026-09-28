@@ -9,6 +9,13 @@ import {
   rooms,
   roomMessages,
 } from "@/lib/db/schema";
+import {
+  memberTokenFromRequest,
+  rateLimitRoomChat,
+  roomClientIp,
+  verifyRoomMemberToken,
+} from "@/lib/room/membership";
+import { withApiErrorBoundary } from "@/lib/observability";
 import { parseJsonBody, roomSocialPostBodySchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +24,27 @@ async function getRoom(code: string) {
   return getDb().select().from(rooms).where(eq(rooms.code, code)).get();
 }
 
+function requireMembership(
+  req: Request,
+  room: { id: string; code: string },
+  bodyToken?: string | null,
+) {
+  const token = memberTokenFromRequest(req, room.code, bodyToken);
+  const claims = verifyRoomMemberToken(token, room.id);
+  if (!claims) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "membership_required", message: "Сначала войдите в комнату" },
+        { status: 403 },
+      ),
+    };
+  }
+  return { ok: true as const, claims };
+}
+
 /** Room social extras: vote queue, roles, highlight, catch-up, timecode chat. */
-export async function POST(req: Request) {
+export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
   const gate = await getMutableUserOrGuest();
   if (!gate.ok) return gate.response;
   const user = gate.user;
@@ -29,10 +55,18 @@ export async function POST(req: Request) {
   const action = body.action;
   const room = await getRoom(code);
   if (!room) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const bodyToken =
+    "memberToken" in body && typeof body.memberToken === "string"
+      ? body.memberToken
+      : null;
 
   if (action === "vote") {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
     const queueItemId = body.queueItemId.trim();
-    const voterKey = String(body.voterKey || user?.id || "guest").slice(0, 64);
+    const voterKey = String(
+      body.voterKey || user?.id || membership.claims.memberId || "guest",
+    ).slice(0, 64);
     try {
       getDb()
         .insert(roomQueueVotes)
@@ -70,6 +104,14 @@ export async function POST(req: Request) {
   }
 
   if (action === "reaction_highlight") {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
+    if (!(await rateLimitRoomChat(roomClientIp(req)))) {
+      return NextResponse.json(
+        { error: "rate_limited", message: "Слишком много сообщений. Подождите." },
+        { status: 429 },
+      );
+    }
     const emoji = String(body.emoji || "👏").slice(0, 8);
     const atSec = Number(body.atSec || room.currentTime || 0);
     const existing = getDb()
@@ -112,7 +154,17 @@ export async function POST(req: Request) {
   }
 
   if (action === "timecode_chat") {
-    const sender = String(body.sender || user?.username || "guest").slice(0, 32);
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
+    if (!(await rateLimitRoomChat(roomClientIp(req)))) {
+      return NextResponse.json(
+        { error: "rate_limited", message: "Слишком много сообщений. Подождите." },
+        { status: 429 },
+      );
+    }
+    const sender = String(
+      body.sender || user?.username || membership.claims.nickname || "guest",
+    ).slice(0, 32);
     const at = Math.max(0, Math.floor(Number(body.atSec || 0)));
     const text = body.body.trim().slice(0, 400);
     const msg = `[t=${at}] ${text}`;
@@ -158,4 +210,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ error: "unknown_action" }, { status: 400 });
-}
+});

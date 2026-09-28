@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -473,6 +473,30 @@ export const roomMutes = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
   (t) => [uniqueIndex("room_mutes_room_nick").on(t.roomId, t.nickname)],
+);
+
+/**
+ * Join roster for room social mutations (chat / queue / react).
+ * Capability is proven by a signed member token; this table is the durable roster.
+ */
+export const roomMembers = sqliteTable(
+  "room_members",
+  {
+    id: text("id").primaryKey(),
+    roomId: text("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    /** Stable key: `u:<userId>` or `g:<uuid>`. */
+    memberId: text("member_id").notNull(),
+    userId: text("user_id"),
+    nickname: text("nickname").notNull(),
+    joinedAt: integer("joined_at", { mode: "timestamp" }).notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("room_members_room_member").on(t.roomId, t.memberId),
+    index("room_members_room_id").on(t.roomId),
+  ],
 );
 
 /** External shorts (YouTube embed) — metadata only, no media files. */
@@ -1474,6 +1498,7 @@ export type UserCategory = typeof userCategories.$inferSelect;
 export type UserCategoryItem = typeof userCategoryItems.$inferSelect;
 export type CommentReport = typeof commentReports.$inferSelect;
 export type RoomMute = typeof roomMutes.$inferSelect;
+export type RoomMember = typeof roomMembers.$inferSelect;
 export type Short = typeof shorts.$inferSelect;
 export type ShortReport = typeof shortReports.$inferSelect;
 export type ShortsSettings = typeof shortsSettings.$inferSelect;

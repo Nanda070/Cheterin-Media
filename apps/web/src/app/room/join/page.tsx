@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { saveRoomMemberToken } from "@/lib/room/member-client";
 
 export default function RoomJoinPage() {
   const router = useRouter();
@@ -45,6 +46,12 @@ export default function RoomJoinPage() {
           );
         } catch {
           /* ignore */
+        }
+        if (typeof (data as { memberToken?: string }).memberToken === "string") {
+          saveRoomMemberToken(
+            data.roomCode,
+            (data as { memberToken: string }).memberToken,
+          );
         }
         router.push(`/room/${data.roomCode}`);
       }

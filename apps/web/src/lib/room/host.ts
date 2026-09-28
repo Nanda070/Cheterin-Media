@@ -1,4 +1,4 @@
-/** Guest host claim for rooms without hostId (persists across tabs). */
+/** Guest display nick hint (not host auth — server uses HttpOnly host cookie). */
 const HOST_CLAIM_PREFIX = "chetmedia.roomHost.";
 
 export function roomHostClaimKey(code: string) {
@@ -26,7 +26,8 @@ export function readRoomHostClaim(code: string): string | null {
 /**
  * Client host check.
  * Logged-in rooms: trust API `isHost` (session vs room.hostId).
- * Guest rooms (no hostId): match localStorage claim to room.hostName.
+ * Guest rooms: trust API `isHost` only (HttpOnly host cookie on server).
+ * localStorage claim is display-nick UX — never grants host powers.
  */
 export function resolveClientIsHost(opts: {
   code: string;
@@ -35,7 +36,5 @@ export function resolveClientIsHost(opts: {
   apiIsHost?: boolean;
 }): boolean {
   if (opts.apiIsHost) return true;
-  if (opts.hostId) return false;
-  const claim = readRoomHostClaim(opts.code);
-  return Boolean(claim && claim === opts.hostName);
+  return false;
 }

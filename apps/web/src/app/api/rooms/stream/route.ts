@@ -2,6 +2,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, roomQueue, roomReactions, rooms } from "@/lib/db/schema";
+import { rateLimitRoomSse, roomClientIp } from "@/lib/room/membership";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,6 +50,14 @@ export async function GET(req: Request) {
       headers: { "Content-Type": "application/json" },
     });
   }
+
+  if (!(await rateLimitRoomSse(roomClientIp(req)))) {
+    return new Response(JSON.stringify({ error: "rate_limited" }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   const user = await getCurrentUser();
   const encoder = new TextEncoder();
   let lastRev = -1;

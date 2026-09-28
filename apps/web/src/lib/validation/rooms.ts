@@ -4,6 +4,7 @@ import { shikimoriIdSchema } from "./common";
 
 const roomCodeSchema = z.string().trim().min(1).max(16);
 const optionalNick = z.string().trim().max(64).optional();
+const optionalMemberToken = z.string().trim().min(1).max(512).optional();
 
 /** POST /api/rooms — create a watch party room. */
 export const roomPostCreateBodySchema = z.object({
@@ -16,6 +17,14 @@ export const roomPostCreateBodySchema = z.object({
 
 export type RoomPostCreateBody = z.infer<typeof roomPostCreateBodySchema>;
 
+/** POST /api/rooms/join — claim membership (session or signed guest nick token). */
+export const roomJoinBodySchema = z.object({
+  code: roomCodeSchema,
+  nickname: z.string().trim().max(64).optional(),
+});
+
+export type RoomJoinBody = z.infer<typeof roomJoinBodySchema>;
+
 /** PATCH /api/rooms — host sync, chat, queue, cinema/silent toggles. */
 export const roomPatchCinemaSchema = z.object({
   code: roomCodeSchema,
@@ -23,6 +32,7 @@ export const roomPatchCinemaSchema = z.object({
   cinemaMode: z.boolean().optional(),
   hostName: optionalNick,
   sender: optionalNick,
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchSilentSchema = z.object({
@@ -31,6 +41,7 @@ export const roomPatchSilentSchema = z.object({
   silentChat: z.boolean().optional(),
   hostName: optionalNick,
   sender: optionalNick,
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchReactSchema = z.object({
@@ -38,6 +49,7 @@ export const roomPatchReactSchema = z.object({
   action: z.literal("react"),
   emoji: z.string().trim().max(32).optional(),
   sender: optionalNick,
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchQueueAddSchema = z.object({
@@ -47,12 +59,14 @@ export const roomPatchQueueAddSchema = z.object({
   title: z.string().trim().min(1).max(500),
   shikimoriId: shikimoriIdSchema,
   episode: optionalEpisodeBoundSchema.optional(),
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchQueueRemoveSchema = z.object({
   code: roomCodeSchema,
   action: z.literal("queue_remove"),
   queueId: z.string().trim().min(1).max(128),
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchQueuePlaySchema = z.object({
@@ -60,6 +74,7 @@ export const roomPatchQueuePlaySchema = z.object({
   action: z.literal("queue_play"),
   hostName: optionalNick,
   sender: optionalNick,
+  memberToken: optionalMemberToken,
 });
 
 export const roomPatchActionBodySchema = z.discriminatedUnion("action", [
@@ -80,6 +95,7 @@ export const roomPatchSyncBodySchema = z.object({
   message: z.string().max(2000).optional(),
   sender: optionalNick,
   hostName: optionalNick,
+  memberToken: optionalMemberToken,
 });
 
 const roomPatchKnownActions = [
@@ -102,6 +118,7 @@ export const roomPatchFallbackBodySchema = z
     message: z.string().max(2000).optional(),
     sender: optionalNick,
     hostName: optionalNick,
+    memberToken: optionalMemberToken,
   })
   .refine(
     (data) =>
@@ -130,18 +147,21 @@ export const roomSocialVoteSchema = z.object({
   action: z.literal("vote"),
   queueItemId: z.string().trim().min(1).max(128),
   voterKey: z.string().trim().max(64).optional(),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialSetRolesSchema = z.object({
   code: roomCodeSchema,
   action: z.literal("set_roles"),
   rolesJson: z.string().max(4000),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialSetVisibilitySchema = z.object({
   code: roomCodeSchema,
   action: z.literal("set_visibility"),
   visibility: z.enum(["public", "friends", "followers"]),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialReactionHighlightSchema = z.object({
@@ -149,6 +169,7 @@ export const roomSocialReactionHighlightSchema = z.object({
   action: z.literal("reaction_highlight"),
   emoji: z.string().max(8).optional(),
   atSec: z.number().finite().optional(),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialTimecodeChatSchema = z.object({
@@ -157,16 +178,19 @@ export const roomSocialTimecodeChatSchema = z.object({
   body: z.string().trim().min(1).max(400),
   sender: z.string().trim().max(32).optional(),
   atSec: z.number().finite().optional(),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialCatchUpSchema = z.object({
   code: roomCodeSchema,
   action: z.literal("catch_up"),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialQueueVotesSchema = z.object({
   code: roomCodeSchema,
   action: z.literal("queue_votes"),
+  memberToken: optionalMemberToken,
 });
 
 export const roomSocialPostBodySchema = z.discriminatedUnion("action", [

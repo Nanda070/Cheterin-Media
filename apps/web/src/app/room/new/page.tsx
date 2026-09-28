@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { saveRoomHostClaim } from "@/lib/room/host";
+import { saveRoomMemberToken } from "@/lib/room/member-client";
 
 function NewRoomForm() {
   const sp = useSearchParams();
@@ -35,6 +36,9 @@ function NewRoomForm() {
       // Guest rooms have no hostId — claim this tab as host for sync PATCH.
       if (!data.hostId && data.code) {
         saveRoomHostClaim(data.code, data.hostName || hostName.trim() || "Гость");
+      }
+      if (data.code && typeof data.memberToken === "string" && data.memberToken) {
+        saveRoomMemberToken(data.code, data.memberToken);
       }
       router.push(`/room/${data.code}`);
     } finally {

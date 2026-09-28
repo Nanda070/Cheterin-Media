@@ -1,9 +1,26 @@
 import { and, asc, eq, gt } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { recordPartyHistory } from "@/lib/party/history";
 import { getDb } from "@/lib/db";
 import { roomMessages, roomMutes, roomQueue, roomReactions, rooms } from "@/lib/db/schema";
+import { makeRoomCode } from "@/lib/room/codes";
+import {
+  issueRoomMembership,
+  memberTokenFromRequest,
+  rateLimitRoomChat,
+  roomClientIp,
+  roomMemberCookieName,
+  roomMemberCookieOptions,
+  verifyRoomMemberToken,
+} from "@/lib/room/membership";
+import {
+  mintRoomHostToken,
+  roomHostCookieName,
+  roomHostCookieOptions,
+  verifyRoomHostToken,
+} from "@/lib/room/host-token";
 import { normalizeRoomNickname } from "@/lib/room/mute";
 import {
   parseJsonBody,
@@ -18,23 +35,87 @@ import type {
   RoomPatchSilent,
 } from "@/lib/validation/rooms";
 
-function makeCode() {
-  return Math.random().toString(36).slice(2, 8).toUpperCase();
+function allocateRoomCode() {
+  const db = getDb();
+  for (let i = 0; i < 8; i++) {
+    const code = makeRoomCode(6);
+    const clash = db.select().from(rooms).where(eq(rooms.code, code)).get();
+    if (!clash) return code;
+  }
+  return makeRoomCode(8);
 }
 
 type RoomRow = typeof rooms.$inferSelect;
 
-/** Host = session user matches hostId, or guest claim matches hostName when no hostId. */
+/** Public room payload — no host secrets (A3). */
+function publicRoom(room: RoomRow) {
+  return {
+    id: room.id,
+    code: room.code,
+    hostId: room.hostId,
+    hostName: room.hostName,
+    slug: room.slug,
+    title: room.title,
+    shikimoriId: room.shikimoriId,
+    episode: room.episode,
+    playing: room.playing,
+    currentTime: room.currentTime,
+    syncRevision: room.syncRevision,
+    cinemaMode: room.cinemaMode,
+    lastViewerCount: room.lastViewerCount,
+    killReason: room.killReason,
+    isClub: room.isClub,
+    clubFranchise: room.clubFranchise,
+    clubSchedule: room.clubSchedule,
+    clubListed: room.clubListed,
+    visibility: room.visibility,
+    rolesJson: room.rolesJson,
+    silentChat: room.silentChat,
+    updatedAt: room.updatedAt,
+    createdAt: room.createdAt,
+  };
+}
+
+async function readGuestHostToken(code: string): Promise<string | undefined> {
+  const store = await cookies();
+  return store.get(roomHostCookieName(code))?.value;
+}
+
+/**
+ * Host = session user matches hostId, or valid HttpOnly guest host cookie (A2a).
+ * Client hostName / sender never grants host.
+ */
 function isRoomHost(
   room: RoomRow,
   user: { id: string } | null,
-  claimHostName?: string | null,
+  guestHostToken?: string | null,
 ): boolean {
   if (room.hostId) {
     return Boolean(user?.id && user.id === room.hostId);
   }
-  const claim = (claimHostName || "").trim();
-  return Boolean(claim && claim === room.hostName);
+  return verifyRoomHostToken(guestHostToken, {
+    roomId: room.id,
+    code: room.code,
+  });
+}
+
+function requireMembership(
+  req: Request,
+  room: RoomRow,
+  bodyToken?: string | null,
+) {
+  const token = memberTokenFromRequest(req, room.code, bodyToken);
+  const claims = verifyRoomMemberToken(token, room.id);
+  if (!claims) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "membership_required", message: "Сначала войдите в комнату" },
+        { status: 403 },
+      ),
+    };
+  }
+  return { ok: true as const, claims };
 }
 
 export async function POST(req: Request) {
@@ -47,7 +128,7 @@ export async function POST(req: Request) {
 
   const hostName = user?.username || body.hostName?.trim() || "Гость";
   const now = new Date();
-  const code = makeCode();
+  const code = allocateRoomCode();
   const id = crypto.randomUUID();
 
   getDb()
@@ -71,13 +152,32 @@ export async function POST(req: Request) {
     })
     .run();
 
-  return NextResponse.json({
+  const membership = issueRoomMembership({
+    roomId: id,
+    nickname: hostName,
+    userId: user?.id ?? null,
+  });
+
+  const res = NextResponse.json({
     ok: true,
     code,
     id,
     hostName,
     hostId: user?.id || null,
+    memberToken: membership.memberToken,
+    memberId: membership.memberId,
   });
+  res.cookies.set(
+    roomMemberCookieName(code),
+    membership.memberToken,
+    roomMemberCookieOptions(),
+  );
+  // Guest host proof — separate from membership (A2a).
+  if (!user) {
+    const hostToken = mintRoomHostToken({ roomId: id, code });
+    res.cookies.set(roomHostCookieName(code), hostToken, roomHostCookieOptions());
+  }
+  return res;
 }
 
 export async function GET(req: Request) {
@@ -119,8 +219,11 @@ export async function GET(req: Request) {
     .all()
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
-  const isHost = isRoomHost(room, user, null);
-  const canModerate = Boolean(user && (user.isAdmin || isHost));
+  const guestToken = await readGuestHostToken(code);
+  const isHost = isRoomHost(room, user, guestToken);
+  const canModerate = Boolean((user && (user.isAdmin || isHost)) || isHost);
+  const memberToken = memberTokenFromRequest(req, room.code, null);
+  const isMember = Boolean(verifyRoomMemberToken(memberToken, room.id));
 
   if (user) {
     recordPartyHistory({
@@ -134,13 +237,14 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
-    room,
+    room: publicRoom(room),
     messages,
     mutes,
     queue,
     reactions,
     canModerate,
     isHost,
+    isMember,
     meUsername: user?.username ?? null,
   });
 }
@@ -160,10 +264,15 @@ export async function PATCH(req: Request) {
   if (!room) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const now = new Date();
+  const guestToken = await readGuestHostToken(code);
+  const bodyToken =
+    "memberToken" in body && typeof body.memberToken === "string"
+      ? body.memberToken
+      : null;
 
   if ("action" in body && body.action === "cinema") {
     const patch = body as RoomPatchCinema;
-    const host = isRoomHost(room, user, patch.hostName || patch.sender);
+    const host = isRoomHost(room, user, guestToken);
     if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
     const cinemaMode = Boolean(patch.cinemaMode);
     db.update(rooms)
@@ -183,7 +292,7 @@ export async function PATCH(req: Request) {
 
   if ("action" in body && body.action === "silent") {
     const patch = body as RoomPatchSilent;
-    const host = isRoomHost(room, user, patch.hostName || patch.sender);
+    const host = isRoomHost(room, user, guestToken);
     if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
     const silentChat = Boolean(patch.silentChat);
     db.update(rooms)
@@ -202,9 +311,21 @@ export async function PATCH(req: Request) {
   }
 
   if ("action" in body && body.action === "react") {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
+    if (!(await rateLimitRoomChat(roomClientIp(req)))) {
+      return NextResponse.json(
+        { error: "rate_limited", message: "Слишком много сообщений. Подождите." },
+        { status: 429 },
+      );
+    }
     const patch = body as RoomPatchReact;
     const emoji = (patch.emoji || "❤️").trim() || "❤️";
-    const sender = user?.username || patch.sender?.trim() || "Гость";
+    const sender =
+      user?.username ||
+      patch.sender?.trim() ||
+      membership.claims.nickname ||
+      "Гость";
     db.insert(roomReactions)
       .values({
         id: crypto.randomUUID(),
@@ -218,6 +339,8 @@ export async function PATCH(req: Request) {
   }
 
   if ("action" in body && body.action === "queue_add") {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
     const patch = body as RoomPatchQueueAdd;
     const last = db
       .select()
@@ -237,7 +360,7 @@ export async function PATCH(req: Request) {
         shikimoriId: patch.shikimoriId,
         episode: patch.episode || 1,
         position,
-        addedBy: user?.id || null,
+        addedBy: user?.id || membership.claims.memberId || null,
         createdAt: now,
       })
       .run();
@@ -245,6 +368,8 @@ export async function PATCH(req: Request) {
   }
 
   if ("action" in body && body.action === "queue_remove") {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
     const patch = body as RoomPatchQueueRemove;
     const queueId = patch.queueId.trim();
     db.delete(roomQueue)
@@ -254,7 +379,7 @@ export async function PATCH(req: Request) {
   }
 
   if ("action" in body && body.action === "queue_play") {
-    const host = isRoomHost(room, user, body.hostName || body.sender);
+    const host = isRoomHost(room, user, guestToken);
     if (!host) return NextResponse.json({ error: "host_only" }, { status: 403 });
 
     const next = db
@@ -295,7 +420,7 @@ export async function PATCH(req: Request) {
   const wantsEpisode = typeof episode === "number";
 
   if (wantsPlayback || wantsEpisode) {
-    const host = isRoomHost(room, user, hostName || sender);
+    const host = isRoomHost(room, user, guestToken);
     if (!host) {
       if (!message?.trim()) {
         return NextResponse.json({ error: "host_only" }, { status: 403 });
@@ -316,6 +441,14 @@ export async function PATCH(req: Request) {
   }
 
   if (message?.trim()) {
+    const membership = requireMembership(req, room, bodyToken);
+    if (!membership.ok) return membership.response;
+    if (!(await rateLimitRoomChat(roomClientIp(req)))) {
+      return NextResponse.json(
+        { error: "rate_limited", message: "Слишком много сообщений. Подождите." },
+        { status: 429 },
+      );
+    }
     if (room.silentChat) {
       return NextResponse.json(
         {
@@ -325,7 +458,8 @@ export async function PATCH(req: Request) {
         { status: 403 },
       );
     }
-    const chatSender = user?.username || sender?.trim() || "Гость";
+    const chatSender =
+      user?.username || sender?.trim() || membership.claims.nickname || "Гость";
     const nickKey = normalizeRoomNickname(chatSender);
     const muted = db
       .select()

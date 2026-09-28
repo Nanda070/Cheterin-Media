@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RoomPlayer, type RoomPlayerHandle } from "@/components/room-player";
-import { readRoomHostClaim, saveRoomHostClaim } from "@/lib/room/host";
+import { readRoomHostClaim } from "@/lib/room/host";
+import {
+  readRoomMemberToken,
+  saveRoomMemberToken,
+} from "@/lib/room/member-client";
 import type { RoomHlsSource } from "@/lib/room/sources";
 
 type Room = {
@@ -60,14 +64,41 @@ export function RoomView({
   const playerRef = useRef<RoomPlayerHandle>(null);
   const copyTimer = useRef<number | null>(null);
   const lastSyncRevision = useRef(initialRoom.syncRevision ?? 0);
+  const memberTokenRef = useRef<string | null>(null);
 
-  const isHost = useMemo(() => {
-    if (apiIsHost) return true;
-    if (room.hostId) return false;
-    return Boolean(guestClaim && guestClaim === room.hostName);
-  }, [apiIsHost, room.hostId, room.hostName, guestClaim]);
+  const isHost = useMemo(() => Boolean(apiIsHost), [apiIsHost]);
 
   const guestHostClaim = !room.hostId ? guestClaim : null;
+
+  function memberPayload(): { memberToken?: string } {
+    const token = memberTokenRef.current || readRoomMemberToken(code);
+    return token ? { memberToken: token } : {};
+  }
+
+  async function ensureMembership(nick?: string) {
+    const existing = memberTokenRef.current || readRoomMemberToken(code);
+    if (existing) {
+      memberTokenRef.current = existing;
+      return existing;
+    }
+    const res = await fetch("/api/rooms/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code,
+        nickname: nick || sender || "Гость",
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { memberToken?: string; nickname?: string };
+    if (data.memberToken) {
+      memberTokenRef.current = data.memberToken;
+      saveRoomMemberToken(code, data.memberToken);
+      if (data.nickname) setSender(data.nickname);
+      return data.memberToken;
+    }
+    return null;
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -80,10 +111,14 @@ export function RoomView({
       } else if (initialIsHost) {
         setSender(room.hostName);
       }
+      const stored = readRoomMemberToken(code);
+      if (stored) memberTokenRef.current = stored;
+      void ensureMembership(claim || undefined);
     });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, initialIsHost, room.hostName]);
 
   async function refresh() {
@@ -171,10 +206,11 @@ export function RoomView({
   async function send() {
     if (!text.trim()) return;
     if (room.silentChat) return;
+    await ensureMembership(sender);
     const res = await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, message: text, sender }),
+      body: JSON.stringify({ code, message: text, sender, ...memberPayload() }),
     });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { message?: string };
@@ -222,6 +258,7 @@ export function RoomView({
   }
 
   async function sendReaction(emoji: string) {
+    await ensureMembership(sender);
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -230,6 +267,7 @@ export function RoomView({
         action: "react",
         emoji,
         sender,
+        ...memberPayload(),
       }),
     });
     await refresh();
@@ -237,6 +275,7 @@ export function RoomView({
 
   async function queueAddCurrent() {
     if (!isHost) return;
+    await ensureMembership(sender);
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -247,6 +286,7 @@ export function RoomView({
         title: room.title,
         shikimoriId: room.shikimoriId,
         episode: room.episode,
+        ...memberPayload(),
       }),
     });
     await refresh();
@@ -254,6 +294,7 @@ export function RoomView({
 
   async function queueRemove(id: string) {
     if (!isHost) return;
+    await ensureMembership(sender);
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -261,6 +302,7 @@ export function RoomView({
         code,
         action: "queue_remove",
         queueId: id,
+        ...memberPayload(),
       }),
     });
     await refresh();
@@ -527,12 +569,7 @@ export function RoomView({
               value={sender}
               disabled={Boolean(room.silentChat)}
               onChange={(e) => {
-                const v = e.target.value;
-                setSender(v);
-                if (!room.hostId && v.trim() === room.hostName) {
-                  saveRoomHostClaim(code, v.trim());
-                  setGuestClaim(v.trim());
-                }
+                setSender(e.target.value);
               }}
               placeholder="Ник"
             />

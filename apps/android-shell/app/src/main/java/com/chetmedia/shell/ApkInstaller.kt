@@ -17,13 +17,17 @@ import java.util.concurrent.Executors
 
 /**
  * Download APK from HTTPS (public Releases) and hand off to the system installer.
- * When [UpdateInfo.sha256] is present, the file is verified before install.
+ * When [expectedSha256] is present, refuse install on digest mismatch.
  */
 object ApkInstaller {
     private const val TAG = "ChetMediaUpdate"
     private val io = Executors.newSingleThreadExecutor()
 
-    fun downloadAndInstall(activity: Activity, info: UpdateInfo, onError: (String) -> Unit) {
+    fun downloadAndInstall(
+        activity: Activity,
+        info: UpdateInfo,
+        onError: (String) -> Unit,
+    ) {
         downloadAndInstall(activity, info.apkUrl, info.sha256, onError)
     }
 
@@ -53,11 +57,11 @@ object ApkInstaller {
         io.execute {
             try {
                 val file = downloadToCache(activity, apkUrl)
-                val expected = expectedSha256?.trim()?.lowercase().orEmpty()
-                if (expected.isNotEmpty()) {
-                    val actual = sha256Hex(file)
-                    if (!actual.equals(expected, ignoreCase = true)) {
-                        Log.w(TAG, "APK sha256 mismatch (expected=$expected actual=$actual)")
+                val want = expectedSha256?.trim()?.lowercase().orEmpty()
+                if (want.isNotEmpty()) {
+                    val got = sha256Hex(file)
+                    if (!got.equals(want, ignoreCase = true)) {
+                        Log.w(TAG, "APK sha256 mismatch expected=$want got=$got")
                         file.delete()
                         activity.runOnUiThread {
                             onError(activity.getString(R.string.update_hash_mismatch))
