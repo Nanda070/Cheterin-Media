@@ -16,8 +16,8 @@
 | A | Authz: mod password reset + guest-room host binding | ☐ |
 | B | Rooms: strong codes + membership / host-only mutations | ☐ |
 | C | Rate-limit parity: watch resolve + HLS quotas | ☐ |
-| D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ☐ |
-| E | Notify: cursor after delivery + external retry | ☐ |
+| D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ✅ DONE (local) |
+| E | Notify: cursor after delivery + external retry | ✅ DONE |
 | F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ☐ |
 | G | Bridge / HLS / API: fail visibility + Cache-Control | ☐ |
 | H | Observability: wire `apiErrorResponse` / `reportError` | ☐ |
@@ -148,12 +148,12 @@
 
 ### Phase D — Jobs lease + cron HTTP
 
-**Effort:** M · **Depends:** — · **Layer:** backend + infra
+**Effort:** M · **Depends:** — · **Layer:** backend + infra · **Status:** ✅ DONE (local)
 
-- [ ] **D1** Lease heartbeat / extend while `runJob` (или per-job longer lease для `notify_new_episodes` / `catalog_refresh`).
-- [ ] **D2** nginx: `location /api/jobs/` с `proxy_read_timeout` ≥ 10–15m (или вынести worker из HTTP — предпочтение сначала timeout + heartbeat).
-- [ ] **D3** systemd `chetmedia-jobs.service`: curl timeout согласован с nginx; не считать 504 «успех».
-- [ ] Check: lease extend invariants в `check:jobs`.
+- [x] **D1** Lease heartbeat / extend while `runJob` (`extendJobLease` + `startLeaseHeartbeat` every `JOB_LEASE_HEARTBEAT_MS=2m`, TTL still `JOB_LEASE_MS=10m`).
+- [x] **D2** nginx: `location /api/jobs/` with `proxy_read_timeout` / `proxy_send_timeout` **900s**; `build-web.sh` patches SSL-managed configs if missing.
+- [x] **D3** systemd `chetmedia-jobs.service`: `curl --fail --max-time 900`, `TimeoutStartSec=960`; HTTP 504 is not success. Unit refreshed from `build-web.sh`.
+- [x] Check: lease extend + deploy-snippet invariants in `npm run check:jobs`.
 
 **DoD:** длинный notify не уходит в DLQ только из-за 10m lease / 60s nginx; timer не красный от ложного 504 при живой работе.
 
@@ -163,12 +163,14 @@
 
 **Effort:** M · **Depends:** D (желательно) · **Layer:** backend
 
-- [ ] **E1** Не двигать `anime_episode_cursors` на новый `available`, пока external fanout для эпизода не успешен **или** явно записан permanent skip (user blocked bot / no /start).
-- [ ] **E2** Retry path: failed Discord/TG rows в log/table → следующий cron дожимает без «навсегда пропуск».
-- [ ] **E3** In-app notify dedupe сохранить (не дублировать колокольчик).
-- [ ] Check: `check-new-episode-detect` расширить на cursor-after-delivery invariant.
+- [x] **E1** Не двигать `anime_episode_cursors` на новый `available`, пока external fanout для эпизода не успешен **или** явно записан permanent skip (user blocked bot / no /start).
+- [x] **E2** Retry path: failed Discord/TG rows в log/table → следующий cron дожимает без «навсегда пропуск».
+- [x] **E3** In-app notify dedupe сохранить (не дублировать колокольчик).
+- [x] Check: `check-new-episode-detect` расширить на cursor-after-delivery invariant.
 
 **DoD:** transient Discord 429 не убивает внешнюю доставку эпизода навсегда.
+
+**Landed:** `notifyWatchers` → затем `upsertCursor` только при `shouldAdvanceEpisodeCursor(!pending)`; transient fail не пишет `external_notification_deliveries` (retry next cron); permanent (403/blocked/no_token) → settled skip; in-app `dedupe_key` без изменений. Check: `npx tsx scripts/check-new-episode-detect.ts`.
 
 ---
 
