@@ -63,3 +63,27 @@ export function withRequestIdHeader(
   res.headers.set(REQUEST_ID_HEADER, requestId);
   return res;
 }
+
+type RouteHandler = (req: Request) => Response | Promise<Response>;
+
+/**
+ * Wrap a Route Handler so unexpected throws become a structured 500
+ * (`apiErrorResponse` + `reportError`) instead of a silent Next failure.
+ */
+export function withApiErrorBoundary(
+  route: string,
+  handler: RouteHandler,
+): RouteHandler {
+  return async (req: Request) => {
+    try {
+      return await handler(req);
+    } catch (cause) {
+      return apiErrorResponse(req, {
+        error: "internal",
+        status: 500,
+        cause,
+        route,
+      });
+    }
+  };
+}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
+import { apiErrorResponse } from "@/lib/observability";
 import {
   HLS_MAX_PLAYLIST_BYTES,
   HLS_MAX_SEGMENT_BYTES,
@@ -314,17 +315,24 @@ export async function GET(req: NextRequest) {
       });
       release();
       if (msg === "body_too_large") return deny("body_too_large", 413);
-      return NextResponse.json(
-        { error: msg },
-        { status: 502, headers: { "Cache-Control": "no-store" } },
-      );
+      const res = apiErrorResponse(req, {
+        error: msg,
+        status: 502,
+        cause: e,
+        route: "/api/proxy/hls",
+      });
+      res.headers.set("Cache-Control", "no-store");
+      return res;
     }
   } catch (e) {
     release();
-    const msg = e instanceof Error ? e.message : "proxy_failed";
-    return NextResponse.json(
-      { error: msg },
-      { status: 502, headers: { "Cache-Control": "no-store" } },
-    );
+    const res = apiErrorResponse(req, {
+      error: "internal",
+      status: 500,
+      cause: e,
+      route: "/api/proxy/hls",
+    });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 }

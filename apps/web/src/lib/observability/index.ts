@@ -1,17 +1,8 @@
 /**
  * Observability MVP: request ids, structured logs, optional error reporter.
  *
- * Future Sentry (or other) wiring — do **not** add a vendor package here.
- * Example in `instrumentation.ts` once a DSN is set:
- *
- * ```ts
- * import { registerErrorReporter, errorTrackingConfigured } from "@/lib/observability";
- * export async function register() {
- *   if (!errorTrackingConfigured()) return;
- *   // const Sentry = await import("@sentry/node"); …
- *   // registerErrorReporter((r) => Sentry.captureException(…));
- * }
- * ```
+ * Vendor SDK is optional — see `src/instrumentation.ts` which calls
+ * {@link registerErrorReporter} when `SENTRY_DSN` / `ERROR_TRACKING_DSN` is set.
  */
 
 export {
@@ -34,4 +25,9 @@ export {
   type ErrorReporter,
 } from "./report-error";
 
-export { apiErrorResponse, withRequestIdHeader, type ApiErrorOpts } from "./api-error";
+export {
+  apiErrorResponse,
+  withApiErrorBoundary,
+  withRequestIdHeader,
+  type ApiErrorOpts,
+} from "./api-error";

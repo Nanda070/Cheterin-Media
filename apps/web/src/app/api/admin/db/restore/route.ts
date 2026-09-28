@@ -16,6 +16,7 @@ import {
 import { getCurrentUser } from "@/lib/auth/session";
 import { closeDb, getDb, getDbPath } from "@/lib/db";
 import { siteMaintenance } from "@/lib/db/schema";
+import { apiErrorResponse } from "@/lib/observability";
 
 export const dynamic = "force-dynamic";
 
@@ -114,7 +115,7 @@ export async function POST(req: Request) {
       } catch {
         /* ignore leftover */
       }
-    } catch {
+    } catch (cause) {
       // Roll back live file if rename mid-flight failed.
       try {
         if (fs.existsSync(incomingPath)) fs.unlinkSync(incomingPath);
@@ -126,7 +127,12 @@ export async function POST(req: Request) {
       } else if (bakPath) {
         restoreFromBackup(dbPath, bakPath);
       }
-      return NextResponse.json({ error: "restore_failed" }, { status: 500 });
+      return apiErrorResponse(req, {
+        error: "restore_failed",
+        status: 500,
+        cause,
+        route: "/api/admin/db/restore",
+      });
     }
 
     // After swap: record on the restored DB (pre-swap write would be discarded).
@@ -158,7 +164,12 @@ export async function POST(req: Request) {
     if (!swapped && err instanceof RestoreFileTooLargeError) {
       return NextResponse.json({ error: "file_too_large" }, { status: 413 });
     }
-    return NextResponse.json({ error: "restore_failed" }, { status: 500 });
+    return apiErrorResponse(req, {
+      error: "restore_failed",
+      status: 500,
+      cause: err,
+      route: "/api/admin/db/restore",
+    });
   } finally {
     // Cleanup on every exit path (success, early return, or throw): remove
     // any staged `.incoming` file and the whole temp upload directory.

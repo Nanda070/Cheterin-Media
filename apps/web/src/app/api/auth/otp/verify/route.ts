@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { checkRegistrationOtp } from "@/lib/auth/email-otp";
+import { withApiErrorBoundary } from "@/lib/observability";
 
 export const runtime = "nodejs";
 
 /**
  * Optional preview check. Registration still consumes the OTP in registerAction.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrorBoundary("/api/auth/otp/verify", async (request) => {
   let body: unknown;
   try {
     body = await request.json();
@@ -29,4 +30,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true, message: "Код верный" });
-}
+});

@@ -8,10 +8,11 @@ import {
   consumeRateLimit,
   rateLimitHeaders,
 } from "@/lib/http/rate-limit";
+import { withApiErrorBoundary } from "@/lib/observability";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
+export const POST = withApiErrorBoundary("/api/auth/passkey/login/verify", async (req) => {
   const ip = clientIpFromHeaders(req);
   const rl = await consumeRateLimit(`passkey:login:verify:ip:${ip}`, LOGIN_IP_RATE);
   if (!rl.allowed) {
@@ -54,4 +55,4 @@ export async function POST(req: Request) {
   const meta = await getRequestClientMeta();
   await createSession(result.userId, meta);
   return NextResponse.json({ ok: true });
-}
+});

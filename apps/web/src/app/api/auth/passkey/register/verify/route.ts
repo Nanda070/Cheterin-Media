@@ -8,10 +8,11 @@ import {
   consumeRateLimit,
   rateLimitHeaders,
 } from "@/lib/http/rate-limit";
+import { withApiErrorBoundary } from "@/lib/observability";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
+export const POST = withApiErrorBoundary("/api/auth/passkey/register/verify", async (req) => {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
 
@@ -58,4 +59,4 @@ export async function POST(req: Request) {
   }
 
   return NextResponse.json({ ok: true, id: result.id });
-}
+});

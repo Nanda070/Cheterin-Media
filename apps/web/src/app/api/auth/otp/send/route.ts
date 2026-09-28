@@ -9,12 +9,13 @@ import {
   rateLimitKey,
   subnetForIp,
 } from "@/lib/http/rate-limit";
+import { withApiErrorBoundary } from "@/lib/observability";
 
 export const runtime = "nodejs";
 
 const IP_LIMITED_MESSAGE = "Слишком много запросов с этого адреса. Попробуй позже.";
 
-export async function POST(request: Request) {
+export const POST = withApiErrorBoundary("/api/auth/otp/send", async (request) => {
   // IP (+ subnet) rate limit first — cheap, header-only, and independent of
   // the request body / account existence, so an attacker can't burn SMTP
   // quota by spreading requests across many emails from one address or
@@ -72,4 +73,4 @@ export async function POST(request: Request) {
     message: "Код отправлен на почту",
     cooldownSec: result.cooldownSec,
   });
-}
+});

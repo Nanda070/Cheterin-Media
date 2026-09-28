@@ -4,13 +4,16 @@
  *   - structuredLog emits JSON with level + msg
  *   - reportError logs + invokes registered reporter
  *   - apiErrorResponse sets body.requestId + x-request-id header
+ *   - withApiErrorBoundary turns unexpected throws into structured 500s
+ *   - instrumentation.ts optionally registerErrorReporter on DSN
+ *   - at least N critical Route Handlers import api helpers
  *   - proxy.ts wires request id propagation (static)
  *   - no Sentry/vendor package required
  *
  * Usage (from apps/web): npx tsx scripts/check-observability.ts
  *                         npm run check:observability
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   REQUEST_ID_HEADER,
@@ -23,6 +26,7 @@ import {
   reportError,
   resolveRequestId,
   structuredLog,
+  withApiErrorBoundary,
 } from "../src/lib/observability";
 
 let failed = 0;
@@ -134,7 +138,7 @@ if (prevTrack === undefined) delete process.env.ERROR_TRACKING_DSN;
 else process.env.ERROR_TRACKING_DSN = prevTrack;
 
 // ---------------------------------------------------------------------------
-// apiErrorResponse
+// apiErrorResponse + withApiErrorBoundary
 // ---------------------------------------------------------------------------
 
 async function checkApiError() {
@@ -182,13 +186,36 @@ async function checkApiError() {
       Array.isArray(body400.issues) && body400.issues.length === 1,
       "400 body issues",
     );
+
+    const wrapped = withApiErrorBoundary("/api/demo", async () => {
+      throw new Error("unexpected-route");
+    });
+    const wrapRes = await wrapped(
+      new Request("http://127.0.0.1/api/demo", {
+        headers: { [REQUEST_ID_HEADER]: "wrap-rid-0001" },
+      }),
+    );
+    assert(wrapRes.status === 500, "withApiErrorBoundary → 500");
+    assert(
+      wrapRes.headers.get(REQUEST_ID_HEADER) === "wrap-rid-0001",
+      "withApiErrorBoundary request id header",
+    );
+    const wrapBody = (await wrapRes.json()) as { error: string; requestId: string };
+    assert(wrapBody.error === "internal", "withApiErrorBoundary body error");
+    assert(wrapBody.requestId === "wrap-rid-0001", "withApiErrorBoundary body requestId");
+
+    const okWrapped = withApiErrorBoundary("/api/demo", async () =>
+      Response.json({ ok: true }),
+    );
+    const okRes = await okWrapped(new Request("http://127.0.0.1/api/demo"));
+    assert(okRes.status === 200, "withApiErrorBoundary passes through success");
   } finally {
     console.error = origError;
   }
 }
 
 // ---------------------------------------------------------------------------
-// proxy wiring (static) + package scripts / no vendor dep
+// proxy wiring (static) + package scripts / no vendor dep + route adoption
 // ---------------------------------------------------------------------------
 
 const webRoot = join(__dirname, "..");
@@ -212,6 +239,65 @@ assert(existsSync(join(obsDir, "request-id.ts")), "request-id module exists");
 assert(existsSync(join(obsDir, "log.ts")), "log module exists");
 assert(existsSync(join(obsDir, "report-error.ts")), "report-error module exists");
 assert(existsSync(join(obsDir, "api-error.ts")), "api-error module exists");
+assert(
+  /withApiErrorBoundary/.test(readFileSync(join(obsDir, "api-error.ts"), "utf8")),
+  "api-error exports withApiErrorBoundary",
+);
+assert(
+  /withApiErrorBoundary/.test(readFileSync(join(obsDir, "index.ts"), "utf8")),
+  "observability index re-exports withApiErrorBoundary",
+);
+
+const instrPath = join(webRoot, "src", "instrumentation.ts");
+assert(existsSync(instrPath), "src/instrumentation.ts exists");
+const instrSrc = readFileSync(instrPath, "utf8");
+assert(/errorTrackingConfigured/.test(instrSrc), "instrumentation checks DSN via errorTrackingConfigured");
+assert(/registerErrorReporter/.test(instrSrc), "instrumentation calls registerErrorReporter");
+assert(
+  /SENTRY_DSN|ERROR_TRACKING_DSN/.test(instrSrc) || /errorTrackingConfigured/.test(instrSrc),
+  "instrumentation is DSN-gated",
+);
+assert(
+  !/from\s+["']@sentry\//.test(instrSrc) && !/import\s*\(\s*["']@sentry\//.test(instrSrc),
+  "instrumentation does not import vendor SDK",
+)
+
+const MIN_ROUTE_IMPORTS = 5;
+const apiRoot = join(webRoot, "src", "app", "api");
+const helperImportRe =
+  /from\s+["']@\/lib\/observability["']|apiErrorResponse|withApiErrorBoundary/;
+
+function walkRouteFiles(dir: string, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) walkRouteFiles(full, out);
+    else if (name === "route.ts") out.push(full);
+  }
+  return out;
+}
+
+const wiredRoutes = walkRouteFiles(apiRoot).filter((file) =>
+  helperImportRe.test(readFileSync(file, "utf8")),
+);
+assert(
+  wiredRoutes.length >= MIN_ROUTE_IMPORTS,
+  `at least ${MIN_ROUTE_IMPORTS} Route Handlers import observability helpers (found ${wiredRoutes.length})`,
+);
+for (const rel of [
+  "auth/otp/send/route.ts",
+  "jobs/cron/route.ts",
+  "proxy/hls/route.ts",
+  "rooms/social/route.ts",
+  "admin/db/restore/route.ts",
+]) {
+  const p = join(apiRoot, ...rel.split("/"));
+  assert(
+    existsSync(p) && helperImportRe.test(readFileSync(p, "utf8")),
+    `critical route wired: ${rel}`,
+  );
+}
 
 const pkg = JSON.parse(readFileSync(join(webRoot, "package.json"), "utf8")) as {
   dependencies?: Record<string, string>;
@@ -233,5 +319,5 @@ void checkApiError().then(() => {
     console.error(`\n${failed} check(s) failed`);
     process.exit(1);
   }
-  console.log("\nall observability checks passed");
+  console.log(`\nall observability checks passed (${wiredRoutes.length} routes wired)`);
 });
