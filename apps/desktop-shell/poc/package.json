@@ -1,0 +1,14 @@
+{
+  "name": "chetmedia-desktop-rpc-poc",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Phase 0 Discord Rich Presence IPC PoC (not shipped)",
+  "type": "module",
+  "scripts": {
+    "probe": "node probe-ipc.mjs",
+    "presence": "node set-activity.mjs"
+  },
+  "dependencies": {
+    "discord-rpc": "^4.0.1"
+  }
+}

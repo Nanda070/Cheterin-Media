@@ -14,7 +14,7 @@
 
 | Phase | Item | Status |
 | --- | --- | --- |
-| 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | ☐ |
+| 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
 | 1 | Windows shell (WebView → chetmedia.com) | ☐ |
 | 2 | Discord Rich Presence (own Application) | ☐ |
 | 3 | CI + GitHub Releases + auto-update | ☐ |
@@ -114,7 +114,7 @@
 | Паритет с Android | Тонкий shell + remote URL — ближе по духу | Тяжелее, но привычнее web-команде |
 | Риск | WebView2 must be present on Win; RPC binding | Memory / AV false positives |
 
-**Вердикт плана (черновик):** primary = **Tauri 2** для Windows MVP; Electron — fallback, если Phase 0 spike упрётся в RPC/WebView2. Решение зафиксировать в spike-отчёте.
+**Вердикт плана (зафиксировано Phase 0):** primary = **Tauri 2** для Windows MVP; Electron — fallback only if Phase 1 WebView2/HLS regresses. Spike: `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`.
 
 ### Bridge site → RPC
 
@@ -376,8 +376,9 @@ Relaunch
 
 Ops checklist:
 
-- [ ] Создать/подтвердить Discord Application «ChetMedia»; включить Rich Presence; загрузить 1–2 default assets.
-- [ ] Задокументировать Application ID в README desktop-shell (публично).
+- [x] Discord Application «ChetMedia» confirmed — Application ID `1533660325725868084` (public; same as OAuth/bot app). Classic RPC needs **ID only** (no bot token in desktop).
+- [ ] Загрузить 1–2 Rich Presence **Art Assets** (e.g. key `chetmedia`) в Dev Portal — still needed for large image.
+- [ ] Задокументировать Application ID в README desktop-shell (Phase 1).
 - [ ] CI secrets для mirror + signing — по именам в README, как `apps/android-shell/README.md`.
 - [ ] Не писать в публичные материалы про private monorepo — Releases home = `chetmedia.com`.
 
@@ -446,7 +447,7 @@ Ops checklist:
 
 Дублирует таблицу в начале — отмечать здесь по ходу работ:
 
-- [ ] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract
+- [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
 - [ ] **P1** Windows desktop shell + README
 - [ ] **P2** Discord Rich Presence (own Application) + site bridge
 - [ ] **P3** CI + mirror-publish + auto-update (Releases `chetmedia.com`)
