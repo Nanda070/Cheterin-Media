@@ -1,5 +1,5 @@
 /**
- * Server-side maintenance gate (AUDIT-PLAN Phase D2).
+ * Server-side maintenance gate (AUDIT-PLAN Phase D2 / Phase I3).
  *
  * Problem: `site_maintenance` was only enforced client-side
  * (`components/maintenance-gate.tsx`) — a React-only check that any direct
@@ -13,6 +13,17 @@
  *
  * The client gate (`maintenance-gate.tsx`) stays UI-only: it decides what to
  * *show*. This module decides what the server *executes*.
+ *
+ * ## Fail-open on SQLite read errors (intentional)
+ *
+ * {@link readMaintenanceState} treats any SQLite read failure as
+ * `enabled: false` ({@link MAINTENANCE_GATE_FAIL_OPEN}). Rationale:
+ * fail-closed here would block *all* non-exempt mutations while the DB is
+ * unreadable — including recovery paths that still need the app process to
+ * accept traffic until SQLite is fixed/restarted. Admin allowlist cannot
+ * help if the same DB cannot be read to toggle the flag. When SQLite is
+ * actually down, legitimate mutations fail on their own queries; this gate
+ * must not invent a site-wide lockout on top of that.
  */
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -64,12 +75,16 @@ export function isMaintenanceExemptPath(pathname: string): boolean {
 export type MaintenanceState = { enabled: boolean; message: string | null };
 
 /**
+ * Policy flag: SQLite read errors in this gate → treat maintenance as OFF.
+ * Do not flip to fail-closed without an out-of-band recovery path (ops lockout).
+ */
+export const MAINTENANCE_GATE_FAIL_OPEN = true as const;
+
+/**
  * Reads the current maintenance flag straight from SQLite.
  *
- * Fails OPEN (treated as "not enabled") on any read error — a transient DB
- * hiccup in this gate must never itself turn into a site-wide mutation
- * outage. If SQLite is actually down, every other query will fail on its
- * own merits; this gate doesn't need to be the thing that surfaces that.
+ * Fails OPEN (treated as "not enabled") on any read error — see module doc.
+ * Missing row → enabled false (same as OFF).
  */
 export function readMaintenanceState(): MaintenanceState {
   try {
@@ -83,7 +98,9 @@ export function readMaintenanceState(): MaintenanceState {
     structuredLog("error", "maintenance-gate: failed to read site_maintenance", {
       err,
       route: "maintenance-gate",
+      failOpen: MAINTENANCE_GATE_FAIL_OPEN,
     });
+    // Fail-open: never invent a global mutation lockout from a gate read error.
     return { enabled: false, message: null };
   }
 }

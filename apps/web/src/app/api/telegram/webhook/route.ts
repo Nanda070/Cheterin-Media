@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { consumeTelegramLinkCode } from "@/lib/auth/telegram-link";
+import { telegramWebhookSecretMatches } from "@/lib/auth/telegram-webhook-secret";
 import { getDb } from "@/lib/db";
 import { episodeProgress, userLists, users } from "@/lib/db/schema";
 import { setNotifyPrefs } from "@/lib/notify/quiet-hours";
@@ -156,7 +157,7 @@ export async function POST(req: Request) {
     }
   } else {
     const got = req.headers.get("x-telegram-bot-api-secret-token") || "";
-    if (got !== expected) {
+    if (!telegramWebhookSecretMatches(got, expected)) {
       return NextResponse.json({ ok: false }, { status: 401 });
     }
   }

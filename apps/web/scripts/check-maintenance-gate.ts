@@ -15,6 +15,7 @@ import {
   isMaintenanceExemptPath,
   isMutatingMethod,
   MAINTENANCE_DEFAULT_MESSAGE,
+  MAINTENANCE_GATE_FAIL_OPEN,
   MAINTENANCE_MUTATION_ALLOWLIST,
   requireMaintenanceAllowed,
   type MaintenanceState,
@@ -227,6 +228,21 @@ const clientSrc = readFileSync(clientGatePath, "utf8");
 assert(
   /UI-only/.test(clientSrc),
   "client MaintenanceGate documents UI-only role",
+);
+
+const gateSrc = readFileSync(gatePath, "utf8");
+assert(MAINTENANCE_GATE_FAIL_OPEN === true, "MAINTENANCE_GATE_FAIL_OPEN is true");
+assert(
+  /Fail-open on SQLite read errors/.test(gateSrc),
+  "gate documents fail-open on SQLite read errors",
+);
+assert(
+  /failOpen:\s*MAINTENANCE_GATE_FAIL_OPEN/.test(gateSrc),
+  "read errors log failOpen flag",
+);
+assert(
+  /enabled:\s*false/.test(gateSrc),
+  "catch path returns enabled: false (fail-open)",
 );
 
 // ---------------------------------------------------------------------------

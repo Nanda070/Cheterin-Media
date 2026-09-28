@@ -18,6 +18,7 @@ import {
   badEpisodeMarks,
 } from "@/lib/db/schema";
 import { createHash, randomBytes } from "node:crypto";
+import { hashParentalPin, isValidParentalPinFormat } from "@/lib/auth/parental-pin";
 import { currentSeasonId } from "@/lib/season-pass";
 
 export const dynamic = "force-dynamic";
@@ -258,8 +259,8 @@ export async function POST(req: Request) {
     if (typeof body.parentalPin === "string") {
       const pin = body.parentalPin.trim();
       if (pin === "") patch.parentalPinHash = null;
-      else if (/^\d{4,8}$/.test(pin)) {
-        patch.parentalPinHash = createHash("sha256").update(pin).digest("hex");
+      else if (isValidParentalPinFormat(pin)) {
+        patch.parentalPinHash = await hashParentalPin(pin);
       }
     }
     if (!user.referralCode) {
