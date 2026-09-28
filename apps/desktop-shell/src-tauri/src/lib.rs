@@ -1,6 +1,11 @@
 mod presence;
 
-use tauri::{webview::NewWindowResponse, AppHandle, WebviewUrl, WebviewWindowBuilder};
+use presence::{PresenceCmd, PresenceHandle, PresencePayload};
+use std::sync::Arc;
+use tauri::{
+    webview::NewWindowResponse, AppHandle, Manager, RunEvent, State, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
 use url::Url;
 
 const DEFAULT_START_URL: &str = "https://chetmedia.com";
@@ -42,10 +47,15 @@ fn open_external(url: &Url) {
     let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
 }
 
+fn bridge_init_script(version: &str) -> String {
+    include_str!("../bridge.js").replace("__CHETMEDIA_DESKTOP_VERSION__", version)
+}
+
 fn build_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let url = start_url();
     let version = app_version(app);
     let user_agent = desktop_user_agent(&version);
+    let init = bridge_init_script(&version);
 
     let window = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::External(url))
         .title("ChetMedia")
@@ -54,6 +64,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .resizable(true)
         .fullscreen(false)
         .user_agent(&user_agent)
+        .initialization_script(&init)
         .on_navigation(|nav_url| {
             if allow_in_webview(&nav_url) {
                 true
@@ -80,16 +91,49 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     Ok(window)
 }
 
+#[tauri::command]
+fn presence_set(
+    handle: State<'_, Arc<PresenceHandle>>,
+    payload: PresencePayload,
+) -> Result<(), String> {
+    handle.send(PresenceCmd::Set(payload));
+    Ok(())
+}
+
+#[tauri::command]
+fn presence_clear(handle: State<'_, Arc<PresenceHandle>>) -> Result<(), String> {
+    handle.send(PresenceCmd::Clear);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    presence::init_stub();
+    let presence = presence::start();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            let _ = build_main_window(app.handle())?;
+        .manage(presence.clone())
+        .invoke_handler(tauri::generate_handler![presence_set, presence_clear])
+        .setup(move |app| {
+            let window = build_main_window(app.handle())?;
+            let presence_for_window = presence.clone();
+            window.on_window_event(move |event| {
+                if matches!(
+                    event,
+                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
+                ) {
+                    presence_for_window.send(PresenceCmd::Clear);
+                }
+            });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running ChetMedia desktop shell");
+        .build(tauri::generate_context!())
+        .expect("error while building ChetMedia desktop shell")
+        .run(|app_handle, event| {
+            if let RunEvent::Exit = event {
+                if let Some(p) = app_handle.try_state::<Arc<PresenceHandle>>() {
+                    p.send(PresenceCmd::Shutdown);
+                }
+            }
+        });
 }

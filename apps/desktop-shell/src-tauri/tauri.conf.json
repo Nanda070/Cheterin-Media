@@ -8,7 +8,7 @@
     "devUrl": "https://chetmedia.com"
   },
   "app": {
-    "withGlobalTauri": false,
+    "withGlobalTauri": true,
     "windows": [],
     "security": {
       "csp": null
@@ -32,7 +32,7 @@
     },
     "category": "Entertainment",
     "shortDescription": "ChetMedia desktop shell",
-    "longDescription": "Thin Windows shell that loads https://chetmedia.com in a system WebView (Discord Rich Presence in a later phase)."
+    "longDescription": "Thin Windows shell that loads https://chetmedia.com in a system WebView with Discord Rich Presence. Installers publish to Nanda070/chetmedia.com Releases."
   },
   "plugins": {}
 }

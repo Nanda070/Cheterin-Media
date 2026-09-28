@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-presence-set"
+description = "Allow the webview to set Discord Rich Presence"
+commands.allow = ["presence_set"]
+
+[[permission]]
+identifier = "allow-presence-clear"
+description = "Allow the webview to clear Discord Rich Presence"
+commands.allow = ["presence_clear"]

@@ -16,8 +16,8 @@
 | --- | --- | --- |
 | 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
 | 1 | Windows shell (WebView → chetmedia.com) | **DONE** (local 2026-09-28) — Tauri 2 `apps/desktop-shell` |
-| 2 | Discord Rich Presence (own Application) | ☐ |
-| 3 | CI + GitHub Releases + auto-update | ☐ |
+| 2 | Discord Rich Presence (own Application) | **DONE** (local 2026-09-28) — classic IPC + site bridge; client_id only; no party fields |
+| 3 | CI + GitHub Releases + auto-update | ☐ — publish/update **only** via [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases (same as APK; not Cheterin-Media Releases) |
 | 4 | macOS shell (optional) | ☐ |
 | 5 | Site `/downloads` (or `/apps`) + nav | **DONE** (local 2026-09-28) |
 | 6 | Polish (UX, errors, docs, Devblog) | ☐ |
@@ -216,15 +216,17 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** M · **Depends on:** Phase 0 PoC + Phase 1 shell; Discord Application создан.
 
-- [ ] Вшить **Application ID** (`client_id`) — публичная константа / env `DISCORD_RPC_CLIENT_ID` (не secret).
-- [ ] Connect RPC при старте shell; reconnect backoff если Discord ещё не запущен.
-- [ ] Bridge: сайт → shell → `SET_ACTIVITY` / `CLEAR_ACTIVITY`.
-- [ ] Поля: `details` / `state` (title, episode), timestamps, large image (MVP static), buttons → `watchUrl`.
-- [ ] Политика clear: уход со watch, logout?, idle timeout.
-- [ ] Сайт: безопасный emit только внутри desktop UA / bridge flag (не слать мусор в обычном браузере).
-- [ ] Документация: что видит пользователь в Discord (Recent Activity / Playing).
+**Status: DONE** (local 2026-09-28). Classic IPC in `apps/desktop-shell` (`presence.rs` + inject `bridge.js`); site emit from watch player (`lib/desktop/*`) when UA/`ChetMediaDesktop`/`?desktop=1`. Client ID `1533660325725868084` only — **no bot token**; **no** partyId/partySize/partyMax/joinSecret. `large_image`: HTTPS poster URL first, else asset key `chetmedia`. Installers/APK/auto-update Releases home remains [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com/releases) (Phase 3).
 
-**DoD Phase 2:** при просмотре эпизода в shell Discord показывает **ChetMedia** + title/episode + кнопка на chetmedia.com; в обычном браузере поведение без регрессий.
+- [x] Вшить **Application ID** (`client_id`) — публичная константа / env `DISCORD_RPC_CLIENT_ID` (не secret).
+- [x] Connect RPC при старте shell; reconnect backoff если Discord ещё не запущен.
+- [x] Bridge: сайт → shell → `SET_ACTIVITY` / `CLEAR_ACTIVITY`.
+- [x] Поля: `details` / `state` (title, episode), timestamps, large image (HTTPS poster → fallback `chetmedia`), buttons → `watchUrl` («Смотреть»).
+- [x] Политика clear: уход со watch, pause, закрытие окна (best-effort).
+- [x] Сайт: безопасный emit только внутри desktop UA / bridge flag / `?desktop=1` (не слать мусор в обычном браузере).
+- [x] Документация: что видит пользователь в Discord (Recent Activity / Playing) — `apps/desktop-shell/README.md`.
+
+**DoD Phase 2:** при просмотре эпизода в shell Discord показывает **ChetMedia** + title/episode + кнопка на chetmedia.com; в обычном браузере поведение без регрессий. ✅
 
 ---
 
@@ -238,6 +240,8 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 | --- | --- |
 | Build / CI (desktop assemble) | этот tree (GitHub Actions) |
 | Exe / APK + project info (Releases home) | [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) |
+
+**Hard rule:** Windows installers **and** Android APK publish **only** to [`Nanda070/chetmedia.com` Releases](https://github.com/Nanda070/chetmedia.com/releases). Desktop auto-update **must** check/download from that same repo’s Releases API — **not** Cheterin-Media Releases. Site `/downloads` already links there — keep it.
 
 Unauthenticated `releases/download` для end users **работает** (как у APK).
 
@@ -451,8 +455,8 @@ Ops checklist:
 
 - [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
 - [x] **P1** Windows desktop shell + README — DONE local 2026-09-28
-- [ ] **P2** Discord Rich Presence (own Application) + site bridge
-- [ ] **P3** CI + mirror-publish + auto-update (Releases `chetmedia.com`)
+- [x] **P2** Discord Rich Presence (own Application) + site bridge — DONE local 2026-09-28
+- [ ] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media)
 - [ ] **P4** macOS (optional)
 - [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section *(local 2026-09-28; mirror README draft only)*
 - [ ] **P6** Polish: opt-out, artwork, Devblog, TECHNICAL note

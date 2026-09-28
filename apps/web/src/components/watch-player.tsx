@@ -127,6 +127,7 @@ import {
   pickDefaultSource,
   voiceOf,
 } from "@/lib/watch/pick-source";
+import { useDesktopDiscordPresence } from "@/lib/desktop/use-desktop-presence";
 
 export type { WatchSource };
 
@@ -524,6 +525,11 @@ export function WatchPlayer({
   const [paused, setPaused] = useState(true);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
+  /** Bumps Discord Presence timestamps after seek / play. */
+  const [presenceTick, setPresenceTick] = useState(0);
+  const bumpPresenceTick = useCallback(() => {
+    setPresenceTick((n) => n + 1);
+  }, []);
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(getPlayerVolume);
   const [muted, setMuted] = useState(getPlayerMuted);
@@ -987,6 +993,19 @@ export function WatchPlayer({
 
   const source = sources[active] || null;
   const iframeMode = Boolean(source && isIframe(source));
+
+  useDesktopDiscordPresence({
+    title,
+    slug,
+    episode,
+    poster,
+    // iframe: no reliable pause events — show while a source is loaded on watch.
+    playing: Boolean(source) && (iframeMode || !paused),
+    currentSec: current,
+    durationSec: duration,
+    refreshToken: `${slug}:${episode}:${presenceTick}`,
+  });
+
   const loadedProviders = useMemo(() => uniqueProviders(sources, providerOrder), [sources, providerOrder]);
   /** Always list switchable providers when resolve is possible — not only loaded ones. */
   const providers = useMemo(() => {
@@ -2022,6 +2041,7 @@ export function WatchPlayer({
       }
       setPaused(false);
       hideBuffering();
+      bumpPresenceTick();
     };
     const onPause = () => {
       // Do NOT set userPausedRef here — buffer stalls / tab freezes also fire pause.
@@ -2051,6 +2071,7 @@ export function WatchPlayer({
     };
     const onSeeked = () => {
       if (!video.paused && video.readyState >= 2) hideBuffering();
+      bumpPresenceTick();
     };
     const onMeta = () => setDuration(video.duration || 0);
     const onVol = () => {
