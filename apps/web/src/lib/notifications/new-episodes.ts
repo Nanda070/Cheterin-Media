@@ -13,7 +13,10 @@ import { getCatalogIndex } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { animeEpisodeCursors, userLists, users } from "@/lib/db/schema";
 import { createNotification } from "@/lib/notifications/create";
-import { sendExternalEpisodeNotification } from "@/lib/notifications/external";
+import {
+  sendExternalEpisodeNotification,
+  shouldAdvanceEpisodeCursor,
+} from "@/lib/notifications/external";
 import {
   formatQuietContextLine,
   inboxPriorityForChannel,
@@ -189,10 +192,11 @@ async function notifyWatchers(input: {
   slug: string;
   episodes: number;
   poster: string | null;
-}): Promise<{ notified: number; externalNotified: number }> {
+}): Promise<{ notified: number; externalNotified: number; externalPending: boolean }> {
   const db = getDb();
   let notified = 0;
   let externalNotified = 0;
+  let externalPending = false;
 
   const watchers = db
     .select({
@@ -232,6 +236,7 @@ async function notifyWatchers(input: {
     });
     const body = quietLine || `Вышла серия ${input.episodes}`;
     const priority = inboxPriorityForChannel("inapp", w.notifyChannelPriority);
+    // In-app dedupe via notifications.dedupe_key — safe to retry fanout without doubling bell.
     const id = createNotification({
       userId: w.userId,
       type: "new_episode",
@@ -244,37 +249,36 @@ async function notifyWatchers(input: {
     });
     if (id) notified += 1;
     const block = userBlocksImmediateNotify(w);
+    // Quiet/mute/digest: do not hold the global episode cursor for deferred users.
     if (block.skip) continue;
     const message = `${notifTitle}\n${body}\n${absoluteUrl(href)}`;
-    if (
-      w.telegramEpisodeNotifications &&
-      (await sendExternalEpisodeNotification({
+    if (w.telegramEpisodeNotifications) {
+      const tg = await sendExternalEpisodeNotification({
         channel: "telegram",
         userId: w.userId,
         recipientId: w.telegramId,
         dedupeKey,
         text: message,
         href: absoluteUrl(href),
-      }))
-    ) {
-      externalNotified += 1;
+      });
+      if (tg.delivered) externalNotified += 1;
+      if (tg.pending) externalPending = true;
     }
-    if (
-      w.discordEpisodeNotifications &&
-      (await sendExternalEpisodeNotification({
+    if (w.discordEpisodeNotifications) {
+      const dc = await sendExternalEpisodeNotification({
         channel: "discord",
         userId: w.userId,
         recipientId: w.discordId,
         dedupeKey,
         text: message,
         href: absoluteUrl(href),
-      }))
-    ) {
-      externalNotified += 1;
+      });
+      if (dc.delivered) externalNotified += 1;
+      if (dc.pending) externalPending = true;
     }
   }
 
-  return { notified, externalNotified };
+  return { notified, externalNotified, externalPending };
 }
 
 async function advanceIfPlayable(input: {
@@ -420,17 +424,8 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     });
     if (!playable) continue;
 
-    advanced += 1;
-    upsertCursor({
-      key,
-      shikimoriId,
-      slug,
-      title,
-      poster,
-      episodesKnown: available,
-      now,
-    });
-
+    // Fanout first; advance cursor only after Discord/TG settle (or permanent skip).
+    // Transient 429/5xx leave the cursor put so the next cron retries external DMs.
     const sent = await notifyWatchers({
       shikimoriId,
       title,
@@ -440,6 +435,18 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     });
     notified += sent.notified;
     externalNotified += sent.externalNotified;
+    if (shouldAdvanceEpisodeCursor(sent.externalPending)) {
+      advanced += 1;
+      upsertCursor({
+        key,
+        shikimoriId,
+        slug,
+        title,
+        poster,
+        episodesKnown: available,
+        now,
+      });
+    }
   }
 
   // Gap-fill: subscribed titles not on AniLibria ongoing — probe via /resolve ordinals.
@@ -543,17 +550,6 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     });
     if (!playable) continue;
 
-    advanced += 1;
-    upsertCursor({
-      key,
-      shikimoriId,
-      slug,
-      title,
-      poster,
-      episodesKnown: available,
-      now,
-    });
-
     const sent = await notifyWatchers({
       shikimoriId,
       title,
@@ -563,6 +559,18 @@ export async function detectAndNotifyNewEpisodes(): Promise<{
     });
     notified += sent.notified;
     externalNotified += sent.externalNotified;
+    if (shouldAdvanceEpisodeCursor(sent.externalPending)) {
+      advanced += 1;
+      upsertCursor({
+        key,
+        shikimoriId,
+        slug,
+        title,
+        poster,
+        episodesKnown: available,
+        now,
+      });
+    }
   }
 
   return {
