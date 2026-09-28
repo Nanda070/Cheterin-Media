@@ -235,6 +235,16 @@ async function checkPinnedHttp() {
       res.end("tsdata");
       return;
     }
+    if (req.url === "/big.ts") {
+      // Large enough that Agent.close()-before-read would deadlock / hang.
+      res.writeHead(200, {
+        "Content-Type": "video/mp2t",
+        "Content-Length": String(256 * 1024),
+      });
+      res.write(Buffer.alloc(256 * 1024, 0x47));
+      res.end();
+      return;
+    }
     if (req.url === "/redir") {
       res.writeHead(302, { Location: "/seg.ts" });
       res.end();
@@ -268,6 +278,22 @@ async function checkPinnedHttp() {
     });
     assert(redir.status === 302, "pinned fetch does not auto-follow redirects");
     assert(seen.length === 1 && seen[0]?.url === "/redir", "only redirect request hit server");
+    await redir.body?.cancel();
+
+    // Regression: headers resolve without awaiting body; body still readable.
+    // Old bug: await dispatcher.close() in finally deadlocked large streams.
+    const big = await Promise.race([
+      fetchPinnedOnce(new URL(`http://cdn.libria.fun:${port}/big.ts`), {
+        headers: {},
+        addresses: [{ address: "127.0.0.1", family: 4 }],
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("fetchPinnedOnce hung (dispatcher close deadlock)")), 3000),
+      ),
+    ]);
+    assert(big.status === 200, "large segment returns headers without hang");
+    const bigBuf = Buffer.from(await big.arrayBuffer());
+    assert(bigBuf.length === 256 * 1024, "large segment body fully readable after headers");
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((err) => (err ? reject(err) : resolve())),
@@ -301,6 +327,14 @@ function checkSource() {
   assert(/redirect:\s*["']manual["']/.test(policySrc), "policy fetch uses redirect:manual");
   assert(/createPinnedLookup|lookup:\s*createPinnedLookup/.test(policySrc), "policy pins DNS lookup");
   assert(/Host:\s*url\.host/.test(policySrc), "policy sets Host to logical url.host");
+  assert(
+    /responseWithDispatcherLifetime/.test(policySrc),
+    "policy defers Agent.close until body settles (no close-before-read deadlock)",
+  );
+  assert(
+    !/finally\s*\{\s*await\s+dispatcher\.close\(\)/.test(policySrc),
+    "policy must not await dispatcher.close() in finally before body is read",
+  );
 }
 
 async function main() {

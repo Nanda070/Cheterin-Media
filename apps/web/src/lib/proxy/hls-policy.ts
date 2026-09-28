@@ -260,6 +260,74 @@ export type HlsPinnedFetchOnce = (
   },
 ) => Promise<Response>;
 
+function closeDispatcherQuiet(dispatcher: Agent): void {
+  void dispatcher.close().catch(() => {
+    /* ignore — already closed / destroyed */
+  });
+}
+
+/**
+ * Keep the undici Agent alive until the response body is fully consumed or
+ * cancelled. Awaiting `Agent.close()` before the body is read deadlocks large
+ * HLS segment streams (close waits for in-flight body; caller waits for close).
+ */
+function responseWithDispatcherLifetime(
+  res: Awaited<ReturnType<typeof undiciFetch>>,
+  dispatcher: Agent,
+): Response {
+  const upstreamBody = res.body;
+  if (!upstreamBody) {
+    closeDispatcherQuiet(dispatcher);
+    return res as unknown as Response;
+  }
+
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    closeDispatcherQuiet(dispatcher);
+  };
+
+  // start() runs during construction and locks upstream via getReader();
+  // cancel() must use that reader (not upstreamBody.cancel) or Node throws
+  // ERR_INVALID_STATE: ReadableStream is locked.
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      reader = upstreamBody.getReader();
+      return (async () => {
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) controller.enqueue(value);
+          }
+          controller.close();
+        } catch (e) {
+          controller.error(e);
+        } finally {
+          settle();
+        }
+      })();
+    },
+    cancel(reason) {
+      const r = reader;
+      if (r) {
+        return r.cancel(reason).finally(settle);
+      }
+      settle();
+      return undefined;
+    },
+  });
+
+  return new Response(stream, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers as HeadersInit,
+  });
+}
+
 /**
  * GET `url` while connecting only to a previously verified IP.
  * Logical Host / SNI stay on the original hostname (URL is unchanged);
@@ -292,9 +360,10 @@ export async function fetchPinnedOnce(
       redirect: "manual",
       signal: opts.signal,
     });
-    return res as unknown as Response;
-  } finally {
-    await dispatcher.close();
+    return responseWithDispatcherLifetime(res, dispatcher);
+  } catch (e) {
+    closeDispatcherQuiet(dispatcher);
+    throw e;
   }
 }
 
