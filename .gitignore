@@ -70,6 +70,10 @@ apps/android-shell/**/*.keystore
 *.ap_
 *.dex
 
+# Desktop shell (Tauri)
+apps/desktop-shell/src-tauri/target/
+apps/desktop-shell/src-tauri/gen/
+
 # AniCLI local/cache artifacts
 services/anicli/catalog_cache.json
 services/anicli/catalog_cache.json.tmp

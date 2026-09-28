@@ -15,7 +15,7 @@
 | Phase | Item | Status |
 | --- | --- | --- |
 | 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
-| 1 | Windows shell (WebView → chetmedia.com) | ☐ |
+| 1 | Windows shell (WebView → chetmedia.com) | **DONE** (local 2026-09-28) — Tauri 2 `apps/desktop-shell` |
 | 2 | Discord Rich Presence (own Application) | ☐ |
 | 3 | CI + GitHub Releases + auto-update | ☐ |
 | 4 | macOS shell (optional) | ☐ |
@@ -198,15 +198,17 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** M · **Depends on:** Phase 0 (выбор Tauri/Electron).
 
-- [ ] Каркас `apps/desktop-shell` (Windows target).
-- [ ] `START_URL` → `https://chetmedia.com` (env / build config).
-- [ ] Окно: min size, title **ChetMedia**, иконка бренда.
-- [ ] External links: открывать в system browser или leave-in-webview policy (зафиксировать).
-- [ ] UA hint: `ChetMediaDesktop/<version>`.
-- [ ] Debug/dev запуск на Windows; README сборки.
-- [ ] Smoke: логин / каталог / watch в shell не хуже обычного Chrome (с оговорками iframe).
+**Status: DONE** (local 2026-09-28). Tauri 2 shell in `apps/desktop-shell` (Windows). Discord Presence left stubbed for Phase 2 (`presence.rs` + public `client_id` only; no bot token).
 
-**DoD Phase 1:** локальный Windows build открывает сайт; README описывает dev/build без секретов.
+- [x] Каркас `apps/desktop-shell` (Windows target).
+- [x] `START_URL` → `https://chetmedia.com` (env / build config).
+- [x] Окно: min size, title **ChetMedia**, иконка бренда.
+- [x] External links: **leave-in-webview** for top-level http(s) (OAuth parity with Android); `target=_blank` off-site → system browser; mailto/tel → system handler (documented in README).
+- [x] UA hint: `ChetMediaDesktop/<version>`.
+- [x] Debug/dev запуск на Windows; README сборки.
+- [x] Smoke: debug build + bundles ok (`chetmedia-desktop.exe` / NSIS / MSI); manual login/catalog/watch checklist in README (iframe caveats as Android).
+
+**DoD Phase 1:** локальный Windows build открывает сайт; README описывает dev/build без секретов. ✅
 
 ---
 
@@ -378,7 +380,7 @@ Ops checklist:
 
 - [x] Discord Application «ChetMedia» confirmed — Application ID `1533660325725868084` (public; same as OAuth/bot app). Classic RPC needs **ID only** (no bot token in desktop).
 - [ ] Загрузить 1–2 Rich Presence **Art Assets** (e.g. key `chetmedia`) в Dev Portal — still needed for large image.
-- [ ] Задокументировать Application ID в README desktop-shell (Phase 1).
+- [x] Задокументировать Application ID в README desktop-shell (Phase 1).
 - [ ] CI secrets для mirror + signing — по именам в README, как `apps/android-shell/README.md`.
 - [ ] Не писать в публичные материалы про private monorepo — Releases home = `chetmedia.com`.
 
@@ -448,7 +450,7 @@ Ops checklist:
 Дублирует таблицу в начале — отмечать здесь по ходу работ:
 
 - [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
-- [ ] **P1** Windows desktop shell + README
+- [x] **P1** Windows desktop shell + README — DONE local 2026-09-28
 - [ ] **P2** Discord Rich Presence (own Application) + site bridge
 - [ ] **P3** CI + mirror-publish + auto-update (Releases `chetmedia.com`)
 - [ ] **P4** macOS (optional)

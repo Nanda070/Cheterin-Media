@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal capability for the ChetMedia desktop shell. Remote site access is intentionally narrow — Phase 2 Presence bridge will extend permissions carefully.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://chetmedia.com/*", "https://*.chetmedia.com/*"]
+  },
+  "permissions": [
+    "core:default",
+    "opener:default"
+  ]
+}
