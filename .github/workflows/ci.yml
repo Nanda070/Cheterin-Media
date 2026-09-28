@@ -29,7 +29,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Match prod (deploy/oracle/setup.sh Node 22) + better-sqlite3@13 engines (>=22).
+          # Node 20 + better-sqlite3@13 → SIGSEGV (exit 139) on Unit smoke / check-otp-send.
+          node-version: "22"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
 
