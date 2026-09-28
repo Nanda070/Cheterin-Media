@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-28-desktop-mvp",
-  title: "Что нового · приложение для Windows",
+  id: "2026-09-28-unified-downloads",
+  title: "Что нового · загрузки",
   publishedAt: "2026-09-28",
   items: [
-    "На Windows можно смотреть ChetMedia в своём приложении — статус в Discord и автообновления",
-    "Скачать установщик и APK — на странице «Загрузки»",
+    "Android APK и Windows-установщик теперь в одном релизе — скачать на странице «Загрузки»",
+    "Версия и ссылки подтягиваются с chetmedia.com Releases автоматически",
   ],
 };
 

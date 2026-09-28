@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-28-unified-downloads",
+    date: "2026-09-28",
+    title: "Единые загрузки: APK и Windows",
+    items: [
+      "Android APK и Windows-установщик публикуются в одном релизе на chetmedia.com",
+      "На странице «Загрузки» оба варианта видны сразу — без отдельных страниц под каждую платформу",
+    ],
+  },
+  {
     id: "2026-09-28-desktop-mvp",
     date: "2026-09-28",
     title: "Windows-приложение и загрузки",
