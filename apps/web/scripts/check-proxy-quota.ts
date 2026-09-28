@@ -1,11 +1,12 @@
 /**
- * Invariant checks for `/api/proxy/*` quotas + log helpers (AUDIT backlog):
- *   - sliding-window byte budget
+ * Invariant checks for `/api/proxy/*` quotas + log helpers (AUDIT backlog / Phase C):
+ *   - sliding-window byte budget (memory helpers)
  *   - concurrent in-flight slots
  *   - wouldExceed / record / inspect
  *   - stream tracker records bytes + truncates over cap
  *   - structured log line shape
- *   - HLS route wires quota helpers
+ *   - HLS route wires quota helpers; no open CORS *; fail-closed segment CT
+ *   - prod Redis required for quotas (fail-closed)
  *
  * Usage (from apps/web): npx tsx scripts/check-proxy-quota.ts
  *                         npm run check:proxy-quota
@@ -17,15 +18,20 @@ import {
   PROXY_CONCURRENT,
   formatProxyLogLine,
   inspectProxyByteQuota,
-  inspectProxyConcurrent,
+  inspectProxyByteQuotaMemory,
+  inspectProxyConcurrentMemory,
+  isProxyQuotaRedisRequired,
   recordProxyBytes,
-  releaseProxyConcurrent,
+  recordProxyBytesMemory,
+  releaseProxyConcurrentMemory,
   resetProxyQuotaStoreForTests,
   shouldSampleProxyOkLog,
   trackProxyBodyStream,
   tryAcquireProxyConcurrent,
-  wouldExceedProxyByteQuota,
+  tryAcquireProxyConcurrentMemory,
+  wouldExceedProxyByteQuotaMemory,
 } from "../src/lib/proxy/quota";
+import { segmentContentTypeAllowed } from "../src/lib/proxy/hls-policy";
 
 let failed = 0;
 
@@ -35,6 +41,26 @@ function assert(cond: unknown, msg: string) {
     console.error(`FAIL: ${msg}`);
   } else {
     console.log(`ok: ${msg}`);
+  }
+}
+
+async function withEnv(
+  patch: Record<string, string | undefined>,
+  fn: () => void | Promise<void>,
+): Promise<void> {
+  const prev: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    prev[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 }
 
@@ -73,33 +99,33 @@ async function main() {
   assert(PROXY_CONCURRENT.max === 8, "default concurrent is 8");
 
   // ---------------------------------------------------------------------------
-  // Byte quota: inspect / record / wouldExceed
+  // Byte quota: inspect / record / wouldExceed (memory)
   // ---------------------------------------------------------------------------
 
   {
     const ip = "203.0.113.10";
     const opts = { maxBytes: 1000, windowMs: 60_000 };
-    const empty = inspectProxyByteQuota(ip, opts, 1_000_000);
+    const empty = inspectProxyByteQuotaMemory(ip, opts, 1_000_000);
     assert(empty.allowed && empty.used === 0 && empty.remaining === 1000, "empty budget full");
 
-    assert(!wouldExceedProxyByteQuota(ip, 500, opts, 1_000_000), "500 under empty budget");
-    assert(wouldExceedProxyByteQuota(ip, 1001, opts, 1_000_000), "1001 exceeds empty budget");
-    assert(!wouldExceedProxyByteQuota(ip, 0, opts, 1_000_000), "0 bytes never exceeds");
-    assert(!wouldExceedProxyByteQuota(ip, -5, opts, 1_000_000), "negative treated as 0");
+    assert(!wouldExceedProxyByteQuotaMemory(ip, 500, opts, 1_000_000), "500 under empty budget");
+    assert(wouldExceedProxyByteQuotaMemory(ip, 1001, opts, 1_000_000), "1001 exceeds empty budget");
+    assert(!wouldExceedProxyByteQuotaMemory(ip, 0, opts, 1_000_000), "0 bytes never exceeds");
+    assert(!wouldExceedProxyByteQuotaMemory(ip, -5, opts, 1_000_000), "negative treated as 0");
 
-    const r1 = recordProxyBytes(ip, 400, opts, 1_000_000);
+    const r1 = recordProxyBytesMemory(ip, 400, opts, 1_000_000);
     assert(r1.allowed && r1.used === 400 && r1.remaining === 600, "record 400");
-    assert(wouldExceedProxyByteQuota(ip, 601, opts, 1_000_010), "601 would exceed after 400");
-    assert(!wouldExceedProxyByteQuota(ip, 600, opts, 1_000_010), "600 fits exactly");
+    assert(wouldExceedProxyByteQuotaMemory(ip, 601, opts, 1_000_010), "601 would exceed after 400");
+    assert(!wouldExceedProxyByteQuotaMemory(ip, 600, opts, 1_000_010), "600 fits exactly");
 
-    const r2 = recordProxyBytes(ip, 600, opts, 1_000_020);
+    const r2 = recordProxyBytesMemory(ip, 600, opts, 1_000_020);
     assert(r2.allowed && r2.used === 1000 && r2.remaining === 0, "record to exact cap");
 
-    const r3 = recordProxyBytes(ip, 1, opts, 1_000_030);
+    const r3 = recordProxyBytesMemory(ip, 1, opts, 1_000_030);
     assert(!r3.allowed && r3.used === 1001, "over-cap record marks not allowed");
 
     // Window expiry drops old hits (advance past the newest recorded timestamp)
-    const afterWindow = inspectProxyByteQuota(ip, opts, 1_000_030 + opts.windowMs + 1);
+    const afterWindow = inspectProxyByteQuotaMemory(ip, opts, 1_000_030 + opts.windowMs + 1);
     assert(
       afterWindow.used === 0 && afterWindow.remaining === 1000,
       "byte hits expire after windowMs",
@@ -109,32 +135,63 @@ async function main() {
   {
     // Unknown / empty IP normalizes to same bucket
     resetProxyQuotaStoreForTests();
-    recordProxyBytes("", 10, { maxBytes: 100, windowMs: 60_000 }, 1);
-    recordProxyBytes("  ", 10, { maxBytes: 100, windowMs: 60_000 }, 2);
-    const u = inspectProxyByteQuota("unknown", { maxBytes: 100, windowMs: 60_000 }, 3);
+    recordProxyBytesMemory("", 10, { maxBytes: 100, windowMs: 60_000 }, 1);
+    recordProxyBytesMemory("  ", 10, { maxBytes: 100, windowMs: 60_000 }, 2);
+    const u = inspectProxyByteQuotaMemory("unknown", { maxBytes: 100, windowMs: 60_000 }, 3);
     assert(u.used === 20, "blank IPs share unknown bucket");
   }
 
   // ---------------------------------------------------------------------------
-  // Concurrent slots
+  // Concurrent slots (memory)
   // ---------------------------------------------------------------------------
 
   {
     resetProxyQuotaStoreForTests();
     const ip = "198.51.100.7";
     const opts = { max: 2 };
-    assert(tryAcquireProxyConcurrent(ip, opts), "acquire 1/2");
-    assert(tryAcquireProxyConcurrent(ip, opts), "acquire 2/2");
-    assert(!tryAcquireProxyConcurrent(ip, opts), "deny 3rd concurrent");
-    assert(inspectProxyConcurrent(ip).active === 2, "inspect shows 2 active");
-    releaseProxyConcurrent(ip);
-    assert(inspectProxyConcurrent(ip).active === 1, "release → 1");
-    assert(tryAcquireProxyConcurrent(ip, opts), "re-acquire after release");
-    releaseProxyConcurrent(ip);
-    releaseProxyConcurrent(ip);
-    releaseProxyConcurrent(ip); // extra release is safe
-    assert(inspectProxyConcurrent(ip).active === 0, "floor at 0");
+    assert(tryAcquireProxyConcurrentMemory(ip, opts), "acquire 1/2");
+    assert(tryAcquireProxyConcurrentMemory(ip, opts), "acquire 2/2");
+    assert(!tryAcquireProxyConcurrentMemory(ip, opts), "deny 3rd concurrent");
+    assert(inspectProxyConcurrentMemory(ip).active === 2, "inspect shows 2 active");
+    releaseProxyConcurrentMemory(ip);
+    assert(inspectProxyConcurrentMemory(ip).active === 1, "release → 1");
+    assert(tryAcquireProxyConcurrentMemory(ip, opts), "re-acquire after release");
+    releaseProxyConcurrentMemory(ip);
+    releaseProxyConcurrentMemory(ip);
+    releaseProxyConcurrentMemory(ip); // extra release is safe
+    assert(inspectProxyConcurrentMemory(ip).active === 0, "floor at 0");
   }
+
+  // ---------------------------------------------------------------------------
+  // Phase C: prod without REDIS_URL → fail-closed
+  // ---------------------------------------------------------------------------
+
+  await withEnv(
+    { NODE_ENV: "production", REDIS_URL: undefined },
+    async () => {
+      resetProxyQuotaStoreForTests();
+      assert(isProxyQuotaRedisRequired(), "redis required for proxy quotas in production");
+      assert(
+        !(await tryAcquireProxyConcurrent("203.0.113.50", { max: 8 })),
+        "prod without Redis: concurrent acquire fail-closed",
+      );
+      const budget = await inspectProxyByteQuota("203.0.113.50", {
+        maxBytes: 1000,
+        windowMs: 60_000,
+      });
+      assert(!budget.allowed && budget.remaining === 0, "prod without Redis: byte inspect fail-closed");
+      const recorded = await recordProxyBytes("203.0.113.50", 10, {
+        maxBytes: 1000,
+        windowMs: 60_000,
+      });
+      assert(!recorded.allowed, "prod without Redis: byte record fail-closed");
+    },
+  );
+
+  // Restore non-prod for remaining checks
+  await withEnv({ NODE_ENV: "test", REDIS_URL: undefined }, async () => {
+    resetProxyQuotaStoreForTests();
+  });
 
   // ---------------------------------------------------------------------------
   // Log formatting + sample
@@ -196,7 +253,9 @@ async function main() {
     const buf = await readAll(tracked);
     assert(buf.byteLength === 150, "stream passthrough full body");
     assert(completed?.bytes === 150 && completed.truncated === false, "onComplete success");
-    const used = inspectProxyByteQuota(ip, opts).used;
+    // Allow async recordProxyBytes to settle
+    await new Promise((r) => setTimeout(r, 20));
+    const used = inspectProxyByteQuotaMemory(ip, opts).used;
     assert(used === 150, "stream recorded 150 bytes toward quota");
   }
 
@@ -232,6 +291,21 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
+  // C4: segment Content-Type fail-closed
+  // ---------------------------------------------------------------------------
+
+  {
+    assert(!segmentContentTypeAllowed(""), "empty CT rejected");
+    assert(!segmentContentTypeAllowed("   "), "whitespace CT rejected");
+    assert(!segmentContentTypeAllowed("text/html"), "html CT rejected");
+    assert(!segmentContentTypeAllowed("application/json"), "json CT rejected");
+    assert(!segmentContentTypeAllowed("application/vnd.apple.mpegurl"), "playlist CT rejected as segment");
+    assert(segmentContentTypeAllowed("video/mp2t"), "video/mp2t allowed");
+    assert(segmentContentTypeAllowed("video/mp4; codecs=avc1"), "video/mp4 with params allowed");
+    assert(segmentContentTypeAllowed("application/octet-stream"), "octet-stream allowed for CDN .ts");
+  }
+
+  // ---------------------------------------------------------------------------
   // Route wiring (static source scan)
   // ---------------------------------------------------------------------------
 
@@ -258,6 +332,26 @@ async function main() {
       src.includes("bandwidth_limited") || src.includes("concurrent_limited"),
       "route returns quota deny reasons",
     );
+    assert(
+      !src.includes('Access-Control-Allow-Origin": "*"') &&
+        !src.includes("Access-Control-Allow-Origin': '*'"),
+      "route does not set CORS *",
+    );
+    assert(src.includes("segmentContentTypeAllowed"), "route gates segment Content-Type");
+  }
+
+  {
+    const quotaSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/lib/proxy/quota.ts"),
+      "utf8",
+    );
+    assert(
+      quotaSrc.includes("Multi-worker bypass while memory") ||
+        quotaSrc.includes("multi-worker"),
+      "quota docs multi-worker memory bypass",
+    );
+    assert(quotaSrc.includes("REDIS_URL"), "quota mentions REDIS_URL");
+    assert(quotaSrc.includes("fail-closed"), "quota mentions fail-closed");
   }
 
   if (failed > 0) {

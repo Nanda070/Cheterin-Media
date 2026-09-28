@@ -500,9 +500,15 @@ export function playlistContentTypeAllowed(contentType: string): boolean {
   return PLAYLIST_CONTENT_TYPES.some((a) => ct === a);
 }
 
+/**
+ * Segment Content-Type gate (fail-closed).
+ * Empty / missing CT is rejected — do not relay opaque bodies as media.
+ * Non-AV types (HTML/JSON/images/playlists) are rejected; allowlisted AV /
+ * octet-stream types pass (CDNs often use `application/octet-stream` for .ts).
+ */
 export function segmentContentTypeAllowed(contentType: string): boolean {
   const ct = normalizeContentType(contentType);
-  if (!ct) return true; // CDNs often omit; path already gated via playlist rewrite
+  if (!ct) return false;
   if (ct.includes("mpegurl") || ct.includes("m3u8")) return false;
   if (ct.startsWith("text/html") || ct.startsWith("application/json") || ct.startsWith("image/")) {
     return false;

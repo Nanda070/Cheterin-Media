@@ -7,36 +7,38 @@ import {
   resolveCache,
   resolveMetrics,
 } from "@/lib/db/schema";
+import {
+  allowRateLimit,
+  clientIpFromHeaders,
+  rateLimitKey,
+} from "@/lib/http/rate-limit";
 import { normalizeTrustProvider } from "@/lib/watch/source-trust-shared";
 
 /** Keep resolve hits warm longer so repeat watches skip bridge round-trips. */
 const RESOLVE_TTL_MS = 5 * 60_000;
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_PER_IP = 80;
 const METRICS_KEEP_MS = 24 * 60 * 60 * 1000;
 const SLA_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** In-memory rate bucket (per process). */
-const ipHits = new Map<string, number[]>();
+/** Per-IP sliding window for `/api/watch/resolve` (shared Redis in prod — D12 / Phase C). */
+export const RESOLVE_RATE_LIMIT = { max: 80, windowMs: 60_000 } as const;
 
+/**
+ * Same client-IP helper as D12: prefer `CF-Connecting-IP`;
+ * XFF / X-Real-IP only when `RATE_LIMIT_TRUST_FORWARDED=1`.
+ */
 export function clientIpFromRequest(req: Request): string {
-  const cf = req.headers.get("cf-connecting-ip")?.trim();
-  if (cf) return cf;
-  const xf = req.headers.get("x-forwarded-for");
-  if (xf) return xf.split(",")[0]?.trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  return clientIpFromHeaders(req);
 }
 
-export function checkResolveRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const prev = (ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
-  if (prev.length >= RATE_MAX_PER_IP) {
-    ipHits.set(ip, prev);
-    return false;
-  }
-  prev.push(now);
-  ipHits.set(ip, prev);
-  return true;
+/**
+ * Shared rate limit for watch resolve (Redis in prod, fail-closed;
+ * memory only outside production).
+ */
+export async function checkResolveRateLimit(ip: string): Promise<boolean> {
+  return allowRateLimit(
+    rateLimitKey("watch-resolve", "ip", ip),
+    RESOLVE_RATE_LIMIT,
+  );
 }
 
 export function resolveCacheKey(params: Record<string, string | number | undefined | null>) {

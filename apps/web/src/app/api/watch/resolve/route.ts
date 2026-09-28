@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { resolveEpisodeSources } from "@/lib/anicli/client";
+import {
+  BRIDGE_UNAVAILABLE,
+  resolveEpisodeSources,
+} from "@/lib/anicli/client";
 import { getProviderOverride } from "@/lib/matching/overrides";
 import { toWatchSources } from "@/lib/watch/sources";
 import {
@@ -90,7 +93,7 @@ export async function GET(req: Request) {
       providers: providers || undefined,
     });
 
-    if (resolved.error === "bridge_unavailable") {
+    if (resolved.error === BRIDGE_UNAVAILABLE) {
       metricStatus = 502;
     }
 
@@ -129,7 +132,7 @@ export async function GET(req: Request) {
       sources: [],
       episodes_available: [],
       episodes_total: 0,
-      error: "bridge_unavailable",
+      error: BRIDGE_UNAVAILABLE,
     };
   }
 

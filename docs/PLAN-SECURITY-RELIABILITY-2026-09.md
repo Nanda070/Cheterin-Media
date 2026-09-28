@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | A | Authz: mod password reset + guest-room host binding | ☐ |
 | B | Rooms: strong codes + membership / host-only mutations | ☐ |
-| C | Rate-limit parity: watch resolve + HLS quotas | ☐ |
+| C | Rate-limit parity: watch resolve + HLS quotas | ✅ DONE (local) |
 | D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ✅ DONE (local) |
 | E | Notify: cursor after delivery + external retry | ✅ DONE |
 | F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ☐ |
@@ -134,15 +134,17 @@
 
 ### Phase C — Rate-limit / proxy parity
 
-**Effort:** M · **Depends:** — · **Layer:** backend
+**Effort:** M · **Depends:** — · **Layer:** backend · **Status:** ✅ DONE (local)
 
-- [ ] **C1** `resolve-guard`: тот же client-IP helper, что D12 (`CF-Connecting-IP`; XFF только при `RATE_LIMIT_TRUST_FORWARDED=1`); Redis store в prod (fail-closed).
-- [ ] **C2** HLS `quota.ts`: Redis (или shared) counters в prod; документировать multi-worker bypass пока memory.
-- [ ] **C3** Решить CORS: либо убрать `*`, либо оставить + document (same-origin site не нуждается в `*` для своего UI). Предпочтение: **не** `*` на сегментах, если нет внешнего embed-требования.
-- [ ] **C4** Empty Content-Type: reject сегментов без CT / с non-AV CT (уже частично есть — ужесточить fail-closed).
-- [ ] Checks: extend `smoke-rate-limit` / `check-proxy-quota` / resolve-guard script.
+- [x] **C1** `resolve-guard`: тот же client-IP helper, что D12 (`CF-Connecting-IP`; XFF только при `RATE_LIMIT_TRUST_FORWARDED=1`); Redis store в prod (fail-closed).
+- [x] **C2** HLS `quota.ts`: Redis (или shared) counters в prod; документировать multi-worker bypass пока memory.
+- [x] **C3** Решить CORS: либо убрать `*`, либо оставить + document (same-origin site не нуждается в `*` для своего UI). Предпочтение: **не** `*` на сегментах, если нет внешнего embed-требования.
+- [x] **C4** Empty Content-Type: reject сегментов без CT / с non-AV CT (уже частично есть — ужесточить fail-closed).
+- [x] Checks: extend `smoke-rate-limit` / `check-proxy-quota` / resolve-guard script.
 
 **DoD:** resolve+HLS quotas не обходятся XFF spoof / вторым worker в prod при живом Redis.
+
+**Landed:** `clientIpFromRequest` → `clientIpFromHeaders`; `checkResolveRateLimit` → `allowRateLimit` (`watch-resolve:ip:…`); `quota.ts` Redis byte/concurrent + prod fail-closed; HLS route awaits async quotas; removed `Access-Control-Allow-Origin: *`; `segmentContentTypeAllowed` rejects empty CT. Checks: `npm run check:proxy-quota`, `npm run check:resolve-guard`, smoke-rate-limit Phase C asserts.
 
 ---
 
@@ -271,7 +273,7 @@
 | --- | --- |
 | A password authz | new `check-admin-password-authz.ts` |
 | A/B rooms | `check-room-host-claim.ts` (+ code entropy) |
-| C | extend `smoke-rate-limit` / `check-proxy-quota` |
+| C | extend `smoke-rate-limit` / `check-proxy-quota` / `check-resolve-guard` |
 | D | extend `check:jobs` |
 | E | extend `check-new-episode-detect` |
 | F | policy/script assert vacuum path |

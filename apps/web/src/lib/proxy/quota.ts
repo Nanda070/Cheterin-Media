@@ -6,9 +6,18 @@
  *   - **concurrent** in-flight streams per IP
  *   - JSON-ish log lines for denials / sampled traffic (ops grep)
  *
- * Process-local memory is intentional for single-node prod; still useful
- * defense-in-depth under multi-worker (each worker enforces its own caps).
+ * Store (Phase C / D12 parity):
+ *   - Production (`NODE_ENV=production`): Redis via `REDIS_URL` — **required**.
+ *     Missing/unreachable Redis → fail-closed (deny). No process-local fallback.
+ *   - Non-production: process-local memory by default; optional Redis when
+ *     `REDIS_URL` is set and reachable (fail-open to memory on connect errors).
+ *
+ * **Multi-worker bypass while memory:** each Node worker has its own Map, so
+ * caps are enforced per-process only (N workers ≈ N× softer). Use Redis in
+ * prod so byte/concurrent counters are shared across workers.
  */
+
+import { isRateLimitRedisRequired } from "@/lib/http/rate-limit";
 
 export type ProxyByteQuotaOpts = {
   /** Max bytes transferred (proxy → client) per window. */
@@ -41,6 +50,56 @@ const concurrentCounts = new Map<string, number>();
 
 const MAX_BYTE_BUCKETS = 20_000;
 let bytePruneCounter = 0;
+
+const REDIS_KEY_PREFIX = "chetmedia:proxy:";
+const REDIS_CONNECT_TIMEOUT_MS = 2_000;
+
+type RedisClient = {
+  connect(): Promise<unknown>;
+  quit(): Promise<unknown>;
+  isOpen: boolean;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  eval(
+    script: string,
+    options: { keys: string[]; arguments: string[] },
+  ): Promise<unknown>;
+};
+
+let redisClient: RedisClient | null = null;
+let redisInit: Promise<RedisClient | null> | null = null;
+let redisDisabled = false;
+let redisWarned = false;
+let prodMissingRedisWarned = false;
+
+function redisUrl(): string | undefined {
+  const u = process.env.REDIS_URL?.trim();
+  return u || undefined;
+}
+
+/** Production requires shared Redis for proxy quotas (no memory fallback). */
+export function isProxyQuotaRedisRequired(): boolean {
+  return isRateLimitRedisRequired();
+}
+
+function warnRedis(msg: string, err?: unknown) {
+  if (redisWarned) return;
+  redisWarned = true;
+  const detail = err instanceof Error ? err.message : err ? String(err) : "";
+  const fallback = isProxyQuotaRedisRequired()
+    ? "proxy quotas fail-closed until Redis is available"
+    : "using in-memory store";
+  console.warn(
+    `[proxy-quota] ${msg}${detail ? `: ${detail}` : ""} — ${fallback}`,
+  );
+}
+
+function warnProdMissingRedis() {
+  if (prodMissingRedisWarned) return;
+  prodMissingRedisWarned = true;
+  console.warn(
+    "[proxy-quota] REDIS_URL unset in production — proxy quotas fail-closed (no memory fallback)",
+  );
+}
 
 function normalizeIp(ip: string): string {
   const s = (ip || "").trim();
@@ -113,8 +172,34 @@ function toByteResult(
   };
 }
 
-/** Inspect byte usage without recording. */
-export function inspectProxyByteQuota(
+function toByteResultFromUsed(
+  used: number,
+  oldest: number,
+  opts: ProxyByteQuotaOpts,
+  allowed: boolean,
+): ProxyByteQuotaResult {
+  return {
+    allowed,
+    used,
+    remaining: Math.max(0, opts.maxBytes - used),
+    limit: opts.maxBytes,
+    resetAt: oldest + opts.windowMs,
+  };
+}
+
+function failClosedByteResult(opts: ProxyByteQuotaOpts): ProxyByteQuotaResult {
+  const now = Date.now();
+  return {
+    allowed: false,
+    used: opts.maxBytes,
+    remaining: 0,
+    limit: opts.maxBytes,
+    resetAt: now + opts.windowMs,
+  };
+}
+
+/** Inspect byte usage without recording (memory only). */
+export function inspectProxyByteQuotaMemory(
   ip: string,
   opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
   now = Date.now(),
@@ -126,11 +211,9 @@ export function inspectProxyByteQuota(
 }
 
 /**
- * True when adding `addBytes` would exceed the window budget
- * (does not record). Treat missing/unknown Content-Length as 0 here —
- * the stream path still hard-caps via `recordProxyBytes` + body limits.
+ * True when adding `addBytes` would exceed the window budget (memory only).
  */
-export function wouldExceedProxyByteQuota(
+export function wouldExceedProxyByteQuotaMemory(
   ip: string,
   addBytes: number,
   opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
@@ -138,16 +221,14 @@ export function wouldExceedProxyByteQuota(
 ): boolean {
   const n = Math.max(0, Math.floor(Number(addBytes) || 0));
   if (n <= 0) return false;
-  const cur = inspectProxyByteQuota(ip, opts, now);
+  const cur = inspectProxyByteQuotaMemory(ip, opts, now);
   return cur.used + n > opts.maxBytes;
 }
 
 /**
- * Record transferred bytes toward the IP budget.
- * Always records when `bytes > 0`; `allowed` is false if the window is
- * already over (or this chunk pushes it over).
+ * Record transferred bytes toward the IP budget (memory only).
  */
-export function recordProxyBytes(
+export function recordProxyBytesMemory(
   ip: string,
   bytes: number,
   opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
@@ -166,8 +247,8 @@ export function recordProxyBytes(
   return toByteResult(bucket.hits, opts, allowed, now);
 }
 
-/** Try to take one concurrent slot. False when already at max. */
-export function tryAcquireProxyConcurrent(
+/** Try to take one concurrent slot (memory only). False when already at max. */
+export function tryAcquireProxyConcurrentMemory(
   ip: string,
   opts: ProxyConcurrentOpts = PROXY_CONCURRENT,
 ): boolean {
@@ -178,8 +259,8 @@ export function tryAcquireProxyConcurrent(
   return true;
 }
 
-/** Release one concurrent slot (never goes below 0). */
-export function releaseProxyConcurrent(ip: string): void {
+/** Release one concurrent slot (memory only; never goes below 0). */
+export function releaseProxyConcurrentMemory(ip: string): void {
   const key = normalizeIp(ip);
   const cur = concurrentCounts.get(key) ?? 0;
   if (cur <= 1) {
@@ -189,10 +270,324 @@ export function releaseProxyConcurrent(ip: string): void {
   concurrentCounts.set(key, cur - 1);
 }
 
-export function inspectProxyConcurrent(
+export function inspectProxyConcurrentMemory(
   ip: string,
 ): { active: number } {
   return { active: concurrentCounts.get(normalizeIp(ip)) ?? 0 };
+}
+
+async function getRedisClient(): Promise<RedisClient | null> {
+  if (!redisUrl() || redisDisabled) return null;
+  if (redisClient?.isOpen) return redisClient;
+  if (redisInit) return redisInit;
+
+  redisInit = (async () => {
+    try {
+      const { createClient } = await import("redis");
+      const client = createClient({ url: redisUrl() }) as unknown as RedisClient;
+      client.on("error", (err: unknown) => {
+        warnRedis("redis client error", err);
+        redisDisabled = true;
+        redisClient = null;
+      });
+      await Promise.race([
+        client.connect(),
+        new Promise<never>((_, reject) => {
+          setTimeout(
+            () => reject(new Error("connect timeout")),
+            REDIS_CONNECT_TIMEOUT_MS,
+          );
+        }),
+      ]);
+      redisClient = client;
+      return client;
+    } catch (err) {
+      warnRedis("redis unavailable", err);
+      redisDisabled = true;
+      redisClient = null;
+      return null;
+    } finally {
+      redisInit = null;
+    }
+  })();
+
+  return redisInit;
+}
+
+/**
+ * Sliding-window byte quota via Redis ZSET (member encodes bytes).
+ * Returns null when Redis is unavailable.
+ */
+async function redisByteQuota(
+  ip: string,
+  opts: ProxyByteQuotaOpts,
+  addBytes: number,
+  peekOnly: boolean,
+): Promise<ProxyByteQuotaResult | null> {
+  const client = await getRedisClient();
+  if (!client) return null;
+
+  const now = Date.now();
+  const key = REDIS_KEY_PREFIX + "bytes:" + normalizeIp(ip);
+  const windowStart = String(now - opts.windowMs);
+  const n = Math.max(0, Math.floor(Number(addBytes) || 0));
+
+  // member = "ts:bytes:seq" so we can sum without a second structure
+  const script = `
+local key = KEYS[1]
+local window_start = tonumber(ARGV[1])
+local now = tonumber(ARGV[2])
+local ttl = tonumber(ARGV[3])
+local add_bytes = tonumber(ARGV[4])
+local max_bytes = tonumber(ARGV[5])
+local peek = tonumber(ARGV[6])
+redis.call('ZREMRANGEBYSCORE', key, 0, window_start)
+local members = redis.call('ZRANGE', key, 0, -1, 'WITHSCORES')
+local used = 0
+local oldest = now
+for i = 1, #members, 2 do
+  local member = members[i]
+  local score = tonumber(members[i + 1])
+  if i == 1 then oldest = score end
+  local b = tonumber(string.match(member, '^[^:]+:(%d+)'))
+  if b then used = used + b end
+end
+if peek == 1 then
+  local allowed = used < max_bytes and 1 or 0
+  return {allowed, used, oldest}
+end
+if add_bytes > 0 then
+  used = used + add_bytes
+  local seq = redis.call('ZCARD', key)
+  redis.call('ZADD', key, now, now .. ':' .. add_bytes .. ':' .. seq)
+  redis.call('PEXPIRE', key, ttl)
+end
+local allowed = used <= max_bytes and 1 or 0
+return {allowed, used, oldest}
+`;
+
+  try {
+    const raw = (await client.eval(script, {
+      keys: [key],
+      arguments: [
+        windowStart,
+        String(now),
+        String(Math.max(opts.windowMs, 1000)),
+        String(n),
+        String(opts.maxBytes),
+        peekOnly ? "1" : "0",
+      ],
+    })) as [number | string, number | string, number | string];
+
+    const allowed = Number(raw[0]) === 1;
+    const used = Number(raw[1]) || 0;
+    const oldest = Number(raw[2]) || now;
+    return toByteResultFromUsed(used, oldest, opts, allowed);
+  } catch (err) {
+    warnRedis("redis byte eval failed", err);
+    redisDisabled = true;
+    redisClient = null;
+    return null;
+  }
+}
+
+async function redisAcquireConcurrent(
+  ip: string,
+  opts: ProxyConcurrentOpts,
+): Promise<boolean | null> {
+  const client = await getRedisClient();
+  if (!client) return null;
+
+  const key = REDIS_KEY_PREFIX + "conc:" + normalizeIp(ip);
+  const script = `
+local key = KEYS[1]
+local max = tonumber(ARGV[1])
+local ttl = tonumber(ARGV[2])
+local cur = tonumber(redis.call('GET', key) or '0')
+if cur >= max then
+  return 0
+end
+cur = redis.call('INCR', key)
+redis.call('PEXPIRE', key, ttl)
+if cur > max then
+  redis.call('DECR', key)
+  return 0
+end
+return 1
+`;
+
+  try {
+    const raw = await client.eval(script, {
+      keys: [key],
+      // TTL generous — slots released explicitly; expire is a safety net
+      arguments: [String(opts.max), String(10 * 60 * 1000)],
+    });
+    return Number(raw) === 1;
+  } catch (err) {
+    warnRedis("redis concurrent acquire failed", err);
+    redisDisabled = true;
+    redisClient = null;
+    return null;
+  }
+}
+
+async function redisReleaseConcurrent(ip: string): Promise<boolean> {
+  const client = await getRedisClient();
+  if (!client) return false;
+
+  const key = REDIS_KEY_PREFIX + "conc:" + normalizeIp(ip);
+  const script = `
+local key = KEYS[1]
+local cur = tonumber(redis.call('GET', key) or '0')
+if cur <= 1 then
+  redis.call('DEL', key)
+  return 0
+end
+return redis.call('DECR', key)
+`;
+
+  try {
+    await client.eval(script, { keys: [key], arguments: [] });
+    return true;
+  } catch (err) {
+    warnRedis("redis concurrent release failed", err);
+    redisDisabled = true;
+    redisClient = null;
+    return false;
+  }
+}
+
+async function redisInspectConcurrent(ip: string): Promise<number | null> {
+  const client = await getRedisClient();
+  if (!client) return null;
+  const key = REDIS_KEY_PREFIX + "conc:" + normalizeIp(ip);
+  try {
+    const raw = await client.eval(
+      `return tonumber(redis.call('GET', KEYS[1]) or '0')`,
+      { keys: [key], arguments: [] },
+    );
+    return Number(raw) || 0;
+  } catch (err) {
+    warnRedis("redis concurrent inspect failed", err);
+    redisDisabled = true;
+    redisClient = null;
+    return null;
+  }
+}
+
+async function withByteStore(
+  ip: string,
+  opts: ProxyByteQuotaOpts,
+  addBytes: number,
+  peekOnly: boolean,
+  now = Date.now(),
+): Promise<ProxyByteQuotaResult> {
+  if (redisUrl()) {
+    const fromRedis = await redisByteQuota(ip, opts, addBytes, peekOnly);
+    if (fromRedis) return fromRedis;
+  } else if (isProxyQuotaRedisRequired()) {
+    warnProdMissingRedis();
+  }
+
+  if (isProxyQuotaRedisRequired()) {
+    return failClosedByteResult(opts);
+  }
+
+  if (peekOnly) {
+    return inspectProxyByteQuotaMemory(ip, opts, now);
+  }
+  return recordProxyBytesMemory(ip, addBytes, opts, now);
+}
+
+/** Inspect byte usage without recording (Redis in prod / memory otherwise). */
+export async function inspectProxyByteQuota(
+  ip: string,
+  opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
+  now = Date.now(),
+): Promise<ProxyByteQuotaResult> {
+  return withByteStore(ip, opts, 0, true, now);
+}
+
+/**
+ * True when adding `addBytes` would exceed the window budget
+ * (does not record). Treat missing/unknown Content-Length as 0 here —
+ * the stream path still hard-caps via `recordProxyBytes` + body limits.
+ */
+export async function wouldExceedProxyByteQuota(
+  ip: string,
+  addBytes: number,
+  opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
+  now = Date.now(),
+): Promise<boolean> {
+  const n = Math.max(0, Math.floor(Number(addBytes) || 0));
+  if (n <= 0) return false;
+  if (isProxyQuotaRedisRequired() && !redisUrl()) {
+    warnProdMissingRedis();
+    return true;
+  }
+  const cur = await inspectProxyByteQuota(ip, opts, now);
+  return cur.used + n > opts.maxBytes;
+}
+
+/**
+ * Record transferred bytes toward the IP budget.
+ * Always records when `bytes > 0`; `allowed` is false if the window is
+ * already over (or this chunk pushes it over).
+ */
+export async function recordProxyBytes(
+  ip: string,
+  bytes: number,
+  opts: ProxyByteQuotaOpts = PROXY_BYTE_QUOTA,
+  now = Date.now(),
+): Promise<ProxyByteQuotaResult> {
+  return withByteStore(ip, opts, bytes, false, now);
+}
+
+/** Try to take one concurrent slot. False when already at max / fail-closed. */
+export async function tryAcquireProxyConcurrent(
+  ip: string,
+  opts: ProxyConcurrentOpts = PROXY_CONCURRENT,
+): Promise<boolean> {
+  if (redisUrl()) {
+    const fromRedis = await redisAcquireConcurrent(ip, opts);
+    if (fromRedis != null) return fromRedis;
+  } else if (isProxyQuotaRedisRequired()) {
+    warnProdMissingRedis();
+  }
+
+  if (isProxyQuotaRedisRequired()) {
+    return false;
+  }
+
+  return tryAcquireProxyConcurrentMemory(ip, opts);
+}
+
+/** Release one concurrent slot (never goes below 0). */
+export async function releaseProxyConcurrent(ip: string): Promise<void> {
+  if (redisUrl()) {
+    const ok = await redisReleaseConcurrent(ip);
+    if (ok) return;
+    // Redis down mid-flight: still try memory in non-prod
+  } else if (isProxyQuotaRedisRequired()) {
+    return;
+  }
+
+  if (!isProxyQuotaRedisRequired()) {
+    releaseProxyConcurrentMemory(ip);
+  }
+}
+
+export async function inspectProxyConcurrent(
+  ip: string,
+): Promise<{ active: number }> {
+  if (redisUrl()) {
+    const n = await redisInspectConcurrent(ip);
+    if (n != null) return { active: n };
+  }
+  if (isProxyQuotaRedisRequired()) {
+    return { active: 0 };
+  }
+  return inspectProxyConcurrentMemory(ip);
 }
 
 export type ProxyLogEvent = {
@@ -278,7 +673,7 @@ export function trackProxyBodyStream(
     if (finished) return;
     finished = true;
     if (total > 0) {
-      recordProxyBytes(opts.ip, total, quotaOpts);
+      void recordProxyBytes(opts.ip, total, quotaOpts);
     }
     opts.onComplete?.({ bytes: total, truncated, error });
   };
@@ -324,4 +719,8 @@ export function resetProxyQuotaStoreForTests(): void {
   concurrentCounts.clear();
   bytePruneCounter = 0;
   okLogCounter = 0;
+  redisDisabled = false;
+  redisWarned = false;
+  prodMissingRedisWarned = false;
+  redisInit = null;
 }
