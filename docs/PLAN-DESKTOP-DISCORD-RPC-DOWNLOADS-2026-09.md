@@ -10,17 +10,17 @@
 
 ## Прогресс
 
-*(Локальные коммиты по фазам; no push/deploy без явной команды.)*
+*(Первый публичный ship: tag `desktop-v0.1.0` + web deploy 2026-09-28.)*
 
 | Phase | Item | Status |
 | --- | --- | --- |
 | 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
-| 1 | Windows shell (WebView → chetmedia.com) | **DONE** (local 2026-09-28) — Tauri 2 `apps/desktop-shell` |
-| 2 | Discord Rich Presence (own Application) | **DONE** (local 2026-09-28) — classic IPC + site bridge; client_id only; no party fields |
-| 3 | CI + GitHub Releases + auto-update | **DONE** (local 2026-09-28) — CI + mirror + in-app updater **only** via [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases (not Cheterin-Media) |
+| 1 | Windows shell (WebView → chetmedia.com) | **DONE** (2026-09-28) — Tauri 2 `apps/desktop-shell` |
+| 2 | Discord Rich Presence (own Application) | **DONE** (2026-09-28) — classic IPC + site bridge; client_id only; no party fields |
+| 3 | CI + GitHub Releases + auto-update | **DONE** (2026-09-28) — first tag **`desktop-v0.1.0`** → mirror [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases |
 | 4 | macOS shell (optional) | ☐ |
-| 5 | Site `/downloads` (or `/apps`) + nav | **DONE** (local 2026-09-28) |
-| 6 | Polish (UX, errors, docs, Devblog) | ☐ |
+| 5 | Site `/downloads` (or `/apps`) + nav | **DONE** / LIVE (2026-09-28) |
+| 6 | Polish (UX, errors, docs, Devblog) | **partial** — Devblog / What’s new with first release; residual opt-out/artwork/TECHNICAL |
 
 ---
 
@@ -458,10 +458,10 @@ Ops checklist:
 - [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
 - [x] **P1** Windows desktop shell + README — DONE local 2026-09-28
 - [x] **P2** Discord Rich Presence (own Application) + site bridge — DONE local 2026-09-28
-- [x] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media) — DONE local 2026-09-28
+- [x] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media) — DONE local 2026-09-28; first tag **`desktop-v0.1.0`** shipping 2026-09-28
 - [ ] **P4** macOS (optional)
-- [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section *(local 2026-09-28; mirror README draft only)*
-- [ ] **P6** Polish: opt-out, artwork, Devblog, TECHNICAL note
+- [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section — LIVE with first release 2026-09-28
+- [~] **P6** Polish: Devblog / What’s new shipped with first release; residual: opt-out, artwork, TECHNICAL note
 
 ### Зависимости (граф)
 

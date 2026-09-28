@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-28-rooms-notify-trust",
-  title: "Что нового · комнаты и уведомления",
+  id: "2026-09-28-desktop-mvp",
+  title: "Что нового · приложение для Windows",
   publishedAt: "2026-09-28",
   items: [
-    "В гостевой комнате хост больше не угоняется чужим ником; чат и очередь — только участникам",
-    "Уведомления о новых сериях надёжнее доходят в Discord и Telegram",
+    "На Windows можно смотреть ChetMedia в своём приложении — статус в Discord и автообновления",
+    "Скачать установщик и APK — на странице «Загрузки»",
   ],
 };
 

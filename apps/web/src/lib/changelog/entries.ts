@@ -12,6 +12,17 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-28-desktop-mvp",
+    date: "2026-09-28",
+    title: "Windows-приложение и загрузки",
+    items: [
+      "Появилось приложение для Windows: сайт открывается в оболочке, как на телефоне и TV",
+      "Пока смотрите — в Discord виден статус с названием аниме и серией",
+      "Приложение само предлагает обновления с страницы релизов chetmedia.com",
+      "На сайте — страница «Загрузки»: Windows и APK в одном месте",
+    ],
+  },
+  {
     id: "2026-09-28-rooms-notify-trust",
     date: "2026-09-28",
     title: "Комнаты, уведомления и доверие",
