@@ -16,15 +16,18 @@ function Stat({ label, value }: { label: string; value: number }) {
 export function AdminUsersSection({
   meId,
   canManageRoles,
+  canResetPasswords = canManageRoles,
 }: {
   meId: string;
   canManageRoles: boolean;
+  canResetPasswords?: boolean;
 }) {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [banAudit, setBanAudit] = useState<BanAuditRow[]>([]);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [resolvedMeId, setResolvedMeId] = useState(meId);
   const [resolvedCanManage, setResolvedCanManage] = useState(canManageRoles);
+  const [resolvedCanReset, setResolvedCanReset] = useState(canResetPasswords);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +44,7 @@ export function AdminUsersSection({
           stats?: AdminStats;
           meId?: string;
           canManageRoles?: boolean;
+          canResetPasswords?: boolean;
           error?: string;
         };
         if (!res.ok) {
@@ -53,6 +57,9 @@ export function AdminUsersSection({
         if (data.meId) setResolvedMeId(data.meId);
         if (typeof data.canManageRoles === "boolean") {
           setResolvedCanManage(data.canManageRoles);
+        }
+        if (typeof data.canResetPasswords === "boolean") {
+          setResolvedCanReset(data.canResetPasswords);
         }
       } catch (e) {
         if (!cancelled) {
@@ -90,6 +97,7 @@ export function AdminUsersSection({
         initialBanAudit={banAudit}
         meId={resolvedMeId}
         canManageRoles={resolvedCanManage}
+        canResetPasswords={resolvedCanReset}
       />
     </>
   );

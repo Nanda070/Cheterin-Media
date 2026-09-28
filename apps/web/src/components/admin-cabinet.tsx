@@ -67,6 +67,7 @@ export function AdminCabinet({
   alerts,
   meId,
   canManageRoles,
+  canResetPasswords = canManageRoles,
 }: {
   initialTab: AdminTabId;
   hasExplicitTab?: boolean;
@@ -75,6 +76,7 @@ export function AdminCabinet({
   alerts: AdminAlertStrip | null;
   meId: string;
   canManageRoles: boolean;
+  canResetPasswords?: boolean;
 }) {
   const router = useRouter();
   const [active, setActive] = useState<AdminTabId>(initialTab);
@@ -133,7 +135,11 @@ export function AdminCabinet({
       onSelect={selectTab}
     >
       {active === "users" ? (
-        <AdminUsersSection meId={meId} canManageRoles={canManageRoles} />
+        <AdminUsersSection
+          meId={meId}
+          canManageRoles={canManageRoles}
+          canResetPasswords={canResetPasswords}
+        />
       ) : null}
       {active === "rooms" ? <AdminRoomsPanel /> : null}
       {active === "threads" ? <AdminThreadsSection /> : null}
