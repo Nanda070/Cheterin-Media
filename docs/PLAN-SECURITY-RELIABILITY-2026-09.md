@@ -172,7 +172,7 @@
 
 **DoD:** transient Discord 429 не убивает внешнюю доставку эпизода навсегда.
 
-**Landed:** `notifyWatchers` → затем `upsertCursor` только при `shouldAdvanceEpisodeCursor(!pending)`; transient fail не пишет `external_notification_deliveries` (retry next cron); permanent (403/blocked/no_token) → settled skip; in-app `dedupe_key` без изменений. Check: `npx tsx scripts/check-new-episode-detect.ts`.
+**Landed:** `notifyWatchers` → затем `upsertCursor` только при `shouldAdvanceEpisodeCursor`; `transient_fail` не пишет `external_notification_deliveries` (retry next cron); `permanent_skip` (403/blocked/no /start) → settled row; `no_token` остаётся transient; in-app `dedupe_key` без изменений. Commit: `0c5e14a`. Check: `npx tsx scripts/check-new-episode-detect.ts`.
 
 ---
 
