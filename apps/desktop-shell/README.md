@@ -56,7 +56,7 @@ Never put bot tokens / OAuth secrets / signing keys / PAT in this app or git.
 
 ## Auto-update (Phase 3)
 
-On launch the shell checks the **public** GitHub Releases API for tags `desktop-v*` (ignores `shell-v*`). If a newer semver is available:
+On launch the shell checks the **public** GitHub Releases API for Windows installers on unified `v*` tags (and legacy `desktop-v*`; ignores `shell-v*`). Desktop semver comes from `desktopVersion:` in release notes (or the installer filename), so a unified `v0.2.0` can still ship desktop `0.1.0` without a false bump. If a newer semver is available:
 
 1. Prompt: «Обновить до {version}?»
 2. Download preferred installer (NSIS `*-setup.exe`, else `.exe`, else `.msi`)
@@ -103,10 +103,10 @@ Workflow: `.github/workflows/desktop-shell.yml`
 | Trigger | What |
 | --- | --- |
 | PR / push touching `apps/desktop-shell/**` | `tauri build --debug` → artifact `chetmedia-desktop-debug` |
-| Tag `desktop-v*` | release installers → artifact + **mirror-publish** to `chetmedia.com` Releases |
+| Tag `desktop-v*` or `v[0-9]*` | release installers → artifact + **mirror-publish** to unified `v{semver}` on `chetmedia.com` |
 | `workflow_dispatch` | Optional release build + optional mirror (inputs) |
 
-Tag scheme: **`desktop-v0.1.0`** (alongside Android `shell-v*`; do not reuse APK tags for desktop).
+Tag scheme: git tags may be **`desktop-v0.1.0`** or **`v0.1.0`**; mirror target is always **`v0.1.0`** (same Release as Android APK). Include `desktopVersion: X.Y.Z` in notes.
 
 ### GitHub secrets to add (values never in git)
 
@@ -129,9 +129,10 @@ Until `CHETMEDIA_RELEASES_PAT` exists, debug CI still works; mirror-publish fail
 ```powershell
 git tag desktop-v0.1.0
 # git push origin desktop-v0.1.0   # when you want CI to build + publish
+# Or coordinated: git tag v0.2.0 && git push origin v0.2.0  (Android + Desktop both mirror to v0.2.0)
 ```
 
-4. Confirm the Release on [chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) has NSIS `.exe` (and optional `.msi`) under tag `desktop-v*`.
+4. Confirm the Release on [chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) — primary UX is unified **`v*`** (APK + Windows). Legacy `desktop-v*` / `shell-v*` kept as superseded.
 5. Smoke: install → open Discord → watch → updater idle (same version → no prompt).
 
 ### Mirror-publish (manual)
@@ -140,10 +141,10 @@ With `gh` + PAT in env:
 
 ```powershell
 $env:CHETMEDIA_RELEASES_PAT = "…"   # do not commit
-npm run desktop:publish-mirror -- --tag desktop-v0.1.0 path\to\ChetMedia_0.1.0_x64-setup.exe
+npm run desktop:publish-mirror -- --tag v0.1.0 path\to\ChetMedia_0.1.0_x64-setup.exe
 ```
 
-Publishes **only** to [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases).
+Publishes **only** to [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) (prefer unified `v*` tag shared with Android).
 
 ## Phase 0 PoC
 

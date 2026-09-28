@@ -58,7 +58,7 @@ function buildPlatforms(opts: {
             "В приложении есть проверка обновлений с тех же Releases (без токена).",
           ]
         : [
-            "Скоро — сборка появится в тех же Releases (теги desktop-v*).",
+            "Скоро — Windows installer появится в том же едином Release (теги v*).",
             "Windows может показать SmartScreen при первой установке — это нормально для sideload.",
             "Пока смотрите в браузере: сайт уже полный продукт.",
           ],
@@ -119,14 +119,14 @@ export function DownloadsPageContent({
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">
           Установите оболочку ChetMedia или продолжайте в браузере — каталог и плеер уже
-          на сайте. Файлы публикуются в{" "}
+          на сайте. Android APK и Windows installer лежат в{" "}
           <a
-            href={DOWNLOADS_RELEASES_URL}
+            href={DOWNLOADS_RELEASES_LATEST_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[var(--accent)] hover:underline"
           >
-            GitHub Releases
+            одном GitHub Release
           </a>
           .
         </p>

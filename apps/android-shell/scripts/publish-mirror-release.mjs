@@ -37,7 +37,7 @@ function argValue(flag) {
 const apk = argValue("--apk");
 const tag = argValue("--tag");
 const notesPath = argValue("--notes");
-const title = argValue("--title") || (tag ? `ChetMedia Android shell ${tag.replace(/^v/, "")}` : null);
+const title = argValue("--title") || (tag ? `ChetMedia ${tag.replace(/^shell-/, "").replace(/^v/, "")}` : null);
 const repo = argValue("--repo") || "Nanda070/chetmedia.com";
 
 if (!apk || !tag) usage();

@@ -1,6 +1,7 @@
 //! In-app auto-update via public GitHub Releases on Nanda070/chetmedia.com.
 //!
-//! No auth token in the client. Tag filter: `desktop-v*` (never `shell-v*`).
+//! No auth token in the client. Finds Windows installers on unified `v*` Releases
+//! (and legacy `desktop-v*`). Never treats `shell-v*` as desktop.
 //! Flow: list Releases → compare semver → prompt → download → optional sha256 → run installer.
 
 use serde::Deserialize;
@@ -12,7 +13,8 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-/// Public Releases API (list). Not `/latest` — that may be an Android `shell-v*` tag.
+/// Public Releases API (list). Not `/latest` alone — we scan for releases that
+/// carry a Windows installer (unified `v*` or legacy `desktop-v*`).
 pub const UPDATE_RELEASES_API: &str =
     "https://api.github.com/repos/Nanda070/chetmedia.com/releases";
 
@@ -106,6 +108,45 @@ pub fn is_desktop_tag(tag: &str) -> bool {
             .unwrap_or(false);
     }
     false
+}
+
+pub fn is_shell_only_tag(tag: &str) -> bool {
+    let t = tag.trim().to_ascii_lowercase();
+    t.starts_with("shell-v") || t.starts_with("shell-")
+}
+
+/// Prefer `ChetMedia_0.1.0_x64-setup.exe` → `0.1.0`.
+pub fn version_from_installer_name(name: &str) -> Option<String> {
+    let chars: Vec<char> = name.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let start = i;
+            let mut dots = 0;
+            let mut j = i;
+            while j < chars.len() {
+                if chars[j].is_ascii_digit() {
+                    j += 1;
+                } else if chars[j] == '.'
+                    && dots < 2
+                    && j + 1 < chars.len()
+                    && chars[j + 1].is_ascii_digit()
+                {
+                    dots += 1;
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if dots == 2 {
+                return Some(chars[start..j].iter().collect());
+            }
+            i = j.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    None
 }
 
 pub fn parse_desktop_version_from_body(body: &str) -> Option<String> {
@@ -236,6 +277,7 @@ fn pick_installer_asset(assets: &[GhAsset]) -> Option<&GhAsset> {
 }
 
 /// Parse a Releases **list** JSON array; return newest desktop update newer than `local_name`.
+/// Accepts unified `v*` (with installer asset) and legacy `desktop-v*`. Skips `shell-v*`.
 pub fn pick_update_from_releases(json: &str, local_name: &str) -> Option<UpdateInfo> {
     let list: Vec<GhRelease> = serde_json::from_str(json).ok()?;
     let mut best: Option<UpdateInfo> = None;
@@ -243,15 +285,28 @@ pub fn pick_update_from_releases(json: &str, local_name: &str) -> Option<UpdateI
         if rel.draft || rel.prerelease {
             continue;
         }
-        if !is_desktop_tag(&rel.tag_name) {
+        if is_shell_only_tag(&rel.tag_name) {
             continue;
         }
-        let version_name = parse_desktop_version_from_body(&rel.body)
-            .or_else(|| version_name_from_tag(&rel.tag_name))?;
+        let Some(asset) = pick_installer_asset(&rel.assets) else {
+            continue;
+        };
+        // Prefer machine line so unified tags like v0.2.0 can ship desktop 0.1.0 assets.
+        let Some(version_name) = parse_desktop_version_from_body(&rel.body)
+            .or_else(|| {
+                if is_desktop_tag(&rel.tag_name) {
+                    version_name_from_tag(&rel.tag_name)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| version_from_installer_name(&asset.name))
+        else {
+            continue;
+        };
         if !is_newer_semver(&version_name, local_name) {
             continue;
         }
-        let asset = pick_installer_asset(&rel.assets)?;
         let body_sha = parse_sha256_from_body(&rel.body);
         let asset_sha = asset
             .digest
@@ -301,7 +356,7 @@ fn fetch_latest(local_name: &str) -> Result<Option<UpdateInfo>, String> {
     let Some(api) = releases_api_url() else {
         return Ok(None);
     };
-    // Request enough releases so desktop-v* is found even when shell tags interleave.
+    // Request enough releases so installers are found even when tags interleave.
     let url = if api.contains('?') {
         format!("{api}&per_page=30")
     } else {
@@ -453,6 +508,11 @@ mod tests {
         );
         assert!(is_desktop_tag("desktop-v0.1.0"));
         assert!(!is_desktop_tag("shell-v0.2.0"));
+        assert!(is_shell_only_tag("shell-v0.2.0"));
+        assert_eq!(
+            version_from_installer_name("ChetMedia_0.1.0_x64-setup.exe").as_deref(),
+            Some("0.1.0")
+        );
     }
 
     #[test]
@@ -503,5 +563,26 @@ mod tests {
         assert_eq!(info.installer_url, "https://example/new.exe");
         assert_eq!(info.version_name, "0.2.0");
         assert!(pick_update_from_releases(json, "0.2.0").is_none());
+    }
+
+    #[test]
+    fn pick_update_unified_v_tag_uses_desktop_version_line() {
+        let json = r#"[
+          {
+            "tag_name": "v0.2.0",
+            "body": "versionCode: 0\ndesktopVersion: 0.1.0\n",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {"name": "app-release.apk", "browser_download_url": "https://example/apk"},
+              {"name": "ChetMedia_0.1.0_x64-setup.exe", "browser_download_url": "https://example/setup.exe"}
+            ]
+          }
+        ]"#;
+        assert!(pick_update_from_releases(json, "0.1.0").is_none());
+        let info = pick_update_from_releases(json, "0.0.9").expect("update");
+        assert_eq!(info.version_name, "0.1.0");
+        assert_eq!(info.tag, "v0.2.0");
+        assert_eq!(info.installer_url, "https://example/setup.exe");
     }
 }

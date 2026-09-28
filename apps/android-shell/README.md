@@ -136,7 +136,7 @@ Workflow: `.github/workflows/android-tv-shell.yml`
 | Trigger | What |
 | --- | --- |
 | PR / push touching `apps/android-shell/**` | `assembleDebug` → artifact `chetmedia-shell-debug` |
-| Tag `shell-v*` or `v0.x.y` | `assembleRelease` (signed) → artifact + **mirror-publish** to `chetmedia.com` Releases |
+| Tag `shell-v*` or `v0.x.y` | `assembleRelease` (signed) → artifact + **mirror-publish** to unified `v{semver}` on `chetmedia.com` (same Release as Windows) |
 | `workflow_dispatch` | Optional release build + optional mirror (inputs) |
 
 ### GitHub secrets to add (values never in git)
@@ -162,7 +162,7 @@ Do this when the token leaked, expired, or you want a tighter scope. Prefer a **
 3. Permissions: **Contents → Read and write** (nothing else). No `repo` classic scope, no workflow/admin.
 4. Copy the token once; paste it into the **build** repo → Settings → Secrets and variables → Actions → update secret `CHETMEDIA_RELEASES_PAT` (overwrite).
 5. Revoke the old token in GitHub immediately after the secret is updated.
-6. Smoke: `workflow_dispatch` with mirror publish, or tag a test `shell-v*` build and confirm the Release appears on [`chetmedia.com` Releases](https://github.com/Nanda070/chetmedia.com/releases).
+6. Smoke: `workflow_dispatch` with mirror publish, or tag `v0.x.y` / `shell-v*` and confirm assets land on the unified [`chetmedia.com` Release](https://github.com/Nanda070/chetmedia.com/releases/latest).
 
 Never commit the PAT, paste it into chat/PRs/logs, or print it in CI. Agents should **not** rotate this secret unless they can create the fine-scoped token without exposing the value (e.g. you paste it into GitHub Secrets yourself).
 

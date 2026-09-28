@@ -7,7 +7,8 @@
 #   WINDOWS_CERTIFICATE_PASSWORD    — optional cert password
 #
 # Debug job: PR / push (paths) / workflow_dispatch — debug bundle artifact.
-# Release + mirror: tags desktop-v* | workflow_dispatch with publish=true — needs PAT for mirror.
+# Release + mirror: tags desktop-v* | v[0-9]* | workflow_dispatch with publish=true.
+# Mirror target on chetmedia.com is always unified tag v{semver} (same Release as Android APK).
 
 name: Desktop shell
 
@@ -20,6 +21,7 @@ on:
       - "package.json"
     tags:
       - "desktop-v*"
+      - "v[0-9]*"
   pull_request:
     paths:
       - "apps/desktop-shell/**"
@@ -39,7 +41,7 @@ on:
         type: string
         default: ""
       release_tag:
-        description: "Release tag for mirror (e.g. desktop-v0.1.0). Empty = from git tag or desktop-v{version}"
+        description: "Mirror tag override (prefer v0.1.0). Empty = v{version}"
         type: string
         default: ""
 
@@ -138,6 +140,7 @@ jobs:
     runs-on: windows-latest
     if: >
       startsWith(github.ref, 'refs/tags/desktop-v') ||
+      (startsWith(github.ref, 'refs/tags/v') && !startsWith(github.ref, 'refs/tags/shell-')) ||
       (github.event_name == 'workflow_dispatch' && inputs.build_release == true)
     defaults:
       run:
@@ -169,16 +172,20 @@ jobs:
           TAG_IN="${{ github.event.inputs.release_tag }}"
           REF="${{ github.ref }}"
           if [[ "$REF" == refs/tags/* ]]; then
-            TAG="${REF#refs/tags/}"
+            RAW="${REF#refs/tags/}"
             if [[ -z "$NAME" ]]; then
-              NAME="${TAG#desktop-}"
+              NAME="${RAW#desktop-}"
+              NAME="${NAME#shell-}"
               NAME="${NAME#v}"
             fi
-          else
+          fi
+          # Unified mirror tag on chetmedia.com: always v{semver} (shared with Android APK).
+          if [[ -n "$TAG_IN" ]]; then
             TAG="$TAG_IN"
-            if [[ -z "$TAG" && -n "$NAME" ]]; then
-              TAG="desktop-v${NAME}"
-            fi
+          elif [[ -n "$NAME" ]]; then
+            TAG="v${NAME}"
+          else
+            TAG=""
           fi
           {
             echo "version_name=$NAME"
@@ -248,7 +255,7 @@ jobs:
       - name: Prepare release notes
         if: >
           steps.ver.outputs.tag != '' &&
-          (startsWith(github.ref, 'refs/tags/desktop-v') ||
+          (startsWith(github.ref, 'refs/tags/') ||
            (github.event_name == 'workflow_dispatch' && inputs.publish_mirror == true))
         shell: bash
         run: |
@@ -270,7 +277,7 @@ jobs:
       - name: Mirror-publish → chetmedia.com Releases
         if: >
           steps.ver.outputs.tag != '' &&
-          (startsWith(github.ref, 'refs/tags/desktop-v') ||
+          (startsWith(github.ref, 'refs/tags/') ||
            (github.event_name == 'workflow_dispatch' && inputs.publish_mirror == true))
         env:
           CHETMEDIA_RELEASES_PAT: ${{ secrets.CHETMEDIA_RELEASES_PAT }}
@@ -294,8 +301,11 @@ jobs:
             echo "::error::No NSIS/MSI installers found under target/release/bundle/"
             exit 1
           fi
+          NAME="${{ steps.ver.outputs.version_name }}"
+          [[ -n "$NAME" ]] || NAME="${{ steps.ver.outputs.tag }}"
           node scripts/publish-mirror-release.mjs \
             --tag "${{ steps.ver.outputs.tag }}" \
+            --title "ChetMedia ${NAME}" \
             --notes "$RUNNER_TEMP/NOTES.md" \
             --repo Nanda070/chetmedia.com \
             "${ASSETS[@]}"

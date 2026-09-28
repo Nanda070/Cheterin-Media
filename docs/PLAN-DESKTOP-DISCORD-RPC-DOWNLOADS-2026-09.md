@@ -10,14 +10,14 @@
 
 ## Прогресс
 
-*(Первый публичный ship: tag `desktop-v0.1.0` + web deploy 2026-09-28.)*
+*(Первый публичный ship: tag `desktop-v0.1.0` 2026-09-28; unified Latest [`v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/v0.2.0) = APK + Windows.)*
 
 | Phase | Item | Status |
 | --- | --- | --- |
 | 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
 | 1 | Windows shell (WebView → chetmedia.com) | **DONE** (2026-09-28) — Tauri 2 `apps/desktop-shell` |
 | 2 | Discord Rich Presence (own Application) | **DONE** (2026-09-28) — classic IPC + site bridge; client_id only; no party fields |
-| 3 | CI + GitHub Releases + auto-update | **DONE** (2026-09-28) — first tag **`desktop-v0.1.0`** → mirror [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases |
+| 3 | CI + GitHub Releases + auto-update | **DONE** (2026-09-28) — unified Latest **[`v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/v0.2.0)** (APK + Windows); legacy `desktop-v0.1.0` superseded |
 | 4 | macOS shell (optional) | ☐ |
 | 5 | Site `/downloads` (or `/apps`) + nav | **DONE** / LIVE (2026-09-28) |
 | 6 | Polish (UX, errors, docs, Devblog) | **partial** — Devblog / What’s new with first release; residual opt-out/artwork/TECHNICAL |
@@ -249,10 +249,10 @@ Unauthenticated `releases/download` для end users **работает** (ка�
 
 - [x] Скрипты: `desktop:build` / `desktop:build:debug` / `desktop:build:release` / `desktop:publish-mirror`.
 - [x] GitHub Actions: Windows runner → debug + release installer artifacts.
-- [x] Tag scheme: `desktop-v*` (не конфликтовать с `shell-v*`).
+- [x] Tag scheme: unified mirror **`v*`** (APK + Windows in one Release); git triggers still accept `desktop-v*` / `shell-v*` (legacy).
 - [x] Signing: optional Authenticode secrets by **name** in README (`WINDOWS_CERTIFICATE_*`); **never commit keys**.
 - [x] Mirror-publish → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
-- [x] In-app updater: Releases list → `desktop-v*` semver → download → sha256 (if present) → run installer (Android-style, custom Rust).
+- [x] In-app updater: Releases list → installer assets on `v*` / `desktop-v*` → `desktopVersion:` / semver → download → sha256 (if present) → run installer (Android-style, custom Rust).
 - [x] Release notes template + `desktopVersion:` machine line.
 
 **DoD Phase 3:** CI собирает Windows artifact; pipeline умеет положить его в Releases `chetmedia.com`; shell умеет предложить обновление с public API **без** токена у end user. ✅
@@ -329,7 +329,7 @@ Unauthenticated `releases/download` для end users **работает** (ка�
 ### CI (целевое)
 
 - **PR/push:** build check на Windows (paths under `apps/desktop-shell`).
-- **Tags `desktop-v*`:** signed build → artifact → mirror-publish.
+- **Tags `desktop-v*` / `v*`:** signed build → artifact → mirror-publish to unified `v{semver}`.
 - Секреты — §6; values never in git.
 
 ### Версионирование
@@ -347,7 +347,7 @@ Primary = **тот же паттерн**, что Android §5a A:
 App start / periodic (idle)
     │
     ▼
-GET GitHub Releases API latest (tag filter desktop-v*)
+GET GitHub Releases API list (installer assets on v* / desktop-v*; desktopVersion line)
     │  fields: tag / semver, assetUrl (.exe / installer), sha256?, notes?
     ▼
 Compare remote > local
@@ -402,7 +402,7 @@ Ops checklist:
 | **WebView ≠ Chrome** | iframe players / HLS сюрпризы (как Android) | Smoke watch; reuse site proxy paths |
 | **Presence spam / privacy** | Юзеры не хотят светить тайтл | Opt-out toggle Phase 6 |
 | **Asset limits** | Нельзя залить все постеры в Dev Portal | Static brand art MVP; CDN later |
-| **Tag/asset collision** | `shell-v*` vs `desktop-v*` в одном Releases repo | Чёткие tag prefixes + asset names |
+| **Tag/asset collision** | Historically `shell-v*` vs `desktop-v*`; now unified **`v*`** + asset types | One Latest release; `desktopVersion:` / `versionCode:` in notes |
 | **Linux later** | Часть аудитории | Residual; Flatpak/AppImage не в MVP |
 | **PreMiD confusion** | Два Presence источника | Brand rule: own App only in desktop; PreMiD не в маркетинге как ChetMedia app |
 | **Private-source wording leak** | Нарушение `no-private-source-docs.mdc` | Reviews на `/downloads` + mirror README |
@@ -458,7 +458,7 @@ Ops checklist:
 - [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
 - [x] **P1** Windows desktop shell + README — DONE local 2026-09-28
 - [x] **P2** Discord Rich Presence (own Application) + site bridge — DONE local 2026-09-28
-- [x] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media) — DONE local 2026-09-28; first tag **`desktop-v0.1.0`** shipping 2026-09-28
+- [x] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media) — DONE; unified Latest **[`v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/v0.2.0)** (APK + exe + msi); legacy `desktop-v0.1.0` / `shell-v0.2.0` superseded
 - [ ] **P4** macOS (optional)
 - [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section — LIVE with first release 2026-09-28
 - [~] **P6** Polish: Devblog / What’s new shipped with first release; residual: opt-out, artwork, TECHNICAL note

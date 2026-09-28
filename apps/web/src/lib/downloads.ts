@@ -23,6 +23,7 @@ type GhAsset = {
 
 type GhRelease = {
   tag_name?: string;
+  body?: string;
   draft?: boolean;
   prerelease?: boolean;
   assets?: GhAsset[];
@@ -37,14 +38,26 @@ function stripDesktopTag(tag: string): string | null {
   return name.trim() || null;
 }
 
-function isDesktopTag(tag: string): boolean {
+function isLegacyDesktopTag(tag: string): boolean {
   const t = tag.trim().toLowerCase();
   return t.startsWith("desktop-v") || /^desktop-\d/.test(t);
 }
 
-function isShellTag(tag: string): boolean {
+function isShellOnlyTag(tag: string): boolean {
   const t = tag.trim().toLowerCase();
-  return t.startsWith("shell-v") || /^v\d/.test(t);
+  return t.startsWith("shell-v") || t.startsWith("shell-");
+}
+
+/** Optional machine line in release body: `desktopVersion: 0.1.0` */
+function parseDesktopVersionFromBody(body: string | undefined): string | null {
+  const m = String(body ?? "").match(/^\s*desktopVersion\s*[:=]\s*([^\s#]+)\s*$/im);
+  return m ? m[1].trim().replace(/^v/, "") : null;
+}
+
+/** Prefer ChetMedia_0.1.0_x64-setup.exe → 0.1.0 */
+function versionFromInstallerName(name: string): string | null {
+  const m = String(name).match(/(\d+\.\d+\.\d+)/);
+  return m ? m[1] : null;
 }
 
 function pickDesktopAsset(assets: GhAsset[] | undefined): GhAsset | null {
@@ -103,7 +116,7 @@ function isNewerSemver(a: string, b: string): boolean {
 }
 
 /**
- * Fetch public Releases list and pick the newest desktop-v* installer when present.
+ * Newest Windows installer across unified `v*` releases and legacy `desktop-v*`.
  * Soft-fails to null (page stays on Releases link). Cached ~5 min.
  */
 export async function fetchLatestDesktopInstaller(): Promise<DownloadsAsset | null> {
@@ -123,12 +136,16 @@ export async function fetchLatestDesktopInstaller(): Promise<DownloadsAsset | nu
     for (const rel of list) {
       if (rel.draft || rel.prerelease) continue;
       const tag = String(rel.tag_name ?? "").trim();
-      if (!isDesktopTag(tag)) continue;
-      const version = stripDesktopTag(tag);
-      if (!version) continue;
+      if (isShellOnlyTag(tag)) continue;
       const asset = pickDesktopAsset(rel.assets);
       const url = String(asset?.browser_download_url ?? "").trim();
       if (!url) continue;
+      const version =
+        parseDesktopVersionFromBody(rel.body) ||
+        (isLegacyDesktopTag(tag) ? stripDesktopTag(tag) : null) ||
+        versionFromInstallerName(String(asset?.name ?? "")) ||
+        stripDesktopTag(tag);
+      if (!version) continue;
       const candidate: DownloadsAsset = {
         version,
         tag,
@@ -146,7 +163,7 @@ export async function fetchLatestDesktopInstaller(): Promise<DownloadsAsset | nu
 }
 
 /**
- * Newest shell / APK release asset when present (shell-v* or v* with .apk).
+ * Newest APK across unified `v*` releases and legacy `shell-v*`.
  */
 export async function fetchLatestAndroidApk(): Promise<DownloadsAsset | null> {
   try {
@@ -165,9 +182,8 @@ export async function fetchLatestAndroidApk(): Promise<DownloadsAsset | null> {
     for (const rel of list) {
       if (rel.draft || rel.prerelease) continue;
       const tag = String(rel.tag_name ?? "").trim();
-      if (!isShellTag(tag) && !tag.toLowerCase().startsWith("shell-")) continue;
-      // Prefer shell-v*; skip pure desktop tags
-      if (isDesktopTag(tag)) continue;
+      // Skip legacy desktop-only tags (unified v* may still carry an APK)
+      if (isLegacyDesktopTag(tag)) continue;
       const asset = pickApkAsset(rel.assets);
       const url = String(asset?.browser_download_url ?? "").trim();
       if (!url) continue;

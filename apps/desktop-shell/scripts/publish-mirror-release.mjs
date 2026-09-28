@@ -44,7 +44,7 @@ const tag = argValue("--tag");
 const notesPath = argValue("--notes");
 const title =
   argValue("--title") ||
-  (tag ? `ChetMedia Desktop ${tag.replace(/^desktop-/, "").replace(/^v/, "")}` : null);
+  (tag ? `ChetMedia ${tag.replace(/^desktop-/, "").replace(/^v/, "")}` : null);
 const repo = argValue("--repo") || "Nanda070/chetmedia.com";
 const exeFlag = argValue("--exe");
 const msiFlag = argValue("--msi");
@@ -53,7 +53,7 @@ if (!tag) usage();
 
 if (!/^desktop-v/.test(tag) && !/^v\d/.test(tag)) {
   console.warn(
-    `Warning: tag "${tag}" does not look like desktop-v* (preferred). Continuing anyway.`,
+    `Warning: tag "${tag}" does not look like v* / desktop-v* (prefer unified vX.Y.Z). Continuing anyway.`,
   );
 }
 

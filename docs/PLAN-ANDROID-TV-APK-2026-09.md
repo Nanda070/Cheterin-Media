@@ -2,7 +2,7 @@
 
 > ## Agent-doable work — FORMALLY COMPLETE (2026-09-27)
 >
-> Phase **0–5** MVP + code residuals — **DONE**. First public signed Release [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0) live. Phase **4c** README зеркала — **DONE**.  
+> Phase **0–5** MVP + code residuals — **DONE**. First public signed Release [`shell-v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/shell-v0.2.0); unified Latest **[`v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/v0.2.0)** (APK + Windows). Phase **4c** README зеркала — **DONE**.  
 > **User-only residuals (SKIP / not agent):** on-device phone/TV QA (HLS/D-pad); Play / Amazon store listings; TV DNS / subdomain `tv.chetmedia.com`; optional site `/downloads` CDN mirror.  
 > **No push/deploy** from this close — ship only on explicit user ask.
 >
@@ -322,7 +322,7 @@ APK и release notes публикуются в **`Nanda070/chetmedia.com` Releas
 Workflow: `.github/workflows/android-tv-shell.yml`
 
 - **Debug:** PR / push (paths under `apps/android-shell`) / dispatch → `assembleDebug` → artifact `chetmedia-shell-debug`.
-- **Release:** tags `shell-v*` / `v[0-9]*` or dispatch with `build_release` → decode keystore → `assembleRelease` → artifact; on tag (or dispatch `publish_mirror`) → `publish-mirror-release.mjs` → `Nanda070/chetmedia.com` Releases.
+- **Release:** tags `shell-v*` / `v[0-9]*` or dispatch with `build_release` → decode keystore → `assembleRelease` → artifact; on tag (or dispatch `publish_mirror`) → `publish-mirror-release.mjs` → unified **`v{semver}`** on `Nanda070/chetmedia.com` (same Release as Windows installers; primary Latest [`v0.2.0`](https://github.com/Nanda070/chetmedia.com/releases/tag/v0.2.0)).
 - Secrets required for release/mirror — see `apps/android-shell/README.md` (names only).
 
 ### Mirror-publish (Phase 4)

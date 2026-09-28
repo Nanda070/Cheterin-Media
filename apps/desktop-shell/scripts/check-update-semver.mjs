@@ -41,10 +41,20 @@ function isDesktopTag(tag) {
   return /^desktop-v/i.test(String(tag).trim()) || /^desktop-\d/i.test(String(tag).trim());
 }
 
+function isShellOnlyTag(tag) {
+  const t = String(tag).trim().toLowerCase();
+  return t.startsWith("shell-v") || t.startsWith("shell-");
+}
+
 /** Optional machine line: `desktopVersion: 0.1.0` */
 function parseDesktopVersionFromBody(body) {
   const m = String(body).match(/^\s*desktopVersion\s*[:=]\s*([^\s#]+)\s*$/im);
   return m ? m[1].trim().replace(/^v/, "") : null;
+}
+
+function versionFromInstallerName(name) {
+  const m = String(name).match(/(\d+\.\d+\.\d+)/);
+  return m ? m[1] : null;
 }
 
 function parseSha256FromBody(body) {
@@ -70,7 +80,7 @@ function pickInstallerAsset(assets) {
     const url = String(a.browser_download_url ?? "").trim();
     if (!url) continue;
     const lower = name.toLowerCase();
-    if (lower.endsWith("-setup.exe") || lower.includes("setup") && lower.endsWith(".exe")) {
+    if (lower.endsWith("-setup.exe") || (lower.includes("setup") && lower.endsWith(".exe"))) {
       ranked.push({ score: 3, name, url, digest: a.digest });
     } else if (lower.endsWith(".exe")) {
       ranked.push({ score: 2, name, url, digest: a.digest });
@@ -83,8 +93,8 @@ function pickInstallerAsset(assets) {
 }
 
 /**
- * Given a GitHub Releases list JSON array, pick newest desktop-v* newer than local.
- * Mirrors updater::pick_update_from_releases.
+ * Given a GitHub Releases list JSON array, pick newest desktop installer newer than local.
+ * Mirrors updater::pick_update_from_releases (unified v* + legacy desktop-v*).
  */
 function pickUpdateFromReleases(releases, localName) {
   const list = typeof releases === "string" ? JSON.parse(releases) : releases;
@@ -92,15 +102,17 @@ function pickUpdateFromReleases(releases, localName) {
 
   let best = null;
   for (const rel of list) {
+    if (rel.draft || rel.prerelease) continue;
     const tag = String(rel.tag_name ?? "").trim();
-    if (!isDesktopTag(tag)) continue;
-    const fromTag = versionNameFromTag(tag);
-    const fromBody = parseDesktopVersionFromBody(rel.body ?? "");
-    const versionName = fromBody || fromTag;
-    if (!versionName) continue;
-    if (!isNewerSemver(versionName, localName)) continue;
+    if (isShellOnlyTag(tag)) continue;
     const asset = pickInstallerAsset(rel.assets);
     if (!asset) continue;
+    const versionName =
+      parseDesktopVersionFromBody(rel.body ?? "") ||
+      (isDesktopTag(tag) ? versionNameFromTag(tag) : null) ||
+      versionFromInstallerName(asset.name);
+    if (!versionName) continue;
+    if (!isNewerSemver(versionName, localName)) continue;
     const bodySha = parseSha256FromBody(rel.body ?? "");
     const assetSha = normalizeSha256(asset.digest);
     const candidate = {
@@ -135,6 +147,8 @@ assert(versionNameFromTag("desktop-v0.1.0") === "0.1.0", "desktop-v strip");
 assert(versionNameFromTag("desktop-0.2.0") === "0.2.0", "desktop- strip");
 assert(isDesktopTag("desktop-v0.1.0") === true, "desktop tag");
 assert(isDesktopTag("shell-v0.2.0") === false, "shell tag ignored");
+assert(isShellOnlyTag("shell-v0.2.0") === true, "shell-only");
+assert(versionFromInstallerName("ChetMedia_0.1.0_x64-setup.exe") === "0.1.0", "asset semver");
 
 assert(parseDesktopVersionFromBody("desktopVersion: 0.2.0\n") === "0.2.0", "desktopVersion line");
 assert(parseSha256FromBody("sha256: " + "a".repeat(64)) === "a".repeat(64), "sha256 line");
@@ -186,6 +200,26 @@ assert(
   pickUpdateFromReleases(msiOnly, "0.1.0")?.installerUrl === "https://example/only.msi",
   "falls back to MSI",
 );
+
+const unified = [
+  {
+    tag_name: "v0.2.0",
+    body: "versionCode: 0\ndesktopVersion: 0.1.0\n",
+    assets: [
+      { name: "app-release.apk", browser_download_url: "https://example/apk" },
+      {
+        name: "ChetMedia_0.1.0_x64-setup.exe",
+        browser_download_url: "https://example/unified.exe",
+      },
+    ],
+  },
+];
+assert(pickUpdateFromReleases(unified, "0.1.0") === null, "unified tag does not false-bump desktop");
+assert(
+  pickUpdateFromReleases(unified, "0.0.9")?.installerUrl === "https://example/unified.exe",
+  "unified release offers desktop when older",
+);
+assert(pickUpdateFromReleases(unified, "0.0.9")?.versionName === "0.1.0", "desktopVersion line wins");
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

@@ -9,7 +9,8 @@
 #   ANDROID_KEY_PASSWORD       — key password
 #
 # Debug job: PR / push (paths) / workflow_dispatch — unsigned debug APK artifact.
-# Release + mirror: tags shell-v* | workflow_dispatch with publish=true — needs signing + PAT.
+# Release + mirror: tags shell-v* | v[0-9]* | workflow_dispatch with publish=true.
+# Mirror target on chetmedia.com is always unified tag v{semver} (same Release as Windows installers).
 
 name: Android TV shell
 
@@ -46,7 +47,7 @@ on:
         type: string
         default: ""
       release_tag:
-        description: "Release tag for mirror (e.g. v0.2.0). Empty = from git tag or v{version_name}"
+        description: "Mirror tag override (prefer v0.2.0). Empty = v{version_name}"
         type: string
         default: ""
 
@@ -186,16 +187,20 @@ jobs:
           TAG_IN="${{ github.event.inputs.release_tag }}"
           REF="${{ github.ref }}"
           if [[ "$REF" == refs/tags/* ]]; then
-            TAG="${REF#refs/tags/}"
+            RAW="${REF#refs/tags/}"
             if [[ -z "$NAME" ]]; then
-              NAME="${TAG#shell-}"
+              NAME="${RAW#shell-}"
+              NAME="${NAME#desktop-}"
               NAME="${NAME#v}"
             fi
-          else
+          fi
+          # Unified mirror tag on chetmedia.com: always v{semver} (shared with Windows).
+          if [[ -n "$TAG_IN" ]]; then
             TAG="$TAG_IN"
-            if [[ -z "$TAG" && -n "$NAME" ]]; then
-              TAG="v${NAME}"
-            fi
+          elif [[ -n "$NAME" ]]; then
+            TAG="v${NAME}"
+          else
+            TAG=""
           fi
           {
             echo "version_name=$NAME"
@@ -263,8 +268,11 @@ jobs:
             exit 1
           fi
           APK=$(ls -1 app/build/outputs/apk/release/*.apk | head -n1)
+          NAME="${{ steps.ver.outputs.version_name }}"
+          [[ -n "$NAME" ]] || NAME="${{ steps.ver.outputs.tag }}"
           node scripts/publish-mirror-release.mjs \
             --apk "$APK" \
             --tag "${{ steps.ver.outputs.tag }}" \
+            --title "ChetMedia ${NAME}" \
             --notes "$RUNNER_TEMP/NOTES.md" \
             --repo Nanda070/chetmedia.com
