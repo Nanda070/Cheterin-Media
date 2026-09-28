@@ -287,9 +287,9 @@ assert(
 );
 for (const rel of [
   "auth/otp/send/route.ts",
+  "auth/passkey/login/verify/route.ts",
   "jobs/cron/route.ts",
   "proxy/hls/route.ts",
-  "rooms/social/route.ts",
   "admin/db/restore/route.ts",
 ]) {
   const p = join(apiRoot, ...rel.split("/"));
