@@ -30,6 +30,11 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Same-origin player only — no `Access-Control-Allow-Origin: *`.
+ * External embed of proxied segments is not a product requirement; open CORS
+ * would let third-party pages hotlink the relay.
+ */
 function deny(reason: string, status = 400) {
   return NextResponse.json(
     { error: reason },
@@ -44,7 +49,7 @@ export async function GET(req: NextRequest) {
   const ip = clientIpFromHeaders(req);
   const path = req.nextUrl.pathname;
 
-  if (!tryAcquireProxyConcurrent(ip, PROXY_CONCURRENT)) {
+  if (!(await tryAcquireProxyConcurrent(ip, PROXY_CONCURRENT))) {
     logProxyEvent({
       event: "proxy_deny_concurrent",
       ip,
@@ -59,7 +64,7 @@ export async function GET(req: NextRequest) {
   const release = () => {
     if (released) return;
     released = true;
-    releaseProxyConcurrent(ip);
+    void releaseProxyConcurrent(ip);
   };
 
   try {
@@ -75,7 +80,7 @@ export async function GET(req: NextRequest) {
       return deny("rate_limited", 429);
     }
 
-    const budget = inspectProxyByteQuota(ip, PROXY_BYTE_QUOTA);
+    const budget = await inspectProxyByteQuota(ip, PROXY_BYTE_QUOTA);
     if (budget.remaining <= 0) {
       logProxyEvent({
         event: "proxy_deny_bytes",
@@ -144,7 +149,6 @@ export async function GET(req: NextRequest) {
             status: final.status === 403 || final.status === 410 ? final.status : 502,
             headers: {
               "Cache-Control": "no-store",
-              "Access-Control-Allow-Origin": "*",
             },
           },
         );
@@ -163,7 +167,7 @@ export async function GET(req: NextRequest) {
           return deny("body_too_large", 413);
         }
         const byteLen = Buffer.byteLength(limited.text, "utf8");
-        if (wouldExceedProxyByteQuota(ip, byteLen, PROXY_BYTE_QUOTA)) {
+        if (await wouldExceedProxyByteQuota(ip, byteLen, PROXY_BYTE_QUOTA)) {
           logProxyEvent({
             event: "proxy_deny_bytes",
             ip,
@@ -177,7 +181,7 @@ export async function GET(req: NextRequest) {
           release();
           return deny("bandwidth_limited", 429);
         }
-        recordProxyBytes(ip, byteLen, PROXY_BYTE_QUOTA);
+        await recordProxyBytes(ip, byteLen, PROXY_BYTE_QUOTA);
         // D10: full tag URI rewrite (sibling-owned module).
         const rewritten = rewriteHlsPlaylist(limited.text, finalUrl);
         if (shouldSampleProxyOkLog()) {
@@ -198,7 +202,6 @@ export async function GET(req: NextRequest) {
             "Content-Type": "application/vnd.apple.mpegurl",
             "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
             "X-Accel-Buffering": "no",
-            "Access-Control-Allow-Origin": "*",
           },
         });
       }
@@ -211,7 +214,11 @@ export async function GET(req: NextRequest) {
       const declaredLen = final.headers.get("content-length");
       if (declaredLen) {
         const n = Number(declaredLen);
-        if (Number.isFinite(n) && n > 0 && wouldExceedProxyByteQuota(ip, n, PROXY_BYTE_QUOTA)) {
+        if (
+          Number.isFinite(n) &&
+          n > 0 &&
+          (await wouldExceedProxyByteQuota(ip, n, PROXY_BYTE_QUOTA))
+        ) {
           logProxyEvent({
             event: "proxy_deny_bytes",
             ip,
@@ -233,7 +240,7 @@ export async function GET(req: NextRequest) {
         return deny("body_too_large", 413);
       }
 
-      const remaining = inspectProxyByteQuota(ip, PROXY_BYTE_QUOTA).remaining;
+      const remaining = (await inspectProxyByteQuota(ip, PROXY_BYTE_QUOTA)).remaining;
       const streamCap = Math.min(HLS_MAX_SEGMENT_BYTES, remaining > 0 ? remaining : 0);
       if (streamCap <= 0) {
         logProxyEvent({
@@ -285,11 +292,9 @@ export async function GET(req: NextRequest) {
       });
 
       const headers: Record<string, string> = {
-        "Content-Type": contentType || "video/mp2t",
+        "Content-Type": contentType,
         "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
         "X-Accel-Buffering": "no",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
       };
       const len = final.headers.get("content-length");
       const cr = final.headers.get("content-range");

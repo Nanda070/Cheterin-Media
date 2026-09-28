@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   }
 
   const ip = clientIpFromRequest(req);
-  if (!checkResolveRateLimit(ip)) {
+  if (!(await checkResolveRateLimit(ip))) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
