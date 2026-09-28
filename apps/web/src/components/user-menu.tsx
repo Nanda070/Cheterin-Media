@@ -100,6 +100,9 @@ export function UserMenu({
           <MenuLink href="/list?status=history" onNavigate={() => go("/list?status=history")}>
             История просмотров
           </MenuLink>
+          <MenuLink href="/downloads" onNavigate={() => go("/downloads")}>
+            Скачать
+          </MenuLink>
           {isAdmin || isModerator ? (
             <MenuLink href="/admin" onNavigate={() => go("/admin")}>
               {isAdmin ? "Админ" : "Модерация"}

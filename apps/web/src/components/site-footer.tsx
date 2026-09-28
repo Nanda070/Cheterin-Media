@@ -29,9 +29,6 @@ export function SiteFooter() {
           </a>
         </div>
         <div className="flex flex-col gap-2 text-sm text-[var(--muted)]">
-          <Link href="/downloads" className="hover:text-white">
-            Скачать
-          </Link>
           <Link href="/authors" className="hover:text-white">
             Авторы
           </Link>
