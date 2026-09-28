@@ -43,6 +43,7 @@ const nextConfig: NextConfig = {
     // Legacy bookmarks for the removed dedicated catalog.
     // Incomplete Shippuuden (Shikimori 1735, ~58 eps) → full AniLibria series.
     return [
+      { source: "/apps", destination: "/downloads", permanent: true },
       { source: "/hentai", destination: "/catalog", permanent: true },
       { source: "/hentai/:path*", destination: "/catalog", permanent: true },
       { source: "/watch/hentai", destination: "/catalog", permanent: true },

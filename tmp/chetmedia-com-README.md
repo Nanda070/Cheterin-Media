@@ -8,8 +8,8 @@
 
 **ChetMedia** объединяет каталог аниме, просмотр, личный кабинет и совместный просмотр. Большая часть каталога и плеера доступна без регистрации; аккаунт добавляет синхронизацию прогресса, списки, социальные функции и уведомления.
 
-> **Сайт:** [https://chetmedia.com](https://chetmedia.com)  
-> **Это репозиторий:** публичные **APK / Releases**, release notes и project info для ChetMedia.
+> **Сайт:** [https://chetmedia.com](https://chetmedia.com) · страница скачиваний: [/downloads](https://chetmedia.com/downloads)  
+> **Это репозиторий:** публичные **APK / desktop Releases**, release notes и project info для ChetMedia.
 
 > **Статус Shorts:** раздел, API, админ-инструменты и генерация Shorts сейчас отключены. Старые записи удалены из production SQLite.
 
@@ -20,12 +20,25 @@
 | | |
 | --- | --- |
 | Скачать | [Latest Release](https://github.com/Nanda070/chetmedia.com/releases/latest) → файл `.apk` |
-| Статус | APK shell в разработке — пока релизов может не быть; placeholder готов |
+| Статус | APK shell доступен в Releases (sideload) |
 | Установка | Sideload: разрешить «установку из этого источника» / unknown sources; на TV при необходимости ADB |
-| Auto-update | Планируется: shell проверит версию → скачает с Releases → предложит установить; ручной путь через Releases тоже ок |
+| Auto-update | Shell проверяет версию → скачивает с Releases → предлагает установить; ручной путь через Releases тоже ок |
 | Что внутри | Тонкий WebView/shell поверх сайта ChetMedia — не отдельный native rewrite |
 
 **Disclaimer:** sideload вне магазинов — на ваш риск и по правилам вашей платформы. В репозитории нет секретов, keystore и `.env`.
+
+## Desktop (Windows / macOS)
+
+Десктоп-клиент ChetMedia (тонкий shell + Discord Rich Presence) будет публиковаться в тех же **[Releases](https://github.com/Nanda070/chetmedia.com/releases)** (теги вроде `desktop-v*`).
+
+| | |
+| --- | --- |
+| Windows | Скоро — `.exe` / installer появится в Releases |
+| macOS | Позже — после Windows MVP |
+| Зачем | Discord Presence с брендом ChetMedia (тайтл / эпизод), пока смотрите в приложении |
+| Страница на сайте | [chetmedia.com/downloads](https://chetmedia.com/downloads) — APK, Windows и macOS |
+
+Пока desktop-сборок нет — смотрите в браузере на [chetmedia.com](https://chetmedia.com). Windows может показать SmartScreen при первой установке sideload — это ожидаемо.
 
 ## Возможности
 
@@ -63,8 +76,9 @@
 | Каталог · Топ · Расписание | [catalog](https://chetmedia.com/catalog) · [top](https://chetmedia.com/top) · [schedule](https://chetmedia.com/schedule) |
 | Профиль · Списки · Комнаты | [settings](https://chetmedia.com/settings) · [list](https://chetmedia.com/list) · [room/join](https://chetmedia.com/room/join) |
 | Сообщество | [threads](https://chetmedia.com/threads) · [community](https://chetmedia.com/community) · [authors](https://chetmedia.com/authors) |
+| Скачать · Приложения | [downloads](https://chetmedia.com/downloads) |
 | Сервис · Правовое | [status](https://chetmedia.com/status) · [terms](https://chetmedia.com/legal/terms) · [privacy](https://chetmedia.com/legal/privacy) · [DMCA](https://chetmedia.com/legal/dmca) |
-| APK Releases | [github.com/Nanda070/chetmedia.com/releases](https://github.com/Nanda070/chetmedia.com/releases) |
+| APK / Desktop Releases | [github.com/Nanda070/chetmedia.com/releases](https://github.com/Nanda070/chetmedia.com/releases) |
 
 ## Вопросы и поддержка
 

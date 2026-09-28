@@ -10,7 +10,7 @@
 
 ## Прогресс
 
-*(Пусто — готово для агентов. Отмечать фазы / коммиты по мере локальной работы.)*
+*(Локальные коммиты по фазам; no push/deploy без явной команды.)*
 
 | Phase | Item | Status |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 | 2 | Discord Rich Presence (own Application) | ☐ |
 | 3 | CI + GitHub Releases + auto-update | ☐ |
 | 4 | macOS shell (optional) | ☐ |
-| 5 | Site `/downloads` (or `/apps`) + nav | ☐ |
+| 5 | Site `/downloads` (or `/apps`) + nav | **DONE** (local 2026-09-28) |
 | 6 | Polish (UX, errors, docs, Devblog) | ☐ |
 
 ---
@@ -180,15 +180,17 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** S–M · **Depends on:** Discord Desktop на машине разработки; доступ создать Application в Discord Dev Portal (или использовать существующее ChetMedia app).
 
-- [ ] Сравнить **Tauri 2 vs Electron** (размер, updater, discord-rpc binding, WebView HLS/iframe parity с Chrome).
-- [ ] Spike **classic discord-rpc** (IPC): SET_ACTIVITY с `client_id`, timestamps, buttons → watch URL; без bot token.
-- [ ] Проверить: Discord Desktop **must be running**; поведение при закрытом Discord / нескольких клиентах.
-- [ ] Game SDK vs `discord-rpc` (npm/crate): что проще поддерживать в 2026; deprecation notes.
-- [ ] Набросок bridge: inject vs `postMessage` vs custom URL scheme; минимальный контракт payload.
-- [ ] Artwork: static asset vs CDN URL — что работает в выбранном стеке.
-- [ ] Spike-отчёт: `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md` (создать при Phase 0).
+**Status: DONE** (2026-09-28). Spike: `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`. Client ID (public): `1533660325725868084` (same ChetMedia app). PoC: `apps/desktop-shell/poc` — IPC probe + SET_ACTIVITY verified.
 
-**DoD Phase 0:** письменный выбор shell-стека + working PoC Presence (хотя бы «Playing ChetMedia» + button); список блокеров WebView/RPC.
+- [x] Сравнить **Tauri 2 vs Electron** (размер, updater, discord-rpc binding, WebView HLS/iframe parity с Chrome) → **Tauri 2**.
+- [x] Spike **classic discord-rpc** (IPC): SET_ACTIVITY с `client_id`, timestamps, buttons → watch URL; без bot token.
+- [x] Проверить: Discord Desktop **must be running**; поведение при закрытом Discord / нескольких клиентах.
+- [x] Game SDK vs `discord-rpc` (npm/crate): что проще поддерживать в 2026; deprecation notes → classic IPC; Game SDK skip.
+- [x] Набросок bridge: inject vs `postMessage` vs custom URL scheme; минимальный контракт payload.
+- [x] Artwork: static asset vs CDN URL — MVP static key `chetmedia` (upload Art Assets in Dev Portal); CDN Phase 6.
+- [x] Spike-отчёт: `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`.
+
+**DoD Phase 0:** письменный выбор shell-стека + working PoC Presence (хотя бы «Playing ChetMedia» + button); список блокеров WebView/RPC. ✅
 
 ---
 
@@ -269,15 +271,15 @@ Unauthenticated `releases/download` для end users **работает** (ка�
 
 Маршрут: **`/downloads`** (preferred) или **`/apps`** — выбрать один primary; второй → redirect.
 
-- [ ] Страница на chetmedia.com: блоки **Android APK**, **Windows**, **macOS** (mac — «скоро», пока Phase 4 не готов).
-- [ ] Ссылки на [Releases](https://github.com/Nanda070/chetmedia.com/releases) / latest assets; sideload notes (unknown sources / SmartScreen).
-- [ ] Коротко: зачем desktop (Discord Presence) vs APK (TV/phone) vs браузер.
-- [ ] Nav / footer link «Скачать» / «Приложения».
-- [ ] Copy **без** private-monorepo / «исходники не зеркалятся» — публичный project/Releases home = `chetmedia.com` repo.
-- [ ] Опционально: deep-link «открыть в приложении» later — не блокер.
-- [ ] Обновить README зеркала `Nanda070/chetmedia.com`: секция Desktop / Downloads (как Phase 4c Android) — без private-source wording.
+- [x] Страница на chetmedia.com: блоки **Android APK**, **Windows**, **macOS** (mac — «скоро», пока Phase 4 не готов).
+- [x] Ссылки на [Releases](https://github.com/Nanda070/chetmedia.com/releases) / latest assets; sideload notes (unknown sources / SmartScreen).
+- [x] Коротко: зачем desktop (Discord Presence) vs APK (TV/phone) vs браузер.
+- [x] Nav / footer link «Скачать» / «Приложения».
+- [x] Copy **без** private-monorepo / «исходники не зеркалятся» — публичный project/Releases home = `chetmedia.com` repo.
+- [x] Опционально: deep-link «открыть в приложении» later — не блокер.
+- [x] Обновить README зеркала `Nanda070/chetmedia.com`: секция Desktop / Downloads (как Phase 4c Android) — без private-source wording. *(черновик local: `docs/chetmedia-com-README-DRAFT.md` + `tmp/chetmedia-com-README.md`; push на зеркало — отдельно, не в этом коммите)*
 
-**DoD Phase 5:** пользователь с сайта находит APK и Windows (и mac placeholder); ссылки ведут на публичные Releases; тон соответствует `no-private-source-docs.mdc`.
+**DoD Phase 5:** пользователь с сайта находит APK и Windows (и mac placeholder); ссылки ведут на публичные Releases; тон соответствует `no-private-source-docs.mdc`. ✅ local 2026-09-28
 
 ---
 
@@ -449,7 +451,7 @@ Ops checklist:
 - [ ] **P2** Discord Rich Presence (own Application) + site bridge
 - [ ] **P3** CI + mirror-publish + auto-update (Releases `chetmedia.com`)
 - [ ] **P4** macOS (optional)
-- [ ] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section
+- [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section *(local 2026-09-28; mirror README draft only)*
 - [ ] **P6** Polish: opt-out, artwork, Devblog, TECHNICAL note
 
 ### Зависимости (граф)

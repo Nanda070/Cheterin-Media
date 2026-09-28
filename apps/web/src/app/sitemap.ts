@@ -39,6 +39,7 @@ function staticEntries(): MetadataRoute.Sitemap {
       ["/top", "weekly", 0.7],
       ["/search", "weekly", 0.5],
       ["/devblog", "weekly", 0.4],
+      ["/downloads", "weekly", 0.5],
     ] as const
   ).map(([path, changeFrequency, priority]) => ({
     url: absoluteUrl(path),
