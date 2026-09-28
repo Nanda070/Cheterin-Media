@@ -30,6 +30,12 @@ const MAX_ATTEMPTS = 3;
 /** How long a claimed job stays owned by its worker before another tick may reclaim it. */
 export const JOB_LEASE_MS = 10 * 60_000;
 
+/**
+ * Refresh cadence while `runJob` is in flight. Keep well under `JOB_LEASE_MS` so a long
+ * notify/catalog tick cannot be reclaimed mid-run (security plan Phase D / R1).
+ */
+export const JOB_LEASE_HEARTBEAT_MS = 2 * 60_000;
+
 let cachedWorkerId: string | null = null;
 
 /** Identity of this process for job leases; stable per process, unique across restarts. */
@@ -387,6 +393,37 @@ function ownedByWorker(jobId: string, workerId: string) {
   );
 }
 
+/**
+ * Push `lease_until` forward while the owner is still running the job.
+ * Returns false when the lease was lost (reclaimed / completed elsewhere).
+ */
+export function extendJobLease(
+  jobId: string,
+  workerId = getWorkerId(),
+  now = new Date(),
+): boolean {
+  const leaseUntil = new Date(now.getTime() + JOB_LEASE_MS);
+  const res = getDb()
+    .update(backgroundJobs)
+    .set({ leaseUntil })
+    .where(ownedByWorker(jobId, workerId))
+    .run();
+  return res.changes > 0;
+}
+
+/** Periodic lease refresh around `runJob`; stop via the returned disposer. */
+export function startLeaseHeartbeat(jobId: string, workerId: string): () => void {
+  const tick = () => {
+    if (!extendJobLease(jobId, workerId)) {
+      clearInterval(timer);
+    }
+  };
+  const timer = setInterval(tick, JOB_LEASE_HEARTBEAT_MS);
+  // Do not keep the Node process alive solely for the heartbeat (cron oneshot / tests).
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 /** Mark a job done. Returns false when the lease was lost (do not report success). */
 export function completeJob(jobId: string, workerId = getWorkerId()): boolean {
   const res = getDb()
@@ -467,6 +504,7 @@ export async function processJobQueue(limit = 2): Promise<{
     if (!claim) continue;
     processed += 1;
 
+    const stopHeartbeat = startLeaseHeartbeat(job.id, claim.workerId);
     try {
       // Handlers should stay safe if a job is ever retried (dedupe keys, snapshot refresh).
       await runJob(job.type);
@@ -476,6 +514,8 @@ export async function processJobQueue(limit = 2): Promise<{
       const message = err instanceof Error ? err.message : "job_failed";
       if (failJob(job.id, claim.attempts, message, claim.workerId)) failed += 1;
       else lost += 1;
+    } finally {
+      stopHeartbeat();
     }
   }
 

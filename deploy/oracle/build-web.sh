@@ -144,6 +144,58 @@ elif [[ -f "$NGINX_DST" ]] && grep -q "ssl_certificate" "$NGINX_DST"; then
     echo "Patching HLS location → /api/proxy/ (SSL config preserved)"
     sed -i 's|location /api/proxy/hls {|location /api/proxy/ {|' "$NGINX_DST"
   fi
+  # Jobs cron: long proxy_read_timeout (default / is 60s). Insert if missing (SSL preserved).
+  if ! grep -qE 'location[[:space:]]+/api/jobs/' "$NGINX_DST"; then
+    echo "Patching /api/jobs/ location (900s timeout; SSL preserved)"
+    awk '
+      /location \/api\/rooms\/stream/ && !ins {
+        # defer insert until after the rooms/stream block closes — fall through
+      }
+      { print }
+      /location \/api\/rooms\/stream/ { in_rooms=1 }
+      in_rooms && /^[[:space:]]*}/ {
+        print ""
+        print "    # Jobs cron tick — long notify/catalog (patched by build-web.sh)"
+        print "    location /api/jobs/ {"
+        print "        proxy_pass http://chetmedia_next;"
+        print "        proxy_http_version 1.1;"
+        print "        proxy_set_header Host $host;"
+        print "        proxy_set_header X-Real-IP $remote_addr;"
+        print "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+        print "        proxy_set_header X-Forwarded-Proto $scheme;"
+        print "        proxy_buffering off;"
+        print "        proxy_read_timeout 900s;"
+        print "        proxy_send_timeout 900s;"
+        print "        proxy_connect_timeout 30s;"
+        print "    }"
+        in_rooms=0
+        ins=1
+      }
+    ' "$NGINX_DST" > "${NGINX_DST}.tmp.jobs" && mv "${NGINX_DST}.tmp.jobs" "$NGINX_DST"
+    # Fallback: insert before location / if rooms/stream was absent.
+    if ! grep -qE 'location[[:space:]]+/api/jobs/' "$NGINX_DST"; then
+      awk '
+        /^[[:space:]]*location[[:space:]]+\/[[:space:]]*\{/ && !ins {
+          print "    # Jobs cron tick — long notify/catalog (patched by build-web.sh)"
+          print "    location /api/jobs/ {"
+          print "        proxy_pass http://chetmedia_next;"
+          print "        proxy_http_version 1.1;"
+          print "        proxy_set_header Host $host;"
+          print "        proxy_set_header X-Real-IP $remote_addr;"
+          print "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+          print "        proxy_set_header X-Forwarded-Proto $scheme;"
+          print "        proxy_buffering off;"
+          print "        proxy_read_timeout 900s;"
+          print "        proxy_send_timeout 900s;"
+          print "        proxy_connect_timeout 30s;"
+          print "    }"
+          print ""
+          ins=1
+        }
+        { print }
+      ' "$NGINX_DST" > "${NGINX_DST}.tmp.jobs2" && mv "${NGINX_DST}.tmp.jobs2" "$NGINX_DST"
+    fi
+  fi
   # Restore-only large body: server-wide 200m → 10m; ensure /api/admin/db/restore has 200m.
   if grep -qE 'client_max_body_size[[:space:]]+200m' "$NGINX_DST" \
     && ! grep -q 'location /api/admin/db/restore' "$NGINX_DST"; then
@@ -188,6 +240,17 @@ else
   echo "Installing nginx site from template (no SSL yet — run certbot after DNS)."
   cp "$NGINX_SRC" "$NGINX_DST"
   nginx -t && systemctl reload nginx
+fi
+
+# Refresh jobs oneshot unit (curl --max-time 900 + TimeoutStartSec) when present in repo.
+JOBS_UNIT_SRC="$APP_ROOT/deploy/oracle/systemd/chetmedia-jobs.service"
+if [[ -f "$JOBS_UNIT_SRC" ]]; then
+  echo "==> systemd chetmedia-jobs.service"
+  cp "$JOBS_UNIT_SRC" /etc/systemd/system/chetmedia-jobs.service
+  sed -i "s|/opt/chetmedia|$APP_ROOT|g" /etc/systemd/system/chetmedia-jobs.service
+  sed -i "s|User=chetmedia|User=$APP_USER|g" /etc/systemd/system/chetmedia-jobs.service
+  sed -i "s|Group=chetmedia|Group=$APP_USER|g" /etc/systemd/system/chetmedia-jobs.service
+  systemctl daemon-reload
 fi
 
 echo "==> done"

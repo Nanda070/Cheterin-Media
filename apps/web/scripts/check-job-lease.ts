@@ -1,5 +1,5 @@
 /**
- * Invariants for background job leases / crash recovery (D4).
+ * Invariants for background job leases / crash recovery (D4) + lease heartbeat (security D1).
  * Runs against a throwaway SQLite file, so it is safe to run anywhere.
  * Usage (from apps/web): npx tsx scripts/check-job-lease.ts
  */
@@ -28,13 +28,16 @@ async function main() {
   const { closeDb, getDb } = await import("../src/lib/db");
   const { backgroundJobs } = await import("../src/lib/db/schema");
   const {
+    JOB_LEASE_HEARTBEAT_MS,
     JOB_LEASE_MS,
     claimPendingJob,
     completeJob,
     enqueueJob,
+    extendJobLease,
     failJob,
     processJobQueue,
     reclaimExpiredJobs,
+    startLeaseHeartbeat,
   } = await import("../src/lib/jobs/queue");
 
   const newJob = () => enqueueJob("tg_channel_digest");
@@ -61,6 +64,52 @@ async function main() {
     "sweep leaves a live lease alone",
   );
 
+  // --- lease heartbeat / extend (security Phase D) ------------------------
+  assert(
+    JOB_LEASE_HEARTBEAT_MS < JOB_LEASE_MS,
+    "heartbeat interval stays strictly under the lease TTL",
+  );
+  const beforeExtend = job(a).leaseUntil!.getTime();
+  // Simulate a near-expiry wall clock: lease would reclaim without an extend.
+  patch(a, { leaseUntil: new Date(Date.now() - 1_000) });
+  assert(
+    extendJobLease(a, claimA!.workerId) === true,
+    "owner can extend their own lease",
+  );
+  const afterExtend = job(a).leaseUntil!.getTime();
+  assert(afterExtend > Date.now(), "extend pushes leaseUntil into the future");
+  assert(
+    afterExtend > beforeExtend - JOB_LEASE_MS,
+    "extend re-arms a full JOB_LEASE_MS window from now",
+  );
+  assert(
+    reclaimExpiredJobs().requeued === 0 && job(a).status === "running",
+    "sweep leaves a freshly extended lease alone",
+  );
+  assert(
+    extendJobLease(a, "other-worker") === false,
+    "non-owner cannot extend a lease",
+  );
+  assert(
+    job(a).leaseUntil!.getTime() === afterExtend,
+    "failed extend does not rewrite leaseUntil",
+  );
+
+  // Live heartbeat disposer: start + stop without leaking the interval.
+  patch(a, { leaseUntil: new Date(Date.now() + 500) });
+  const stopBeat = startLeaseHeartbeat(a, claimA!.workerId);
+  assert(extendJobLease(a, claimA!.workerId) === true, "heartbeat path can re-extend");
+  stopBeat();
+  patch(a, {
+    // Would reclaim if heartbeat never ran: expire then re-extend as the timer would.
+    leaseUntil: new Date(Date.now() - 60_000),
+  });
+  assert(extendJobLease(a, claimA!.workerId) === true, "post-expiry extend recovers ownership");
+  assert(
+    reclaimExpiredJobs().requeued === 0,
+    "owner who keeps heartbeating is not reclaimed into DLQ path",
+  );
+
   // --- expired lease returns to the queue ---------------------------------
   patch(a, { leaseUntil: new Date(Date.now() - 60_000) });
   const swept = reclaimExpiredJobs();
@@ -71,6 +120,10 @@ async function main() {
   assert(afterSweep.leaseUntil === null, "sweep clears leaseUntil");
   assert(afterSweep.attempts === 1, "sweep keeps the attempt count (retry budget)");
   assert(afterSweep.error === "lease_expired", "sweep records why the job came back");
+  assert(
+    extendJobLease(a, claimA!.workerId) === false,
+    "cannot extend after lease was reclaimed",
+  );
 
   // --- crashed worker cannot complete a reclaimed job ---------------------
   const claimB = claimPendingJob(a, afterSweep.attempts);
@@ -87,6 +140,10 @@ async function main() {
   assert(completeJob(a, claimB!.workerId) === true, "lease holder completes the job");
   assert(job(a).status === "done" && job(a).workerId === null, "completed job releases lease");
   assert(completeJob(a, claimB!.workerId) === false, "done job cannot be completed twice");
+  assert(
+    extendJobLease(a, claimB!.workerId) === false,
+    "cannot extend a completed job",
+  );
 
   // --- legacy rows without a lease column value --------------------------
   const legacy = newJob();
@@ -153,6 +210,34 @@ async function main() {
   assert(
     finished.workerId === null && finished.leaseUntil === null,
     "finished job holds no lease",
+  );
+
+  // --- deploy snippets: nginx + systemd timeouts stay aligned ------------
+  const repoRoot = path.resolve(__dirname, "../../..");
+  const nginxConf = fs.readFileSync(
+    path.join(repoRoot, "deploy/oracle/nginx/chetmedia.conf"),
+    "utf8",
+  );
+  const jobsUnit = fs.readFileSync(
+    path.join(repoRoot, "deploy/oracle/systemd/chetmedia-jobs.service"),
+    "utf8",
+  );
+  assert(/location\s+\/api\/jobs\//.test(nginxConf), "nginx has /api/jobs/ location");
+  assert(
+    /location\s+\/api\/jobs\/[\s\S]*?proxy_read_timeout\s+900s/.test(nginxConf),
+    "nginx /api/jobs/ proxy_read_timeout is 900s",
+  );
+  assert(
+    /--max-time\s+900/.test(jobsUnit),
+    "systemd curl --max-time matches nginx 900s",
+  );
+  assert(
+    /--fail/.test(jobsUnit),
+    "systemd curl --fail so HTTP 504 is not treated as success",
+  );
+  assert(
+    /TimeoutStartSec\s*=\s*960/.test(jobsUnit),
+    "systemd TimeoutStartSec covers curl max-time",
   );
 
   closeDb();

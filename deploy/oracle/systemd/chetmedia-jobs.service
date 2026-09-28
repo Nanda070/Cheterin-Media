@@ -5,7 +5,12 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# Must cover nginx /api/jobs/ proxy_read_timeout (900s) + curl --max-time; default 90s
+# would kill a live long notify/catalog tick and mark the timer failed.
+TimeoutStartSec=960
 User=chetmedia
 Group=chetmedia
 EnvironmentFile=-/opt/chetmedia/apps/web/.env.local
-ExecStart=/bin/sh -c 'test -n "$CRON_SECRET" && /usr/bin/curl --fail --silent --show-error -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/jobs/cron'
+# --fail: HTTP 4xx/5xx (incl. nginx 504) → non-zero exit, not a false success.
+# --max-time 900: aligned with nginx location /api/jobs/ proxy_read_timeout.
+ExecStart=/bin/sh -c 'test -n "$CRON_SECRET" && /usr/bin/curl --fail --silent --show-error --max-time 900 -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/jobs/cron'
