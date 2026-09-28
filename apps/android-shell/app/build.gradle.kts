@@ -85,6 +85,13 @@ android {
             "ENABLE_SIDELOAD_UPDATER",
             propOrEnv("ENABLE_SIDELOAD_UPDATER", "true"),
         )
+        // Third-party cookies help iframe video providers in WebView; disable via
+        // -PACCEPT_THIRD_PARTY_COOKIES=false if a build must stay first-party only.
+        buildConfigField(
+            "boolean",
+            "ACCEPT_THIRD_PARTY_COOKIES",
+            propOrEnv("ACCEPT_THIRD_PARTY_COOKIES", "true"),
+        )
     }
 
     buildFeatures {

@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -67,6 +68,12 @@ class MainActivity : ComponentActivity() {
             settings.userAgentString =
                 settings.userAgentString + " " + uaSuffix
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            // Iframe players often need third-party cookies; gated by BuildConfig.
+            val cookies = CookieManager.getInstance()
+            cookies.setAcceptCookie(true)
+            if (BuildConfig.ACCEPT_THIRD_PARTY_COOKIES) {
+                cookies.setAcceptThirdPartyCookies(this, true)
+            }
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
@@ -138,7 +145,7 @@ class MainActivity : ComponentActivity() {
             .setMessage(message)
             .setNegativeButton(R.string.update_later, null)
             .setPositiveButton(R.string.update_now) { _, _ ->
-                ApkInstaller.downloadAndInstall(this, info.apkUrl) { err ->
+                ApkInstaller.downloadAndInstall(this, info) { err ->
                     Toast.makeText(this, err, Toast.LENGTH_LONG).show()
                     // Allow retry after enabling unknown sources
                     updatePromptShown = false

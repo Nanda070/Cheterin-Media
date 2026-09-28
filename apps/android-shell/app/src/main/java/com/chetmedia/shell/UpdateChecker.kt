@@ -71,15 +71,18 @@ object UpdateChecker {
 
         val body = root.optString("body", "")
         val remoteCode = parseVersionCodeFromBody(body)
+        val bodySha = parseSha256FromBody(body)
 
         val assets = root.optJSONArray("assets") ?: return null
         var apkUrl: String? = null
+        var assetSha: String? = null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             val name = a.optString("name", "")
             val url = a.optString("browser_download_url", "")
             if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
                 apkUrl = url
+                assetSha = normalizeSha256(a.optString("digest", ""))
                 break
             }
         }
@@ -98,6 +101,7 @@ object UpdateChecker {
             apkUrl = apkUrl,
             releaseNotes = body.take(800).ifBlank { null },
             tag = tag,
+            sha256 = assetSha ?: bodySha,
         )
     }
 
@@ -105,6 +109,34 @@ object UpdateChecker {
     private fun parseVersionCodeFromBody(body: String): Int? {
         val re = Regex("""(?im)^\s*versionCode\s*[:=]\s*(\d+)\s*$""")
         return re.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+
+    /**
+     * Optional integrity line in release notes:
+     * `sha256: <64 hex>` or `sha256=<64 hex>` (case-insensitive).
+     */
+    internal fun parseSha256FromBody(body: String): String? {
+        val re = Regex("""(?im)^\s*sha256\s*[:=]\s*([a-f0-9]{64})\s*$""")
+        return re.find(body)?.groupValues?.getOrNull(1)?.lowercase()
+    }
+
+    /**
+     * Normalize GitHub asset digest (`sha256:hex`) or bare hex to lowercase hex,
+     * or null if missing / not sha256.
+     */
+    internal fun normalizeSha256(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val hex =
+            when {
+                trimmed.startsWith("sha256:", ignoreCase = true) ->
+                    trimmed.substringAfter(':').trim()
+                trimmed.startsWith("sha-256:", ignoreCase = true) ->
+                    trimmed.substringAfter(':').trim()
+                else -> trimmed
+            }
+        if (!hex.matches(Regex("^[a-fA-F0-9]{64}$"))) return null
+        return hex.lowercase()
     }
 
     /** Loose semver compare: major.minor.patch (non-numeric suffix ignored). */

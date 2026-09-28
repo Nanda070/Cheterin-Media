@@ -8,19 +8,31 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
  * Download APK from HTTPS (public Releases) and hand off to the system installer.
+ * When [UpdateInfo.sha256] is present, the file is verified before install.
  */
 object ApkInstaller {
     private const val TAG = "ChetMediaUpdate"
     private val io = Executors.newSingleThreadExecutor()
 
-    fun downloadAndInstall(activity: Activity, apkUrl: String, onError: (String) -> Unit) {
+    fun downloadAndInstall(activity: Activity, info: UpdateInfo, onError: (String) -> Unit) {
+        downloadAndInstall(activity, info.apkUrl, info.sha256, onError)
+    }
+
+    fun downloadAndInstall(
+        activity: Activity,
+        apkUrl: String,
+        expectedSha256: String? = null,
+        onError: (String) -> Unit,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!activity.packageManager.canRequestPackageInstalls()) {
                 try {
@@ -41,6 +53,18 @@ object ApkInstaller {
         io.execute {
             try {
                 val file = downloadToCache(activity, apkUrl)
+                val expected = expectedSha256?.trim()?.lowercase().orEmpty()
+                if (expected.isNotEmpty()) {
+                    val actual = sha256Hex(file)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        Log.w(TAG, "APK sha256 mismatch (expected=$expected actual=$actual)")
+                        file.delete()
+                        activity.runOnUiThread {
+                            onError(activity.getString(R.string.update_hash_mismatch))
+                        }
+                        return@execute
+                    }
+                }
                 activity.runOnUiThread {
                     try {
                         installApk(activity, file)
@@ -86,6 +110,19 @@ object ApkInstaller {
             throw IllegalStateException("APK too small or missing")
         }
         return out
+    }
+
+    internal fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { b -> "%02x".format(b) }
     }
 
     private fun installApk(activity: Activity, apk: File) {

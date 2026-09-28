@@ -67,6 +67,18 @@ assert(safeAuthNext("../x", "/tv") === "/tv", "reject relative traversal");
 assert(safeAuthNext("", "/tv") === "/tv", "empty → fallback");
 assert(safeAuthNext(null, "/tv") === "/tv", "null → fallback");
 
+// TV Discord login must round-trip via ?next= (cookie set by /api/auth/discord).
+assert(
+  `/api/auth/discord?next=${encodeURIComponent(defaultTvAuthNext())}` ===
+    "/api/auth/discord?next=%2Ftv",
+  "discord oauth next=/tv",
+);
+assert(
+  `/api/auth/discord?next=${encodeURIComponent("/tv/search")}` ===
+    "/api/auth/discord?next=%2Ftv%2Fsearch",
+  "discord oauth next=/tv/search",
+);
+
 // Spatial move math without DOM: stub focusables
 const stubs = [0, 1, 2, 3, 4, 5].map((i) => {
   const el = {

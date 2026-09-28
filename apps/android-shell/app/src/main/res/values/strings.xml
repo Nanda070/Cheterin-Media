@@ -7,5 +7,6 @@
     <string name="update_now">Обновить</string>
     <string name="update_need_unknown_sources">Разрешите установку из этого источника, затем нажмите «Обновить» снова.</string>
     <string name="update_download_failed">Не удалось скачать обновление. Попробуйте позже или скачайте APK с Releases вручную.</string>
+    <string name="update_hash_mismatch">Файл обновления повреждён или подменён (sha256 не совпал). Скачайте APK с Releases вручную.</string>
     <string name="update_install_failed">Не удалось запустить установку. Скачайте APK с Releases вручную.</string>
 </resources>

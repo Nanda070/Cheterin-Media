@@ -22,6 +22,7 @@ Thin **WebView** APK that loads the live site. Stack choice: see `docs/SPIKE-AND
 | `ANDROID_VERSION_CODE` / `VERSION_CODE` | `2` | Integer for updater / stores |
 | `UPDATE_RELEASES_API` | GitHub `…/chetmedia.com/releases/latest` | Public Releases API URL (empty = disable check) |
 | `ENABLE_SIDELOAD_UPDATER` | `true` | Sideload in-app updater; set `false` for future Play flavor |
+| `ACCEPT_THIRD_PARTY_COOKIES` | `true` | WebView third-party cookies for iframe players; set `false` for first-party-only builds |
 
 UA hint: phone `ChetMediaShell/<versionCode>`; TV `ChetMediaTVShell/<versionCode>`.
 
@@ -102,7 +103,7 @@ Same command for phone and TV once `adb devices` shows the target.
 ### Updates
 
 - **Manual:** download a newer APK from the same Releases page and install over the existing app (same signing key required).
-- **In-app (Phase 5):** on launch the shell checks the public Releases API (no token). If a newer `versionCode` (from release notes line `versionCode: N`) or semver tag is available, it prompts → downloads the `.apk` → opens the system installer (`REQUEST_INSTALL_PACKAGES` / FileProvider). Disable with `-PENABLE_SIDELOAD_UPDATER=false`.
+- **In-app (Phase 5):** on launch the shell checks the public Releases API (no token). If a newer `versionCode` (from release notes line `versionCode: N`) or semver tag is available, it prompts → downloads the `.apk` → verifies **sha256** when GitHub asset `digest` or a release-notes `sha256: <hex>` line is present → opens the system installer (`REQUEST_INSTALL_PACKAGES` / FileProvider). Disable with `-PENABLE_SIDELOAD_UPDATER=false`.
 
 ### Notes
 

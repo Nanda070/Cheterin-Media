@@ -15,6 +15,7 @@ export function TvLoginForm({ next }: { next?: string }) {
 
   const needs2fa = Boolean(state.needs2fa && state.pendingChallengeId);
   const returnTo = safeAuthNext(next, defaultTvAuthNext());
+  const discordHref = `/api/auth/discord?next=${encodeURIComponent(returnTo)}`;
 
   return (
     <form action={formAction} className="tv-ime-panel space-y-6">
@@ -29,7 +30,7 @@ export function TvLoginForm({ next }: { next?: string }) {
               (state.twoFactorMethod === "telegram"
                 ? "Введи код из Telegram."
                 : "Введи код из приложения-аутентификатора.")
-            : "Email или юзернейм и пароль. Passkey на TV пока недоступен."}
+            : "Email или юзернейм и пароль, либо Discord. Passkey на TV пока недоступен."}
         </p>
       </div>
 
@@ -106,6 +107,15 @@ export function TvLoginForm({ next }: { next?: string }) {
         >
           {pending ? "Подождите…" : needs2fa ? "Подтвердить" : "Войти"}
         </button>
+        {!needs2fa ? (
+          <a
+            href={discordHref}
+            className="tv-nav-btn btn btn-ghost px-6 py-4 text-lg"
+            data-tv-focus
+          >
+            Войти через Discord
+          </a>
+        ) : null}
         <Link
           href={tvHomeHref()}
           className="tv-nav-btn btn btn-ghost px-6 py-4 text-lg"
