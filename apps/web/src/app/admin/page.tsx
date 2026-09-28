@@ -25,6 +25,7 @@ export default async function AdminPage({
       alerts={alerts}
       meId={me.id}
       canManageRoles={me.isAdmin}
+      canResetPasswords={me.isAdmin}
     />
   );
 }

@@ -35,11 +35,13 @@ export function AdminUsersPanel({
   initialBanAudit = [],
   meId,
   canManageRoles,
+  canResetPasswords = canManageRoles,
 }: {
   initialUsers?: AdminUserRow[];
   initialBanAudit?: BanAuditRow[];
   meId: string;
   canManageRoles: boolean;
+  canResetPasswords?: boolean;
 }) {
   const [users, setUsers] = useState(initialUsers);
   const [banAudit, setBanAudit] = useState(initialBanAudit);
@@ -293,7 +295,8 @@ export function AdminUsersPanel({
                               className="absolute right-0 top-full z-20 mt-1 min-w-[13.5rem] rounded-xl border border-white/[.12] bg-[#111] p-1 shadow-2xl"
                               role="menu"
                             >
-                              <button
+                              {canResetPasswords && !(u.role === "admin" && u.id !== meId) ? (
+<button
                                 type="button"
                                 className="w-full whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-white/[.06]"
                                 onClick={() => {
@@ -307,6 +310,7 @@ export function AdminUsersPanel({
                               >
                                 Сменить пароль
                               </button>
+                              ) : null}
                               {canManageRoles && !isSelf ? (
                                 <button
                                   type="button"

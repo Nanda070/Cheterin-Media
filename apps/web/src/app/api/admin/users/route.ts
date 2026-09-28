@@ -108,6 +108,7 @@ export async function GET() {
     stats: loadStats(),
     meId: gate.user.id,
     canManageRoles: gate.user.isAdmin,
+    canResetPasswords: gate.user.isAdmin,
   });
 }
 
@@ -194,6 +195,27 @@ export async function PATCH(req: Request) {
   }
 
   if (typeof body.password === "string") {
+    // A1: password reset is admin-only. Moderators get 403.
+    if (!admin.isAdmin) {
+      return NextResponse.json(
+        {
+          error: "forbidden",
+          message: "Только администратор может сбрасывать пароли",
+        },
+        { status: 403 },
+      );
+    }
+    // Policy: admins cannot reset another admin's password via this panel
+    // (self-service recovery / own account settings instead).
+    if (targetIsAdmin && !isSelf) {
+      return NextResponse.json(
+        {
+          error: "cannot_reset_admin_password",
+          message: "Нельзя сбросить пароль другому администратору",
+        },
+        { status: 403 },
+      );
+    }
     const passwordError = validatePassword(body.password);
     if (passwordError) {
       return NextResponse.json({ error: "weak_password", message: passwordError }, { status: 400 });

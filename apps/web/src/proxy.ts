@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { applyApiCacheControl } from "@/lib/http/cache-control";
 import { requireMaintenanceAllowed } from "@/lib/maintenance/gate";
 import {
   REQUEST_ID_HEADER,
@@ -24,18 +25,18 @@ function withRequestId(
  */
 export function proxy(req: NextRequest) {
   const requestId = resolveRequestId(req.headers.get(REQUEST_ID_HEADER));
+  const pathname = req.nextUrl.pathname;
 
   // AUDIT-PLAN D2: server-side maintenance gate. Mutating requests
   // (POST/PUT/PATCH/DELETE) are rejected here regardless of client UI.
-  const gate = requireMaintenanceAllowed(req.method, req.nextUrl.pathname);
+  const gate = requireMaintenanceAllowed(req.method, pathname);
   if (gate.blocked) {
-    return withRequestId(
-      NextResponse.json(gate.body, {
-        status: gate.status,
-        headers: { "Retry-After": String(gate.retryAfterSec) },
-      }),
-      requestId,
-    );
+    const blocked = NextResponse.json(gate.body, {
+      status: gate.status,
+      headers: { "Retry-After": String(gate.retryAfterSec) },
+    });
+    applyApiCacheControl(blocked.headers, pathname);
+    return withRequestId(blocked, requestId);
   }
 
   // Phase 3 TV debug: `?tv=1` → `/tv` (and anime/watch counterparts).
@@ -43,10 +44,10 @@ export function proxy(req: NextRequest) {
   if (
     (tvFlag === "1" || tvFlag === "true") &&
     req.method === "GET" &&
-    !req.nextUrl.pathname.startsWith("/tv") &&
-    !req.nextUrl.pathname.startsWith("/api/")
+    !pathname.startsWith("/tv") &&
+    !pathname.startsWith("/api/")
   ) {
-    const dest = mapPathToTv(req.nextUrl.pathname);
+    const dest = mapPathToTv(pathname);
     if (dest) {
       const url = req.nextUrl.clone();
       url.pathname = dest;
@@ -63,6 +64,8 @@ export function proxy(req: NextRequest) {
     request: { headers: requestHeaders },
   });
   res.headers.set(REQUEST_ID_HEADER, requestId);
+  // Phase G: mutable /api/* → private,no-store (avatars/banners/threads allowlisted).
+  applyApiCacheControl(res.headers, pathname);
 
   const existing = req.cookies.get(AB_GUEST_COOKIE)?.value?.trim();
   if (!existing) {

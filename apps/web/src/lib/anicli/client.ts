@@ -1,7 +1,20 @@
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
 import { ensureAbsolutePoster, preferFullSizePoster } from "@/lib/media";
+import { reportError } from "@/lib/observability/report-error";
 
 const ANICLI_API_URL = process.env.ANICLI_API_URL || "http://127.0.0.1:5055";
+
+/** Stable user-facing /api/watch/resolve error when the AniCLI bridge is down. */
+export const BRIDGE_UNAVAILABLE = "bridge_unavailable" as const;
+
+function reportBridgeFailure(path: string, error: unknown): void {
+  reportError({
+    message: "anicli bridge failure",
+    error,
+    route: `anicli:${path}`,
+    extra: { bridge: true, path },
+  });
+}
 
 export type StreamProvider =
   | "anilibria"
@@ -397,8 +410,9 @@ export async function resolveEpisodeSources(params: {
       fresh: true,
       timeoutMs: 15000,
     });
-  } catch {
-    return { found: false, sources: [], error: "bridge_unavailable" };
+  } catch (err) {
+    reportBridgeFailure("/resolve", err);
+    return { found: false, sources: [], error: BRIDGE_UNAVAILABLE };
   }
 }
 
@@ -406,7 +420,8 @@ export async function fetchAnicliOngoing(): Promise<AnicliReleaseCard[]> {
   try {
     const data = await anicliFetch<{ results: AnicliReleaseCard[] }>("/ongoing");
     return (data.results || []).map(normalizeCard);
-  } catch {
+  } catch (err) {
+    reportBridgeFailure("/ongoing", err);
     return [];
   }
 }
@@ -449,7 +464,8 @@ export async function fetchUnifiedCatalog(opts?: {
       results: (data.results || []).map(normalizeCard),
       meta: data.meta,
     };
-  } catch {
+  } catch (err) {
+    reportBridgeFailure("/catalog/unified", err);
     return { results: [] };
   }
 }
@@ -478,7 +494,8 @@ export async function fetchUnifiedSearch(
       { revalidate: 60, timeoutMs: 4000 },
     );
     return (data.results || []).map(normalizeCard);
-  } catch {
+  } catch (err) {
+    reportBridgeFailure("/search/unified", err);
     return [];
   }
 }
@@ -499,7 +516,8 @@ export async function fetchProviderLookup(
       { revalidate: 120, timeoutMs: 6000 },
     );
     return normalizeCard(card);
-  } catch {
+  } catch (err) {
+    reportBridgeFailure(`/lookup/${provider}`, err);
     return null;
   }
 }
@@ -520,7 +538,8 @@ export async function fetchAnicliCatalog(opts?: {
   try {
     const data = await anicliFetch<{ results: AnicliReleaseCard[] }>(`/catalog?${q}`);
     return (data.results || []).map(normalizeCard);
-  } catch {
+  } catch (err) {
+    reportBridgeFailure("/catalog", err);
     return [];
   }
 }
@@ -550,7 +569,8 @@ export async function fetchAnicliSearch(query: string): Promise<AnicliReleaseCar
       `/search?q=${encodeURIComponent(query)}`,
     );
     return (data.results || []).map(normalizeCard);
-  } catch {
+  } catch (err) {
+    reportBridgeFailure("/search", err);
     return [];
   }
 }
@@ -570,7 +590,8 @@ export async function fetchAnicliRelease(id: number | string): Promise<AnicliRel
         preview: absolutePoster(ep.preview) ?? ep.preview ?? null,
       })),
     };
-  } catch {
+  } catch (err) {
+    reportBridgeFailure(`/release/${id}`, err);
     return null;
   }
 }

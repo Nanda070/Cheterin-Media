@@ -776,6 +776,25 @@ cd $APP_ROOT && git pull && sudo bash deploy/oracle/build-web.sh
 
 Pipeline: pull → stop web/bridge → clear `.next/cache` → `npm run build` → verify `BUILD_ID` → restart → nginx reload.
 
+### Cloudflare checklist (edge) — Phase G
+
+Перед/после деплоя с orange-cloud CF — сверить дашборд и ответы:
+
+| Check | Expected |
+|-------|----------|
+| **Caching → Cache Rules** | **Bypass** for URI Path starts with `/api/` (не Cache Everything на API) |
+| **Speed → Optimization → Rocket Loader** | **Off** (ломает hls.js) |
+| **Network → WebSockets** | **On** (комнаты / live) |
+| **SSL/TLS** | Full или Full (strict) — не Flexible |
+| App headers | Mutable `/api/*` → `Cache-Control: private, no-store` via `proxy.ts` (`lib/http/cache-control.ts`); allowlist: `/api/avatar/{uuid}`, `/api/profile/banner/{uuid}`, `/api/threads/file/…` |
+| HLS probe | `cf-cache-status: DYNAMIC\|BYPASS` + `Cache-Control: no-store` on `/api/proxy/hls` |
+
+Полная CF-таблица (DNS/SSL): `deploy/oracle/README.md` §6.
+
+### Residual: origin firewall / CF-only (ops, not code DoD)
+
+`CF-Connecting-IP` для rate-limit **доверен по дизайну** (accepted). Harden at the **network** layer: origin (`16.16.78.165`) `:443`/`:80` только Cloudflare IP ranges (SG / ufw / nginx allow / tunnel) — иначе клиент может подставить заголовок в обход edge. **Код это не enforce’ит**; при смене CF ranges обновить allowlist.
+
 ### Systemd
 
 | Unit | Роль |
@@ -1026,17 +1045,20 @@ Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
 
 ## 25. Observability — request IDs + structured errors (MVP)
 
-Module: `apps/web/src/lib/observability/*`. Wired in `src/proxy.ts`.
+Module: `apps/web/src/lib/observability/*`. Wired in `src/proxy.ts` + critical Route Handlers.
 
 | Piece | Role |
 |-------|------|
 | `x-request-id` | Accept safe inbound id or mint UUID; echo on response; forward into request headers for Route Handlers |
 | `structuredLog` | One JSON object per line (`ts`, `level`, `msg`, optional `requestId` / `err` / …) |
 | `reportError` | Structured-log + optional `registerErrorReporter` callback |
-| `apiErrorResponse` | `{ error, requestId, issues? }` + header; auto-logs on status ≥ 500 |
+| `apiErrorResponse` / `withApiErrorBoundary` | `{ error, requestId, issues? }` + header; auto-logs on status ≥ 500; boundary wraps unexpected throws |
 | `errorTrackingConfigured` | `true` when `SENTRY_DSN` or `ERROR_TRACKING_DSN` is set |
+| `instrumentation.ts` | On server start, if a DSN env is set, registers the optional reporter slot (no vendor SDK bundled) |
 
-**Env (optional):** `SENTRY_DSN` / `ERROR_TRACKING_DSN` — documents intent only. **No** `@sentry/*` package is required. Future vendor: `registerErrorReporter` from `instrumentation.ts` after dynamic import.
+**Wired routes (Phase H):** auth OTP + passkey verify, `/api/jobs/cron`, `/api/proxy/hls`, `/api/admin/db/restore`. Bridge outages also `reportError` from `lib/anicli/client.ts` (`bridge_unavailable`).
+
+**Env (optional):** `SENTRY_DSN` / `ERROR_TRACKING_DSN` — documents intent only. **No** `@sentry/*` package is required. Swap the empty reporter in `instrumentation.ts` when adding a vendor SDK.
 
 Check: `npm run check:observability` (also in `check:invariants`).
 
