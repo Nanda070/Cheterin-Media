@@ -1,0 +1,327 @@
+# ChetMedia — план: security + reliability residuals (post-audit)
+
+**Date:** 2026-09-28  
+**Scope:** Закрыть находки security/reliability review после formal close `docs/AUDIT-PLAN-2026-09.md` и `docs/PLAN-ANDROID-TV-APK-2026-09.md`. Фокус: authz дыры, комнаты, rate-limit согласованность, jobs/notify/SQLite ops, observability, TV shell trust.  
+**Constraints:** без секретов в репо; без private-source wording; Discord notify / Devblog только при product-visible ship; **no push/deploy** реализации без явной команды (этот документ — plan-only commit).  
+**Related:** `docs/AUDIT-PLAN-2026-09.md` (A–D DONE), `docs/TECHNICAL.md` §20/§22/§25, `docs/PLAN-ANDROID-TV-APK-2026-09.md`, `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md`.
+
+---
+
+## Прогресс
+
+*(Готово для агентов. Отмечать фазы / коммиты по мере локальной работы.)*
+
+| Phase | Item | Status |
+| --- | --- | --- |
+| A | Authz: mod password reset + guest-room host binding | ☐ |
+| B | Rooms: strong codes + membership / host-only mutations | ☐ |
+| C | Rate-limit parity: watch resolve + HLS quotas | ☐ |
+| D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ☐ |
+| E | Notify: cursor after delivery + external retry | ☐ |
+| F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ☐ |
+| G | Bridge / HLS / API: fail visibility + Cache-Control | ☐ |
+| H | Observability: wire `apiErrorResponse` / `reportError` | ☐ |
+| I | Hardening leftovers (TG timing, parental PIN, maintenance) | ☐ |
+| J | Android/TV shell trust residuals | ☐ |
+| K | Docs / checks / Devblog polish | ☐ |
+
+---
+
+## Оглавление
+
+| Раздел | Содержание |
+| --- | --- |
+| **0)** Accepted by design | Что **не** чиним (явное решение 2026-09-28) |
+| **1)** Цель и non-goals | Что делаем / что сознательно не делаем |
+| **2)** Reality matrix | Находка → фаза → приоритет |
+| **3)** Фазы A–K | Чекбоксы, effort, зависимости, DoD, тесты |
+| **4)** Порядок работ | Leverage first |
+| **5)** Тесты (обязательные) | `check-*` / smoke / e2e |
+| **6)** Ops / deploy notes | nginx, vacuum, migrate |
+| **7)** Риски и residuals | После close |
+| **8)** Критерии готовности | Formal close |
+| **9)** Progress | Трекинг |
+
+---
+
+## 0) Accepted by design (НЕ в scope)
+
+Пользователь (2026-09-28): следующие пункты review **так и должно быть**. Агенты **не** «фиксят» их и не заводят follow-up без новой явной команды.
+
+| Тема | Поведение | Почему оставляем |
+| --- | --- | --- |
+| Discord OAuth login | `createSession` без TOTP/Telegram challenge | Discord = достаточный фактор входа |
+| `CF-Connecting-IP` | Всегда доверяется для rate-limit IP | Ожидаемый edge; origin trust — ops вне этого плана (см. residual) |
+| Moderator email roster | Staff `GET /api/admin/users` видит email | Нужно модам для поддержки |
+| Passkey | `requireUserVerification: false`; без TOTP на mint | UX / device trust accepted |
+| Password reset по почте | Успех → сессия без 2FA | Стандартный recovery tradeoff |
+
+**Не путать с Phase A:** сброс пароля **модератором через админку** (любой userId, включая админов) — **не** accepted; это authz баг и входит в план.
+
+---
+
+## 1) Цель и non-goals
+
+### Цель
+
+- Убрать оставшиеся **реальные** authz/abuse и prod failure modes, которые переживают audit D1–D15.
+- Согласовать rate-limit / quota поведение с D12 (Redis в prod).
+- Сделать jobs/notify/SQLite предсказуемыми под нагрузкой и при сбоях bridge/Discord/TG.
+- Подключить уже написанный observability MVP к живым Route Handlers.
+- Подтянуть TV/shell trust там, где agent-doable (без store listings / on-device QA — user SKIP).
+
+### Non-goals
+
+- Не трогать accepted-by-design из §0.
+- Не enforcing CSP / полный Sentry vendor / Postgres (остаются user SKIP из audit, если не сказано иначе).
+- Не desktop Discord RPC (отдельный план).
+- Не менять публичный origin firewall / CF IP allowlist в коде как обязательный DoD — только документ residual + опциональная nginx note (Phase G ops).
+
+---
+
+## 2) Reality matrix
+
+| Id | Finding | Sev | Phase | P |
+| --- | --- | --- | --- | --- |
+| S1 | Mod `PATCH` password любому (вкл. admin); ban-admin закрыт, password — нет | High | A | P0 |
+| S2 | Guest room: host = публичный `hostName`; GET комнаты без auth | High | A | P0 |
+| S3 | Room codes `Math.random` 6 chars; chat/queue/react без membership | Med | B | P0 |
+| S4 | `/api/watch/resolve` RL: XFF always + in-memory (не D12) | Med | C | P1 |
+| S5 | HLS: CORS `*`, in-memory byte/concurrent quota, empty Content-Type allow | Med | C | P1 |
+| R1 | Job lease 10m без heartbeat → reclaim → DLQ на длинных jobs | High | D | P0 |
+| R2 | Cron HTTP под nginx `proxy_read_timeout 60s` | High | D | P0 |
+| R3 | Episode cursor upsert **до** Discord/TG fanout → missed external forever | High | E | P0 |
+| R4 | `db_vacuum` / restore `closeDb()` под live traffic | High | F | P0 |
+| R5 | Bridge/anicli catch → `[]` / empty sources без structured error | High | G | P1 |
+| R6 | API routes без `Cache-Control: no-store` (CF Cache Everything risk) | Med | G | P1 |
+| R7 | Observability MVP не wired в App Router routes | Med | H | P1 |
+| S6 | Telegram webhook `!==` secret; parental PIN unsalted SHA-256; maintenance fail-open | Low | I | P2 |
+| T1 | TV/shell: 3p cookies / APK hash / Discord на TV login (частично) | Med | J | P2 |
+| D1 | Docs TECHNICAL + checks + Devblog user-facing | — | K | P2 |
+
+---
+
+## 3) Фазы A–K
+
+### Phase A — Authz P0 (admin password + guest host)
+
+**Effort:** S–M · **Depends:** — · **Layer:** backend
+
+- [ ] **A1** Admin users password reset: только `isAdmin`; модеру — 403. Опционально: админ не может сбросить пароль другому админу без отдельного confirm / или только self+recovery (выбрать одно, задокументировать).
+- [ ] **A2** Guest host claim: не доверять клиентскому `hostName` из GET/PATCH. Варианты (предпочтение **A2a**):
+  - **A2a** HttpOnly cookie / signed token, выданный при `POST` create guest room; PATCH/invite требуют token.
+  - **A2b** Одноразовый `hostSecret` в create response (не в публичном GET).
+- [ ] **A3** GET `/api/rooms?code=` не отдаёт поля, достаточные для takeover (минимум: не светить секреты; `hostName` можно оставить как display, если claim больше не по нему).
+- [ ] Check: `npx tsx scripts/check-admin-password-authz.ts` (или расширить admin-zod) + `check-room-host-claim.ts`.
+- [ ] Wire в `npm run check:invariants` / smoke.
+
+**DoD:** модер не может сбросить пароль админу/юзеру; гость-хост без cookie/secret не управляет playback.
+
+---
+
+### Phase B — Rooms hardening
+
+**Effort:** M · **Depends:** A2 · **Layer:** backend (+ лёгкий UI)
+
+- [ ] **B1** `makeCode()` → `crypto.getRandomValues` (энтропия ≥ invite tokens).
+- [ ] **B2** Membership / capability: chat, queue_add/remove, react — либо session+join roster, либо signed guest nick token; host-only для cinema/silent/playback уже через A2.
+- [ ] **B3** Rate-limit chat/SSE join per IP (D12 Redis path).
+- [ ] Check: room code entropy + host/member mutations.
+
+**DoD:** знание только 6-char code не даёт host; spam chat ограничен.
+
+---
+
+### Phase C — Rate-limit / proxy parity
+
+**Effort:** M · **Depends:** — · **Layer:** backend
+
+- [ ] **C1** `resolve-guard`: тот же client-IP helper, что D12 (`CF-Connecting-IP`; XFF только при `RATE_LIMIT_TRUST_FORWARDED=1`); Redis store в prod (fail-closed).
+- [ ] **C2** HLS `quota.ts`: Redis (или shared) counters в prod; документировать multi-worker bypass пока memory.
+- [ ] **C3** Решить CORS: либо убрать `*`, либо оставить + document (same-origin site не нуждается в `*` для своего UI). Предпочтение: **не** `*` на сегментах, если нет внешнего embed-требования.
+- [ ] **C4** Empty Content-Type: reject сегментов без CT / с non-AV CT (уже частично есть — ужесточить fail-closed).
+- [ ] Checks: extend `smoke-rate-limit` / `check-proxy-quota` / resolve-guard script.
+
+**DoD:** resolve+HLS quotas не обходятся XFF spoof / вторым worker в prod при живом Redis.
+
+---
+
+### Phase D — Jobs lease + cron HTTP
+
+**Effort:** M · **Depends:** — · **Layer:** backend + infra
+
+- [ ] **D1** Lease heartbeat / extend while `runJob` (или per-job longer lease для `notify_new_episodes` / `catalog_refresh`).
+- [ ] **D2** nginx: `location /api/jobs/` с `proxy_read_timeout` ≥ 10–15m (или вынести worker из HTTP — предпочтение сначала timeout + heartbeat).
+- [ ] **D3** systemd `chetmedia-jobs.service`: curl timeout согласован с nginx; не считать 504 «успех».
+- [ ] Check: lease extend invariants в `check:jobs`.
+
+**DoD:** длинный notify не уходит в DLQ только из-за 10m lease / 60s nginx; timer не красный от ложного 504 при живой работе.
+
+---
+
+### Phase E — Notify delivery correctness
+
+**Effort:** M · **Depends:** D (желательно) · **Layer:** backend
+
+- [ ] **E1** Не двигать `anime_episode_cursors` на новый `available`, пока external fanout для эпизода не успешен **или** явно записан permanent skip (user blocked bot / no /start).
+- [ ] **E2** Retry path: failed Discord/TG rows в log/table → следующий cron дожимает без «навсегда пропуск».
+- [ ] **E3** In-app notify dedupe сохранить (не дублировать колокольчик).
+- [ ] Check: `check-new-episode-detect` расширить на cursor-after-delivery invariant.
+
+**DoD:** transient Discord 429 не убивает внешнюю доставку эпизода навсегда.
+
+---
+
+### Phase F — SQLite vacuum / restore under traffic
+
+**Effort:** M · **Depends:** — · **Layer:** backend + ops
+
+- [ ] **F1** `db_vacuum`: не `closeDb()` mid-traffic. Предпочтение: `PRAGMA wal_checkpoint(TRUNCATE)` online + vacuum в maintenance window **или** offline oneshot unit с maintenance on.
+- [ ] **F2** Restore: явный maintenance required (уже есть) + document **restart web after restore**; не оставлять «голый» reopen без restart как единственный путь.
+- [ ] **F3** Playbook в TECHNICAL / deploy README.
+- [ ] Check: vacuum path не роняет open handle в unit test / script (mock или policy assert).
+
+**DoD:** nightly vacuum не валит auth/catalog на 5s+; restore drill описан.
+
+---
+
+### Phase G — Bridge / HLS / cache visibility
+
+**Effort:** S–M · **Depends:** H полезен · **Layer:** backend + ops docs
+
+- [ ] **G1** Bridge failures: structured log / `reportError` + опционально admin health already `bridgeOk` — user-facing resolve error code стабильный (`bridge_unavailable`).
+- [ ] **G2** `Cache-Control: no-store` (или `private, no-store`) на мутабельные `/api/*` (auth, resolve, progress, rooms, lists) — allowlist статики аватаров.
+- [ ] **G3** Ops note: CF Cache Bypass `/api/` + Rocket Loader Off (уже в deploy README) — checklist в TECHNICAL §18.
+- [ ] **G4** Residual doc: origin IP firewall / CF-only (accepted CF header trust из §0 требует сети, не кода).
+
+**DoD:** stale CF cache не должен кэшировать resolve при нормальных response headers; bridge outage виден в логах.
+
+---
+
+### Phase H — Observability wiring
+
+**Effort:** S · **Depends:** — · **Layer:** backend
+
+- [ ] **H1** Пройти критичные Route Handlers: auth, jobs, proxy/hls, rooms, admin restore — `apiErrorResponse` / `reportError` на unexpected.
+- [ ] **H2** `instrumentation.ts`: optional `registerErrorReporter` если `SENTRY_DSN` / `ERROR_TRACKING_DSN` (без обязательного vendor SDK).
+- [ ] Check: `check:observability` + spot that at least N routes import helper.
+
+**DoD:** unexpected 500 на HLS/jobs оставляет structured JSON + request id; не silent empty catch на критичных путях.
+
+---
+
+### Phase I — Low hardening leftovers
+
+**Effort:** S · **Depends:** — · **Layer:** backend
+
+- [ ] **I1** Telegram webhook secret: `timingSafeEqual` на буферах фиксированной длины.
+- [ ] **I2** Parental PIN: salt + slow hash (или reuse password hasher) — 4–8 digit space.
+- [ ] **I3** Maintenance gate: document fail-open; опционально fail-closed для mutating если SQLite unreadable (осторожно — lockout).
+- [ ] **I4** Cron Bearer: `timingSafeEqual` (низкий приоритет).
+
+**DoD:** checks green; PIN offline brute сильно дороже.
+
+---
+
+### Phase J — Android / TV shell residuals (agent-doable)
+
+**Effort:** S–M · **Depends:** — · **Layer:** android-shell + web TV
+
+- [ ] **J1** CookieManager third-party cookies для WebView (iframe providers) — с осторожностью / feature flag.
+- [ ] **J2** APK updater: verify sha256 из Releases asset digest / manifest, если доступно.
+- [ ] **J3** TV login: Discord OAuth с `next=/tv` (уже есть cookie path — добавить кнопку на `/tv/login` если ещё нет).
+- [ ] **SKIP / user:** on-device D-pad/HLS QA, Play/Amazon, `tv.` DNS (как в TV plan).
+
+**DoD:** agent pieces merged; device QA остаётся user.
+
+---
+
+### Phase K — Docs / Devblog / close
+
+**Effort:** S · **Depends:** A–J landed · **Layer:** docs
+
+- [ ] **K1** TECHNICAL.md: §20 решения + §22/§25 sync; ссылка на этот план.
+- [ ] **K2** User-facing Devblog / whats-new **только** для видимых фич (комнаты host fix, notify reliability) — без ops jargon (`devblog-draft-sync.mdc`).
+- [ ] **K3** Formal close checkbox в шапке этого файла; user-only residuals в §7.
+
+---
+
+## 4) Порядок работ
+
+1. **A** (authz) — сразу, независимо.  
+2. **D + E** (jobs/notify) — максимальный prod blast.  
+3. **F** (SQLite) — рядом с D.  
+4. **B** после A2.  
+5. **C** (RL parity).  
+6. **G + H** (видимость).  
+7. **I + J** точечно.  
+8. **K** close.
+
+Параллель: разные агенты с non-overlapping paths (A/B rooms vs D/E jobs vs C proxy vs H observability).
+
+---
+
+## 5) Тесты (обязательные)
+
+По `backend-tests-required.mdc` для каждого backend chunk:
+
+| Chunk | Command / artifact |
+| --- | --- |
+| A password authz | new `check-admin-password-authz.ts` |
+| A/B rooms | `check-room-host-claim.ts` (+ code entropy) |
+| C | extend `smoke-rate-limit` / `check-proxy-quota` |
+| D | extend `check:jobs` |
+| E | extend `check-new-episode-detect` |
+| F | policy/script assert vacuum path |
+| H | `check:observability` |
+| Wire | `check:invariants` / CI |
+
+Прогон локально до mark DONE. Push/deploy — только по команде.
+
+---
+
+## 6) Ops / deploy notes
+
+- После Phase D: задеплоить nginx conf (`build-web.sh` / ручной patch HTTPS block) **с maintenance**.
+- Phase F vacuum: предпочтительно maintenance window 03–05 MSK как сейчас, но без `closeDb` race.
+- `CHETMEDIA_AUTO_MIGRATE=0`: при schema ship — `db:migrate` **до** restart (уже в AUDIT D14); упомянуть в K1 как footgun checklist.
+- Origin firewall / CF-only: **ops residual**, не agent DoD (§0 CF header trust).
+
+---
+
+## 7) Риски и residuals после close
+
+| Residual | Owner |
+| --- | --- |
+| Enforcing CSP | user (audit SKIP) |
+| Full Sentry vendor | user (audit SKIP); H даёт hook |
+| Postgres multi-node | user (audit SKIP) |
+| Origin allowlist only Cloudflare IPs | ops / user |
+| Passkey ceremony e2e | user (audit SKIP); §0 UV=false |
+| On-device TV QA / stores / `tv.` DNS | user (TV plan SKIP) |
+| Desktop Discord RPC | отдельный план |
+
+---
+
+## 8) Критерии готовности (formal close)
+
+- [ ] Phase A–H **DONE** в коде + checks green.  
+- [ ] I–J либо DONE, либо явно SKIP с причиной.  
+- [ ] K docs/TECHNICAL обновлены; Devblog только если user-visible.  
+- [ ] Шапка этого файла: **FORMALLY COMPLETE** + дата.  
+- [ ] Accepted-by-design §0 не «исправлены» обратно.
+
+---
+
+## 9) Progress (дубль)
+
+См. таблицу в начале. Агенты обновляют обе при коммите chunk.
+
+---
+
+## Appendix — исходный review (кратко)
+
+Источник: whole-repo security + reliability review 2026-09-28 (ветка `main` чистая; не PR-diff).  
+Высокий authz: mod password, guest host.  
+Высокий ops: lease/nginx, notify cursor, vacuum/closeDb, silent bridge.  
+Accepted: Discord 2FA skip, CF-Connecting-IP trust, mod emails, passkey UV, email-reset session.
