@@ -1,9 +1,10 @@
 # ChetMedia — план: security + reliability residuals (post-audit)
 
 **Date:** 2026-09-28  
+**Status:** **FORMALLY COMPLETE (agent-doable)** — local 2026-09-28. User-only residuals остаются в §0 / §7 (CSP enforcing, Sentry vendor, Postgres, origin CF-only firewall, Passkey ceremony e2e, on-device TV QA, desktop Discord RPC).  
 **Scope:** Закрыть находки security/reliability review после formal close `docs/AUDIT-PLAN-2026-09.md` и `docs/PLAN-ANDROID-TV-APK-2026-09.md`. Фокус: authz дыры, комнаты, rate-limit согласованность, jobs/notify/SQLite ops, observability, TV shell trust.  
-**Constraints:** без секретов в репо; без private-source wording; Discord notify / Devblog только при product-visible ship; **no push/deploy** реализации без явной команды (этот документ — plan-only commit).  
-**Related:** `docs/AUDIT-PLAN-2026-09.md` (A–D DONE), `docs/TECHNICAL.md` §20/§22/§25, `docs/PLAN-ANDROID-TV-APK-2026-09.md`, `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md`.
+**Constraints:** без секретов в репо; без private-source wording; Discord notify / Devblog только при product-visible ship; **no push/deploy** реализации без явной команды.  
+**Related:** `docs/AUDIT-PLAN-2026-09.md` (A–D DONE), `docs/TECHNICAL.md` §20/§22/§24a/§25, `docs/PLAN-ANDROID-TV-APK-2026-09.md`, `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md`.
 
 ---
 
@@ -23,7 +24,7 @@
 | H | Observability: wire `apiErrorResponse` / `reportError` | ✅ DONE (local) |
 | I | Hardening leftovers (TG timing, parental PIN, maintenance) | ✅ DONE (local) |
 | J | Android/TV shell trust residuals | ✅ DONE (local, agent-doable) |
-| K | Docs / checks / Devblog polish | ☐ |
+| K | Docs / checks / Devblog polish | ✅ DONE (local) |
 
 ---
 
@@ -182,14 +183,14 @@
 
 **Effort:** M · **Depends:** — · **Layer:** backend + ops · **Status:** ✅ DONE (local)
 
-- [x] **F1** `db_vacuum`: не `closeDb()` mid-traffic. Online `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` via `getSqlite()` singleton (03–05 MSK); offline oneshot + maintenance documented for huge DBs.
-- [x] **F2** Restore: maintenance required + `restartRequired: true`; TECHNICAL: do not rely on bare reopen.
-- [x] **F3** Playbook in TECHNICAL §24 (+ cleanup/jobs tables).
-- [x] Check: `npx tsx scripts/check-db-vacuum.ts` (+ restore restart asserts).
+- [x] **F1** `db_vacuum`: не `closeDb()` mid-traffic. Online `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` via `lib/db/vacuum.ts` / `runDbVacuumOnline` on `getSqlite()` (03–05 MSK); offline oneshot + maintenance documented for huge DBs.
+- [x] **F2** Restore: maintenance required + `restartRequired: true`; TECHNICAL §24/§24a + deploy README: do not rely on bare reopen.
+- [x] **F3** Playbook in TECHNICAL §24a + `deploy/oracle/README.md`.
+- [x] Check: `npm run check:db-vacuum` (policy + open-handle functional); wired into `check:invariants`.
 
 **DoD:** nightly vacuum не валит auth/catalog на 5s+ из-за `closeDb` race; restore drill описан.
 
-**Landed:** `getSqlite()`; `queue.ts` `db_vacuum` on live handle; `check-db-vacuum.ts` wired into `check:invariants`.
+**Landed:** `getSqlite()` + `lib/db/vacuum.ts`; queue `db_vacuum` → `runDbVacuumOnline`; restore restart messaging; checks + docs.
 
 ---
 
@@ -246,11 +247,13 @@
 
 ### Phase K — Docs / Devblog / close
 
-**Effort:** S · **Depends:** A–J landed · **Layer:** docs
+**Effort:** S · **Depends:** A–J landed · **Layer:** docs · **Status:** ✅ DONE (local)
 
-- [ ] **K1** TECHNICAL.md: §20 решения + §22/§25 sync; ссылка на этот план.
-- [ ] **K2** User-facing Devblog / whats-new **только** для видимых фич (комнаты host fix, notify reliability) — без ops jargon (`devblog-draft-sync.mdc`).
-- [ ] **K3** Formal close checkbox в шапке этого файла; user-only residuals в §7.
+- [x] **K1** TECHNICAL.md: §20 решения + §22 Phase C note + §24a vacuum + §25; ссылка на этот план.
+- [x] **K2** User-facing Devblog / whats-new для видимых фич (комнаты host/membership, notify reliability, TV Discord/APK trust) — без ops jargon.
+- [x] **K3** Formal close в шапке; residuals в §7.
+
+**Landed:** `entries.ts` `2026-09-28-rooms-notify-trust`; `whats-new.ts` bump; plan **FORMALLY COMPLETE**.
 
 ---
 
@@ -313,11 +316,11 @@
 
 ## 8) Критерии готовности (formal close)
 
-- [ ] Phase A–H **DONE** в коде + checks green.  
-- [ ] I–J либо DONE, либо явно SKIP с причиной.  
-- [ ] K docs/TECHNICAL обновлены; Devblog только если user-visible.  
-- [ ] Шапка этого файла: **FORMALLY COMPLETE** + дата.  
-- [ ] Accepted-by-design §0 не «исправлены» обратно.
+- [x] Phase A–H **DONE** в коде + checks green.  
+- [x] I–J либо DONE, либо явно SKIP с причиной.  
+- [x] K docs/TECHNICAL обновлены; Devblog только если user-visible.  
+- [x] Шапка этого файла: **FORMALLY COMPLETE** + дата.  
+- [x] Accepted-by-design §0 не «исправлены» обратно.
 
 ---
 

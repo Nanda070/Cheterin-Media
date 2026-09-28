@@ -4,7 +4,9 @@
 > Файл только в git (`docs/TECHNICAL.md`). **Не** публикуется как страница сайта, **не** лежит в `apps/web/public/`, **не** имеет маршрута на chetmedia.com.  
 > Идентификаторы кода, пути, env-переменные и API-маршруты — на английском, как в репозитории.
 
-Последняя сверка с кодовой базой: **сентябрь 2026** (кабинет/админ/mega + Discord slash + franchise/aliases + импорты XML/Anixart + cookie consent / legal pack). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `.cursor/rules/`.
+Последняя сверка с кодовой базой: **2026-09-28** (security/reliability residuals plan A–K local + кабинет/админ/TV). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `docs/PLAN-SECURITY-RELIABILITY-2026-09.md`, `.cursor/rules/`.
+
+**Планы:** audit A–D — `docs/AUDIT-PLAN-2026-09.md`; security/reliability residuals — `docs/PLAN-SECURITY-RELIABILITY-2026-09.md` (authz rooms, RL parity, jobs/notify, vacuum, observability, TV shell).
 
 ---
 
@@ -860,6 +862,13 @@ Audit + Android TV working draft deleted 2026-09-27 after massive Devblog sync (
 | `await db.backup()` before close | better-sqlite3 backup is async; early close → `backup_failed` / «connection is not open» |
 | `/status` exempt from MaintenanceGate | Техработы не должны скрывать публичный статус (ссылка на splash ведёт сюда) |
 | `/admin` + auth exempt from MaintenanceGate | Иначе нельзя выключить техработы из UI (локдаун) |
+| Admin password reset = admin-only; no admin→admin | Security plan Phase A — мод не сбрасывает пароли; админ не трогает чужой admin |
+| Guest room host = HttpOnly host-token | Phase A2 — не доверять клиентскому `hostName` |
+| Room membership cookie + strong codes | Phase B — код комнаты ≠ право чатить/очередь |
+| Resolve + HLS quotas via same RL/IP helpers | Phase C — паритет с D12 Redis в prod |
+| Episode cursor after external fanout | Phase E — transient Discord/TG fail не «хоронит» серию |
+| Online vacuum without closing singleton | Phase F — см. §24a |
+| Discord OAuth login без TOTP | Accepted-by-design (§0 security plan) — Discord = фактор входа |
 
 ---
 
@@ -874,6 +883,7 @@ Audit + Android TV working draft deleted 2026-09-27 after massive Devblog sync (
 | `apps/web/src/lib/db/schema.ts` | Полная схема (Drizzle) |
 | `apps/web/src/lib/db/migrate.ts` | Versioned migrate runner (`schema_migrations`) |
 | `apps/web/src/lib/db/migrations/` | Ordered migrations (`001_baseline`, …) |
+| `apps/web/src/lib/db/vacuum.ts` | Online vacuum / wal_checkpoint (Phase F; no `closeDb`) |
 | `apps/web/scripts/db-migrate.ts` | CLI `npm run db:migrate` |
 | `apps/web/src/lib/jobs/queue.ts` | Job types |
 | `apps/web/src/lib/settings/tabs.ts` | Settings IA |
@@ -971,6 +981,8 @@ Module: `apps/web/src/lib/http/rate-limit.ts`.
 **Multi-instance:** With Redis, async APIs share a sliding-window ZSET store. Without Redis in prod, limits fail-closed instead of N× softer memory buckets.
 
 Login presets: `LOGIN_IP_RATE`, `LOGIN_ACCOUNT_FAIL_RATE`. OTP send: `OTP_SEND_*`.
+
+**Phase C parity:** `lib/watch/resolve-guard.ts` and `lib/proxy/quota.ts` use the same `clientIpFromHeaders` + Redis-backed counters in production (fail-closed) as D12 — not a separate in-memory XFF-trusting path.
 
 ### Ops: where to get Redis (prod)
 

@@ -131,6 +131,19 @@ Rollback schema surprise: restore the `.bak.pre-migrate.*` file onto `chetmedia.
 
 Optional: after migrate is green in prod, set `CHETMEDIA_AUTO_MIGRATE=0` in `.env.local` so worker/app start refuses pending DDL (must run `db:migrate` on each schema ship). Default unset/`1` still auto-applies pending migrations on `getDb()` so existing deploys do not break.
 
+### SQLite vacuum / restore (Phase F)
+
+**Nightly vacuum** (job `db_vacuum`, 03–05 MSK): online `wal_checkpoint(TRUNCATE)` + `VACUUM` on the process DB singleton — **does not** `closeDb()`. See `docs/TECHNICAL.md` §24a.
+
+**Admin restore** (`POST /api/admin/db/restore`):
+
+1. Enable maintenance first (required by the API).
+2. Upload with `x-restore-confirm: yes-restore-db`.
+3. After `ok` / `restartRequired: true`: **`sudo systemctl restart chetmedia-web`** — do not leave the site on a bare in-process reopen.
+4. QA, then disable maintenance.
+
+**Offline vacuum** (optional, large DB): maintenance on → stop web → `sqlite3 … 'PRAGMA wal_checkpoint(TRUNCATE); VACUUM;'` → start web → QA → maintenance off.
+
 ---
 
 ## 5) Ручной запуск (если без setup.sh)
