@@ -187,6 +187,8 @@ App quotas (поверх nginx timeouts): per-IP byte budget + concurrent stream
 
 **nginx body size:** server default `client_max_body_size 10m` (avatars/threads). Large SQLite restore only under `location /api/admin/db/restore { client_max_body_size 200m; }`. `build-web.sh` patches SSL-managed site configs that still have a server-wide 200m.
 
+**SQLite vacuum / restore (Phase F):** nightly `db_vacuum` runs online on the web/jobs process singleton (`wal_checkpoint(TRUNCATE)` + `VACUUM`) — it must **not** `closeDb()` under traffic. After admin DB restore: keep maintenance on → restart `chetmedia-web` (`restartRequired`) → QA → disable maintenance. Huge-DB offline vacuum: maintenance on → stop web → `sqlite3 "$DB" 'VACUUM;'` → start → maintenance off.
+
 В дашборде CF обязательно:
 
 | Раздел | Настройка |

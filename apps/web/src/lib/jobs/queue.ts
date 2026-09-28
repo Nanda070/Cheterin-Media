@@ -209,6 +209,8 @@ async function runJob(type: string): Promise<void> {
     return;
   }
   if (type === "db_vacuum") {
+    // Phase F: keep the process singleton open (closing it races live requests).
+    // Online: wal_checkpoint(TRUNCATE) + VACUUM (03–05 MSK).
     const hour = Number(
       new Intl.DateTimeFormat("en-GB", {
         timeZone: "Europe/Moscow",
@@ -217,16 +219,8 @@ async function runJob(type: string): Promise<void> {
       }).format(new Date()),
     );
     if (hour < 3 || hour > 5) return;
-    const Database = (await import("better-sqlite3")).default;
-    const { getDbPath, closeDb } = await import("@/lib/db");
-    closeDb();
-    const db = new Database(getDbPath());
-    try {
-      db.pragma("wal_checkpoint(PASSIVE)");
-      db.exec("VACUUM");
-    } finally {
-      db.close();
-    }
+    const { runDbVacuumOnline } = await import("@/lib/db/vacuum");
+    runDbVacuumOnline({ checkpoint: "TRUNCATE", vacuum: true });
     return;
   }
   if (type === "sample_room_online") {

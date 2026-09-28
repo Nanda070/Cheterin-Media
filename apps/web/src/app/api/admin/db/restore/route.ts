@@ -20,7 +20,11 @@ import { apiErrorResponse } from "@/lib/observability";
 
 export const dynamic = "force-dynamic";
 
-/** Admin-only: restore SQLite from uploaded .db (requires maintenance + service restart). */
+/**
+ * Admin-only: restore SQLite from uploaded .db.
+ * Requires maintenance on. `closeDb()` is only for the file swap (not vacuum).
+ * After success: **restart `chetmedia-web`** — getDb() reopen alone is not the recovery path.
+ */
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user?.isAdmin) {
@@ -146,10 +150,12 @@ export async function POST(req: Request) {
 
     // Note: intentionally not returning `backupPath` — it's a server-local
     // filesystem path and must not be exposed to the client.
+    // Phase F: reopen via getDb() after swap is only for this audit write;
+    // operators must restart the web unit so all workers load the new file.
     return NextResponse.json({
       ok: true,
       message:
-        "База восстановлена. Перезапустите chetmedia-web для применения.",
+        "База восстановлена. Обязательно перезапустите chetmedia-web (systemctl restart) — reopen без restart недостаточно.",
       restartRequired: true,
     });
   } catch (err) {

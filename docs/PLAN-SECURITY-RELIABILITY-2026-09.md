@@ -18,7 +18,7 @@
 | C | Rate-limit parity: watch resolve + HLS quotas | ✅ DONE (local) |
 | D | Jobs: lease heartbeat + nginx `/api/jobs` timeout | ✅ DONE (local) |
 | E | Notify: cursor after delivery + external retry | ✅ DONE |
-| F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ☐ |
+| F | SQLite ops: vacuum/restore без `closeDb` под трафиком | ✅ DONE (local) |
 | G | Bridge / HLS / API: fail visibility + Cache-Control | ✅ DONE (local) |
 | H | Observability: wire `apiErrorResponse` / `reportError` | ✅ DONE (local) |
 | I | Hardening leftovers (TG timing, parental PIN, maintenance) | ✅ DONE (local) |
@@ -180,14 +180,16 @@
 
 ### Phase F — SQLite vacuum / restore under traffic
 
-**Effort:** M · **Depends:** — · **Layer:** backend + ops
+**Effort:** M · **Depends:** — · **Layer:** backend + ops · **Status:** ✅ DONE (local)
 
-- [ ] **F1** `db_vacuum`: не `closeDb()` mid-traffic. Предпочтение: `PRAGMA wal_checkpoint(TRUNCATE)` online + vacuum в maintenance window **или** offline oneshot unit с maintenance on.
-- [ ] **F2** Restore: явный maintenance required (уже есть) + document **restart web after restore**; не оставлять «голый» reopen без restart как единственный путь.
-- [ ] **F3** Playbook в TECHNICAL / deploy README.
-- [ ] Check: vacuum path не роняет open handle в unit test / script (mock или policy assert).
+- [x] **F1** `db_vacuum`: не `closeDb()` mid-traffic. Online `PRAGMA wal_checkpoint(TRUNCATE)` + `VACUUM` via `getSqlite()` singleton (03–05 MSK); offline oneshot + maintenance documented for huge DBs.
+- [x] **F2** Restore: maintenance required + `restartRequired: true`; TECHNICAL: do not rely on bare reopen.
+- [x] **F3** Playbook in TECHNICAL §24 (+ cleanup/jobs tables).
+- [x] Check: `npx tsx scripts/check-db-vacuum.ts` (+ restore restart asserts).
 
-**DoD:** nightly vacuum не валит auth/catalog на 5s+; restore drill описан.
+**DoD:** nightly vacuum не валит auth/catalog на 5s+ из-за `closeDb` race; restore drill описан.
+
+**Landed:** `getSqlite()`; `queue.ts` `db_vacuum` on live handle; `check-db-vacuum.ts` wired into `check:invariants`.
 
 ---
 

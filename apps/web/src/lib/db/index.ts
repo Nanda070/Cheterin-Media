@@ -55,7 +55,20 @@ export function getDb() {
   return _db;
 }
 
-/** Close singleton (e.g. before DB restore). Next getDb() reopens. */
+/** Underlying better-sqlite3 handle (same singleton as getDb). Never close for vacuum. */
+export function getSqlite(): Database.Database {
+  getDb();
+  if (!_sqlite) {
+    throw new Error("sqlite_not_open");
+  }
+  return _sqlite;
+}
+
+/**
+ * Close singleton before replacing the DB file on disk (admin restore under maintenance).
+ * Do **not** call from `db_vacuum` / online maintenance — that races live traffic.
+ * After restore file swap, restart `chetmedia-web`; getDb() reopen alone is not enough.
+ */
 export function closeDb() {
   if (_sqlite) {
     try {

@@ -34,6 +34,7 @@
 22. [Rate limit (Redis in prod / memory in dev) — D12](#22-rate-limit-redis-in-prod--memory-in-dev--d12)
 23. [CI / smoke / test posture](#23-ci--smoke--test-posture)
 24. [Operational safety: DB restore policy](#24-operational-safety-db-restore-policy)
+24a. [SQLite vacuum under traffic (Phase F)](#24a-sqlite-vacuum-under-traffic-phase-f)
 25. [Observability — request IDs + structured errors (MVP)](#25-observability--request-ids--structured-errors-mvp)
 
 ---
@@ -569,7 +570,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 | Expired `sessions`, OTP, password/email reset, TOTP/TG 2FA challenges, TG link codes, orphan thread uploads | Ежедневно ~04:00 MSK | job `cleanup_expired` из `/api/jobs/cron` (`lib/jobs/cleanup-expired.ts`, `lib/uploads/cleanup.ts`) |
 | OTP rows | Также on-read per-email | `email-otp.ts` (локально) |
 | `.next/cache` / `fetch-cache` | Перед каждым prod rebuild | `deploy/oracle/build-web.sh` (`rm -rf …/.next/cache`); вручную — только при остановленном `chetmedia-web` |
-| `db_vacuum` | Тот же 04:00 MSK window | отдельный job рядом с cleanup |
+| `db_vacuum` | Тот же 04:00 MSK window (03–05) | `lib/db/vacuum.ts` → `wal_checkpoint(TRUNCATE)` + `VACUUM` on the **live** singleton — **never** `closeDb()` under traffic (Phase F; §24a). For huge DBs prefer maintenance on + offline oneshot; restore still uses `closeDb` only under maintenance, then **restart** `chetmedia-web` |
 
 Не удалять `.next/cache` на живом процессе — риск частичных ответов / битых chunk’ов.
 
@@ -623,7 +624,7 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 | `resolve_warmup` | Prefetch resolve top-400 + continue warmup |
 | `notify_new_episodes` | Детект новых серий + доставка |
 | `notify_digest` | Telegram digest opted-in users |
-| `db_vacuum` | VACUUM в окне 03–05 MSK |
+| `db_vacuum` | Online `runDbVacuumOnline` (`wal_checkpoint(TRUNCATE)` + `VACUUM` on singleton, 03–05 MSK); no `closeDb` (Phase F) |
 | `shikimori_daily_sync` | Import для `shikimoriDailySync` users |
 | `sample_room_online` | Hourly online sample |
 | `abandoned_title_reminders` | In-app «давно не смотрели» |
@@ -1022,10 +1023,10 @@ Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` + helpers in `app
 4. Server probes the upload: `PRAGMA integrity_check` must be `ok`; required tables must exist (`users`, `sessions`, `episode_progress`, `comments`, `user_lists`, `site_maintenance`, `admin_audit_log`, …).
 5. Stage as `*.incoming` → rename onto live DB path; previous file kept as `.bak` for rollback if swap fails.
 6. `writeAdminAudit(db_restore)` after successful file swap.
-7. **Restart** `chetmedia-web` (and reopen DB handles) so the process loads the new file.
+7. **Restart** `chetmedia-web` — **required**. Response sets `restartRequired: true`. Do **not** rely on `getDb()` reopen alone in a still-running Node process; WAL/handles can stay stale until systemd restart.
 8. Run live sanity (home + catalog + login if possible), then **disable maintenance**.
 
-Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
+Check: `npx tsx scripts/check-db-restore.ts` + `npm run check:db-vacuum` (from `apps/web`).
 
 ### Rollback
 
@@ -1040,6 +1041,34 @@ Check: `npx tsx scripts/check-db-restore.ts` (from `apps/web`).
 - Wiring additional sibling `check-*` into `npm run check:invariants` when new scripts land (D8).
 
 **nginx body size (done):** template default `10m`; `client_max_body_size 200m` only on `/api/admin/db/restore`. App still caps via `DB_RESTORE_MAX_BYTES` (default 512 MiB) — effective upload ceiling is the tighter of nginx vs app (currently **200m** at the edge).
+
+---
+
+## 24a. SQLite vacuum under traffic (Phase F)
+
+**Problem (R4):** nightly `db_vacuum` used to `closeDb()` then open a second `better-sqlite3` handle for `VACUUM`. Under live traffic that dropped the process singleton — auth/catalog requests failed or raced a reopen while VACUUM held locks.
+
+**Current path**
+
+| Piece | Behavior |
+|-------|----------|
+| Job | `db_vacuum` only in 03–05 MSK (`lib/jobs/queue.ts` + cron enqueue) |
+| Helper | `lib/db/vacuum.ts` → `runDbVacuumOnline` on `getSqlite()` singleton |
+| Steps | `PRAGMA wal_checkpoint(TRUNCATE)` then `VACUUM` on the **open** handle |
+| Forbidden | `closeDb()` from the vacuum job; second `new Database(getDbPath())` for vacuum |
+
+`closeDb()` remains **restore-only** (file swap under maintenance). After restore, **restart web** (§24) — do not treat singleton reopen as the recovery story.
+
+### Manual offline vacuum (optional, heavy reclaim)
+
+If online VACUUM is insufficient (disk pressure / corruption drill):
+
+1. Enable `site_maintenance`.
+2. `sudo systemctl stop chetmedia-web` (and pause jobs timer if desired).
+3. `sqlite3 /opt/chetmedia/apps/web/data/chetmedia.db 'PRAGMA wal_checkpoint(TRUNCATE); VACUUM;'`
+4. Start web, QA, disable maintenance.
+
+Check: `npm run check:db-vacuum` — policy assert + open-handle functional vacuum.
 
 ---
 

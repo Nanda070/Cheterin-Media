@@ -191,6 +191,16 @@ async function run() {
     "restore route cleans up the temp upload dir in a finally block (every exit path)",
   );
 
+  // Phase F2: reopen-via-getDb alone is not enough — ops must restart web.
+  assert(
+    routeSrc.includes("restartRequired: true"),
+    "restore route sets restartRequired: true (restart chetmedia-web after swap)",
+  );
+  assert(
+    routeSrc.includes("maintenance_required") && routeSrc.includes("maint?.enabled"),
+    "restore route still requires site_maintenance.enabled",
+  );
+
   // -------------------------------------------------------------------------
   // db-restore.ts helper module: confirm it's the sole exporter used by the
   // route (i.e. helpers are actually shared/testable, not duplicated).
