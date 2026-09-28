@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-09-28-player-hls-fix",
+    date: "2026-09-28",
+    title: "Плеер: снова играет вместо бесконечной загрузки",
+    items: [
+      "Исправлена загрузка видео — серии открываются, а не крутят «Загрузка…»",
+      "Потоки AniLibria и Kodik снова стабильно доходят до плеера",
+    ],
+  },
+  {
     id: "2026-09-27-tv-login-stay",
     date: "2026-09-27",
     title: "TV: вход остаётся в режиме телевизора",
