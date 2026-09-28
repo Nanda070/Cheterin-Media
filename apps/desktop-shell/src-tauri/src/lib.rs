@@ -1,4 +1,5 @@
 mod presence;
+mod updater;
 
 use presence::{PresenceCmd, PresenceHandle, PresencePayload};
 use std::sync::Arc;
@@ -115,7 +116,8 @@ pub fn run() {
         .manage(presence.clone())
         .invoke_handler(tauri::generate_handler![presence_set, presence_clear])
         .setup(move |app| {
-            let window = build_main_window(app.handle())?;
+            let handle = app.handle().clone();
+            let window = build_main_window(&handle)?;
             let presence_for_window = presence.clone();
             window.on_window_event(move |event| {
                 if matches!(
@@ -125,6 +127,14 @@ pub fn run() {
                     presence_for_window.send(PresenceCmd::Clear);
                 }
             });
+
+            // Phase 3: public Releases auto-update (Nanda070/chetmedia.com only; no token).
+            let version = app_version(&handle);
+            let quit_handle = handle.clone();
+            updater::check_async(version, move || {
+                quit_handle.exit(0);
+            });
+
             Ok(())
         })
         .build(tauri::generate_context!())

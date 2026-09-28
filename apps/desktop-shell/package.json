@@ -7,6 +7,10 @@
   "scripts": {
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
+    "desktop:build:debug": "tauri build --debug",
+    "desktop:build:release": "tauri build",
+    "desktop:publish-mirror": "node ./scripts/publish-mirror-release.mjs",
+    "check:update-semver": "node ./scripts/check-update-semver.mjs",
     "tauri": "tauri",
     "icon": "tauri icon ../web/public/icons/icon-512.png -o src-tauri/icons"
   },

@@ -1,6 +1,7 @@
 import {
   DOWNLOADS_RELEASES_LATEST_URL,
   DOWNLOADS_RELEASES_URL,
+  type DownloadsAsset,
 } from "@/lib/downloads";
 
 type PlatformStatus = "ready" | "soon";
@@ -16,51 +17,69 @@ type PlatformCard = {
   href: string | null;
 };
 
-const PLATFORMS: PlatformCard[] = [
-  {
-    id: "android",
-    title: "Android / TV",
-    badge: "APK",
-    status: "ready",
-    blurb:
-      "Оболочка для телефона, планшета и Android TV: тот же ChetMedia, удобный запуск с иконки.",
-    notes: [
-      "Скачайте .apk с GitHub Releases — вход не нужен.",
-      "Разрешите установку из этого источника (Files / Chrome / Telegram).",
-      "На TV: установка из неизвестных источников, затем приложение в ряду leanback.",
-    ],
-    ctaLabel: "Скачать APK",
-    href: DOWNLOADS_RELEASES_LATEST_URL,
-  },
-  {
-    id: "windows",
-    title: "Windows",
-    badge: ".exe",
-    status: "soon",
-    blurb:
-      "Десктоп-клиент с Discord Rich Presence: в статусе видно ChetMedia, тайтл и эпизод.",
-    notes: [
-      "Скоро — сборка появится в тех же Releases.",
-      "Windows может показать SmartScreen при первой установке — это нормально для sideload.",
-      "Пока смотрите в браузере: сайт уже полный продукт.",
-    ],
-    ctaLabel: "Открыть Releases",
-    href: DOWNLOADS_RELEASES_URL,
-  },
-  {
-    id: "macos",
-    title: "macOS",
-    badge: ".dmg",
-    status: "soon",
-    blurb: "Тот же thin shell для Mac — после Windows MVP.",
-    notes: [
-      "Пока «скоро»: следите за Releases.",
-      "Браузер на Mac работает как обычно.",
-    ],
-    ctaLabel: "Открыть Releases",
-    href: DOWNLOADS_RELEASES_URL,
-  },
-];
+function buildPlatforms(opts: {
+  android: DownloadsAsset | null;
+  desktop: DownloadsAsset | null;
+}): PlatformCard[] {
+  const androidHref = opts.android?.url ?? DOWNLOADS_RELEASES_LATEST_URL;
+  const androidReady = true;
+  const desktopReady = Boolean(opts.desktop?.url);
+  const desktopHref = opts.desktop?.url ?? DOWNLOADS_RELEASES_URL;
+
+  return [
+    {
+      id: "android",
+      title: "Android / TV",
+      badge: "APK",
+      status: androidReady ? "ready" : "soon",
+      blurb:
+        "Оболочка для телефона, планшета и Android TV: тот же ChetMedia, удобный запуск с иконки.",
+      notes: [
+        opts.android
+          ? `Актуальная сборка: ${opts.android.tag} (${opts.android.assetName}).`
+          : "Скачайте .apk с GitHub Releases — вход не нужен.",
+        "Разрешите установку из этого источника (Files / Chrome / Telegram).",
+        "На TV: установка из неизвестных источников, затем приложение в ряду leanback.",
+      ],
+      ctaLabel: "Скачать APK",
+      href: androidHref,
+    },
+    {
+      id: "windows",
+      title: "Windows",
+      badge: ".exe",
+      status: desktopReady ? "ready" : "soon",
+      blurb:
+        "Десктоп-клиент с Discord Rich Presence: в статусе видно ChetMedia, тайтл и эпизод.",
+      notes: desktopReady
+        ? [
+            `Актуальная сборка: ${opts.desktop!.tag} (${opts.desktop!.assetName}).`,
+            "Windows может показать SmartScreen при первой установке — это нормально для sideload.",
+            "В приложении есть проверка обновлений с тех же Releases (без токена).",
+          ]
+        : [
+            "Скоро — сборка появится в тех же Releases (теги desktop-v*).",
+            "Windows может показать SmartScreen при первой установке — это нормально для sideload.",
+            "Пока смотрите в браузере: сайт уже полный продукт.",
+          ],
+      ctaLabel: desktopReady ? "Скачать Windows" : "Открыть Releases",
+      href: desktopHref,
+    },
+    {
+      id: "macos",
+      title: "macOS",
+      badge: ".dmg",
+      status: "soon",
+      blurb: "Тот же thin shell для Mac — после Windows MVP.",
+      notes: [
+        "Пока «скоро»: следите за Releases.",
+        "Браузер на Mac работает как обычно.",
+      ],
+      ctaLabel: "Открыть Releases",
+      href: DOWNLOADS_RELEASES_URL,
+    },
+  ];
+}
 
 function StatusPill({ status }: { status: PlatformStatus }) {
   if (status === "ready") {
@@ -77,7 +96,18 @@ function StatusPill({ status }: { status: PlatformStatus }) {
   );
 }
 
-export function DownloadsPageContent() {
+export function DownloadsPageContent({
+  android,
+  desktop,
+}: {
+  android?: DownloadsAsset | null;
+  desktop?: DownloadsAsset | null;
+}) {
+  const platforms = buildPlatforms({
+    android: android ?? null,
+    desktop: desktop ?? null,
+  });
+
   return (
     <div className="page-wrap py-10 md:py-14">
       <div className="mx-auto max-w-3xl">
@@ -122,14 +152,17 @@ export function DownloadsPageContent() {
               <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--accent)]" />
               <span>
                 <strong className="font-medium text-white">Windows / macOS</strong> — desktop
-                shell и Discord Presence (Windows скоро; macOS позже).
+                shell и Discord Presence
+                {desktop
+                  ? " (Windows доступен; macOS позже)."
+                  : " (Windows скоро; macOS позже)."}
               </span>
             </li>
           </ul>
         </section>
 
         <ul className="mt-8 grid gap-4">
-          {PLATFORMS.map((p) => (
+          {platforms.map((p) => (
             <li
               key={p.id}
               className="rounded-2xl border border-white/[.08] bg-[var(--card)] p-5 md:p-6"

@@ -17,7 +17,7 @@
 | 0 | Spike: Tauri vs Electron, RPC bridge, Presence assets | **DONE** (2026-09-28) — `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`; stack=**Tauri 2**; PoC `apps/desktop-shell/poc` |
 | 1 | Windows shell (WebView → chetmedia.com) | **DONE** (local 2026-09-28) — Tauri 2 `apps/desktop-shell` |
 | 2 | Discord Rich Presence (own Application) | **DONE** (local 2026-09-28) — classic IPC + site bridge; client_id only; no party fields |
-| 3 | CI + GitHub Releases + auto-update | ☐ — publish/update **only** via [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases (same as APK; not Cheterin-Media Releases) |
+| 3 | CI + GitHub Releases + auto-update | **DONE** (local 2026-09-28) — CI + mirror + in-app updater **only** via [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) Releases (not Cheterin-Media) |
 | 4 | macOS shell (optional) | ☐ |
 | 5 | Site `/downloads` (or `/apps`) + nav | **DONE** (local 2026-09-28) |
 | 6 | Polish (UX, errors, docs, Devblog) | ☐ |
@@ -234,6 +234,8 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 **Effort:** M · **Depends on:** Phase 1 usable binary; secrets для signing + mirror (как Android).
 
+**Status: DONE** (local 2026-09-28). Workflow `.github/workflows/desktop-shell.yml` (Windows debug artifact; release + mirror on `desktop-v*`). Mirror → [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) only via `CHETMEDIA_RELEASES_PAT`. In-app updater in `apps/desktop-shell/src-tauri/src/updater.rs` (Releases list API → semver → download → install; no token). `/downloads` picks latest `desktop-v*` asset when present. Secrets **by name** in `apps/desktop-shell/README.md`.
+
 **Репозитории (по роли):**
 
 | Роль | Repo |
@@ -245,15 +247,15 @@ Effort: **S** ≤2–3 дня · **M** ~1–1.5 нед · **L** ~2–3 нед ·
 
 Unauthenticated `releases/download` для end users **работает** (как у APK).
 
-- [ ] Скрипты: `desktop:build` / `desktop:build:release` / publish-mirror helper (по аналогии с `apps/android-shell`).
-- [ ] GitHub Actions: Windows runner (или cross) → артефакт `.exe` / installer.
-- [ ] Tag scheme: e.g. `desktop-v0.1.0` (не конфликтовать с `shell-v*`).
-- [ ] Signing: Windows Authenticode / at least consistent publisher identity — secrets by **name** in README; **never commit keys**.
-- [ ] Mirror-publish → `Nanda070/chetmedia.com` Releases (reuse PAT pattern `CHETMEDIA_RELEASES_PAT`).
-- [ ] In-app updater: check latest Release → compare semver → download → install/restart (Tauri updater or custom, mirroring Android `UpdateChecker` flow).
-- [ ] Release notes template с machine-readable version line (как `versionCode:` у APK).
+- [x] Скрипты: `desktop:build` / `desktop:build:debug` / `desktop:build:release` / `desktop:publish-mirror`.
+- [x] GitHub Actions: Windows runner → debug + release installer artifacts.
+- [x] Tag scheme: `desktop-v*` (не конфликтовать с `shell-v*`).
+- [x] Signing: optional Authenticode secrets by **name** in README (`WINDOWS_CERTIFICATE_*`); **never commit keys**.
+- [x] Mirror-publish → `Nanda070/chetmedia.com` Releases (`CHETMEDIA_RELEASES_PAT`).
+- [x] In-app updater: Releases list → `desktop-v*` semver → download → sha256 (if present) → run installer (Android-style, custom Rust).
+- [x] Release notes template + `desktopVersion:` machine line.
 
-**DoD Phase 3:** CI собирает Windows artifact; pipeline умеет положить его в Releases `chetmedia.com`; shell умеет предложить обновление с public API **без** токена у end user.
+**DoD Phase 3:** CI собирает Windows artifact; pipeline умеет положить его в Releases `chetmedia.com`; shell умеет предложить обновление с public API **без** токена у end user. ✅
 
 ---
 
@@ -385,8 +387,8 @@ Ops checklist:
 - [x] Discord Application «ChetMedia» confirmed — Application ID `1533660325725868084` (public; same as OAuth/bot app). Classic RPC needs **ID only** (no bot token in desktop).
 - [ ] Загрузить 1–2 Rich Presence **Art Assets** (e.g. key `chetmedia`) в Dev Portal — still needed for large image.
 - [x] Задокументировать Application ID в README desktop-shell (Phase 1).
-- [ ] CI secrets для mirror + signing — по именам в README, как `apps/android-shell/README.md`.
-- [ ] Не писать в публичные материалы про private monorepo — Releases home = `chetmedia.com`.
+- [x] CI secrets для mirror + signing — по именам в README (`apps/desktop-shell/README.md`; same PAT as Android).
+- [x] Не писать в публичные материалы про private monorepo — Releases home = `chetmedia.com`.
 
 ---
 
@@ -456,7 +458,7 @@ Ops checklist:
 - [x] **P0** Spike: Tauri vs Electron, RPC, assets, bridge contract — DONE 2026-09-28
 - [x] **P1** Windows desktop shell + README — DONE local 2026-09-28
 - [x] **P2** Discord Rich Presence (own Application) + site bridge — DONE local 2026-09-28
-- [ ] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media)
+- [x] **P3** CI + mirror-publish + auto-update (**only** Releases `Nanda070/chetmedia.com`; not Cheterin-Media) — DONE local 2026-09-28
 - [ ] **P4** macOS (optional)
 - [x] **P5** Site `/downloads` or `/apps` + nav + mirror README desktop section *(local 2026-09-28; mirror README draft only)*
 - [ ] **P6** Polish: opt-out, artwork, Devblog, TECHNICAL note

@@ -14,6 +14,9 @@
     "tv:install": "npm run tv:install --prefix apps/android-shell",
     "tv:publish-mirror": "npm run tv:publish-mirror --prefix apps/android-shell",
     "desktop:dev": "npm run desktop:dev --prefix apps/desktop-shell",
-    "desktop:build": "npm run desktop:build --prefix apps/desktop-shell"
+    "desktop:build": "npm run desktop:build --prefix apps/desktop-shell",
+    "desktop:build:debug": "npm run desktop:build:debug --prefix apps/desktop-shell",
+    "desktop:build:release": "npm run desktop:build:release --prefix apps/desktop-shell",
+    "desktop:publish-mirror": "npm run desktop:publish-mirror --prefix apps/desktop-shell"
   }
 }

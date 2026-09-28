@@ -1,10 +1,10 @@
-# ChetMedia desktop shell (Phase 1–2)
+# ChetMedia desktop shell (Phase 1–3)
 
 Thin **Windows** Tauri 2 + WebView2 shell → `https://chetmedia.com` (same idea as `apps/android-shell`).
 
 - **UA:** `ChetMediaDesktop/<version>`
 - **Discord Rich Presence:** own Application ID `1533660325725868084` (public; **no bot token**). Classic IPC only — no `partyId` / `partySize` / `joinSecret`.
-- **Public installers home (Phase 3):** [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) — same mirror as Android APK. Auto-update **must** use that repo’s Releases API (not Cheterin-Media Releases). Site `/downloads` already links there.
+- **Public installers home:** [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) — **only** this repo (same mirror as Android APK). Auto-update and `/downloads` use that Releases API — **not** Cheterin-Media Releases.
 - Plan / spike: `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md`, `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`
 
 ## How to run
@@ -31,13 +31,17 @@ npm run desktop:dev
 ## Build
 
 ```powershell
-npm run desktop:build
+# from repo root
+npm run desktop:build          # release installers (NSIS / MSI)
+npm run desktop:build:debug    # debug bundle
+npm run desktop:build:release  # alias of desktop:build
+
 # or: cd apps\desktop-shell && npm run desktop:build
 ```
 
 Bundles: `apps/desktop-shell/src-tauri/target/release/bundle/` (NSIS / MSI).
 
-Publish of installers → **only** [chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) (Phase 3 CI / mirror-publish).
+Publish of installers → **only** [chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases).
 
 ## Config
 
@@ -45,8 +49,27 @@ Publish of installers → **only** [chetmedia.com Releases](https://github.com/N
 | --- | --- | --- |
 | `START_URL` | `https://chetmedia.com` | Main WebView URL |
 | `DISCORD_RPC_CLIENT_ID` | `1533660325725868084` | Public Application ID (not a secret) |
+| `UPDATE_RELEASES_API` | `…/Nanda070/chetmedia.com/releases` | Public list API for in-app updater; empty / `0` / `false` disables |
+| `CHETMEDIA_DESKTOP_UPDATER` | (on) | Set `0` / `false` to disable updater without clearing API URL |
 
-Never put bot tokens / OAuth secrets / signing keys in this app or git.
+Never put bot tokens / OAuth secrets / signing keys / PAT in this app or git.
+
+## Auto-update (Phase 3)
+
+On launch the shell checks the **public** GitHub Releases API for tags `desktop-v*` (ignores `shell-v*`). If a newer semver is available:
+
+1. Prompt: «Обновить до {version}?»
+2. Download preferred installer (NSIS `*-setup.exe`, else `.exe`, else `.msi`)
+3. Verify `sha256` when present (asset digest or release-notes line)
+4. Run installer and exit the shell
+
+No token in the client. Network / hash errors show a dialog and do not loop silently.
+
+Release notes machine line (for humans + parsers):
+
+```text
+desktopVersion: 0.1.0
+```
 
 ## Discord Rich Presence (Phase 2)
 
@@ -73,6 +96,55 @@ Upload Rich Presence Art Asset key `chetmedia` in the [Discord Developer Portal]
 - `target=_blank` off-site → system browser
 - `mailto:` / `tel:` → system handler
 
+## CI (GitHub Actions)
+
+Workflow: `.github/workflows/desktop-shell.yml`
+
+| Trigger | What |
+| --- | --- |
+| PR / push touching `apps/desktop-shell/**` | `tauri build --debug` → artifact `chetmedia-desktop-debug` |
+| Tag `desktop-v*` | release installers → artifact + **mirror-publish** to `chetmedia.com` Releases |
+| `workflow_dispatch` | Optional release build + optional mirror (inputs) |
+
+Tag scheme: **`desktop-v0.1.0`** (alongside Android `shell-v*`; do not reuse APK tags for desktop).
+
+### GitHub secrets to add (values never in git)
+
+Add under the **build** repo → Settings → Secrets and variables → Actions:
+
+| Secret name | What to put |
+| --- | --- |
+| `CHETMEDIA_RELEASES_PAT` | Fine-scoped PAT or GitHub App token with **`contents:write` only** on [`Nanda070/chetmedia.com`](https://github.com/Nanda070/chetmedia.com) (same secret as Android shell CI) |
+| `WINDOWS_CERTIFICATE_BASE64` | Optional: base64 of Authenticode PFX/P12 |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Optional: cert password |
+
+Until `CHETMEDIA_RELEASES_PAT` exists, debug CI still works; mirror-publish fails with a clear error. Unsigned builds are OK for MVP (SmartScreen may warn).
+
+### How to cut a release
+
+1. Bump version locally if needed (`apps/desktop-shell/package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`) — CI also applies version from the tag.
+2. Commit on the branch you ship from.
+3. Tag and push the tag only when you intend to run CI + mirror (Phase 3 local work uses local commits; push when ready):
+
+```powershell
+git tag desktop-v0.1.0
+# git push origin desktop-v0.1.0   # when you want CI to build + publish
+```
+
+4. Confirm the Release on [chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) has NSIS `.exe` (and optional `.msi`) under tag `desktop-v*`.
+5. Smoke: install → open Discord → watch → updater idle (same version → no prompt).
+
+### Mirror-publish (manual)
+
+With `gh` + PAT in env:
+
+```powershell
+$env:CHETMEDIA_RELEASES_PAT = "…"   # do not commit
+npm run desktop:publish-mirror -- --tag desktop-v0.1.0 path\to\ChetMedia_0.1.0_x64-setup.exe
+```
+
+Publishes **only** to [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases).
+
 ## Phase 0 PoC
 
 ```powershell
@@ -84,9 +156,14 @@ npm run presence
 
 Needs Discord Desktop. Application ID only — no bot token.
 
-## Rust unit tests (Presence helpers)
+## Tests
 
 ```powershell
+# Node smoke (updater parse / semver) — no secrets
+cd apps\desktop-shell
+npm run check:update-semver
+
+# Rust unit tests (Presence + updater helpers)
 cd apps\desktop-shell\src-tauri
 cargo test -p chetmedia-desktop --lib
 ```
