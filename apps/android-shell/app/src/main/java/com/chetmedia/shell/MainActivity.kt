@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Keep the leanback shell on `/tv/*` when a full navigation would land on the
+     * Keep the leanback shell on /tv routes when a full navigation would land on the
      * phone/desktop site (empty home rails, mobile chrome on a 10-foot UI).
      * Returns null when the URL is already TV-safe or should load as-is.
      */
