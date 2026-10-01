@@ -108,6 +108,7 @@ a {
 .search-pill {
   display: flex;
   width: 100%;
+  min-width: 0;
   align-items: center;
   border-radius: 36px;
   border: 1px solid var(--card-border);
@@ -122,7 +123,9 @@ a {
 }
 
 .search-pill input {
+  flex: 1 1 auto;
   width: 100%;
+  min-width: 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -1124,6 +1127,8 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.1;
+  font-size: 0.625rem;
+  letter-spacing: 0;
 }
 
 .mobile-tab-pending {
@@ -2712,6 +2717,13 @@ a {
 @media (max-width: 768px) {
   .search-pill {
     min-height: 44px;
+    /* Prevent flex siblings from crushing the field to a sliver when the keyboard opens. */
+    min-width: 7.5rem;
+  }
+
+  .search-pill-compact {
+    padding: 0.5rem 0.75rem;
+    gap: 0.5rem;
   }
 
   .page-wrap {
@@ -2983,12 +2995,30 @@ a {
 }
 
 /*  TV 10-foot UI (Phase 3)  */
+html:has(body[data-tv="1"]) {
+  /* Desktop zoom:0.9 must not apply on TV WebView landscape. */
+  zoom: 1;
+}
+
 body[data-tv="1"] {
   --header-h: 0px;
+  width: 100%;
+  min-width: 100%;
+  overflow-x: clip;
 }
 
 body[data-tv="1"] .tv-shell {
   font-size: 1.05rem;
+  width: 100%;
+  min-width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+body[data-tv="1"] .tv-shell > header > div,
+body[data-tv="1"] .tv-shell > .mx-auto {
+  width: 100%;
+  max-width: min(1600px, 100%);
 }
 
 .tv-card:focus-visible,
@@ -3067,6 +3097,31 @@ body[data-tv="1"] .cm-player-shell,
 body[data-tv="1"] .tv-watch-stage {
   /* Prefer larger hit targets inside player chrome when present */
   --tv-control-scale: 1.15;
+  width: 100%;
+  max-width: none;
+}
+
+body[data-tv="1"] .tv-watch {
+  width: 100%;
+}
+
+body[data-tv="1"] .tv-watch-stage {
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+body[data-tv="1"] .tv-watch-stage .cm-player {
+  width: 100%;
+  max-width: none;
+  border-radius: 0;
+  /* Fill the landscape stage — avoid phone-letterboxed embed feel. */
+  min-height: min(72vh, calc((100vw - 4rem) * 9 / 16));
+}
+
+body[data-tv="1"] .tv-watch-stage .cm-player-video,
+body[data-tv="1"] .tv-watch-stage .cm-player-iframe {
+  width: 100%;
+  height: 100%;
 }
 
 /* TV watch: hide desktop-only chrome that fights D-pad focus */

@@ -57,6 +57,12 @@ assert(hasTvQuery(["true"]), "hasTvQuery true");
 assert(!hasTvQuery("0"), "hasTvQuery 0 false");
 assert(isTvShellUserAgent("Mozilla ChetMediaTVShell/2"), "UA shell");
 assert(!isTvShellUserAgent("Mozilla Chrome"), "UA chrome");
+assert(
+  isTvShellUserAgent(
+    "Mozilla/5.0 (Linux; Android 12; SHIELD Android TV) ChetMediaTVShell/3",
+  ),
+  "UA shell android tv",
+);
 
 assert(defaultTvAuthNext() === "/tv", "default TV auth next");
 assert(safeAuthNext("/tv", "/") === "/tv", "safe next /tv");

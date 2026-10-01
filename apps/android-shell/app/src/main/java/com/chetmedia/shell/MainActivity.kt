@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.app.UiModeManager
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -65,6 +64,17 @@ class MainActivity : ComponentActivity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Landscape TV: without these, System WebView paints phone-width on the left half.
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            settings.textZoom = 100
+            if (isTvDevice) {
+                // 100% of reported CSS width — avoids density quirks shrinking the layout.
+                setInitialScale(100)
+            }
             settings.userAgentString =
                 settings.userAgentString + " " + uaSuffix
             settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -80,16 +90,52 @@ class MainActivity : ComponentActivity() {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    val host = request.url.host ?: return false
+                    val uri = request.url
+                    val host = uri.host ?: return false
                     // Stay in-app for chetmedia hosts; allow same-webview nav.
                     if (host == "chetmedia.com" || host.endsWith(".chetmedia.com")) {
+                        if (isTvDevice) {
+                            val rewritten = rewriteToTvUrl(uri.toString())
+                            if (rewritten != null) {
+                                view.loadUrl(rewritten)
+                                return true
+                            }
+                        }
                         return false
                     }
                     return false
                 }
 
-                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    super.onPageStarted(view, url, favicon)
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (!isTvDevice || view == null) return
+                    // Reinforce full-bleed viewport on leanback WebViews that ignore meta initially.
+                    view.evaluateJavascript(
+                        """
+                        (function(){
+                          var w = Math.max(
+                            window.screen && screen.width || 0,
+                            window.innerWidth || 0,
+                            document.documentElement && document.documentElement.clientWidth || 0
+                          );
+                          if (!w || w < 800) w = 1920;
+                          var meta = document.querySelector('meta[name="viewport"]');
+                          if (!meta) {
+                            meta = document.createElement('meta');
+                            meta.setAttribute('name','viewport');
+                            document.head.appendChild(meta);
+                          }
+                          meta.setAttribute(
+                            'content',
+                            'width=' + w + ', initial-scale=1, maximum-scale=1, viewport-fit=cover'
+                          );
+                          document.documentElement.style.zoom = '1';
+                          document.documentElement.style.width = '100%';
+                          document.body && (document.body.style.width = '100%');
+                        })();
+                        """.trimIndent(),
+                        null,
+                    )
                 }
             }
         }
@@ -198,6 +244,46 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    /**
+     * Keep the leanback shell on `/tv/*` when a full navigation would land on the
+     * phone/desktop site (empty home rails, mobile chrome on a 10-foot UI).
+     * Returns null when the URL is already TV-safe or should load as-is.
+     */
+    private fun rewriteToTvUrl(raw: String): String? {
+        val uri = android.net.Uri.parse(raw)
+        val path = uri.path?.trimEnd('/')?.ifEmpty { "/" } ?: "/"
+        if (path == "/tv" || path.startsWith("/tv/")) return null
+        if (path.startsWith("/api/") || path.startsWith("/_next/") ||
+            path.startsWith("/icons/") || path.startsWith("/favicon")
+        ) {
+            return null
+        }
+
+        val mapped: String = when {
+            path == "/" || path == "/catalog" || path == "/top" -> "/tv"
+            path == "/search" -> "/tv/search"
+            path == "/login" -> "/tv/login"
+            path.matches(Regex("^/anime/[^/]+$")) ->
+                "/tv/" + path.removePrefix("/anime/")
+            path.matches(Regex("^/watch/[^/]+/\\d+$")) -> {
+                val parts = path.removePrefix("/watch/").split("/")
+                "/tv/${parts[0]}/${parts[1]}"
+            }
+            else -> "/tv"
+        }
+
+        val builder = uri.buildUpon().path(mapped).clearQuery()
+        // Preserve search query for /search → /tv/search
+        if (path == "/search") {
+            uri.getQueryParameter("q")?.let { builder.appendQueryParameter("q", it) }
+        }
+        if (path == "/login") {
+            uri.getQueryParameter("next")?.let { builder.appendQueryParameter("next", it) }
+        }
+        val out = builder.build().toString()
+        return if (out == raw) null else out
     }
 
     private fun requestPlaybackAudioFocus() {

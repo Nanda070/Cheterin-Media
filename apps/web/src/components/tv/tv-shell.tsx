@@ -29,9 +29,9 @@ export function TvShell({
   }, []);
 
   return (
-    <div className="tv-shell min-h-screen bg-[var(--background)] text-[var(--foreground)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--card-border)] bg-[var(--background)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1600px] items-center gap-6 px-8 py-5">
+    <div className="tv-shell min-h-screen w-full max-w-none bg-[var(--background)] text-[var(--foreground)]">
+      <header className="sticky top-0 z-40 w-full border-b border-[var(--card-border)] bg-[var(--background)]/95 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center gap-6 px-8 py-5">
           <Link
             href={tvHomeHref()}
             className="tv-nav-btn font-logo text-2xl font-extrabold tracking-tight text-white focus-visible:outline-none"
@@ -85,7 +85,7 @@ export function TvShell({
           </nav>
         </div>
       </header>
-      <div className="mx-auto max-w-[1600px] px-8 py-8">{children}</div>
+      <div className="mx-auto w-full max-w-[1600px] px-8 py-8">{children}</div>
     </div>
   );
 }

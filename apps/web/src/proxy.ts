@@ -6,6 +6,7 @@ import {
   REQUEST_ID_HEADER,
   resolveRequestId,
 } from "@/lib/observability/request-id";
+import { isTvShellUserAgent } from "@/lib/tv/detect";
 import { mapPathToTv } from "@/lib/tv/links";
 
 /** Must stay in sync with `lib/features/ab-subject.ts`. */
@@ -39,13 +40,18 @@ export function proxy(req: NextRequest) {
     return withRequestId(blocked, requestId);
   }
 
-  // Phase 3 TV debug: `?tv=1` → `/tv` (and anime/watch counterparts).
+  // Phase 3 TV: `?tv=1` debug OR Android TV shell UA → keep `/tv` counterparts.
   const tvFlag = req.nextUrl.searchParams.get("tv");
+  const tvShellUa = isTvShellUserAgent(req.headers.get("user-agent"));
+  const wantsTv =
+    tvFlag === "1" || tvFlag === "true" || tvShellUa;
   if (
-    (tvFlag === "1" || tvFlag === "true") &&
+    wantsTv &&
     req.method === "GET" &&
     !pathname.startsWith("/tv") &&
-    !pathname.startsWith("/api/")
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/_next/") &&
+    !pathname.startsWith("/icons/")
   ) {
     const dest = mapPathToTv(pathname);
     if (dest) {

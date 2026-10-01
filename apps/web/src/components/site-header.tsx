@@ -46,33 +46,23 @@ export async function SiteHeader({
       </header>
 
       <header className="fixed inset-x-0 top-0 z-[850] border-b border-white/[.06] bg-[#080808]/95 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 backdrop-blur-xl md:hidden">
-        <div className="page-wrap flex min-w-0 items-center gap-2">
+        <div className="page-wrap grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <Link
             href="/"
-            className="font-logo max-w-[36%] shrink-0 truncate text-lg font-extrabold tracking-tight sm:text-xl"
+            className="font-logo shrink-0 text-base font-extrabold tracking-tight sm:text-lg"
           >
             Chet<span className="text-[var(--accent)]">Media</span>
           </Link>
           <HeaderSearch compact />
-          <div className="flex shrink-0 items-center gap-1">
-            <RandomAnimeButton />
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <span className="hidden min-[420px]:contents">
+              <RandomAnimeButton />
+            </span>
             {userPayload ? (
               <NotificationsBell
                 browserAlertsEnabled={Boolean(userPayload.browserEpisodeNotifications)}
               />
             ) : null}
-            {/* Schedule lives here on mobile when both feature tabs fill the bottom bar */}
-            <Link href="/schedule" className="icon-btn" title="Расписание" aria-label="Расписание">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
-                <path
-                  d="M3 10h18M8 3v4M16 3v4"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </Link>
             {userPayload ? (
               <UserMenu
                 username={userPayload.username}

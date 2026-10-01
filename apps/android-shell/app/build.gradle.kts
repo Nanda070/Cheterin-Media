@@ -29,9 +29,9 @@ val tvStartUrl = propOrEnv("TV_START_URL", "https://chetmedia.com/tv")
 // Defaults for local/debug. CI / release override via -P or env:
 // ANDROID_VERSION_CODE, ANDROID_VERSION_NAME (or VERSION_CODE / VERSION_NAME).
 val appVersionCode =
-    propOrEnv("ANDROID_VERSION_CODE", propOrEnv("VERSION_CODE", "2")).toIntOrNull()
-        ?: 2
-val appVersionName = propOrEnv("ANDROID_VERSION_NAME", propOrEnv("VERSION_NAME", "0.2.0"))
+    propOrEnv("ANDROID_VERSION_CODE", propOrEnv("VERSION_CODE", "3")).toIntOrNull()
+        ?: 3
+val appVersionName = propOrEnv("ANDROID_VERSION_NAME", propOrEnv("VERSION_NAME", "0.2.1"))
 
 // Release signing — CI secrets / local env only. Never commit keystore or passwords.
 // ANDROID_KEYSTORE_PATH | ANDROID_KEYSTORE_PASSWORD | ANDROID_KEY_ALIAS | ANDROID_KEY_PASSWORD

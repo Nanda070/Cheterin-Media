@@ -204,9 +204,9 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
   };
 
   return (
-    <div ref={rootRef} className="relative min-w-0 flex-1 md:max-w-[480px]">
+    <div ref={rootRef} className="relative min-w-0 w-full flex-1 md:max-w-[480px]">
       <form action="/search" method="get" onSubmit={onSubmit} className="min-w-0 w-full">
-        <label className={`search-pill${compact ? " !px-3 !py-2" : ""}`}>
+        <label className={`search-pill${compact ? " search-pill-compact" : ""}`}>
           <SearchIcon />
           <input
             name="anime-search"
@@ -227,6 +227,7 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
+            enterKeyHint="search"
             role="combobox"
             aria-expanded={showDropdown}
             aria-controls={listId}

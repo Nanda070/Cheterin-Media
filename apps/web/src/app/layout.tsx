@@ -12,6 +12,7 @@ import { SiteHeader } from "@/components/site-header";
 import { WhatsNewBanner } from "@/components/whats-new-banner";
 import { MaintenanceGate } from "@/components/maintenance-gate";
 import { HideWhenTv } from "@/components/tv/hide-when-tv";
+import { TvShellGuard } from "@/components/tv/tv-shell-guard";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isFeatureEnabled } from "@/lib/features/flags";
 import { getSiteOrigin } from "@/lib/site-url";
@@ -137,6 +138,7 @@ export default async function RootLayout({
           К контенту
         </a>
         <NavProgress />
+        <TvShellGuard />
         {user?.impersonating && user.realAdmin ? (
           <ImpersonationBanner
             username={user.username}

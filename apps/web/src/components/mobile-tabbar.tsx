@@ -20,7 +20,7 @@ function buildTabs(threadsEnabled: boolean): Tab[] {
   }
   // Prefer Schedule when a slot remains (e.g. one/both feature flags off).
   if (mid.length < 2) {
-    mid.push({ href: "/schedule", label: "Расписание", icon: <CalendarIcon /> });
+    mid.push({ href: "/schedule", label: "Сетка", icon: <CalendarIcon /> });
   }
 
   return [
@@ -71,6 +71,8 @@ export function MobileTabbar({
             onClick={() => onTabNavigate(tab.href)}
             className={`mobile-tab ${active ? "active" : ""}`}
             aria-current={active ? "page" : undefined}
+            title={tab.href === "/schedule" ? "Расписание" : tab.label}
+            aria-label={tab.href === "/schedule" ? "Расписание" : tab.label}
           >
             <span className="mobile-tab-icon" aria-hidden>
               {tab.icon}
