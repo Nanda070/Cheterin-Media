@@ -341,6 +341,34 @@ async function main() {
     },
   );
 
+  // Cooldown reconnect: sticky disable must not last forever
+  await withEnv(
+    { NODE_ENV: "production", REDIS_URL: "redis://127.0.0.1:6399" },
+    async () => {
+      const {
+        forceRedisUnavailableForTests,
+        isRedisReconnectPausedForTests,
+        resetRateLimitStoreForTests: reset,
+      } = await import("../src/lib/http/rate-limit");
+      reset();
+      forceRedisUnavailableForTests(40);
+      assert(
+        isRedisReconnectPausedForTests(),
+        "reconnect paused immediately after force-down",
+      );
+      const denied = await consumeRateLimit(
+        rateLimitKey("smoke", "reconnect", String(Date.now())),
+        { max: 10, windowMs: 60_000 },
+      );
+      assert(!denied.allowed, "prod still fail-closed while Redis cooldown active");
+      await new Promise((r) => setTimeout(r, 60));
+      assert(
+        !isRedisReconnectPausedForTests(),
+        "reconnect cooldown expires so Redis can be tried again",
+      );
+    },
+  );
+
   console.log("smoke-rate-limit: ok");
 }
 

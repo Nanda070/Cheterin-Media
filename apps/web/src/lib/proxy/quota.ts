@@ -67,9 +67,25 @@ type RedisClient = {
 
 let redisClient: RedisClient | null = null;
 let redisInit: Promise<RedisClient | null> | null = null;
-let redisDisabled = false;
+/**
+ * After a Redis failure, pause reconnect briefly then retry.
+ * Permanent sticky disable left HLS proxy fail-closed after transient drops.
+ */
+const REDIS_RECONNECT_COOLDOWN_MS = 15_000;
+let redisDisabledUntil = 0;
 let redisWarned = false;
 let prodMissingRedisWarned = false;
+
+function redisReconnectPaused(): boolean {
+  return Date.now() < redisDisabledUntil;
+}
+
+function markRedisUnavailable(err?: unknown, msg = "redis unavailable") {
+  warnRedis(msg, err);
+  redisDisabledUntil = Date.now() + REDIS_RECONNECT_COOLDOWN_MS;
+  redisClient = null;
+  redisInit = null;
+}
 
 function redisUrl(): string | undefined {
   const u = process.env.REDIS_URL?.trim();
@@ -86,7 +102,7 @@ function warnRedis(msg: string, err?: unknown) {
   redisWarned = true;
   const detail = err instanceof Error ? err.message : err ? String(err) : "";
   const fallback = isProxyQuotaRedisRequired()
-    ? "proxy quotas fail-closed until Redis is available"
+    ? "proxy quotas fail-closed until Redis recovers (auto-retry)"
     : "using in-memory store";
   console.warn(
     `[proxy-quota] ${msg}${detail ? `: ${detail}` : ""} — ${fallback}`,
@@ -277,7 +293,12 @@ export function inspectProxyConcurrentMemory(
 }
 
 async function getRedisClient(): Promise<RedisClient | null> {
-  if (!redisUrl() || redisDisabled) return null;
+  if (!redisUrl()) return null;
+  if (redisReconnectPaused()) return null;
+  if (redisDisabledUntil > 0) {
+    redisDisabledUntil = 0;
+    redisWarned = false;
+  }
   if (redisClient?.isOpen) return redisClient;
   if (redisInit) return redisInit;
 
@@ -286,9 +307,12 @@ async function getRedisClient(): Promise<RedisClient | null> {
       const { createClient } = await import("redis");
       const client = createClient({ url: redisUrl() }) as unknown as RedisClient;
       client.on("error", (err: unknown) => {
-        warnRedis("redis client error", err);
-        redisDisabled = true;
-        redisClient = null;
+        markRedisUnavailable(err, "redis client error");
+        try {
+          void client.quit();
+        } catch {
+          /* ignore */
+        }
       });
       await Promise.race([
         client.connect(),
@@ -300,11 +324,11 @@ async function getRedisClient(): Promise<RedisClient | null> {
         }),
       ]);
       redisClient = client;
+      redisDisabledUntil = 0;
+      redisWarned = false;
       return client;
     } catch (err) {
-      warnRedis("redis unavailable", err);
-      redisDisabled = true;
-      redisClient = null;
+      markRedisUnavailable(err, "redis unavailable");
       return null;
     } finally {
       redisInit = null;
@@ -384,9 +408,7 @@ return {allowed, used, oldest}
     const oldest = Number(raw[2]) || now;
     return toByteResultFromUsed(used, oldest, opts, allowed);
   } catch (err) {
-    warnRedis("redis byte eval failed", err);
-    redisDisabled = true;
-    redisClient = null;
+    markRedisUnavailable(err, "redis byte eval failed");
     return null;
   }
 }
@@ -424,9 +446,7 @@ return 1
     });
     return Number(raw) === 1;
   } catch (err) {
-    warnRedis("redis concurrent acquire failed", err);
-    redisDisabled = true;
-    redisClient = null;
+    markRedisUnavailable(err, "redis concurrent acquire failed");
     return null;
   }
 }
@@ -450,9 +470,7 @@ return redis.call('DECR', key)
     await client.eval(script, { keys: [key], arguments: [] });
     return true;
   } catch (err) {
-    warnRedis("redis concurrent release failed", err);
-    redisDisabled = true;
-    redisClient = null;
+    markRedisUnavailable(err, "redis concurrent release failed");
     return false;
   }
 }
@@ -468,9 +486,7 @@ async function redisInspectConcurrent(ip: string): Promise<number | null> {
     );
     return Number(raw) || 0;
   } catch (err) {
-    warnRedis("redis concurrent inspect failed", err);
-    redisDisabled = true;
-    redisClient = null;
+    markRedisUnavailable(err, "redis concurrent inspect failed");
     return null;
   }
 }
@@ -719,7 +735,7 @@ export function resetProxyQuotaStoreForTests(): void {
   concurrentCounts.clear();
   bytePruneCounter = 0;
   okLogCounter = 0;
-  redisDisabled = false;
+  redisDisabledUntil = 0;
   redisWarned = false;
   prodMissingRedisWarned = false;
   redisInit = null;

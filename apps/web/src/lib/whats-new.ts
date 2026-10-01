@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-09-28-unified-downloads",
-  title: "Что нового · загрузки",
-  publishedAt: "2026-09-28",
+  id: "2026-10-01-player-sources",
+  title: "Что нового · плеер",
+  publishedAt: "2026-10-01",
   items: [
-    "Android APK и Windows-установщик теперь в одном релизе — скачать на странице «Загрузки»",
-    "Версия и ссылки подтягиваются с chetmedia.com Releases автоматически",
+    "Починили источники в плеере — серии снова открываются",
+    "После сбоя сайт сам восстанавливает потоки, без долгого «нет источника»",
   ],
 };
 
