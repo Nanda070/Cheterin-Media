@@ -184,8 +184,6 @@ assert(
   "ongoing: secondary declared alone (after dropping short AL ordinals) sets ceiling",
 );
 
-import { episodeWithinShikimoriBounds } from "../src/lib/watch/sources";
-
 assert(
   episodeWithinShikimoriBounds({
     shikimoriAired: 1180,
