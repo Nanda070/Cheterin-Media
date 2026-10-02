@@ -9,6 +9,8 @@
 
 /** Exact slug → permanent destination (anime + watch). */
 export const CATALOG_SLUG_REDIRECTS: Record<string, string> = {
+  // Alloha duplicate of main One Piece (58 ep stub) → AniLibria canonical.
+  "one-piece-ah382731": "one-piece-al10290",
   // Incomplete Shikimori Shippuuden (stale ~58 eps) → AniLibria full series.
   "naruto-shippuuden-1735": "naruto-shippuuden-al413",
   // Delisted AniLibria 10253 → Kodik/Shikimori 62078 (ongoing; ep list from Kodik).
@@ -28,9 +30,41 @@ export const SUPPRESSED_IDS = new Set(["1735"]);
 /** Map suppressed or alias ids → preferred catalog id (prefixed). */
 export const ID_CANONICAL: Record<string, string> = {
   "1735": "al413",
+  // Main One Piece (Shikimori 21) — prefer AniLibria over Kodik/Alloha stubs.
+  "21": "al10290",
   // Prefer AniLibria Boruto over bare Shikimori / Kodik-only ids.
   "34566": "al3996",
 };
+
+/** Provider slug rank for franchise dedupe (lower = preferred). */
+export function catalogProviderRank(id: string | number | null | undefined): number {
+  const s = String(id || "");
+  if (/^al\d+$/i.test(s)) return 0;
+  if (/^kd\d+$/i.test(s)) return 1;
+  if (/^ah\d+$/i.test(s)) return 2;
+  if (/^cl\d+$/i.test(s)) return 3;
+  if (/^(al|av|kd|ah|cl)\d+$/i.test(s)) return 4;
+  if (/^\d+$/.test(s)) return 5;
+  return 6;
+}
+
+/** Shikimori work id when known (malId, bare Shiki id, or kd/al numeric suffix). */
+export function catalogWorkMalId(anime: {
+  id?: string | number | null;
+  malId?: string | number | null;
+}): string | null {
+  const mal = anime.malId != null ? String(anime.malId).trim() : "";
+  if (/^\d+$/.test(mal)) return mal;
+  const raw = normId(anime.id);
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) return raw;
+  for (const [shiki, catalog] of Object.entries(ID_CANONICAL)) {
+    if (normId(catalog) === raw) return shiki;
+  }
+  const m = raw.match(/^kd(\d+)$/);
+  if (m) return m[1];
+  return null;
+}
 
 /**
  * Main TV franchise seeds (catalog ids). Injected into related rails so
@@ -164,6 +198,7 @@ export function filterSuppressedCatalogCards<
 export function filterSuppressedAnime<
   T extends {
     id?: string | number | null;
+    malId?: string | number | null;
     name?: string | null;
     russian?: string | null;
     episodes?: number | null;
@@ -175,6 +210,14 @@ export function filterSuppressedAnime<
   );
   const hasAl413 = ids.has("al413");
 
+  const canonicalPresent = new Set<string>();
+  for (const item of items) {
+    const mal = catalogWorkMalId(item);
+    if (!mal) continue;
+    const canonical = ID_CANONICAL[mal];
+    if (canonical && ids.has(canonical)) canonicalPresent.add(mal);
+  }
+
   return items.filter((anime) => {
     const id = normalizeCatalogEntryId(anime.id);
     if (SUPPRESSED_IDS.has(id) || SUPPRESSED_IDS.has(normId(anime.id))) {
@@ -183,6 +226,12 @@ export function filterSuppressedAnime<
     if (id === "al413") return true;
     const canonical = ID_CANONICAL[normId(anime.id)];
     if (canonical && id !== canonical) return false;
+
+    const mal = catalogWorkMalId(anime);
+    if (mal && canonicalPresent.has(mal)) {
+      const want = ID_CANONICAL[mal];
+      if (want && id !== want) return false;
+    }
 
     const title = `${anime.name || ""} ${anime.russian || ""}`;
     if (!SHIPPUUDEN_TITLE_RE.test(title)) return true;

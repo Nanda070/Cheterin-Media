@@ -7,10 +7,12 @@ import {
   isFranchiseSeasonCard,
   normalizeTitleKey,
   partNum,
+  preferFranchisePeer,
   sameAnime,
   seasonNum,
   sharesFranchiseIdentity,
 } from "../src/lib/anime/franchise-cour";
+import { catalogWorkMalId } from "../src/lib/catalog/aliases";
 
 let failed = 0;
 
@@ -190,6 +192,30 @@ assert(
     },
   ),
   "Naruto ↔ Shippuuden still share identity",
+);
+
+// --- catalog dedupe: AniLibria beats Alloha stub on same work ---
+assert(
+  preferFranchisePeer(
+    { id: "ah382731", episodes: 58 },
+    { id: "al10290", episodes: 12 },
+  ),
+  "One Piece: al10290 wins over ah382731 (rank, not 58>12 stub)",
+);
+assert(
+  !preferFranchisePeer(
+    { id: "al10290", episodes: 12 },
+    { id: "ah382731", episodes: 58 },
+  ),
+  "One Piece: ah382731 must not beat al10290",
+);
+assert(
+  catalogWorkMalId({ id: "al10290" }) === "21",
+  "al10290 maps to Shikimori 21 via ID_CANONICAL",
+);
+assert(
+  catalogWorkMalId({ id: "kd21", malId: "21" }) === "21",
+  "kd21 malId preserved",
 );
 
 if (failed) {

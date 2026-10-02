@@ -324,8 +324,12 @@ export function anicliToAnime(card: AnicliReleaseCard): ShikimoriAnime {
             : type === "tv" || !type
               ? "tv"
               : type;
+  const malRaw =
+    card.shikimori_id != null ? String(card.shikimori_id).trim() : "";
+  const malId = /^\d+$/.test(malRaw) ? malRaw : null;
   return {
     id: catalogCardId(card),
+    malId,
     name: card.title_en || card.title || "Anime",
     russian: card.title || card.title_en || null,
     score: scoreNum,

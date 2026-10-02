@@ -16,11 +16,13 @@ import {
   partNum,
   sameAnime,
   seasonNum,
+  preferFranchisePeer,
   sharesFranchiseIdentity,
   titleKeys,
 } from "@/lib/anime/franchise-cour";
 import {
   canonicalCatalogId,
+  catalogWorkMalId,
   filterSuppressedAnime,
   franchisePeerCatalogIds,
   parsePrefixedCatalogId,
@@ -33,16 +35,6 @@ import {
 
 function isCatalogId(id: string) {
   return /^(al|av|kd|ah|cl)\d+$/i.test(id);
-}
-
-function catalogRank(id: string) {
-  const s = String(id || "");
-  if (/^al\d+$/i.test(s)) return 0;
-  if (/^ah\d+$/i.test(s)) return 1;
-  if (/^kd\d+$/i.test(s)) return 2;
-  if (/^cl\d+$/i.test(s)) return 3;
-  if (isCatalogId(s)) return 4;
-  return 5;
 }
 
 function episodeCount(anime: Pick<ShikimoriAnime, "episodes">): number {
@@ -87,13 +79,9 @@ function pickPreferred(
   prev: ShikimoriAnime,
   next: ShikimoriAnime,
 ): ShikimoriAnime {
-  // Prefer substantially longer episode lists (500 > 58 / 450).
+  const preferNext = preferFranchisePeer(prev, next);
   const epsPrev = episodeCount(prev);
   const epsNext = episodeCount(next);
-  let preferNext =
-    catalogRank(String(next.id)) < catalogRank(String(prev.id));
-  if (epsNext > epsPrev + 20) preferNext = true;
-  else if (epsPrev > epsNext + 20) preferNext = false;
 
   const base = preferNext ? next : prev;
   const donor = preferNext ? prev : next;
@@ -235,7 +223,12 @@ function mergeRelated(
   for (const batch of batches) {
     for (const item of batch) {
       if (sameAnime(item, current)) continue;
-      const idx = out.findIndex((prev) => sameAnime(prev, item));
+      const idx = out.findIndex((prev) => {
+        if (sameAnime(prev, item)) return true;
+        const malA = catalogWorkMalId(prev);
+        const malB = catalogWorkMalId(item);
+        return Boolean(malA && malB && malA === malB);
+      });
       if (idx >= 0) {
         out[idx] = pickPreferred(out[idx], item);
         continue;

@@ -9,7 +9,10 @@
  * Seeds (Naruto/Mushoku) are safety nets only — filter/dedupe must be globally correct.
  */
 
-import { canonicalCatalogId } from "../catalog/aliases";
+import {
+  canonicalCatalogId,
+  catalogProviderRank,
+} from "../catalog/aliases";
 
 const TITLE_STOP = new Set([
   "a",
@@ -253,6 +256,29 @@ function tokensLooseMatch(a: string, b: string): boolean {
   }
   const shorter = Math.min(ta.length, tb.length);
   return matched >= Math.max(2, Math.ceil(shorter * 0.75));
+}
+
+/**
+ * When two catalog rows are the same Shikimori work, pick the better slug.
+ * Episode totals must not demote AniLibria (short pack) below Alloha/Kodik stubs.
+ */
+export function preferFranchisePeer(
+  prev: Pick<CourTitle, "id" | "episodes">,
+  next: Pick<CourTitle, "id" | "episodes">,
+): boolean {
+  const rankPrev = catalogProviderRank(String(prev.id || ""));
+  const rankNext = catalogProviderRank(String(next.id || ""));
+  const epsPrev = Number(prev.episodes);
+  const epsNext = Number(next.episodes);
+  const ePrev = Number.isFinite(epsPrev) && epsPrev > 0 ? epsPrev : 0;
+  const eNext = Number.isFinite(epsNext) && epsNext > 0 ? epsNext : 0;
+
+  if (rankPrev !== rankNext) {
+    return rankNext < rankPrev;
+  }
+  if (eNext > ePrev + 20) return true;
+  if (ePrev > eNext + 20) return false;
+  return rankNext < rankPrev;
 }
 
 export function sameAnime(
