@@ -86,7 +86,21 @@ export function episodeWithinShikimoriBounds(opts: {
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
   if (ordinals.length) {
     const maxOrd = Math.max(...ordinals);
-    return opts.episode <= maxOrd || ordinals.includes(opts.episode);
+    if (opts.episode <= maxOrd || ordinals.includes(opts.episode)) return true;
+    // AniLibria short pack for a long-runner (One Piece: 12 listed, ~1180 aired):
+    // do not 404 high episode URLs — Kodik still has streams.
+    if (
+      shouldEnrichEpisodeCeilingFromSecondaries({
+        providerOrdinalMax: maxOrd,
+        shikimoriAired: aired,
+        shikimoriTotal: shikiTotal,
+      })
+    ) {
+      const shikiCeiling = Math.max(aired, shikiTotal);
+      if (shikiCeiling > 0) return opts.episode <= shikiCeiling;
+      return opts.isOngoing;
+    }
+    return false;
   }
 
   if (!opts.isOngoing) {
@@ -115,6 +129,26 @@ export function honestEpisodesTotal(opts: {
   // Only pad with the URL episode when playback actually resolved — avoids fake "1 / 1".
   if (opts.playable) total = Math.max(total, opts.requestedEpisode);
   return total;
+}
+
+/**
+ * True when a primary provider list looks like a short pack for a long-runner
+ * (e.g. AniLibria One Piece with 12 eps while Shikimori/Kodik know ~1000+).
+ * Callers must still confirm a secondary *provider* total before raising the
+ * selector — Shikimori aired alone must not unlock ghost episodes.
+ */
+export function shouldEnrichEpisodeCeilingFromSecondaries(opts: {
+  providerOrdinalMax: number;
+  shikimoriAired?: number | null;
+  shikimoriTotal?: number | null;
+}): boolean {
+  const providerMax = Math.max(0, Number(opts.providerOrdinalMax) || 0);
+  if (providerMax <= 0 || providerMax > 48) return false;
+  const shiki = Math.max(
+    Number(opts.shikimoriAired) || 0,
+    Number(opts.shikimoriTotal) || 0,
+  );
+  return shiki > providerMax + 50;
 }
 
 /**

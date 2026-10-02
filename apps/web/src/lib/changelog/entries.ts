@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-10-02-one-piece-franchise",
+    date: "2026-10-02",
+    title: "One Piece: серии и франшиза",
+    items: [
+      "У Ван-Пис снова полный список серий — не только короткий пакет с AniLibria",
+      "В блоке «Франшиза / сезоны» больше не появляются Торико и Драконий жемчуг Зет из кроссоверов",
+    ],
+  },
+  {
     id: "2026-10-01-tv-mobile-ui",
     date: "2026-10-01",
     title: "TV на весь экран и удобнее поиск на телефоне",

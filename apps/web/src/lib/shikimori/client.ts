@@ -395,6 +395,31 @@ type RestRelatedRow = {
   manga?: unknown;
 };
 
+/**
+ * Relations that belong in franchise / season rails.
+ * Drop `character` / `other` — Shikimori uses those for crossover specials
+ * (One Piece ↔ Toriko ↔ Dragon Ball Z) that are not franchise seasons.
+ */
+const FRANCHISE_RELATED_RELATIONS = new Set([
+  "sequel",
+  "prequel",
+  "parent_story",
+  "side_story",
+  "alternative_version",
+  "alternative_setting",
+  "full_story",
+  "summary",
+]);
+
+function isFranchiseRelatedRelation(relation?: string | null): boolean {
+  const r = String(relation || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  if (!r) return true; // unknown — keep; season filter still applies
+  return FRANCHISE_RELATED_RELATIONS.has(r);
+}
+
 type RestFranchiseNode = {
   id: number;
   date?: number | null;
@@ -434,6 +459,7 @@ async function softRestRelated(id: string | number): Promise<ShikimoriAnime[]> {
   try {
     const rows = await shikimoriRestFetchJson<RestRelatedRow[]>(`/animes/${id}/related`);
     return (rows || [])
+      .filter((row) => isFranchiseRelatedRelation(row.relation))
       .map((row) => (row.anime ? mapRestAnime(row.anime) : null))
       .filter((a): a is ShikimoriAnime => Boolean(a));
   } catch {

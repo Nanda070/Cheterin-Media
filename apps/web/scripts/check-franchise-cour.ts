@@ -9,6 +9,7 @@ import {
   partNum,
   sameAnime,
   seasonNum,
+  sharesFranchiseIdentity,
 } from "../src/lib/anime/franchise-cour";
 
 let failed = 0;
@@ -142,6 +143,53 @@ assert(
     status: "released",
   }),
   "movie excluded",
+);
+
+// --- Franchise identity: One Piece seasons vs crossover pollution ---
+const onePiece = {
+  id: "al10290",
+  name: "One Piece",
+  russian: "Ван-Пис",
+  kind: "tv",
+};
+assert(
+  sharesFranchiseIdentity(onePiece, {
+    id: "60108",
+    name: "One Piece: Gyojin Tou-hen",
+    russian: "Ван-Пис: Остров Рыболюдей",
+    kind: "tv",
+  }),
+  "One Piece ↔ Gyojin Tou-hen (same franchise)",
+);
+assert(
+  !sharesFranchiseIdentity(onePiece, {
+    id: "813",
+    name: "Dragon Ball Z",
+    russian: "Драконий жемчуг Зет",
+    kind: "tv",
+  }),
+  "One Piece ↛ Dragon Ball Z (crossover character link)",
+);
+assert(
+  !sharesFranchiseIdentity(onePiece, {
+    id: "10033",
+    name: "Toriko",
+    russian: "Торико",
+    kind: "tv",
+  }),
+  "One Piece ↛ Toriko (crossover character link)",
+);
+assert(
+  sharesFranchiseIdentity(
+    { id: "kd20", name: "Naruto", russian: "Наруто", kind: "tv" },
+    {
+      id: "al413",
+      name: "Naruto Shippuuden",
+      russian: "Наруто Ураганные хроники",
+      kind: "tv",
+    },
+  ),
+  "Naruto ↔ Shippuuden still share identity",
 );
 
 if (failed) {

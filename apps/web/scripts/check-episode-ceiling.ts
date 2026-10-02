@@ -3,8 +3,10 @@
  * Usage (from apps/web): npx tsx scripts/check-episode-ceiling.ts
  */
 import {
+  episodeWithinShikimoriBounds,
   mergeSelectableEpisodesTotal,
   selectableEpisodesTotal,
+  shouldEnrichEpisodeCeilingFromSecondaries,
 } from "../src/lib/watch/sources";
 import {
   CATALOG_SLUG_REDIRECTS,
@@ -144,6 +146,65 @@ assert(
     isOngoing: true,
   }) === 14,
   "merge: never floor to URL episode when another player listed more",
+);
+
+// --- Long-runner short AniLibria pack (One Piece al10290: 12 vs ~1180) ---
+assert(
+  shouldEnrichEpisodeCeilingFromSecondaries({
+    providerOrdinalMax: 12,
+    shikimoriAired: 1180,
+  }) === true,
+  "One Piece: AL 12 + Shiki 1180 → enrich from Kodik/secondaries",
+);
+
+assert(
+  shouldEnrichEpisodeCeilingFromSecondaries({
+    providerOrdinalMax: 12,
+    shikimoriAired: 12,
+  }) === false,
+  "short cour: AL 12 + Shiki 12 → do not enrich",
+);
+
+assert(
+  shouldEnrichEpisodeCeilingFromSecondaries({
+    providerOrdinalMax: 100,
+    shikimoriAired: 1180,
+  }) === false,
+  "already-long AL list (>48) → skip enrich heuristic",
+);
+
+assert(
+  selectableEpisodesTotal({
+    shikimoriAired: 1180,
+    isOngoing: true,
+    declared: 1180,
+    playable: false,
+    requestedEpisode: 0,
+  }) === 1180,
+  "ongoing: secondary declared alone (after dropping short AL ordinals) sets ceiling",
+);
+
+import { episodeWithinShikimoriBounds } from "../src/lib/watch/sources";
+
+assert(
+  episodeWithinShikimoriBounds({
+    shikimoriAired: 1180,
+    shikimoriTotal: 0,
+    episode: 1064,
+    isOngoing: true,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  }) === true,
+  "bounds: One Piece ep 1064 allowed despite AL only listing 1–12",
+);
+
+assert(
+  episodeWithinShikimoriBounds({
+    shikimoriAired: 12,
+    episode: 20,
+    isOngoing: true,
+    availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  }) === false,
+  "bounds: short cour still rejects episode above provider list",
 );
 
 // --- Static alias for the known dead AL 10253 remap ---

@@ -4,10 +4,14 @@ import {
   fetchAnicliRelease,
   fetchProviderLookup,
   parseCatalogSlug,
+  resolveEpisodeSources,
   type AnicliReleaseCard,
   type CatalogSlugSource,
 } from "@/lib/anicli/client";
-import { selectableEpisodesTotal } from "@/lib/watch/sources";
+import {
+  selectableEpisodesTotal,
+  shouldEnrichEpisodeCeilingFromSecondaries,
+} from "@/lib/watch/sources";
 import {
   fetchAnimeById,
   softFetchAnimeByTitles,
@@ -29,6 +33,75 @@ function cardShikimoriId(card: AnicliReleaseCard | null | undefined): string | n
   if (card?.shikimori_id == null) return null;
   const sid = String(card.shikimori_id).trim();
   return /^\d+$/.test(sid) ? sid : null;
+}
+
+function premiereYear(
+  anime: ShikimoriAnime,
+  card?: AnicliReleaseCard | null,
+): number | null {
+  const fromCard = Number(card?.year);
+  if (Number.isFinite(fromCard) && fromCard > 1900) return fromCard;
+  const fromSeason = Number(String(anime.season || "").replace(/[^\d]/g, "").slice(0, 4));
+  if (Number.isFinite(fromSeason) && fromSeason > 1900) return fromSeason;
+  return null;
+}
+
+/**
+ * AniLibria sometimes ships a short pack for a long-runner (One Piece: 12 eps
+ * while Kodik has 1000+ via shikimori_id). Soft-resolve secondaries and prefer
+ * that provider ceiling — never Shikimori aired alone.
+ */
+async function enrichPartialLongRunnerCeiling(opts: {
+  episodeCount: number;
+  anime: ShikimoriAnime;
+  shiki: ShikimoriAnime | null | undefined;
+  shikimoriId: string | null;
+  release?: AnicliReleaseCard | null;
+  isOngoing: boolean;
+}): Promise<number> {
+  const shikiAired = opts.shiki?.episodesAired ?? null;
+  const shikiTotal = opts.shiki?.episodes ?? null;
+  if (
+    !opts.shikimoriId ||
+    !shouldEnrichEpisodeCeilingFromSecondaries({
+      providerOrdinalMax: opts.episodeCount,
+      shikimoriAired,
+      shikimoriTotal,
+    })
+  ) {
+    return opts.episodeCount;
+  }
+
+  const resolved = await resolveEpisodeSources({
+    title: opts.anime.russian || opts.anime.name,
+    titleEn: opts.anime.name,
+    episode: 1,
+    shikimoriId: opts.shikimoriId,
+    skipAnilibria: true,
+    kind: opts.anime.kind,
+    year: premiereYear(opts.anime, opts.release),
+    // Only harvest secondary spans — AL already under-counted.
+    providers: "kodik,alloha,collaps",
+  });
+  const fromAvail = (resolved.episodes_available || [])
+    .map((n) => Number(n))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const secondary = Math.max(
+    Number(resolved.episodes_total) || 0,
+    Number(resolved.release?.episodes_total) || 0,
+    fromAvail.length ? Math.max(...fromAvail) : 0,
+  );
+  if (secondary <= opts.episodeCount) return opts.episodeCount;
+
+  // Drop the short primary ordinal window so declared secondary can set the ceiling.
+  return selectableEpisodesTotal({
+    shikimoriAired,
+    shikimoriTotal,
+    isOngoing: opts.isOngoing,
+    declared: secondary,
+    playable: false,
+    requestedEpisode: 0,
+  });
 }
 
 /** Prefer known id / skip title search when card already has score+genres. */
@@ -83,17 +156,29 @@ export const loadAnimeTitle = cache(async function loadAnimeTitle(
     const fromEps = detail.episodes
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
-    const episodeCount = selectableEpisodesTotal({
+    const isOngoing =
+      shiki?.status === "ongoing" ||
+      shiki?.status === "airing" ||
+      Boolean(detail.release.is_ongoing);
+    const shikimoriId =
+      cardShikimoriId(detail.release) ||
+      (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null);
+    let episodeCount = selectableEpisodesTotal({
       shikimoriAired: shiki?.episodesAired,
       shikimoriTotal: shiki?.episodes,
-      isOngoing:
-        shiki?.status === "ongoing" ||
-        shiki?.status === "airing" ||
-        Boolean(detail.release.is_ongoing),
+      isOngoing,
       declared: detail.release.episodes_total,
       availableOrdinals: fromEps,
       playable: false,
       requestedEpisode: 0,
+    });
+    episodeCount = await enrichPartialLongRunnerCeiling({
+      episodeCount,
+      anime,
+      shiki,
+      shikimoriId,
+      release: detail.release,
+      isOngoing,
     });
     return {
       anime,
@@ -102,9 +187,7 @@ export const loadAnimeTitle = cache(async function loadAnimeTitle(
       source: parsed.source,
       releaseId: parsed.id,
       release: detail.release,
-      shikimoriId:
-        cardShikimoriId(detail.release) ||
-        (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null),
+      shikimoriId,
     };
   }
 

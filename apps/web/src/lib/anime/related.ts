@@ -16,6 +16,7 @@ import {
   partNum,
   sameAnime,
   seasonNum,
+  sharesFranchiseIdentity,
   titleKeys,
 } from "@/lib/anime/franchise-cour";
 import {
@@ -318,7 +319,18 @@ export async function loadRelatedAnime(input: RelatedLoadInput): Promise<Shikimo
     anime,
   );
 
+  const seedIds = new Set(
+    seedPeers.map((p) => String(p.id).toLowerCase()).filter(Boolean),
+  );
+
   // «Франшиза / сезоны»: only sequential TV seasons (Naruto → Shippuuden →
-  // Boruto). Drop OVAs, films, specials, and parody spin-offs like Konoha Gakuen.
-  return filterSuppressedAnime(merged.filter(isFranchiseSeasonCard)).slice(0, 24);
+  // Boruto). Drop OVAs, films, specials, parody spin-offs, and crossover
+  // peers (One Piece ↛ Toriko / DBZ) that slip past relation filters.
+  return filterSuppressedAnime(
+    merged.filter((item) => {
+      if (!isFranchiseSeasonCard(item)) return false;
+      if (seedIds.has(String(item.id).toLowerCase())) return true;
+      return sharesFranchiseIdentity(anime, item);
+    }),
+  ).slice(0, 24);
 }

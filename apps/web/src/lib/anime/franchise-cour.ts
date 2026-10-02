@@ -44,7 +44,7 @@ const TITLE_STOP = new Set([
 
 /** Movies / specials / spin-offs that must not appear in «Франшиза / сезоны». */
 export const FRANCHISE_EXCLUDE_TITLE =
-  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|movie|фильм|тиби\s*наруто|chibi/i;
+  /нулев|episode\s*zero|спецвыпуск|specials?|ova\b|ona\b|памятн|commemorative|recap|итог|gakuen|гакуен|школ[аы]|sunny\s*side|collab|pubg|\bsd\b|rock\s*lee|рок[ае]?\s*ли|пародия|spin[\s-]?off|pv\b|promo|битва на хидден|hidden.?falls|день,? когда наруто|day (that )?naruto became|the last:?\s*naruto|путь наруто|road to ninja|blood prison|lost tower|найти тёмно|спортивный фестиваль|перекрёсток|яичница|школа конохи|movie|фильм|тиби\s*наруто|chibi|dream\s*9|super\s*collaboration/i;
 
 const ROMAN_NUM: Record<string, number> = {
   ii: 2,
@@ -166,6 +166,30 @@ export function isFranchiseSeasonCard(anime: CourTitle): boolean {
     return /^(al|av|kd|ah|cl)\d+$/i.test(String(anime.id || ""));
   }
   return true;
+}
+
+/**
+ * Same franchise identity by title tokens (One Piece ↔ Gyojin Tou-hen),
+ * not crossover peers (One Piece ↛ Toriko / Dragon Ball Z).
+ */
+export function sharesFranchiseIdentity(
+  current: Pick<CourTitle, "name" | "russian">,
+  other: Pick<CourTitle, "name" | "russian">,
+): boolean {
+  const aKeys = titleKeys(current);
+  const bKeys = titleKeys(other);
+  if (!aKeys.length || !bKeys.length) return false;
+
+  for (const ak of aKeys) {
+    for (const bk of bKeys) {
+      if (ak === bk) return true;
+      if (ak.length >= 6 && bk.length >= 6 && (ak.includes(bk) || bk.includes(ak))) {
+        return true;
+      }
+      if (tokensLooseMatch(ak, bk)) return true;
+    }
+  }
+  return false;
 }
 
 /** Season number from title keys: bare / TV-1 → 1; "2" / TV-2 / II → 2. */
