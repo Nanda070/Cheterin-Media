@@ -65,8 +65,8 @@ async function enrichPartialLongRunnerCeiling(opts: {
     !opts.shikimoriId ||
     !shouldEnrichEpisodeCeilingFromSecondaries({
       providerOrdinalMax: opts.episodeCount,
-      shikimoriAired,
-      shikimoriTotal,
+      shikimoriAired: shikiAired,
+      shikimoriTotal: shikiTotal,
     })
   ) {
     return opts.episodeCount;
@@ -95,8 +95,8 @@ async function enrichPartialLongRunnerCeiling(opts: {
 
   // Drop the short primary ordinal window so declared secondary can set the ceiling.
   return selectableEpisodesTotal({
-    shikimoriAired,
-    shikimoriTotal,
+    shikimoriAired: shikiAired,
+    shikimoriTotal: shikiTotal,
     isOngoing: opts.isOngoing,
     declared: secondary,
     playable: false,
