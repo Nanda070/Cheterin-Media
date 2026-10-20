@@ -101,17 +101,21 @@ async function main() {
   assertNoPendingMigrations(sqlite);
   assert(true, "assertNoPendingMigrations passes when up to date");
 
+  const newest = MIGRATIONS[MIGRATIONS.length - 1]!;
   const lastApplied = getLastAppliedMigration(sqlite);
-  assert(lastApplied?.id === "001_baseline", "getLastAppliedMigration returns baseline when only baseline applied");
-  const rollbackBaseline = rollbackLastMigration(sqlite);
-  assert(
-    !rollbackBaseline.ok && rollbackBaseline.reason === "no_down",
-    "baseline rollback refused without down SQL",
-  );
-  assert(
-    listAppliedMigrationIds(sqlite).includes("001_baseline"),
-    "failed baseline rollback leaves schema_migrations untouched",
-  );
+  assert(lastApplied?.id === newest.id, "getLastAppliedMigration returns the newest applied migration");
+  if (!newest.down) {
+    const appliedBefore = listAppliedMigrationIds(sqlite).length;
+    const rollbackNewest = rollbackLastMigration(sqlite);
+    assert(
+      !rollbackNewest.ok && rollbackNewest.reason === "no_down",
+      "rollback refused when the newest migration has no down SQL",
+    );
+    assert(
+      listAppliedMigrationIds(sqlite).length === appliedBefore,
+      "failed rollback leaves schema_migrations untouched",
+    );
+  }
 
   // --- AUTO_MIGRATE=0 with a fake pending id ------------------------------
   sqlite
