@@ -12,6 +12,9 @@ from typing import Any, Optional
 
 from fallbacks import (
     MIN_TITLE_MATCH_SCORE,
+    _seasons_compatible,
+    _season_hint,
+    _title_match_score,
     anilibria_match_score,
     best_title_score,
     pick_anilibria_search_item,
@@ -365,6 +368,48 @@ def main() -> int:
             episode=1,
         )
         >= MIN_TITLE_MATCH_SCORE,
+    )
+    check(
+        "S1 query rejects explicit S2 catalog (inverse of 0de2f45)",
+        _score(
+            edgerunners_s2,
+            "Киберпанк: Бегущие по краю",
+            "Cyberpunk: Edgerunners",
+            kind="ona",
+            year=2022,
+            episode=1,
+        )
+        < 0,
+    )
+    check(
+        "bare S1 title score rejects S2 candidate (Kodik soft-match path)",
+        _title_match_score(
+            "Cyberpunk: Edgerunners 2",
+            "Cyberpunk: Edgerunners",
+            None,
+        )
+        < 0,
+    )
+    check(
+        "best_title_score S1 needle vs S2-only list below min",
+        best_title_score(
+            ["Cyberpunk: Edgerunners 2", "Киберпанк: Бегущие по краю 2"],
+            "Киберпанк: Бегущие по краю",
+            "Cyberpunk: Edgerunners",
+        )
+        < MIN_TITLE_MATCH_SCORE,
+    )
+    check(
+        "Kodik [ТВ-2] parses as season 2",
+        _season_hint("Киберпанк: Бегущие по краю [ТВ-2]") == 2,
+    )
+    check(
+        "seasons_compatible: bare≡1 rejects 2",
+        (not _seasons_compatible(None, 2)) and _seasons_compatible(None, None),
+    )
+    check(
+        "seasons_compatible: S2 rejects bare",
+        (not _seasons_compatible(2, None)) and _seasons_compatible(2, 2),
     )
 
     print("Mushoku Tensei III must not latch onto unrelated reincarnation / mushoku titles")

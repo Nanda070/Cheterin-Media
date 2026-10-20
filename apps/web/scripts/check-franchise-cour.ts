@@ -42,6 +42,7 @@ assert(partNum(key("Spy x Family Season 2 Part 2")) === 2, "Season 2 Part 2 → 
 assert(seasonNum(key("Cyberpunk: Edgerunners 2")) === 2, "Edgerunners 2 trailing → season 2");
 assert(seasonNum(key("Киберпанк: Бегущие по краю 2")) === 2, "Edgerunners RU 2 → season 2");
 assert(seasonNum(key("Cyberpunk: Edgerunners")) === 1, "Edgerunners S1 bare → season 1");
+assert(seasonNum(key("Cyberpunk: Edgerunners [ТВ-2]")) === 2, "Edgerunners [ТВ-2] → season 2");
 assert(
   !sameAnime(
     {

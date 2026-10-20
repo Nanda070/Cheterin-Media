@@ -128,6 +128,10 @@ function pickCatalogMatch(
     if (wantSeason >= 2 && cardSeason !== wantSeason) {
       return { card, rank: -99 };
     }
+    // Inverse: S1 must not latch onto an explicit S2+ catalog/provider row.
+    if (wantSeason <= 1 && cardSeason >= 2) {
+      return { card, rank: -99 };
+    }
     if (cardSeason !== wantSeason) rank -= 3;
     // Do not remap Part 2 onto Part 1 (or vice versa) when searching catalog.
     const cardPart = explicitPartNum(keys);

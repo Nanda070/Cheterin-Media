@@ -155,6 +155,14 @@ def _season_hint(*titles: Optional[str]) -> Optional[int]:
         if not raw:
             continue
         t = str(raw).lower()
+        # Kodik-style brackets: [ТВ-2] / [TV-1] / bare [ТВ] ≡ S1.
+        m = re.search(r"\[\s*(?:тв|tv)\s*[-\s]?(\d{1,2})\s*\]", t, re.I)
+        if m:
+            n = int(m.group(1))
+            if 1 <= n <= 40:
+                return n
+        if re.search(r"\[\s*(?:тв|tv)\s*\]", t, re.I):
+            return 1
         for rx in (
             r"(?:season|сезон)\s*(\d{1,2})",
             r"(\d{1,2})\s*(?:st|nd|rd|th)?\s*season",
@@ -179,6 +187,20 @@ def _season_hint(*titles: Optional[str]) -> Optional[int]:
             if stem in t and "сезон" in t:
                 return num
     return None
+
+
+def _seasons_compatible(
+    query_season: Optional[int], cand_season: Optional[int]
+) -> bool:
+    """Hard season identity both ways.
+
+    Bare franchise title (no marker) ≡ season 1 when the other side is explicit.
+    So S1 (al9307 / Edgerunners) rejects «Edgerunners 2», and S2 rejects bare S1.
+    """
+    q = 1 if query_season is None else int(query_season)
+    if cand_season is None:
+        return q == 1
+    return q == int(cand_season)
 
 
 def _roman_season_to_arabic(text: str) -> Optional[str]:
@@ -347,6 +369,13 @@ def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> in
             else:
                 score = 0
 
+    # Always gate on season identity — including bare S1 queries (season=None).
+    # Without this, "Edgerunners" ⊂ "Edgerunners 2" scores 14 and Kodik S2 leaks
+    # onto the S1 watch page.
+    cand_season = _season_hint(candidate)
+    if score > 0 and not _seasons_compatible(season, cand_season):
+        return -1
+
     if season and score > 0:
         season_hit = False
         if re.search(rf"(?<!\d){season}(?!\d)", c):
@@ -357,18 +386,9 @@ def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> in
             season_hit = True
         if season_hit:
             score += 6
-        else:
-            cand_season = _season_hint(candidate)
-            if cand_season is not None and cand_season != season:
-                # Explicit other season (S1 vs S2, II vs III, …).
-                return -1
-            if season >= 2:
-                # Query wants S2+ but candidate is a bare S1 franchise title
-                # (Cyberpunk: Edgerunners 2 ↛ Cyberpunk: Edgerunners).
-                return -1
-            if re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
-                # Likely a different season of the same franchise — deprioritize.
-                score -= 6
+        elif re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
+            # Ambiguous leftover markers — soft deprioritize only.
+            score -= 6
     return score
 
 
@@ -585,15 +605,11 @@ def anilibria_match_score(
     if score < MIN_TITLE_MATCH_SCORE:
         return -1
 
-    # Hard season gate: S2+ queries must not latch onto bare S1 catalog rows
-    # even when the title substring still scores (Edgerunners 2 → release 9307).
+    # Hard season gate both ways: S2+ ↛ bare S1 (9307), and S1 ↛ «… 2» rows.
     query_season = _season_hint(title, title_en)
-    if query_season is not None:
-        cand_season = _season_hint(*titles)
-        if cand_season is not None and cand_season != query_season:
-            return -1
-        if query_season >= 2 and cand_season is None:
-            return -1
+    cand_season = _season_hint(*titles)
+    if not _seasons_compatible(query_season, cand_season):
+        return -1
 
     expected = normalize_media_kind(kind)
     actual = normalize_media_kind(release_type_value(data))
@@ -1991,11 +2007,17 @@ def resolve_kodik(
 
     # Prefer anime-serial / anime with matching title + season.
     # Soft year/kind bonuses — never hard-reject a decent title hit.
+    # Hard-drop rows whose title season disagrees (S1 query ↛ Edgerunners 2).
     picked: Optional[dict[str, Any]] = None
     best_key = (-1, 0, 0, 0, 0, 0)
+    season_ok_results: list[dict[str, Any]] = []
     for item in results:
         t = item.get("title") or ""
         to = item.get("title_orig") or ""
+        item_season = _season_hint(t, to)
+        if not _seasons_compatible(season, item_season):
+            continue
+        season_ok_results.append(item)
         sc = max(
             _title_match_score(t, title, season),
             _title_match_score(to, title_en or title, season),
@@ -2003,7 +2025,6 @@ def resolve_kodik(
             _title_match_score(to, title, season),
         )
         # Prefer the matching season, then rows that actually have this episode.
-        item_season = _season_hint(t, to)
         season_fit = (
             1
             if season
@@ -2039,21 +2060,25 @@ def resolve_kodik(
             best_key = ranked
             picked = item
 
+    if not season_ok_results:
+        return _empty("kodik", error="season_mismatch")
+
     match_score = int(best_key[0]) if picked else -1
     confidence = _kodik_match_confidence(match_score)
 
     if by_shiki or by_pin:
-        # shikimori_id / admin pin are authoritative — keep translations.
-        candidates = list(results)
+        # shikimori_id / admin pin are authoritative for the id, but still drop
+        # rows whose title encodes a different cour (shared / wrong shiki tags).
+        candidates = list(season_ok_results)
         if picked is None:
-            picked = results[0]
+            picked = season_ok_results[0]
         confidence = max(confidence, 0.8 if by_shiki else 0.9)
     else:
         if not picked or match_score < KODIK_MIN_TITLE_MATCH_SCORE:
             return _empty("kodik", error="title_mismatch")
         matched = [
             r
-            for r in results
+            for r in season_ok_results
             if _kodik_title_match(r, title, title_en, min_score=KODIK_MIN_TITLE_MATCH_SCORE)
         ]
         candidates = matched or [picked]
