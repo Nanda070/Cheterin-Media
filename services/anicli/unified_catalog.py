@@ -209,9 +209,8 @@ def _season_num_from_bracket(bit: str) -> Optional[int]:
     return None
 
 
-def normalize_title_key(title: Optional[str], year: Optional[int] = None) -> str:
-    if not title:
-        return ""
+def _title_key_parts(title: str) -> tuple[list[str], Optional[int]]:
+    """Normalized title tokens plus the season number they encode (None = bare)."""
     # Preserve season identity across catalogs:
     #   "Ванпанчмен" ≈ "Ванпанчмен [ТВ-1]"  (S1 / bare — no suffix)
     #   "Ванпанчмен 2" ≈ "Ванпанчмен [ТВ-2]" (suffix " 2")
@@ -244,7 +243,13 @@ def normalize_title_key(title: Optional[str], year: Optional[int] = None) -> str
     if season_num is None and parts and re.fullmatch(r"[2-9]", parts[-1]):
         season_num = int(parts[-1])
         parts = parts[:-1]
+    return parts, season_num
 
+
+def normalize_title_key(title: Optional[str], year: Optional[int] = None) -> str:
+    if not title:
+        return ""
+    parts, season_num = _title_key_parts(title)
     key = " ".join(parts)
     # Season 1 ≡ bare title (Kodik [ТВ-1] must merge with AniLibria "Ванпанчмен").
     if season_num is not None and season_num >= 2:
@@ -529,6 +534,12 @@ def _should_merge(existing: dict[str, Any], incoming: dict[str, Any], match_key:
     if ex_mal and in_mal and str(ex_mal) != str(in_mal):
         return False
 
+    # Kodik often keeps the bare RU title on S2+ rows and only marks the season
+    # in title_orig («Киберпанк: Бегущие по краю» / «Cyberpunk: Edgerunners 2»).
+    # A title:/kp: hit must not glue that row onto the S1 card.
+    if not match_key.startswith(("shiki:", "mal:")) and _seasons_conflict(existing, incoming):
+        return False
+
     ex_year = _year_of(existing.get("year"))
     in_year = _year_of(incoming.get("year"))
     # Remakes that share a bare title (Berserk 1997 vs 2016) must not collapse.
@@ -559,6 +570,26 @@ def _should_merge(existing: dict[str, Any], incoming: dict[str, Any], match_key:
             return False
 
     return True
+
+
+def _seasons_conflict(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Same franchise stem on both cards but a different season number.
+
+    Compares every title pair, so «Cyberpunk: Edgerunners 2» (b.title_en) vs
+    «Cyberpunk: Edgerunners» (a.title_en) conflicts even when both RU titles
+    are the bare «Киберпанк: Бегущие по краю».
+    """
+    a_titles = [t for t in (a.get("title"), a.get("title_en")) if t]
+    b_titles = [t for t in (b.get("title"), b.get("title_en")) if t]
+    for ta in a_titles:
+        parts_a, season_a = _title_key_parts(ta)
+        if not parts_a:
+            continue
+        for tb in b_titles:
+            parts_b, season_b = _title_key_parts(tb)
+            if parts_a == parts_b and (season_a or 1) != (season_b or 1):
+                return True
+    return False
 
 
 def _titles_similar(a: dict[str, Any], b: dict[str, Any]) -> bool:
