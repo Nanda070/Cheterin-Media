@@ -59,6 +59,7 @@ const route = fs.readFileSync(path.join(root, "src/app/api/rooms/route.ts"), "ut
 const invite = fs.readFileSync(path.join(root, "src/app/api/rooms/invite/route.ts"), "utf8");
 const hostClient = fs.readFileSync(path.join(root, "src/lib/room/host.ts"), "utf8");
 const roomView = fs.readFileSync(path.join(root, "src/components/room-view.tsx"), "utf8");
+const stream = fs.readFileSync(path.join(root, "src/app/api/rooms/stream/route.ts"), "utf8");
 
 assert(route.includes("mintRoomHostToken"), "POST mints host token");
 assert(route.includes("verifyRoomHostToken"), "route verifies host token");
@@ -68,6 +69,10 @@ assert(
   "route does not grant host via hostName claim",
 );
 assert(invite.includes("verifyRoomHostToken"), "invite verifies host token");
+assert(
+  stream.includes("verifyRoomHostToken"),
+  "SSE stream honors guest host cookie (else Play/Pause sync get disabled)",
+);
 assert(
   !invite.includes("body.hostName.trim() === room.hostName"),
   "invite does not grant host via hostName",
