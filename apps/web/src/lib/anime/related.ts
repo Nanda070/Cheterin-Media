@@ -124,6 +124,10 @@ function pickCatalogMatch(
       }
     }
     const cardSeason = Math.min(...keys.map(seasonNum), 1);
+    // S2+ must not remap onto a bare S1 catalog row (Edgerunners 2 ↛ al9307).
+    if (wantSeason >= 2 && cardSeason !== wantSeason) {
+      return { card, rank: -99 };
+    }
     if (cardSeason !== wantSeason) rank -= 3;
     // Do not remap Part 2 onto Part 1 (or vice versa) when searching catalog.
     const cardPart = explicitPartNum(keys);

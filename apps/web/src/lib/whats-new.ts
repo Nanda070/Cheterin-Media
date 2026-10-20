@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-10-02-franchise-dedupe",
-  title: "Что нового · Франшиза",
-  publishedAt: "2026-10-02",
+  id: "2026-10-20-edgerunners-emails",
+  title: "Что нового · Киберпанк и контакты",
+  publishedAt: "2026-10-20",
   items: [
-    "Во франшизе — ссылки на один сериал, без дублей с других источников",
-    "У Ван-Пис: Heroines ведёт на полный тайтл, не на обрезанную копию",
+    "Киберпанк: Бегущие по краю 2 — играет серия второго сезона, не первого",
+    "Контакты: support@, dmca@ и nanda@ на chetmedia.com",
   ],
 };
 

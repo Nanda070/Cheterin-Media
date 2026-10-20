@@ -7,7 +7,7 @@ const SHIKIMORI_OAUTH = "https://shikimori.one/oauth";
 const SHIKIMORI_REST = "https://shikimori.one/api";
 const DEFAULT_UA =
   process.env.SHIKIMORI_USER_AGENT ||
-  "ChetMedia/0.1 (local; https://chetmedia.com; contact@chetmedia.com)";
+  "ChetMedia/0.1 (local; https://chetmedia.com; support@chetmedia.com)";
 
 export function shikimoriOAuthConfigured(): boolean {
   return Boolean(

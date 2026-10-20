@@ -12,6 +12,15 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: "2026-10-20-edgerunners-emails",
+    date: "2026-10-20",
+    title: "Киберпанк S2 и контакты",
+    items: [
+      "У «Киберпанк: Бегущие по краю 2» снова играет серия второго сезона, а не первая серия первого",
+      "Контакты на сайте: support@, dmca@ и nanda@ на chetmedia.com",
+    ],
+  },
+  {
     id: "2026-10-02-franchise-dedupe",
     date: "2026-10-02",
     title: "Франшиза: без дублей страниц",

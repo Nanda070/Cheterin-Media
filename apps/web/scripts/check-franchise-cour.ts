@@ -39,6 +39,26 @@ assert(seasonNum(key("Mushoku Tensei II")) === 2, "roman II → season 2");
 assert(seasonNum(key("Mushoku Tensei Part II")) === 1, "Part II is not season 2");
 assert(seasonNum(key("Spy x Family Season 2 Part 2")) === 2, "Season 2 Part 2 → season 2");
 assert(partNum(key("Spy x Family Season 2 Part 2")) === 2, "Season 2 Part 2 → part 2");
+assert(seasonNum(key("Cyberpunk: Edgerunners 2")) === 2, "Edgerunners 2 trailing → season 2");
+assert(seasonNum(key("Киберпанк: Бегущие по краю 2")) === 2, "Edgerunners RU 2 → season 2");
+assert(seasonNum(key("Cyberpunk: Edgerunners")) === 1, "Edgerunners S1 bare → season 1");
+assert(
+  !sameAnime(
+    {
+      id: "42310",
+      name: "Cyberpunk: Edgerunners",
+      russian: "Киберпанк: Бегущие по краю",
+      kind: "ona",
+    },
+    {
+      id: "61990",
+      name: "Cyberpunk: Edgerunners 2",
+      russian: "Киберпанк: Бегущие по краю 2",
+      kind: "ona",
+    },
+  ),
+  "Edgerunners S1 ≠ S2",
+);
 assert(
   explicitPartNum([key("Shingeki no Kyojin"), key("Атака титанов: Финальный сезон. Часть 2")]) === 2,
   "explicit part from RU when EN bare",

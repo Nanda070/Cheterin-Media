@@ -357,9 +357,18 @@ def _title_match_score(candidate: str, needle: str, season: Optional[int]) -> in
             season_hit = True
         if season_hit:
             score += 6
-        elif re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
-            # Likely a different season of the same franchise — deprioritize.
-            score -= 6
+        else:
+            cand_season = _season_hint(candidate)
+            if cand_season is not None and cand_season != season:
+                # Explicit other season (S1 vs S2, II vs III, …).
+                return -1
+            if season >= 2:
+                # Query wants S2+ but candidate is a bare S1 franchise title
+                # (Cyberpunk: Edgerunners 2 ↛ Cyberpunk: Edgerunners).
+                return -1
+            if re.search(r"\b(?:ii|iii|iv|v|vi|\d)\b|сезон|season", c):
+                # Likely a different season of the same franchise — deprioritize.
+                score -= 6
     return score
 
 
@@ -576,6 +585,16 @@ def anilibria_match_score(
     if score < MIN_TITLE_MATCH_SCORE:
         return -1
 
+    # Hard season gate: S2+ queries must not latch onto bare S1 catalog rows
+    # even when the title substring still scores (Edgerunners 2 → release 9307).
+    query_season = _season_hint(title, title_en)
+    if query_season is not None:
+        cand_season = _season_hint(*titles)
+        if cand_season is not None and cand_season != query_season:
+            return -1
+        if query_season >= 2 and cand_season is None:
+            return -1
+
     expected = normalize_media_kind(kind)
     actual = normalize_media_kind(release_type_value(data))
     eps_total = release_episodes_total(data)
@@ -634,9 +653,13 @@ def anilibria_match_score(
             score += 4
         elif delta <= 1:
             score += 1
+        elif delta >= 3 and wants_series:
+            # Series premiere years rarely drift 3+ years across the same
+            # catalog row (Edgerunners 2026 ↛ 2022 S1; NGE 1995 ↛ Rebuild).
+            return -1
         elif delta >= 5:
             # NGE 1995 vs Rebuild 2009/2021 — different works in the franchise.
-            if wants_series or (expected is None and actual == "movie"):
+            if expected is None and actual == "movie":
                 return -1
             score -= 8
 

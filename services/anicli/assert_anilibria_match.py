@@ -302,6 +302,71 @@ def main() -> int:
     )
     check("prefer 1000-ep over 2-ep teaser", picked is long)
 
+    print("Cyberpunk: Edgerunners 2 must not latch onto S1 (AniLibria 9307)")
+    edgerunners_s1 = _al(
+        main="Киберпанк: Бегущие по краю",
+        english="Cyberpunk: Edgerunners",
+        type_value="ONA",
+        year=2022,
+        episodes=10,
+    )
+    edgerunners_s2 = _al(
+        main="Киберпанк: Бегущие по краю 2",
+        english="Cyberpunk: Edgerunners 2",
+        type_value="ONA",
+        year=2026,
+        episodes=10,
+    )
+    check(
+        "S2 query rejects bare S1 title",
+        _score(
+            edgerunners_s1,
+            "Киберпанк: Бегущие по краю 2",
+            "Cyberpunk: Edgerunners 2",
+            kind="ona",
+            year=2026,
+            episode=1,
+        )
+        < 0,
+    )
+    check(
+        "S2 query accepts S2 catalog when present",
+        _score(
+            edgerunners_s2,
+            "Киберпанк: Бегущие по краю 2",
+            "Cyberpunk: Edgerunners 2",
+            kind="ona",
+            year=2026,
+            episode=1,
+        )
+        >= MIN_TITLE_MATCH_SCORE,
+    )
+    picked_cp, sc_cp = _pick(
+        [edgerunners_s1],
+        "Киберпанк: Бегущие по краю 2",
+        "Cyberpunk: Edgerunners 2",
+        kind="ona",
+        year=2026,
+        episode=1,
+    )
+    check(
+        "no AL hit when catalog only has Edgerunners S1",
+        picked_cp is None,
+        f"picked={picked_cp and picked_cp['name']['main']!r} sc={sc_cp}",
+    )
+    check(
+        "S1 query still accepts S1",
+        _score(
+            edgerunners_s1,
+            "Киберпанк: Бегущие по краю",
+            "Cyberpunk: Edgerunners",
+            kind="ona",
+            year=2022,
+            episode=1,
+        )
+        >= MIN_TITLE_MATCH_SCORE,
+    )
+
     print("Mushoku Tensei III must not latch onto unrelated reincarnation / mushoku titles")
     kizoku = _al(
         main="Реинкарнация аристократа: Благословенный с рождения величайшей силой",

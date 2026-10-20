@@ -118,10 +118,10 @@ export function LegalPage({
             <p className="mt-2">
               По вопросам сервиса и жалоб пишите на{" "}
               <a
-                href="mailto:chetteam@yandex.ru"
+                href="mailto:support@chetmedia.com"
                 className="font-semibold text-[var(--accent)] hover:underline"
               >
-                chetteam@yandex.ru
+                support@chetmedia.com
               </a>
               {" · "}
               Discord:{" "}
@@ -150,11 +150,12 @@ export function LegalAdminBlock({ compact = false }: { compact?: boolean }) {
       <p className="mt-2 font-semibold text-white">«CHETERIN GROUP»</p>
       <LegalList
         items={[
-          "Email: adnan.huseynli1@gmail.com",
+          "Email: nanda@chetmedia.com",
+          "DMCA: dmca@chetmedia.com",
           "Telegram: @nanda070",
           "Discord: nandak070",
           "Телефон: +41-77-259-9608",
-          ...(compact ? [] : ["Общая поддержка: chetteam@yandex.ru"]),
+          ...(compact ? [] : ["Общая поддержка: support@chetmedia.com"]),
         ]}
       />
     </div>

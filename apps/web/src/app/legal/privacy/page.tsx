@@ -227,14 +227,14 @@ export default function PrivacyPage() {
               <p>
                 Пишите на{" "}
                 <a
-                  href="mailto:adnan.huseynli1@gmail.com"
+                  href="mailto:support@chetmedia.com"
                   className="text-[var(--accent)] hover:underline"
                 >
-                  adnan.huseynli1@gmail.com
+                  support@chetmedia.com
                 </a>{" "}
                 или{" "}
-                <a href="mailto:chetteam@yandex.ru" className="text-[var(--accent)] hover:underline">
-                  chetteam@yandex.ru
+                <a href="mailto:nanda@chetmedia.com" className="text-[var(--accent)] hover:underline">
+                  nanda@chetmedia.com
                 </a>{" "}
                 с темой «Privacy / ChetMedia». Мы ответим в разумный срок. Если запрос касается
                 чужого аккаунта, потребуется подтвердить полномочия.

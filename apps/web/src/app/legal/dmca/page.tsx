@@ -145,10 +145,10 @@ export default function DmcaPage() {
                 Если материал был скрыт по жалобе, а вы считаете это ошибкой (например, у вас
                 есть лицензия), направьте контруведомление на{" "}
                 <a
-                  href="mailto:adnan.huseynli1@gmail.com"
+                  href="mailto:dmca@chetmedia.com"
                   className="text-[var(--accent)] hover:underline"
                 >
-                  adnan.huseynli1@gmail.com
+                  dmca@chetmedia.com
                 </a>{" "}
                 с:
               </p>
