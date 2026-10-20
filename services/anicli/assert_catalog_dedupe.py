@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 
-from unified_catalog import _make_card, dedupe_cards
+from unified_catalog import _kodik_results_to_cards, _make_card, dedupe_cards
 
 _failures = 0
 
@@ -73,6 +73,17 @@ def main() -> int:
     al2 = _make_card(provider="anilibria", raw_id=2, title="Ванпанчмен 2", title_en="One Punch Man 2", year=2019)
     kd2 = _make_card(provider="kodik", raw_id="34134", title="Ванпанчмен [ТВ-2]", title_en="One Punch Man 2nd Season", year=2019)
     check(len(dedupe_cards([al2, kd2])) == 1, "OPM S2 merges")
+
+    print("Kodik card takes the longest translation span (dub 3 eps, subs 10)")
+    rows = [
+        {"id": "serial-1", "shikimori_id": "61990", "title": "Киберпанк: Бегущие по краю [ТВ-2]",
+         "title_orig": "Cyberpunk: Edgerunners 2", "last_episode": 3},
+        {"id": "serial-2", "shikimori_id": "61990", "title": "Киберпанк: Бегущие по краю [ТВ-2]",
+         "title_orig": "Cyberpunk: Edgerunners 2", "last_episode": 10},
+    ]
+    kd_cards = _kodik_results_to_cards(rows)
+    check(len(kd_cards) == 1, "one card per shikimori id")
+    check(kd_cards[0].get("episodes_total") == 10, f"episodes_total = 10, got {kd_cards[0].get('episodes_total')}")
 
     if _failures:
         print(f"{_failures} failure(s)")

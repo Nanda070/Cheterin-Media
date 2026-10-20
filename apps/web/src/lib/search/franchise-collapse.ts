@@ -10,13 +10,14 @@ export type FranchiseSearchItem = {
   groupedCount?: number;
 };
 
+// [ТВ-2] / TV 2 / 2nd season / S2, plus a bare trailing digit («Бегущие по краю 2»).
 const SEASON_NUM =
-  /(?:сезон|season|тв|tv|часть|part)\s*([0-9]{1,2})|([0-9]{1,2})(?:st|nd|rd|th)\s*season|s([0-9]{1,2})\b/i;
+  /(?:сезон|season|тв|tv|часть|part)\s*[-–]?\s*([0-9]{1,2})|([0-9]{1,2})(?:st|nd|rd|th)\s*season|s([0-9]{1,2})\b|\s([2-9])\s*$/i;
 
 function seasonNumber(title: string): number | null {
   const m = SEASON_NUM.exec(title);
   if (!m) return null;
-  const n = Number(m[1] || m[2] || m[3]);
+  const n = Number(m[1] || m[2] || m[3] || m[4]);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -57,7 +58,10 @@ export function collapseSearchFranchises<T extends FranchiseSearchItem>(
     const buckets = new Map<string, T[]>();
     for (const item of items) {
       const key = franchiseKey(item.title || item.titleEn || item.slug);
-      const bucketKey = key.length >= 6 ? key : `__solo_${item.slug}`;
+      // The RU stem alone is too loose («Киберпанк: Бегущие по краю» vs
+      // «Киберпанк 2049: Битва роботов»), so the EN stem must agree too.
+      const enKey = item.titleEn ? franchiseKey(item.titleEn) : "";
+      const bucketKey = key.length >= 6 ? `${key}|${enKey}` : `__solo_${item.slug}`;
       const list = buckets.get(bucketKey) || [];
       list.push(item);
       buckets.set(bucketKey, list);
@@ -70,18 +74,14 @@ export function collapseSearchFranchises<T extends FranchiseSearchItem>(
         continue;
       }
       const seasons = list.map((x) => seasonNumber(x.title) || 0);
-      const display =
-        list
-          .map((x) => franchiseDisplayTitle(x.title))
-          .sort((a, b) => a.length - b.length)[0] || list[0].title;
+      // Bare title ≡ season 1, so the card opens S1 and keeps its full name.
       const first = [...list].sort((a, b) => {
-        const sa = seasonNumber(a.title) ?? 99;
-        const sb = seasonNumber(b.title) ?? 99;
+        const sa = seasonNumber(a.title) ?? 1;
+        const sb = seasonNumber(b.title) ?? 1;
         return sa - sb;
       })[0];
       out.push({
         ...first,
-        title: display,
         seasonBadge: formatBadge(seasons.length ? seasons : list.map((_, i) => i + 1)),
         groupedCount: list.length,
       });
