@@ -848,7 +848,7 @@ def fetch_kodik_browse_cards(limit: int = KODIK_BROWSE_LIMIT) -> list[dict[str, 
     if not kodik_token():
         return []
     cards: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     raw_rows = 0
     lock = threading.Lock()
 
@@ -863,29 +863,33 @@ def fetch_kodik_browse_cards(limit: int = KODIK_BROWSE_LIMIT) -> list[dict[str, 
                 continue
             dedupe_key = str(item.get("shikimori_id") or item.get("mal_id") or slug_id)
             with lock:
-                if dedupe_key in seen or len(cards) >= limit:
+                if dedupe_key in seen:
+                    # Other translations of the same title: keep the longest span
+                    # (a fresh dub can lag the subs by several episodes).
+                    _raise_episodes_total(seen[dedupe_key], item)
                     continue
-                seen.add(dedupe_key)
+                if len(cards) >= limit:
+                    continue
                 md = item.get("material_data") if isinstance(item.get("material_data"), dict) else {}
                 genres, score, popularity = _kodik_enrichment(md)
-                cards.append(
-                    _make_card(
-                        provider="kodik",
-                        raw_id=slug_id,
-                        title=item.get("title"),
-                        title_en=item.get("title_orig"),
-                        year=_year_of(item.get("year") or md.get("year")),
-                        poster=md.get("anime_poster_url") or md.get("poster_url"),
-                        episodes_total=kodik_item_episodes_total(item),
-                        is_ongoing=None,
-                        shikimori_id=item.get("shikimori_id"),
-                        mal_id=item.get("mal_id") or md.get("myanimelist_id"),
-                        kinopoisk_id=item.get("kinopoisk_id"),
-                        genres=genres,
-                        score=score,
-                        popularity=popularity,
-                    )
+                card = _make_card(
+                    provider="kodik",
+                    raw_id=slug_id,
+                    title=item.get("title"),
+                    title_en=item.get("title_orig"),
+                    year=_year_of(item.get("year") or md.get("year")),
+                    poster=md.get("anime_poster_url") or md.get("poster_url"),
+                    episodes_total=kodik_item_episodes_total(item),
+                    is_ongoing=None,
+                    shikimori_id=item.get("shikimori_id"),
+                    mal_id=item.get("mal_id") or md.get("myanimelist_id"),
+                    kinopoisk_id=item.get("kinopoisk_id"),
+                    genres=genres,
+                    score=score,
+                    popularity=popularity,
                 )
+                seen[dedupe_key] = card
+                cards.append(card)
                 added += 1
         return added
 
@@ -1215,9 +1219,16 @@ def fetch_alloha_browse_cards(limit: int = 20000) -> list[dict[str, Any]]:
 
 
 
+def _raise_episodes_total(card: dict[str, Any], item: dict[str, Any]) -> None:
+    """Lift a Kodik card's episode span to another translation row's, if longer."""
+    total = kodik_item_episodes_total(item)
+    if total and total > (_int_or_none(card.get("episodes_total")) or 0):
+        card["episodes_total"] = total
+
+
 def _kodik_results_to_cards(results: list[Any], limit: int = 30) -> list[dict[str, Any]]:
     cards: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     for item in results:
         if not isinstance(item, dict):
             continue
@@ -1226,27 +1237,27 @@ def _kodik_results_to_cards(results: list[Any], limit: int = 30) -> list[dict[st
             continue
         key = str(item.get("shikimori_id") or item.get("mal_id") or slug_id)
         if key in seen:
+            _raise_episodes_total(seen[key], item)
             continue
-        seen.add(key)
         md = item.get("material_data") if isinstance(item.get("material_data"), dict) else {}
         genres, score, popularity = _kodik_enrichment(md)
-        cards.append(
-            _make_card(
-                provider="kodik",
-                raw_id=slug_id,
-                title=item.get("title"),
-                title_en=item.get("title_orig"),
-                year=_year_of(item.get("year") or md.get("year")),
-                poster=md.get("anime_poster_url") or md.get("poster_url"),
-                episodes_total=kodik_item_episodes_total(item),
-                shikimori_id=item.get("shikimori_id"),
-                mal_id=item.get("mal_id") or md.get("myanimelist_id"),
-                kinopoisk_id=item.get("kinopoisk_id"),
-                genres=genres,
-                score=score,
-                popularity=popularity,
-            )
+        card = _make_card(
+            provider="kodik",
+            raw_id=slug_id,
+            title=item.get("title"),
+            title_en=item.get("title_orig"),
+            year=_year_of(item.get("year") or md.get("year")),
+            poster=md.get("anime_poster_url") or md.get("poster_url"),
+            episodes_total=kodik_item_episodes_total(item),
+            shikimori_id=item.get("shikimori_id"),
+            mal_id=item.get("mal_id") or md.get("myanimelist_id"),
+            kinopoisk_id=item.get("kinopoisk_id"),
+            genres=genres,
+            score=score,
+            popularity=popularity,
         )
+        seen[key] = card
+        cards.append(card)
         if len(cards) >= limit:
             break
     return cards
