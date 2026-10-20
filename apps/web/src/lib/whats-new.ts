@@ -16,12 +16,12 @@ export type WhatsNewRelease = {
 };
 
 export const WHATS_NEW: WhatsNewRelease = {
-  id: "2026-10-20-edgerunners-emails",
-  title: "Что нового · Киберпанк и контакты",
+  id: "2026-10-20-shiki-circuit",
+  title: "Что нового · скорость сайта",
   publishedAt: "2026-10-20",
   items: [
-    "Киберпанк: Бегущие по краю 2 — играет серия второго сезона, не первого",
-    "Контакты: support@, dmca@ и nanda@ на chetmedia.com",
+    "Главная и страницы тайтлов не «зависают» на ~10 секунд, если внешний каталог метаданных недоступен",
+    "Просмотр и провайдеры (Kodik / AniLibria) работают как раньше",
   ],
 };
 

@@ -72,51 +72,119 @@ function mapRestAnime(item: RestAnime): ShikimoriAnime {
   };
 }
 
-function fetchSignal(timeoutMs = 5000): AbortSignal | undefined {
+/** Per-request budget when Shikimori/CF stalls after TLS (0 bytes). */
+const SHIKIMORI_TIMEOUT_MS = 2500;
+/** Skip further upstream calls after a hard failure so SSR is not ~10s×N. */
+const SHIKIMORI_COOLDOWN_MS = 90_000;
+
+let shikiDisabledUntil = 0;
+
+function shikiAvailable(): boolean {
+  return Date.now() >= shikiDisabledUntil;
+}
+
+function markShikiSuccess(): void {
+  shikiDisabledUntil = 0;
+}
+
+function markShikiFailure(): void {
+  shikiDisabledUntil = Date.now() + SHIKIMORI_COOLDOWN_MS;
+}
+
+/** Test helper — force the upstream cooldown. */
+export function forceShikimoriUnavailableForTests(cooldownMs = SHIKIMORI_COOLDOWN_MS): void {
+  shikiDisabledUntil = Date.now() + Math.max(0, cooldownMs);
+}
+
+/** Test helper — clear the upstream cooldown. */
+export function resetShikimoriCircuitForTests(): void {
+  shikiDisabledUntil = 0;
+}
+
+/** Test helper — whether Shikimori calls are currently short-circuited. */
+export function isShikimoriCircuitOpenForTests(): boolean {
+  return !shikiAvailable();
+}
+
+function fetchSignal(timeoutMs = SHIKIMORI_TIMEOUT_MS): AbortSignal | undefined {
   return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
     ? AbortSignal.timeout(timeoutMs)
     : undefined;
 }
 
+function isTimeoutLike(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name?: unknown }).name || "") : "";
+  const msg = "message" in err ? String((err as { message?: unknown }).message || "") : "";
+  return (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /timeout|aborted|UND_ERR_CONNECT|ENOTFOUND|ECONNREFUSED|ECONNRESET/i.test(
+      `${name} ${msg}`,
+    )
+  );
+}
+
 async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string, unknown>) {
-  const res = await fetch(SHIKIMORI_GRAPHQL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": DEFAULT_UA,
-    },
-    body: JSON.stringify({ query, variables }),
-    signal: fetchSignal(5000),
-    next: { revalidate: 3600 },
-  });
+  if (!shikiAvailable()) {
+    throw new Error("Shikimori circuit open");
+  }
+  try {
+    const res = await fetch(SHIKIMORI_GRAPHQL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": DEFAULT_UA,
+      },
+      body: JSON.stringify({ query, variables }),
+      signal: fetchSignal(),
+      next: { revalidate: 3600 },
+    });
 
-  if (!res.ok) {
-    throw new Error(`Shikimori HTTP ${res.status}`);
-  }
+    if (!res.ok) {
+      // Auth/4xx from a live host — do not trip the circuit.
+      if (res.status >= 500) markShikiFailure();
+      throw new Error(`Shikimori HTTP ${res.status}`);
+    }
 
-  const json = (await res.json()) as GraphQlResponse<T>;
-  if (json.errors?.length) {
-    throw new Error(json.errors.map((e) => e.message).join("; "));
+    const json = (await res.json()) as GraphQlResponse<T>;
+    if (json.errors?.length) {
+      throw new Error(json.errors.map((e) => e.message).join("; "));
+    }
+    if (!json.data) {
+      throw new Error("Shikimori: empty response");
+    }
+    markShikiSuccess();
+    return json.data;
+  } catch (err) {
+    if (isTimeoutLike(err)) markShikiFailure();
+    throw err;
   }
-  if (!json.data) {
-    throw new Error("Shikimori: empty response");
-  }
-  return json.data;
 }
 
 async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${SHIKIMORI_REST}${path}`, {
-    headers: {
-      "User-Agent": DEFAULT_UA,
-      Accept: "application/json",
-    },
-    signal: fetchSignal(5000),
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) {
-    throw new Error(`Shikimori HTTP ${res.status}`);
+  if (!shikiAvailable()) {
+    throw new Error("Shikimori circuit open");
   }
-  return (await res.json()) as T;
+  try {
+    const res = await fetch(`${SHIKIMORI_REST}${path}`, {
+      headers: {
+        "User-Agent": DEFAULT_UA,
+        Accept: "application/json",
+      },
+      signal: fetchSignal(),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) {
+      if (res.status >= 500) markShikiFailure();
+      throw new Error(`Shikimori HTTP ${res.status}`);
+    }
+    markShikiSuccess();
+    return (await res.json()) as T;
+  } catch (err) {
+    if (isTimeoutLike(err)) markShikiFailure();
+    throw err;
+  }
 }
 
 const ANIME_FIELDS = `
@@ -140,6 +208,8 @@ async function withRestFallback(
   graphql: () => Promise<ShikimoriAnime[]>,
   restPath: string,
 ): Promise<ShikimoriAnime[]> {
+  if (!shikiAvailable()) return [];
+
   try {
     const rows = await graphql();
     // GraphQL search can return an empty list for a valid title while the REST
@@ -147,7 +217,9 @@ async function withRestFallback(
     // authoritative absence — callers need episodesAired to bound playback.
     if (rows.length) return rows;
   } catch {
-    // REST fallback below.
+    // Hard upstream stall — skip REST in the same request (circuit already open).
+    if (!shikiAvailable()) return [];
+    // Soft GraphQL miss / 4xx — REST fallback below.
   }
 
   try {
@@ -237,6 +309,8 @@ export async function searchAnime(search: string, limit = 24): Promise<Shikimori
 }
 
 export async function fetchAnimeById(id: string): Promise<ShikimoriAnime | null> {
+  if (!shikiAvailable()) return null;
+
   try {
     const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
       `query ($ids: String) {
@@ -248,6 +322,7 @@ export async function fetchAnimeById(id: string): Promise<ShikimoriAnime | null>
     );
     if (data.animes[0]) return data.animes[0];
   } catch {
+    if (!shikiAvailable()) return null;
     // GraphQL currently 404s; fall through to REST.
   }
 
@@ -281,25 +356,31 @@ export async function softFetchAnimeBackdrop(id: string): Promise<string | null>
   if (cached) backdropMemoryCache.delete(normalizedId);
 
   let value: string | null = null;
-  try {
-    const res = await fetch(
-      `${SHIKIMORI_REST}/animes/${encodeURIComponent(normalizedId)}/screenshots`,
-      {
-        headers: {
-          "User-Agent": DEFAULT_UA,
-          Accept: "application/json",
+  if (shikiAvailable()) {
+    try {
+      const res = await fetch(
+        `${SHIKIMORI_REST}/animes/${encodeURIComponent(normalizedId)}/screenshots`,
+        {
+          headers: {
+            "User-Agent": DEFAULT_UA,
+            Accept: "application/json",
+          },
+          signal: fetchSignal(),
+          cache: "no-store",
         },
-        signal: fetchSignal(5000),
-        cache: "no-store",
-      },
-    );
-    if (res.ok) {
-      const screenshots = (await res.json()) as RestScreenshot[];
-      const screenshot = screenshots.find((item) => item.original || item.preview);
-      value = restPosterUrl(screenshot?.original || screenshot?.preview);
+      );
+      if (res.ok) {
+        const screenshots = (await res.json()) as RestScreenshot[];
+        const screenshot = screenshots.find((item) => item.original || item.preview);
+        value = restPosterUrl(screenshot?.original || screenshot?.preview);
+        markShikiSuccess();
+      } else if (res.status >= 500) {
+        markShikiFailure();
+      }
+    } catch (err) {
+      if (isTimeoutLike(err)) markShikiFailure();
+      // Optional artwork must never make the title page fail.
     }
-  } catch {
-    // Optional artwork must never make the title page fail.
   }
 
   if (backdropMemoryCache.size >= BACKDROP_CACHE_MAX) {
