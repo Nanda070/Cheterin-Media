@@ -1,5 +1,5 @@
 """
-Secondary stream resolvers for ChetMedia (Alloha / Collaps / Kodik).
+Secondary stream resolvers for ChetMedia (Alloha / Kodik). Collaps was removed (dead).
 
 Preference: native MP4/HLS URLs for WatchPlayer — never rely on ad-laden iframes
 unless no direct file link can be resolved.
@@ -17,7 +17,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout, as_completed
 from typing import Any, Callable, Optional
 
-# Per-batch wall clock for parallel Alloha/Collaps/Kodik collect.
+# Per-batch wall clock for parallel Alloha/Kodik collect.
 # Kodik long-runners (One Piece 1000+) need headroom after API + first stream extract;
 # keep this modest — resolve_kodik itself is optimized to return iframe/HLS quickly.
 FALLBACK_PROVIDER_TIMEOUT = float(os.getenv("CHETMEDIA_FALLBACK_TIMEOUT", "6"))
@@ -57,7 +57,6 @@ JP_SUB_VOICE_LABEL = "JP · субтитры"
 
 # api.alloha.tv often has an expired TLS cert; apbugall.org is the working mirror.
 ALLOHA_API = os.getenv("ALLOHA_API_BASE", "https://api.apbugall.org").rstrip("/")
-COLLAPS_API = os.getenv("COLLAPS_API_BASE", "https://api.bhcesh.me").rstrip("/")
 ALLOHA_DIRECT = os.getenv("ALLOHA_DIRECT_BASE", "https://api.apbugall.org").rstrip("/")
 
 
@@ -71,10 +70,6 @@ def alloha_token() -> str:
 
 def alloha_secret() -> str:
     return (os.getenv("ALLOHA_SECRET_TOKEN") or "").strip()
-
-
-def collaps_token() -> str:
-    return (os.getenv("COLLAPS_TOKEN") or "").strip()
 
 
 def kodik_token() -> str:
@@ -1183,234 +1178,6 @@ def resolve_alloha(
     }
 
 
-# ── Collaps ──────────────────────────────────────────────────────────────────
-
-
-_HLS_RE = re.compile(r'hls:\s*"?(https?://[^"\s]+\.m3u8[^"\s]*)"?', re.I)
-_DASH_RE = re.compile(r'dash[a]?:\s*"?(https?://[^"\s]+\.mp[^"\s]*)"?', re.I)
-
-
-def _collaps_extract_embed(kinopoisk_id: int, episode: int) -> list[dict[str, Any]]:
-    url = f"{COLLAPS_API}/embed/kp/{kinopoisk_id}"
-    try:
-        html = _http_text(
-            url,
-            headers={"Referer": "https://kinokrad.my/", "Origin": "https://kinokrad.my"},
-        )
-    except Exception:
-        return []
-
-    sources: list[dict[str, Any]] = []
-    # Serial JSON blob: seasons:[{season, episodes:[{episode,hls,...}]}]
-    m = re.search(r"seasons:\s*(\[\{.*?\}\])\s*[,;]", html, re.S)
-    if m:
-        try:
-            seasons = json.loads(m.group(1))
-        except json.JSONDecodeError:
-            seasons = None
-        if isinstance(seasons, list):
-            for season in seasons:
-                if not isinstance(season, dict):
-                    continue
-                for ep in season.get("episodes") or []:
-                    if not isinstance(ep, dict):
-                        continue
-                    try:
-                        ep_n = int(float(ep.get("episode") or 0))
-                    except (TypeError, ValueError):
-                        continue
-                    if ep_n != int(episode):
-                        continue
-                    stream = ep.get("hls") or ep.get("dasha") or ep.get("dash")
-                    if isinstance(stream, str) and stream.startswith("http"):
-                        voice = (
-                            ep.get("translator")
-                            or ep.get("translation")
-                            or ep.get("voice")
-                            or ep.get("studio")
-                            or "Collaps"
-                        )
-                        sources.append(
-                            _source(
-                                "collaps",
-                                f"Collaps {ep_n}",
-                                stream.replace("\\u0026", "&"),
-                                quality=720,
-                                media_type="hls" if ".m3u" in stream else "mp4",
-                                voice=str(voice).strip() or "Collaps",
-                            )
-                        )
-            if sources:
-                return sources
-
-    hls = _HLS_RE.search(html)
-    if hls:
-        sources.append(
-            _source("collaps", "Collaps", hls.group(1).replace("\\u0026", "&"), media_type="hls")
-        )
-    dash = _DASH_RE.search(html)
-    if dash:
-        sources.append(
-            _source("collaps", "Collaps DASH", dash.group(1).replace("\\u0026", "&"), media_type="mp4")
-        )
-    return sources
-
-
-def resolve_collaps(
-    title: str,
-    episode: int,
-    title_en: Optional[str] = None,
-    kinopoisk_id: Optional[int] = None,
-) -> dict[str, Any]:
-    token = collaps_token()
-    if not token:
-        return _empty("collaps", error="missing_token")
-
-    kp = kinopoisk_id
-    release_title = title
-    poster = None
-
-    if not kp:
-        # name search via list endpoint (title variants for season naming)
-        for q in _title_queries(title_en, title):
-            params = urllib.parse.urlencode(
-                {"token": token, "name": q, "type": "serials", "limit": 10}
-            )
-            try:
-                root = _http_json(f"{COLLAPS_API}/list?{params}")
-            except Exception:
-                # some deployments use /search
-                try:
-                    root = _http_json(
-                        f"{COLLAPS_API}/search?{urllib.parse.urlencode({'token': token, 'name': q})}"
-                    )
-                except Exception:
-                    continue
-            results = None
-            if isinstance(root, dict):
-                results = root.get("results") or root.get("data") or root.get("items")
-            if isinstance(results, list) and results:
-                best_row: Optional[dict[str, Any]] = None
-                best_sc = -1
-                for row in results:
-                    if not isinstance(row, dict):
-                        continue
-                    sc = best_title_score(
-                        [
-                            row.get("name"),
-                            row.get("title"),
-                            row.get("original_name"),
-                            row.get("name_eng"),
-                        ],
-                        title,
-                        title_en,
-                    )
-                    if sc > best_sc:
-                        best_sc = sc
-                        best_row = row
-                if best_row is None or best_sc < MIN_TITLE_MATCH_SCORE:
-                    continue
-                kp = best_row.get("kinopoisk_id") or best_row.get("kp_id") or best_row.get("id")
-                release_title = best_row.get("name") or best_row.get("title") or title
-                poster = best_row.get("poster") or best_row.get("icon")
-                try:
-                    kp = int(kp) if kp else None
-                except (TypeError, ValueError):
-                    kp = None
-                if kp:
-                    break
-
-    if not kp:
-        return _empty("collaps")
-
-    # franchise details may include iframe/hls per episode
-    sources: list[dict[str, Any]] = []
-    try:
-        details = _http_json(
-            f"{COLLAPS_API}/franchise/details?{urllib.parse.urlencode({'token': token, 'kinopoisk_id': kp})}"
-        )
-    except Exception:
-        details = None
-
-    if isinstance(details, dict):
-        seasons = details.get("seasons") or []
-        if isinstance(seasons, list):
-            for season in seasons:
-                if not isinstance(season, dict):
-                    continue
-                for ep in season.get("episodes") or []:
-                    if not isinstance(ep, dict):
-                        continue
-                    try:
-                        ep_n = int(float(ep.get("episode") or 0))
-                    except (TypeError, ValueError):
-                        continue
-                    if ep_n != int(episode):
-                        continue
-                    for key in ("hls", "iframe", "link", "url", "file"):
-                        val = ep.get(key)
-                        if not isinstance(val, str):
-                            continue
-                        abs_u = _abs_url(val) or val
-                        voice = (
-                            ep.get("translator")
-                            or ep.get("translation")
-                            or ep.get("voice")
-                            or ep.get("studio")
-                            or "Collaps"
-                        )
-                        voice_s = str(voice).strip() or "Collaps"
-                        if ".m3u8" in abs_u or key == "hls":
-                            sources.append(
-                                _source(
-                                    "collaps",
-                                    f"Collaps {ep_n}",
-                                    abs_u,
-                                    media_type="hls",
-                                    voice=voice_s,
-                                )
-                            )
-                        elif key == "iframe":
-                            sources.append(
-                                _iframe_source(
-                                    "collaps",
-                                    f"Collaps {ep_n} (iframe)",
-                                    abs_u,
-                                    voice=voice_s,
-                                )
-                            )
-
-    if not _has_direct(sources):
-        embed_sources = _collaps_extract_embed(int(kp), episode)
-        if embed_sources:
-            sources = embed_sources + [s for s in sources if s.get("type") == "iframe"]
-
-    sources = prefer_direct(sources)
-    release = {
-        "id": int(kp),
-        "title": release_title,
-        "title_en": title_en,
-        "poster": poster,
-        "episodes_total": None,
-    }
-    if not sources:
-        return {
-            "found": True,
-            "provider": "collaps",
-            "release": release,
-            "episode": episode,
-            "sources": [],
-            "error": "episode_not_found",
-        }
-    return {
-        "found": True,
-        "provider": "collaps",
-        "release": release,
-        "episode": episode,
-        "sources": sources,
-    }
-
-
 # ── Kodik (reserve) ──────────────────────────────────────────────────────────
 
 
@@ -1916,7 +1683,7 @@ def playable_episode_spans(
     fallback_spans: Any,
 ) -> dict[str, int]:
     """Per-provider last episode that has a player (AniLibria listed ordinals,
-    Kodik/Alloha/Collaps linked spans).
+    Kodik/Alloha linked spans).
 
     Never includes AniLibria's declared/planned ``episodes_total`` or Shikimori
     counts: this is what the selector may offer, on every surface.
@@ -2214,7 +1981,7 @@ def try_fallbacks(
 ) -> dict[str, Any]:
     """
     Collect secondary providers (always, not only after AniLibria miss):
-    1 Kodik → 2 Collaps → 3 Alloha (last resort).
+    1 Kodik → 2 Alloha (last resort).
 
     Runs enabled providers in parallel with a short per-batch timeout so
     AniLibria-primary playback can still return quickly while extras enrich
@@ -2247,10 +2014,6 @@ def try_fallbacks(
                 ),
             )
         )
-    if collaps_token() and (allowed is None or "collaps" in allowed):
-        chain.append(
-            ("collaps", lambda: resolve_collaps(title, episode, title_en, kinopoisk_id))
-        )
     if alloha_token() and (allowed is None or "alloha" in allowed):
         chain.append(
             (
@@ -2264,7 +2027,7 @@ def try_fallbacks(
     # Preserve chain order in providers_hit / merged list.
     results_by_name: dict[str, dict[str, Any]] = {}
     if chain:
-        # Give Kodik-only installs enough headroom; Alloha/Collaps usually finish sooner.
+        # Give Kodik-only installs enough headroom; Alloha usually finishes sooner.
         timeout = max(4.0, FALLBACK_PROVIDER_TIMEOUT)
         if any(name == "kodik" for name, _ in chain):
             # Kodik API + iframe seed often needs >6s; don't starve it when AL is fast.
@@ -2422,13 +2185,11 @@ def merge_provider_sources(
 def health_flags() -> dict[str, Any]:
     return {
         "fallback_alloha": bool(alloha_token()),
-        "fallback_collaps": bool(collaps_token()),
         "fallback_kodik": bool(kodik_token()),
         # Never expose token values — only presence
         "tokens": {
             "alloha": bool(alloha_token()),
             "alloha_secret": bool(alloha_secret()),
-            "collaps": bool(collaps_token()),
             "kodik": bool(kodik_token()),
         },
         "alloha_api": ALLOHA_API,

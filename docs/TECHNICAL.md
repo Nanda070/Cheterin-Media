@@ -138,7 +138,7 @@ AWS VM 16.16.78.165
    │         ├─ SQLite  apps/web/data/chetmedia.db
    │         ├─ snapshot apps/web/data/catalog_snapshot.json
    │         └─→ 127.0.0.1:5055  anicli bridge (chetmedia-bridge)
-   │                   └─ внешние API: AniLibria/Aniliberty, Kodik, Alloha, Collaps, …
+   │                   └─ внешние API: AniLibria/Aniliberty, Kodik, Alloha, …
    │
    └─ (не наружу) :3000 и :5055 только loopback
 ```
@@ -360,23 +360,23 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 | `/catalog` | GET | Пагинированный AniLiberty catalog |
 | `/catalog/unified` | GET | Дедуп AniLibria + Alloha + Kodik; фильтры; cache ~45 мин |
 | `/catalog/genres` | GET | Агрегат жанров |
-| `/search/unified` | GET | Кросс-поиск (Collaps — search-only) |
+| `/search/unified` | GET | Кросс-поиск |
 | `/lookup/{provider}/{release_id}` | GET | Метаданные для slug’ов `-kd/-ah/-cl` |
 | `/release/{release_id}` | GET | Релиз AniLibria + эпизоды |
-| `/resolve` | GET | Стримы: AniLibria + параллельно Kodik/Collaps/Alloha |
+| `/resolve` | GET | Стримы: AniLibria + параллельно Kodik/Alloha |
 
 **AniLibria fuzzy match** (`fallbacks.anilibria_match_score`): title score must already be ≥ `MIN_TITLE_MATCH_SCORE` before year/kind/episode bonuses apply. Bonuses only rank among real title hits — they must not rescue a zero/weak title (e.g. «Реинкарнация безработного» → «Реинкарнация аристократа», «Mushoku Tensei» → «Mushoku no Eiyuu»). When AL has no real release, resolve falls through to Kodik/… without a false AL source. Asserts: `python assert_anilibria_match.py` in `services/anicli`.
 
 **Kodik coverage:** `unified_catalog.fetch_kodik_browse_cards` — year-sliced crawl (1980→now), classic seeds и Shikimori id seeds, лимит порядка десятков тысяч карточек. Расширяет долю тайтлов с Kodik в unified snapshot.
 
-**Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `collaps` → `alloha`.
+**Порядок провайдеров в UI** (`lib/watch/sources.ts`): `anilibria` → `kodik` → `alloha` (Collaps удалён: мёртвый, легаси `-cl` слаги резолвятся по названию).
 
 Ghost episodes / селектор: **потолок = max серии, для которой есть плеер у наших провайдеров** (ordinal list / provider `episodes_total` / текущий playable ep). Shikimori `episodesAired` / aired+1 **не** раздувают селектор (пример: Shiki 15, Kodik/AL max 14 → UI показывает 14). Клиент: `mergeSelectableEpisodesTotal` + `episodes_available` из `/api/watch/resolve`. Kodik bridge (`kodik_item_episodes_total`) считает только эпизоды с player link. Проверка: `npx tsx scripts/check-episode-ceiling.ts`.
 
 **Один потолок на всех поверхностях** (карточка `/anime`, TV `/tv/[slug]`, SSR `/watch`, клиентский плеер):
 - Bridge `/resolve` отдаёт `provider_spans` (`{anilibria: 2, kodik: 10}`) и `episodes_playable` = max по ним (`fallbacks.playable_episode_spans`). AniLibria считается по **листингу** серий, не по `episodes_total` релиза (это план сезона: 12 при 2 вышедших). `episodes_total` остаётся для совместимости, но при наличии `episodes_playable` клиент его игнорирует.
 - `title_episode_spans` (SQLite, миграция `003`) — span по провайдерам на `shikimori_id`; пишут `/api/watch/resolve`, SSR `/watch` и `loadAnimeTitle` (листинг AL). Провайдер, не виденный 7 дней, перестаёт поднимать потолок.
-- `loadProviderPlayable` (`lib/watch/episode-spans.ts`): карточка/TV читают store; устаревший span (онгоинг 30 мин, вышедшее 24 ч) обновляется пробой Kodik/Alloha/Collaps в фоне. Ждёт (≤3.5 с) только тайтл без данных; проба разрешена для онгоингов, short-pack лонграннеров и тайтлов без primary-листинга — краулер по sitemap не раскручивает Kodik на каждый вышедший тайтл.
+- `loadProviderPlayable` (`lib/watch/episode-spans.ts`): карточка/TV читают store; устаревший span (онгоинг 30 мин, вышедшее 24 ч) обновляется пробой Kodik/Alloha в фоне. Ждёт (≤3.5 с) только тайтл без данных; проба разрешена для онгоингов, short-pack лонграннеров и тайтлов без primary-листинга — краулер по sitemap не раскручивает Kodik на каждый вышедший тайтл.
 - `selectableEpisodesTotal` / `mergeSelectableEpisodesTotal` / `episodeWithinShikimoriBounds` принимают `providerPlayable`: короткий список AniLibria **не** режет серии, которые уже играет Kodik (Edgerunners 2: AL 1–2, Kodik 1–10 → селектор 10, `/watch/…/5` не 404). Проверка bridge: `python assert_episode_spans.py`.
 
 **Мёртвый primary/secondary id** (`-alNNNN` 404, снятый Kodik и т.п.): `recoverCanonicalSlugFromDeadProvider` (`lib/catalog/recover-anilibria.ts`) через `/search/unified` (не browse `/catalog/unified`) → живой Kodik/`kd{shikiId}` + `permanentRedirect`. Подтверждённые ремапы дублировать в `CATALOG_SLUG_REDIRECTS` (+ при необходимости `next.config` redirects). Никогда не задавать `episodesTotal = currentEpisode` как жёсткий cap, если другой провайдер уже перечислил больше.
@@ -727,7 +727,6 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 
 - `KODIK_TOKEN`, `KODIK_API_HOSTS` (optional)
 - `ALLOHA_TOKEN`, `ALLOHA_SECRET_TOKEN`
-- `COLLAPS_TOKEN`
 
 ### Discord
 

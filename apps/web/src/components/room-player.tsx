@@ -40,7 +40,7 @@ import type { RoomHlsSource } from "@/lib/room/sources";
 
 const DRIFT_SEC = 2.5;
 
-const PROVIDER_ORDER = ["anilibria", "alloha", "collaps", "kodik"] as const;
+const PROVIDER_ORDER = ["anilibria", "alloha", "kodik"] as const;
 
 const PROVIDER_LABEL: Record<string, string> = {
   anilibria: "AniLibria",

@@ -1,5 +1,5 @@
 """
-Unified ChetMedia catalog: merge AniLibria + Alloha + Kodik (+ Collaps on search),
+Unified ChetMedia catalog: merge AniLibria + Alloha + Kodik,
 dedupe, and cache in-memory + disk.
 
 Browse coverage:
@@ -8,7 +8,7 @@ Browse coverage:
     when ALLOHA_TOKEN is set. Public list endpoints often hard-cap (~500);
     crawl paginates to exhaustion so a fuller token can reach ~15k if API allows.
   - Kodik: /list year slices + classic title seeds when token/DNS works
-  - Collaps: search-by-title only — merged on /search/unified
+  - Collaps: removed (dead); legacy -cl slugs soft-resolve by title
 
 Dedup keys (first match wins merge):
   1. shikimori_id / mal_id when present
@@ -36,13 +36,11 @@ from typing import Any, Optional
 
 from fallbacks import (
     alloha_token,
-    collaps_token,
     kodik_token,
     kodik_item_episodes_total,
     _http_json,
     _kodik_api_get,
     ALLOHA_API,
-    COLLAPS_API,
 )
 
 CACHE_TTL_SEC = 45 * 60
@@ -1330,52 +1328,6 @@ def search_alloha(query: str, limit: int = 20) -> list[dict[str, Any]]:
     return cards
 
 
-def search_collaps(query: str, limit: int = 20) -> list[dict[str, Any]]:
-    token = collaps_token()
-    if not token:
-        return []
-    rows: list[Any] = []
-    params = urllib.parse.urlencode({"token": token, "name": query, "limit": str(limit)})
-    for path in (f"{COLLAPS_API}/list?{params}", f"{COLLAPS_API}/search?{params}"):
-        try:
-            root = _http_json(path)
-        except Exception:
-            continue
-        if isinstance(root, dict):
-            results = root.get("results") or root.get("data") or root.get("items")
-            if isinstance(results, list):
-                rows = results
-                break
-            if isinstance(results, dict) and results:
-                rows = [results]
-                break
-        if isinstance(root, list):
-            rows = root
-            break
-    cards: list[dict[str, Any]] = []
-    for row in rows[:limit]:
-        if not isinstance(row, dict):
-            continue
-        kp = row.get("kinopoisk_id") or row.get("kp_id") or row.get("id")
-        if kp is None:
-            continue
-        cards.append(
-            _make_card(
-                provider="collaps",
-                raw_id=kp,
-                title=row.get("name") or row.get("title") or query,
-                title_en=row.get("original_name") or row.get("name_eng"),
-                year=_year_of(row.get("year")),
-                poster=row.get("poster") or row.get("poster_url"),
-                kinopoisk_id=kp,
-                shikimori_id=row.get("shikimori_id"),
-                genres=_normalize_genres(row.get("genre"), row.get("genres")),
-                score=_float_or_none(row.get("rating") or row.get("kp_rating")),
-            )
-        )
-    return cards
-
-
 def search_anilibria(extractor: Any, release_card_fn: Any, query: str) -> list[dict[str, Any]]:
     try:
         results = extractor.search(query) or []
@@ -1628,7 +1580,7 @@ def build_unified_browse(extractor: Any, release_card_fn: Any) -> dict[str, Any]
                 "list=anime + serial/movie(Аниме) + year slices + digraph search; "
                 "needs ALLOHA_TOKEN (api.apbugall.org)"
             ),
-            "collaps": "search-only (no browse list)",
+            "collaps": "removed — dead provider, legacy -cl slugs soft-resolve by title",
             "anilibria": "full catalog pagination to exhaustion",
             "kodik": "year-scoped /list next_page (1980→now) + classic title/shiki seeds",
             "animevost": "removed — legacy -av slugs soft-resolve by title",
@@ -1887,12 +1839,11 @@ def unified_search(
     batches.append(cached)
     sources_ok["cache"] = len(cached)
 
-    # Providers in parallel — serial AL→Kodik→Alloha→Collaps was the search bottleneck.
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    # Providers in parallel — serial AL→Kodik→Alloha was the search bottleneck.
+    with ThreadPoolExecutor(max_workers=3) as pool:
         fut_al = pool.submit(search_anilibria, extractor, release_card_fn, q)
         fut_kd = pool.submit(search_kodik, q)
         fut_ah = pool.submit(search_alloha, q)
-        fut_cl = pool.submit(search_collaps, q)
 
         try:
             al = fut_al.result()
@@ -1906,16 +1857,11 @@ def unified_search(
             ah = fut_ah.result()
         except Exception:  # noqa: BLE001
             ah = []
-        try:
-            cl = fut_cl.result()
-        except Exception:  # noqa: BLE001
-            cl = []
 
-    batches.extend([al, kd, ah, cl])
+    batches.extend([al, kd, ah])
     sources_ok["anilibria"] = len(al)
     sources_ok["kodik"] = len(kd)
     sources_ok["alloha"] = len(ah)
-    sources_ok["collaps"] = len(cl)
 
     flat: list[dict[str, Any]] = []
     for batch in batches:

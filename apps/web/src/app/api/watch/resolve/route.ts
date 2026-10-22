@@ -106,8 +106,7 @@ export async function GET(req: Request) {
         const order: Record<string, number> = {
           anilibria: 0,
           kodik: 1,
-          collaps: 2,
-          alloha: 3,
+          alloha: 2,
         };
         const pa = order[a.provider] ?? 9;
         const pb = order[b.provider] ?? 9;

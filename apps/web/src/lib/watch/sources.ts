@@ -7,7 +7,6 @@ import {
 const PROVIDER_ORDER: StreamProvider[] = [
   "anilibria",
   "kodik",
-  "collaps",
   "alloha",
 ];
 

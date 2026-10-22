@@ -142,13 +142,11 @@ const PROVIDER_LABEL: Record<StreamProvider, string> = {
 const PROVIDER_ORDER: StreamProvider[] = [
   "anilibria",
   "kodik",
-  "collaps",
   "alloha",
 ];
 
 const PROVIDER_ORDER_V2: StreamProvider[] = [
   "anilibria",
-  "collaps",
   "alloha",
   "kodik",
 ];
@@ -157,7 +155,6 @@ const PROVIDER_ORDER_V2: StreamProvider[] = [
 const EMPTY_STATE_PROVIDERS: StreamProvider[] = [
   "anilibria",
   "kodik",
-  "collaps",
   "alloha",
 ];
 
