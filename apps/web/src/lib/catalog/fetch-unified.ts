@@ -7,6 +7,7 @@ import {
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
 import { filterSuppressedCatalogCards } from "@/lib/catalog/aliases";
+import { tidyCatalogCards } from "@/lib/catalog/dedupe";
 import {
   getCachedCatalogPage,
   rememberCatalogSnapshot,
@@ -14,7 +15,7 @@ import {
 import { bumpSnapshotHit, bumpSnapshotMiss } from "@/lib/watch/resolve-guard";
 
 function withHygiene(results: AnicliReleaseCard[]): AnicliReleaseCard[] {
-  return filterSuppressedCatalogCards(results);
+  return tidyCatalogCards(filterSuppressedCatalogCards(results));
 }
 
 /** Min gap between background revalidations (avoids refresh:true storms). */

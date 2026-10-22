@@ -408,6 +408,8 @@ Ghost episodes / селектор: **потолок = max серии, для к�
 | `FRANCHISE_MAINLINE` | Сиды mainline TV (Naruto ↔ Shippuuden ↔ Boruto; Mushoku S1–S3 cours) для rails, если provider franchise неполный |
 | Related rails | `lib/anime/related.ts` + `lib/anime/franchise-cour.ts` — AniLiberty/Shikimori related + mainline seeds. **Глобальные правила:** TV cour/part-сплиты («часть N» / Part N / 2nd cour / Part II) остаются в «Франшиза / сезоны»; порог отсечения только &lt;8 eps (не &lt;20); `sameAnime` и remap (`pickCatalogMatch`) не схлопывают разные части одного сезона; фильмы/OVA/specials/spin-off — по kind + `FRANCHISE_EXCLUDE_TITLE`. Сиды — safety net, не замена общей логики. Инварианты: `npx tsx scripts/check-franchise-cour.ts` |
 
+**Дубли в поиске/каталоге (веб-слой).** Поиск объединяет ответы бриджа по нескольким запросам (алиасы, RU+EN) по `id`, поэтому один тайтл мог прийти как `al5158` и `kd1535`. `lib/catalog/dedupe.ts` (`tidyCatalogCards`, вызывается из `searchCatalogFast` и `fetchUnifiedCatalogCached`) склеивает такие карточки консервативно: общий `source_ids`/`shikimori_id` → один тайтл; разные `shikimori_id` → никогда; иначе одинаковый `title_en` + сезон + вид (TV/OVA/фильм) + год ±1 (без года — только при равном числе серий). Побеждает идентичность AniLibria (`al` > `ah` > `kd`), `source_ids` и недостающие поля объединяются, slug канонической карточки не меняется. Разные тайтлы с одинаковым RU-названием («Ван-Пис» сериал и OVA) получают английский суффикс в подписи. Проверка: `npx tsx scripts/check-catalog-dedupe.ts`.
+
 Расширять карту алиасов предпочтительнее, чем одноразовые хаки в page.tsx.
 
 ### 10.2 Плеер
