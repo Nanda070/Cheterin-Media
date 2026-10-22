@@ -85,6 +85,44 @@ def main() -> int:
     check(len(kd_cards) == 1, "one card per shikimori id")
     check(kd_cards[0].get("episodes_total") == 10, f"episodes_total = 10, got {kd_cards[0].get('episodes_total')}")
 
+    print("AniLibria picks its BEST Kodik row, not the first one (Tokyo Ghoul)")
+    al_tg = _make_card(provider="anilibria", raw_id=432, title="Токийский Гуль", title_en="Tokyo Ghoul",
+                       year=2014, episodes_total=12, media_type="TV")
+    kd_other = _make_card(provider="kodik", raw_id="30458", title="Токийский гуль", title_en="Tokyo Ghoul",
+                          year=2015, episodes_total=3, shikimori_id="30458")
+    kd_tg1 = _make_card(provider="kodik", raw_id="22319", title="Токийский гуль [ТВ-1]", title_en="Tokyo Ghoul",
+                        year=2014, episodes_total=12, shikimori_id="22319")
+    # The wrong row arrives first, exactly like the Kodik year-slice crawl.
+    out = dedupe_cards([al_tg, kd_other, kd_tg1])
+    tg = by_source(out, "anilibria", 432)
+    check(tg is not None and tg.get("shikimori_id") == "22319", "AL 432 takes shikimori 22319")
+    check(tg is not None and tg["source_ids"].get("kodik") == "22319", "AL 432 + Kodik 22319")
+    check(by_source(out, "kodik", "30458") is not None and by_source(out, "kodik", "30458")["id"] == "kd30458",
+          "Kodik 30458 stays its own card")
+    check(len(out) == 2, f"two cards, got {[c['id'] for c in out]}")
+
+    print("Plain AniLibria card prefers the series row over an ONA/OVA row (Monster Musume)")
+    al_mm = _make_card(provider="anilibria", raw_id=809, title="Повседневная Жизнь с Девушкой-Монстром",
+                       title_en="Monster Musume no Iru Nichijou", year=2015, episodes_total=14)
+    kd_ona = _make_card(provider="kodik", raw_id="31121", title="Повседневная жизнь с девушкой-монстром ONA",
+                        title_en="Monster Musume no Iru Nichijou", year=2015, episodes_total=14, shikimori_id="31121")
+    kd_tv = _make_card(provider="kodik", raw_id="30307", title="Повседневная жизнь с девушками-монстрами",
+                       title_en="Monster Musume no Iru Nichijou", year=2015, episodes_total=14, shikimori_id="30307")
+    out = dedupe_cards([al_mm, kd_ona, kd_tv])
+    mm = by_source(out, "anilibria", 809)
+    check(mm is not None and mm.get("shikimori_id") == "30307", "AL 809 takes the TV row 30307, not the ONA")
+
+    print("One AniLibria card never swallows two Kodik cours")
+    al_re = _make_card(provider="anilibria", raw_id=6089, title="Токийский Гуль: Перерождение",
+                       title_en="Tokyo Ghoul:re", year=2018, episodes_total=24)
+    kd_re1 = _make_card(provider="kodik", raw_id="36511", title="Токийский гуль: Перерождение",
+                        title_en="Tokyo Ghoul:re", year=2018, episodes_total=12, shikimori_id="36511")
+    kd_re2 = _make_card(provider="kodik", raw_id="37799", title="Токийский гуль: Перерождение [ТВ-2]",
+                        title_en="Tokyo Ghoul:Re", year=2018, episodes_total=12, shikimori_id="37799")
+    out = dedupe_cards([al_re, kd_re1, kd_re2])
+    check(sum(1 for c in out if "anilibria" in c["source_ids"]) == 1, "only one card carries AniLibria")
+    check(len(out) == 2, f"two cards, got {[c['id'] for c in out]}")
+
     if _failures:
         print(f"{_failures} failure(s)")
         return 1
