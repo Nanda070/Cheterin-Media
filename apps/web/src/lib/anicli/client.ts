@@ -61,6 +61,13 @@ export type AnicliResolve = {
   episodes_available?: number[];
   /** Max episodes across providers (may exceed AniLibria-only release). */
   episodes_total?: number;
+  /**
+   * Last episode some provider can actually play (AniLibria listed ordinals,
+   * Kodik/Alloha linked). Unlike `episodes_total`, never a planned count.
+   */
+  episodes_playable?: number | null;
+  /** Per-provider playable span, e.g. `{ anilibria: 2, kodik: 10 }`. */
+  provider_spans?: Record<string, number>;
 };
 
 export type AnicliReleaseCard = {

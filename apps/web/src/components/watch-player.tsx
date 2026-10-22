@@ -847,12 +847,14 @@ export function WatchPlayer({
       sources?: WatchSource[];
       episodes_available?: number[];
       episodes_total?: number;
+      episodes_playable?: number | null;
     } | null;
 
     const applyResolveData = (data: {
       sources?: WatchSource[];
       episodes_available?: number[];
       episodes_total?: number;
+      episodes_playable?: number | null;
     } | null) => {
       if (!data) return;
       const incoming = Array.isArray(data.sources) ? data.sources : [];
@@ -912,6 +914,10 @@ export function WatchPlayer({
             : [],
           declared:
             typeof data.episodes_total === "number" ? data.episodes_total : null,
+          providerPlayable:
+            typeof data.episodes_playable === "number"
+              ? data.episodes_playable
+              : null,
           playable: incoming.length > 0,
           requestedEpisode: episode,
           isOngoing: Boolean(episodeLimit && episodeLimit > 0),
@@ -937,6 +943,7 @@ export function WatchPlayer({
           sources?: WatchSource[];
           episodes_available?: number[];
           episodes_total?: number;
+          episodes_playable?: number | null;
         };
       })
       .then((data) => {

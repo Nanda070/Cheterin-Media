@@ -4,6 +4,7 @@ import {
   resolveEpisodeSources,
 } from "@/lib/anicli/client";
 import { getProviderOverride } from "@/lib/matching/overrides";
+import { recordEpisodeSpans, spansFromResolve } from "@/lib/watch/episode-spans";
 import { toWatchSources } from "@/lib/watch/sources";
 import {
   checkResolveRateLimit,
@@ -121,6 +122,11 @@ export async function GET(req: Request) {
         resolved.release?.episodes_total || 0,
         resolved.episodes_total || 0,
       ),
+      episodes_playable:
+        typeof resolved.episodes_playable === "number"
+          ? resolved.episodes_playable
+          : null,
+      provider_spans: resolved.provider_spans || undefined,
       error: resolved.error || null,
       providers: resolved.providers || undefined,
       providers_status: resolved.providers_status || undefined,
@@ -137,6 +143,12 @@ export async function GET(req: Request) {
   }
 
   const sidNum = shikimoriId && Number(shikimoriId) > 0 ? Number(shikimoriId) : null;
+  if (sidNum && metricStatus === 200) {
+    recordEpisodeSpans(
+      sidNum,
+      spansFromResolve(payload as Parameters<typeof spansFromResolve>[0]),
+    );
+  }
   const sourceList = Array.isArray(payload.sources) ? payload.sources : [];
   const hasKodik = sourceList.some(
     (s) => (s as { provider?: string }).provider === "kodik",

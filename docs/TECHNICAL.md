@@ -373,6 +373,12 @@ Aliases старых `?tab=` (`categories`→`lists`, `export`/`support`/`archiv
 
 Ghost episodes / селектор: **потолок = max серии, для которой есть плеер у наших провайдеров** (ordinal list / provider `episodes_total` / текущий playable ep). Shikimori `episodesAired` / aired+1 **не** раздувают селектор (пример: Shiki 15, Kodik/AL max 14 → UI показывает 14). Клиент: `mergeSelectableEpisodesTotal` + `episodes_available` из `/api/watch/resolve`. Kodik bridge (`kodik_item_episodes_total`) считает только эпизоды с player link. Проверка: `npx tsx scripts/check-episode-ceiling.ts`.
 
+**Один потолок на всех поверхностях** (карточка `/anime`, TV `/tv/[slug]`, SSR `/watch`, клиентский плеер):
+- Bridge `/resolve` отдаёт `provider_spans` (`{anilibria: 2, kodik: 10}`) и `episodes_playable` = max по ним (`fallbacks.playable_episode_spans`). AniLibria считается по **листингу** серий, не по `episodes_total` релиза (это план сезона: 12 при 2 вышедших). `episodes_total` остаётся для совместимости, но при наличии `episodes_playable` клиент его игнорирует.
+- `title_episode_spans` (SQLite, миграция `003`) — span по провайдерам на `shikimori_id`; пишут `/api/watch/resolve`, SSR `/watch` и `loadAnimeTitle` (листинг AL). Провайдер, не виденный 7 дней, перестаёт поднимать потолок.
+- `loadProviderPlayable` (`lib/watch/episode-spans.ts`): карточка/TV читают store; устаревший span (онгоинг 30 мин, вышедшее 24 ч) обновляется пробой Kodik/Alloha/Collaps в фоне. Ждёт (≤3.5 с) только тайтл без данных; проба разрешена для онгоингов, short-pack лонграннеров и тайтлов без primary-листинга — краулер по sitemap не раскручивает Kodik на каждый вышедший тайтл.
+- `selectableEpisodesTotal` / `mergeSelectableEpisodesTotal` / `episodeWithinShikimoriBounds` принимают `providerPlayable`: короткий список AniLibria **не** режет серии, которые уже играет Kodik (Edgerunners 2: AL 1–2, Kodik 1–10 → селектор 10, `/watch/…/5` не 404). Проверка bridge: `python assert_episode_spans.py`.
+
 **Мёртвый primary/secondary id** (`-alNNNN` 404, снятый Kodik и т.п.): `recoverCanonicalSlugFromDeadProvider` (`lib/catalog/recover-anilibria.ts`) через `/search/unified` (не browse `/catalog/unified`) → живой Kodik/`kd{shikiId}` + `permanentRedirect`. Подтверждённые ремапы дублировать в `CATALOG_SLUG_REDIRECTS` (+ при необходимости `next.config` redirects). Никогда не задавать `episodesTotal = currentEpisode` как жёсткий cap, если другой провайдер уже перечислил больше.
 
 ---

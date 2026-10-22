@@ -1911,6 +1911,28 @@ def merge_episodes_total(*values: Any) -> Optional[int]:
     return max(nums) if nums else None
 
 
+def playable_episode_spans(
+    al_ordinals: list[int],
+    fallback_spans: Any,
+) -> dict[str, int]:
+    """Per-provider last episode that has a player (AniLibria listed ordinals,
+    Kodik/Alloha/Collaps linked spans).
+
+    Never includes AniLibria's declared/planned ``episodes_total`` or Shikimori
+    counts: this is what the selector may offer, on every surface.
+    """
+    spans: dict[str, int] = {}
+    if isinstance(fallback_spans, dict):
+        for name, value in fallback_spans.items():
+            n = _int_positive(value)
+            if n and str(name) != "anilibria":
+                spans[str(name)] = n
+    listed = [n for n in (_int_positive(o) for o in al_ordinals or []) if n]
+    if listed:
+        spans["anilibria"] = max(listed)
+    return spans
+
+
 def resolve_kodik(
     title: str,
     episode: int,
@@ -2291,10 +2313,15 @@ def try_fallbacks(
             # Don't block resolve on slow providers past the budget.
             pool.shutdown(wait=False, cancel_futures=True)
 
-    def _absorb_release(result: dict[str, Any]) -> None:
+    provider_spans: dict[str, int] = {}
+
+    def _absorb_release(name: str, result: dict[str, Any]) -> None:
         nonlocal release, episodes_total
         rel = result.get("release")
         if isinstance(rel, dict):
+            span = _int_positive(rel.get("episodes_total"))
+            if span:
+                provider_spans[name] = max(provider_spans.get(name, 0), span)
             if release is None:
                 release = dict(rel)
             episodes_total = merge_episodes_total(
@@ -2312,7 +2339,7 @@ def try_fallbacks(
             providers_status.setdefault(name, "miss")
             continue
         # Always harvest episode totals — even when this episode has no sources yet.
-        _absorb_release(result)
+        _absorb_release(name, result)
         sources = result.get("sources") or []
         if not sources:
             err = str(result.get("error") or "no_sources")
@@ -2328,6 +2355,7 @@ def try_fallbacks(
     meta = {
         "providers_tried": providers_tried,
         "providers_status": providers_status,
+        "provider_spans": provider_spans,
     }
 
     if collected:

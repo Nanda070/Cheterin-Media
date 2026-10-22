@@ -32,6 +32,7 @@ from fallbacks import (
     health_flags,
     merge_episodes_total,
     merge_provider_sources,
+    playable_episode_spans,
     pick_anilibria_search_item,
     try_fallbacks,
 )
@@ -726,9 +727,15 @@ def resolve(
         (fb.get("release") or {}).get("episodes_total") if isinstance(fb.get("release"), dict) else None,
     )
     episodes_total = merge_episodes_total(al_total, fb_total)
+    # Honest selector ceiling: last episode some provider can actually play.
+    # `episodes_total` above still carries AniLibria's planned count.
+    provider_spans = playable_episode_spans(al_ordinals, fb.get("provider_spans"))
+    episodes_playable = max(provider_spans.values()) if provider_spans else None
 
     def _with_episode_meta(payload: dict[str, Any]) -> dict[str, Any]:
         out = dict(payload)
+        out["provider_spans"] = provider_spans
+        out["episodes_playable"] = episodes_playable
         if episodes_total:
             out["episodes_total"] = episodes_total
             rel = out.get("release")
