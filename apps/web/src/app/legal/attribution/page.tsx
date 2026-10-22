@@ -53,7 +53,7 @@ export default function AttributionPage() {
             <LegalList
               items={[
                 "AniLibria — основной HLS;",
-                "Kodik, Alloha, Collaps — запасные источники в плеере;",
+                "Kodik, Alloha — запасные источники в плеере;",
                 "прокси `/api/proxy/hls` доставляет сегменты same-origin через Cloudflare;",
                 "качество, озвучка и набор серий зависят от каталога источника.",
               ]}

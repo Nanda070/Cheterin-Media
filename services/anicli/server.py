@@ -5,10 +5,9 @@ Always collects secondary providers alongside AniLibria (parallel, timeout-bound
 so the watch UI can switch «Плеер» even when AniLibria HLS works. Direct MP4/HLS
 preferred — ad-skip; iframe last resort:
   1. Alloha (API / optional secret direct HLS)
-  2. Collaps (API + embed HLS extract)
-  3. Kodik (reserve — API + stream extract; iframe last resort)
+  2. Kodik (reserve — API + stream extract; iframe last resort)
 
-Tokens: KODIK_TOKEN / ALLOHA_TOKEN / ALLOHA_SECRET_TOKEN / COLLAPS_TOKEN
+Tokens: KODIK_TOKEN / ALLOHA_TOKEN / ALLOHA_SECRET_TOKEN
 loaded from process env or apps/web/.env.local (never commit real values).
 """
 
@@ -25,13 +24,14 @@ from anicli_api.source.anilibria import Extractor
 
 from env_loader import load_local_env
 
-# Load apps/web/.env.local before fallbacks reads KODIK_*/ALLOHA_*/COLLAPS_*.
+# Load apps/web/.env.local before fallbacks reads KODIK_*/ALLOHA_*.
 load_local_env()
 
 from fallbacks import (
     health_flags,
     merge_episodes_total,
     merge_provider_sources,
+    playable_episode_spans,
     pick_anilibria_search_item,
     try_fallbacks,
 )
@@ -317,7 +317,6 @@ def catalog_unified(
 ):
     """Deduped union catalog across AniLibria + Alloha + Kodik when reachable.
 
-    Collaps is search-only and appears via /search/unified.
     Optional q=/genre=/sort=/order= filter & sort the cached browse list server-side.
     Full source crawl cached in-memory + disk (~45 min TTL, background refresh).
     """
@@ -406,7 +405,7 @@ def lookup_provider(
             )
         return dict(card)
 
-    # Kodik/Alloha/Collaps: rely on cache from unified browse/search; soft stub from hint
+    # Kodik/Alloha (and legacy Collaps slugs): rely on cache from unified browse/search; soft stub from hint
     if title_hint:
         return {
             "id": f"{prov[:2]}{release_id}" if prov != "kodik" else f"kd{release_id}",
@@ -474,13 +473,13 @@ def resolve(
     ),
     providers: Optional[str] = Query(
         None,
-        description="Comma-separated list of providers to include (kodik, alloha, collaps, anilibria). "
+        description="Comma-separated list of providers to include (kodik, alloha, anilibria). "
         "When set, only these providers are collected. Omit to collect all configured providers.",
     ),
 ):
     """Find best AniLibria match and return HLS + secondary providers for episode.
 
-    Always collects Alloha → Collaps → Kodik in parallel (timeout-bounded)
+    Always collects Alloha → Kodik in parallel (timeout-bounded)
     so the watch UI can offer «Плеер» even when AniLibria HLS works. AniLibria stays
     the default playback provider when present.
 
@@ -685,7 +684,7 @@ def resolve(
             (kodik_id or "").strip() or None,
         )
         al = al_fut.result()
-        # Give Kodik/Alloha/Collaps real headroom even when AniLibria HLS is ready.
+        # Give Kodik/Alloha real headroom even when AniLibria HLS is ready.
         # Client resolve budget is ~15s; 2.5s previously starved Kodik on many titles.
         fb_wait = 9.0 if al.get("sources") else None
         if fb_wait is not None:
@@ -726,9 +725,15 @@ def resolve(
         (fb.get("release") or {}).get("episodes_total") if isinstance(fb.get("release"), dict) else None,
     )
     episodes_total = merge_episodes_total(al_total, fb_total)
+    # Honest selector ceiling: last episode some provider can actually play.
+    # `episodes_total` above still carries AniLibria's planned count.
+    provider_spans = playable_episode_spans(al_ordinals, fb.get("provider_spans"))
+    episodes_playable = max(provider_spans.values()) if provider_spans else None
 
     def _with_episode_meta(payload: dict[str, Any]) -> dict[str, Any]:
         out = dict(payload)
+        out["provider_spans"] = provider_spans
+        out["episodes_playable"] = episodes_playable
         if episodes_total:
             out["episodes_total"] = episodes_total
             rel = out.get("release")

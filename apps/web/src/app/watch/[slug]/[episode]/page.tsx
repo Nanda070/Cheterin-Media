@@ -36,6 +36,12 @@ import {
 } from "@/lib/seo/json-ld";
 import { buildContentMetadata } from "@/lib/seo/page-metadata";
 import {
+  loadProviderPlayable,
+  readEpisodeSpan,
+  recordEpisodeSpans,
+  spansFromResolve,
+} from "@/lib/watch/episode-spans";
+import {
   episodeWithinShikimoriBounds,
   resolveWithTimeout,
   selectableEpisodesTotal,
@@ -234,6 +240,7 @@ export default async function WatchPage({
       const shikiTotal = shiki?.episodes || 0;
       const isOngoing =
         shiki?.status === "ongoing" || shiki?.status === "airing";
+      const providerPlayable = readEpisodeSpan(shiki?.id)?.playable || 0;
       if (
         shiki &&
         !episodeWithinShikimoriBounds({
@@ -241,6 +248,7 @@ export default async function WatchPage({
           shikimoriTotal: shikiTotal,
           episode,
           isOngoing: Boolean(isOngoing),
+          providerPlayable,
         })
       ) {
         notFound();
@@ -251,6 +259,7 @@ export default async function WatchPage({
         shikimoriAired: shikiAired,
         shikimoriTotal: shikiTotal,
         isOngoing: Boolean(isOngoing),
+        providerPlayable,
         playable: false,
         requestedEpisode: episode,
       });
@@ -321,6 +330,22 @@ export default async function WatchPage({
     const fromEps = detail.episodes
       .map((e) => Number(e.ordinal_raw ?? e.ordinal))
       .filter((n) => Number.isFinite(n) && n > 0);
+    const alShikiId =
+      knownSid || (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null);
+    if (fromEps.length) {
+      recordEpisodeSpans(alShikiId, { anilibria: Math.max(...fromEps) });
+    }
+    // Same ceiling as the title page: AniLibria list ∪ Kodik/… playable span.
+    const providerPlayable = await loadProviderPlayable({
+      shikimoriId: alShikiId,
+      isOngoing,
+      // Probe when the URL asks past the AniLibria list (it decides 404) or airing.
+      probe: isOngoing || !fromEps.length || episode > Math.max(...fromEps),
+      title: anime.russian || anime.name,
+      titleEn: anime.name,
+      kind: shiki?.kind || anime.kind,
+      year: animeYear(shiki || {}) ?? animeYear(anime) ?? null,
+    });
     // Provider may expose a new episode before Shikimori updates episodesAired.
     if (
       !episodeWithinShikimoriBounds({
@@ -329,6 +354,7 @@ export default async function WatchPage({
         episode,
         isOngoing,
         availableOrdinals: fromEps,
+        providerPlayable,
       })
     ) {
       notFound();
@@ -342,6 +368,7 @@ export default async function WatchPage({
       isOngoing,
       declared: detail.release.episodes_total,
       availableOrdinals: fromEps,
+      providerPlayable,
       playable: sources.length > 0,
       requestedEpisode: episode,
     });
@@ -406,6 +433,7 @@ export default async function WatchPage({
         shikimoriAired: shikiAired,
         shikimoriTotal: shikiTotal,
         isOngoing: Boolean(isOngoing),
+        providerPlayable: readEpisodeSpan(shiki?.id)?.playable || 0,
         playable: false,
         requestedEpisode: episode,
       });
@@ -501,6 +529,12 @@ export default async function WatchPage({
       : null;
 
     const sources = toWatchSources(resolved?.sources || []);
+    const cardShikiId = card.shikimori_id || shiki?.id;
+    const providerPlayable = Math.max(
+      resolved ? recordEpisodeSpans(cardShikiId, spansFromResolve(resolved)) : 0,
+      readEpisodeSpan(cardShikiId)?.playable || 0,
+      Number(resolved?.episodes_playable) || 0,
+    );
     const episodesTotal = selectableEpisodesTotal({
       shikimoriAired: shikiAired,
       shikimoriTotal: shikiTotal,
@@ -511,6 +545,7 @@ export default async function WatchPage({
         resolved?.episodes_total || 0,
       ),
       availableOrdinals: resolved?.episodes_available || [],
+      providerPlayable,
       playable: sources.length > 0,
       requestedEpisode: episode,
     });
@@ -574,6 +609,11 @@ export default async function WatchPage({
     resolved?.release?.episodes_total || 0,
     resolved?.episodes_total || 0,
   );
+  const providerPlayable = Math.max(
+    resolved ? recordEpisodeSpans(parsed.id, spansFromResolve(resolved)) : 0,
+    readEpisodeSpan(parsed.id)?.playable || 0,
+    Number(resolved?.episodes_playable) || 0,
+  );
   if (
     !episodeWithinShikimoriBounds({
       shikimoriAired: shikiAired,
@@ -581,6 +621,7 @@ export default async function WatchPage({
       episode,
       isOngoing,
       availableOrdinals: resolved?.episodes_available || [],
+      providerPlayable,
     })
   ) {
     notFound();
@@ -592,6 +633,7 @@ export default async function WatchPage({
     isOngoing,
     declared: resolvedProviderTotal || anime.episodes || 0,
     availableOrdinals: resolved?.episodes_available || [],
+    providerPlayable,
     playable: sources.length > 0,
     requestedEpisode: episode,
   });

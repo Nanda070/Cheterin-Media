@@ -648,6 +648,17 @@ export const resolveCache = sqliteTable("resolve_cache", {
   shikimoriId: integer("shikimori_id"),
 });
 
+/**
+ * Last playable episode per provider for a title (`{"kodik":{"n":10,"at":…}}`),
+ * merged from every resolve. `playable` = max over fresh providers.
+ */
+export const titleEpisodeSpans = sqliteTable("title_episode_spans", {
+  shikimoriId: integer("shikimori_id").primaryKey(),
+  spans: text("spans").notNull(),
+  playable: integer("playable").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
 /** Rolling window of resolve latencies / status codes for admin metrics. */
 export const resolveMetrics = sqliteTable("resolve_metrics", {
   id: text("id").primaryKey(),

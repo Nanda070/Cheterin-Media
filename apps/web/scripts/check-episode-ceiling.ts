@@ -9,6 +9,12 @@ import {
   shouldEnrichEpisodeCeilingFromSecondaries,
 } from "../src/lib/watch/sources";
 import {
+  episodeSpanIsStale,
+  mergeEpisodeSpans,
+  spanMapPlayable,
+  SPAN_PROVIDER_MAX_AGE_MS,
+} from "../src/lib/watch/episode-spans";
+import {
   CATALOG_SLUG_REDIRECTS,
   resolveSlugRedirect,
 } from "../src/lib/catalog/aliases";
@@ -203,6 +209,103 @@ assert(
     availableOrdinals: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   }) === false,
   "bounds: short cour still rejects episode above provider list",
+);
+
+// --- Edgerunners 2: AniLibria lists 1–2, Kodik already plays 1–10 ---
+const EDGE2_AL = [1, 2];
+assert(
+  selectableEpisodesTotal({
+    isOngoing: true,
+    declared: 12,
+    availableOrdinals: EDGE2_AL,
+    providerPlayable: 10,
+    playable: false,
+    requestedEpisode: 0,
+  }) === 10,
+  "title: Kodik playable span lifts a short AniLibria list (2 → 10), planned 12 ignored",
+);
+
+assert(
+  mergeSelectableEpisodesTotal({
+    previous: 10,
+    availableOrdinals: [],
+    declared: 12,
+    providerPlayable: 10,
+    playable: true,
+    requestedEpisode: 1,
+    isOngoing: true,
+  }) === 10,
+  "player: skip-AL resolve with playable 10 does not jump to planned 12",
+);
+
+assert(
+  mergeSelectableEpisodesTotal({
+    previous: 2,
+    availableOrdinals: EDGE2_AL,
+    declared: 12,
+    providerPlayable: 10,
+    playable: true,
+    requestedEpisode: 1,
+    isOngoing: true,
+  }) === 10,
+  "TV: full resolve (AL ordinals + playable) agrees with the title page",
+);
+
+assert(
+  mergeSelectableEpisodesTotal({
+    previous: 2,
+    availableOrdinals: [],
+    declared: 10,
+    playable: true,
+    requestedEpisode: 1,
+    isOngoing: true,
+  }) === 10,
+  "player: old bridge without episodes_playable still uses declared",
+);
+
+assert(
+  episodeWithinShikimoriBounds({
+    shikimoriAired: 2,
+    episode: 5,
+    isOngoing: true,
+    availableOrdinals: EDGE2_AL,
+    providerPlayable: 10,
+  }) === true,
+  "bounds: /watch/…al10364/5 is playable on Kodik — must not 404",
+);
+
+assert(
+  episodeWithinShikimoriBounds({
+    shikimoriAired: 2,
+    episode: 11,
+    isOngoing: true,
+    availableOrdinals: EDGE2_AL,
+    providerPlayable: 10,
+  }) === false,
+  "bounds: episode above every provider span still 404s",
+);
+
+// --- Span store merge ---
+const T0 = 1_000_000_000_000;
+let spans = mergeEpisodeSpans({}, { anilibria: 2 }, T0);
+spans = mergeEpisodeSpans(spans, { kodik: 10 }, T0 + 1000);
+assert(spanMapPlayable(spans, T0 + 2000) === 10, "spans: AL 2 + Kodik 10 → 10");
+spans = mergeEpisodeSpans(spans, { alloha: 0, collaps: null }, T0 + 3000);
+assert(
+  spans.kodik?.n === 10 && !("alloha" in spans),
+  "spans: resolve missing a provider keeps its last span; zero/null ignored",
+);
+assert(
+  spanMapPlayable(
+    { kodik: { n: 10, at: T0 }, anilibria: { n: 3, at: T0 + SPAN_PROVIDER_MAX_AGE_MS } },
+    T0 + SPAN_PROVIDER_MAX_AGE_MS + 1,
+  ) === 3,
+  "spans: a provider unseen for 7 days no longer raises the ceiling",
+);
+assert(
+  episodeSpanIsStale(T0, true, T0 + 31 * 60 * 1000) &&
+    !episodeSpanIsStale(T0, false, T0 + 31 * 60 * 1000),
+  "spans: ongoing refreshes after 30 min, released after 24 h",
 );
 
 // --- Static alias for the known dead AL 10253 remap ---

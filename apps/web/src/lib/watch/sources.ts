@@ -7,7 +7,6 @@ import {
 const PROVIDER_ORDER: StreamProvider[] = [
   "anilibria",
   "kodik",
-  "collaps",
   "alloha",
 ];
 
@@ -77,10 +76,16 @@ export function episodeWithinShikimoriBounds(opts: {
   availableOrdinals?: number[];
   /** Shikimori `episodes` (completed total) — used when aired is stale. */
   shikimoriTotal?: number | null;
+  /** Last episode any provider can play (bridge `episodes_playable` / span store). */
+  providerPlayable?: number | null;
 }): boolean {
   const aired = Number(opts.shikimoriAired) || 0;
   const shikiTotal = Number(opts.shikimoriTotal) || 0;
   if (opts.episode <= 0) return false;
+  // Kodik may already carry episodes the primary list lacks (Edgerunners 2:
+  // AniLibria 1–2, Kodik 1–10) — those URLs must not 404.
+  const playable = Number(opts.providerPlayable) || 0;
+  if (playable > 0 && opts.episode <= playable) return true;
 
   const ordinals =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
@@ -168,6 +173,12 @@ export function selectableEpisodesTotal(opts: {
   /** Provider-reported last episode (AniLibria/Kodik), not Shikimori. */
   declared?: number | null;
   availableOrdinals?: number[];
+  /**
+   * Last episode any provider can play — bridge `episodes_playable` or the
+   * per-title span store. Always counts: a short primary list (AniLibria 2)
+   * must not hide what Kodik already plays (10).
+   */
+  providerPlayable?: number | null;
   playable: boolean;
   requestedEpisode: number;
 }) {
@@ -175,12 +186,13 @@ export function selectableEpisodesTotal(opts: {
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
   const maxFromList = available.length ? Math.max(...available) : 0;
   const playableBump = opts.playable ? opts.requestedEpisode : 0;
+  const providerPlayable = Number(opts.providerPlayable) || 0;
   const declared = Number(opts.declared) || 0;
 
-  // Provider list wins. Declared fills in when ordinals are not in hand yet
-  // (Kodik last-linked episode, AniLibria episodes_total from the release).
-  let total = Math.max(maxFromList, playableBump);
-  if (!maxFromList && declared > 0) {
+  // Provider lists / playable spans win. Declared fills in only when neither
+  // is in hand yet (it may be AniLibria's planned season size).
+  let total = Math.max(maxFromList, playableBump, providerPlayable);
+  if (!maxFromList && !providerPlayable && declared > 0) {
     total = Math.max(total, declared);
   }
 
@@ -188,7 +200,7 @@ export function selectableEpisodesTotal(opts: {
 
   // Released: provider list/declared first; Shikimori completed size only if
   // providers gave no signal (catalog soft-load). Never use stale aired here.
-  if (maxFromList || declared > 0 || playableBump > 0) {
+  if (maxFromList || providerPlayable || declared > 0 || playableBump > 0) {
     return Math.max(total, honestEpisodesTotal(opts));
   }
   const shikiTotal = Number(opts.shikimoriTotal) || 0;
@@ -207,6 +219,8 @@ export function mergeSelectableEpisodesTotal(opts: {
   episodeLimit?: number | null;
   availableOrdinals?: number[];
   declared?: number | null;
+  /** Bridge `episodes_playable` — when present, `declared` is ignored. */
+  providerPlayable?: number | null;
   playable: boolean;
   requestedEpisode: number;
   isOngoing?: boolean;
@@ -214,10 +228,14 @@ export function mergeSelectableEpisodesTotal(opts: {
   const prev = Math.max(0, Number(opts.previous) || 0);
   const available =
     opts.availableOrdinals?.filter((n) => Number.isFinite(n) && n > 0) || [];
+  const providerPlayable = Number(opts.providerPlayable) || 0;
   const computed = selectableEpisodesTotal({
     isOngoing: opts.isOngoing,
-    declared: opts.declared,
+    // Bridge `episodes_total` folds in AniLibria's planned size (Edgerunners 2:
+    // 12 planned vs 10 playable) — trust the playable span when we have it.
+    declared: providerPlayable > 0 ? null : opts.declared,
     availableOrdinals: available,
+    providerPlayable,
     playable: opts.playable,
     requestedEpisode: opts.requestedEpisode,
   });

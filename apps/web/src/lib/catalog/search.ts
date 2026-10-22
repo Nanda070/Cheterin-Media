@@ -3,6 +3,7 @@ import {
   type AnicliReleaseCard,
 } from "@/lib/anicli/client";
 import { filterSuppressedCatalogCards } from "@/lib/catalog/aliases";
+import { tidyCatalogCards } from "@/lib/catalog/dedupe";
 import { getCatalogIndex, type CatalogSnapshotCard } from "@/lib/catalog/snapshot";
 import { expandSearchQueries, sortByFuzzyTitleMatch } from "@/lib/search/fuzzy";
 import { clampSearchQuery, isUsableSearchQuery } from "@/lib/search/rank";
@@ -57,7 +58,9 @@ export async function searchCatalogFast(
 
   // Full dump: trust local fuzzy + aliases only.
   if (indexSize >= MIN_LOCAL_TITLES && local.length) {
-    return filterSuppressedCatalogCards(local as AnicliReleaseCard[]);
+    return tidyCatalogCards(
+      filterSuppressedCatalogCards(local as AnicliReleaseCard[]),
+    );
   }
 
   const queries = expandSearchQueries(q);
@@ -80,5 +83,10 @@ export async function searchCatalogFast(
     if (byKey.size >= limit) break;
   }
 
-  return filterSuppressedCatalogCards(rankCards([...byKey.values()], q, limit));
+  // Queries are unioned by card id, so the same anime can arrive twice
+  // (al… from one query, kd… from another) — merge before cutting to `limit`.
+  const merged = tidyCatalogCards(
+    filterSuppressedCatalogCards(rankCards([...byKey.values()], q, limit * 2)),
+  );
+  return merged.slice(0, limit);
 }

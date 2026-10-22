@@ -48,6 +48,11 @@ async function main() {
       assert(applied.includes("001_baseline"), "001_baseline recorded in schema_migrations");
       assert(applied.includes("002_room_members"), "002_room_members recorded in schema_migrations");
       assert(tables.has("room_members"), "required table exists: room_members");
+      assert(
+        applied.includes("003_title_episode_spans"),
+        "003_title_episode_spans recorded in schema_migrations",
+      );
+      assert(tables.has("title_episode_spans"), "required table exists: title_episode_spans");
     } finally {
       sqlite.close();
     }
