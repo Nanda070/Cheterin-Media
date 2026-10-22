@@ -11,6 +11,7 @@ import {
 import {
   episodeSpanIsStale,
   mergeEpisodeSpans,
+  secondarySeenAt,
   spanMapPlayable,
   SPAN_PROVIDER_MAX_AGE_MS,
 } from "../src/lib/watch/episode-spans";
@@ -306,6 +307,19 @@ assert(
   episodeSpanIsStale(T0, true, T0 + 31 * 60 * 1000) &&
     !episodeSpanIsStale(T0, false, T0 + 31 * 60 * 1000),
   "spans: ongoing refreshes after 30 min, released after 24 h",
+);
+
+// AniLibria's listing is rewritten on every render: it must not make a title
+// that Kodik was never asked about look fresh (Edgerunners 2 stayed at 2).
+const alOnly = mergeEpisodeSpans({}, { anilibria: 2 }, T0);
+assert(secondarySeenAt(alOnly) === 0, "spans: AL-only row has no secondary sighting");
+assert(
+  episodeSpanIsStale(secondarySeenAt(alOnly), true, T0 + 1000),
+  "spans: AL-only row is stale for the Kodik probe",
+);
+assert(
+  secondarySeenAt(mergeEpisodeSpans(alOnly, { kodik: 10 }, T0 + 5000)) === T0 + 5000,
+  "spans: Kodik sighting is tracked separately",
 );
 
 // --- Static alias for the known dead AL 10253 remap ---

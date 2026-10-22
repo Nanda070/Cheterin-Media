@@ -92,7 +92,21 @@ export type StoredEpisodeSpan = {
   playable: number;
   spans: SpanMap;
   updatedAt: number;
+  /**
+   * Newest sighting of a non-AniLibria provider (0 = never). AniLibria's own
+   * listing is rewritten on every page render, so `updatedAt` alone says
+   * nothing about whether Kodik/Alloha were ever asked.
+   */
+  secondaryAt: number;
 };
+
+export function secondarySeenAt(map: SpanMap): number {
+  let at = 0;
+  for (const [provider, entry] of Object.entries(map)) {
+    if (provider !== "anilibria" && entry) at = Math.max(at, Number(entry.at) || 0);
+  }
+  return at;
+}
 
 export function readEpisodeSpan(shikimoriId: unknown): StoredEpisodeSpan | null {
   const sid = validShikimoriId(shikimoriId);
@@ -109,6 +123,7 @@ export function readEpisodeSpan(shikimoriId: unknown): StoredEpisodeSpan | null 
       spans,
       playable: spanMapPlayable(spans, Date.now()),
       updatedAt: row.updatedAt.getTime(),
+      secondaryAt: secondarySeenAt(spans),
     };
   } catch {
     return null;
@@ -228,7 +243,7 @@ export async function loadProviderPlayable(opts: {
   const stored = readEpisodeSpan(sid);
   const now = Date.now();
   const fresh =
-    !episodeSpanIsStale(stored?.updatedAt, opts.isOngoing, now) ||
+    !episodeSpanIsStale(stored?.secondaryAt, opts.isOngoing, now) ||
     !episodeSpanIsStale(lastProbeAt.get(sid), opts.isOngoing, now);
   if (fresh || !opts.probe) return stored?.playable || 0;
 

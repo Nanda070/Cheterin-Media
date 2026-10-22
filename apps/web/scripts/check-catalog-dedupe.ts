@@ -92,10 +92,33 @@ assert(
 );
 assert(
   dedupeCatalogCards([
-    card({ id: "al1", primary_provider: "anilibria", title: "Фильм", title_en: "Same Title", year: 2020, episodes_total: 1 }),
+    card({ id: "al1", primary_provider: "anilibria", title: "Фильм", title_en: "Same Title", year: 2020, episodes_total: 1, type: "MOVIE" }),
     card({ id: "kd2", primary_provider: "kodik", title: "Сериал", title_en: "Same Title", year: 2020, episodes_total: 12 }),
   ]).length === 2,
-  "1-episode movie vs 12-episode series stay separate",
+  "1-episode MOVIE vs 12-episode series stay separate",
+);
+
+// --- Real prod shapes: AniLibria lists 1 episode, providers use other type words ---
+assert(
+  dedupeCatalogCards([
+    card({ id: "al5158", primary_provider: "anilibria", title: "Тетрадь смерти", title_en: "Death Note", year: 2006, episodes_total: 1, type: "TV" }),
+    card({ id: "kd1535", primary_provider: "kodik", title: "Тетрадь смерти [ТВ]", title_en: "Death Note", year: 2006, episodes_total: 37, type: "ANIME-SERIAL", shikimori_id: "1535" }),
+  ]).length === 1,
+  "AL partial list (1 ep) + Kodik 37 eps + different type words → one card",
+);
+assert(
+  dedupeCatalogCards([
+    card({ id: "al432", primary_provider: "anilibria", title: "Токийский Гуль", title_en: "Tokyo Ghoul", episodes_total: 12 }),
+    card({ id: "kd22319", primary_provider: "kodik", title: "Токийский гуль [ТВ-1]", title_en: "Tokyo Ghoul", year: 2014, episodes_total: 12, shikimori_id: "22319" }),
+  ]).length === 1,
+  "year known on one side only → still merges",
+);
+assert(
+  dedupeCatalogCards([
+    card({ id: "al1", primary_provider: "anilibria", title: "Кино", title_en: "Some Film", year: 2016, episodes_total: 1, type: "MOVIE" }),
+    card({ id: "kd2", primary_provider: "kodik", title: "Сериал", title_en: "Some Film", year: 2016, episodes_total: 24, type: "anime-serial" }),
+  ]).length === 2,
+  "explicit movie vs series stays separate",
 );
 
 // --- Order is stable, merged card sits at the first occurrence ---
