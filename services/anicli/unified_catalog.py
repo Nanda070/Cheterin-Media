@@ -44,7 +44,7 @@ from fallbacks import (
 )
 
 CACHE_TTL_SEC = 45 * 60
-CACHE_SCHEMA = 4  # KP-franchise-safe dedupe (try all keys, not first collision)
+CACHE_SCHEMA = 5  # AniLibria picks its best Kodik/Alloha match (not first-come)
 PAGE_SIZE_DEFAULT = 36
 ANILIBRIA_PAGE_LIMIT = 50
 ANILIBRIA_MAX_PAGES = 80  # safety; API reports ~38 for 1853 titles
@@ -640,7 +640,7 @@ def _match_key_priority(key: str) -> int:
     return 3
 
 
-def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _dedupe_pass(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Stable dedupe: first occurrence kept as seed, later matches merge in."""
     by_key: dict[str, int] = {}
     out: list[dict[str, Any]] = []
@@ -698,6 +698,112 @@ def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
             by_key[key] = matched_idx
 
     # Sort: AniLibria-primary first, then multi-provider, then title
+    def sort_key(c: dict[str, Any]) -> tuple:
+        return (
+            _PROVIDER_RANK.get(c.get("primary_provider") or "", 99),
+            -len(c.get("providers") or []),
+            (c.get("title") or c.get("title_en") or "").lower(),
+        )
+
+    out.sort(key=sort_key)
+    return out
+
+
+def _season_set(card: dict[str, Any]) -> set[int]:
+    out: set[int] = set()
+    for t in (card.get("title"), card.get("title_en")):
+        if t:
+            out.add(_title_key_parts(t)[1] or 1)
+    return out
+
+
+_SIDE_KIND_RE = re.compile(r"(?<![a-zа-я])(?:ova|ona|ова|она|special|спэшл)(?![a-zа-я])", re.IGNORECASE)
+
+
+def _side_kind(card: dict[str, Any]) -> bool:
+    return any(
+        _SIDE_KIND_RE.search(str(t))
+        for t in (card.get("title"), card.get("title_en"))
+        if t
+    )
+
+
+def _match_score(al: dict[str, Any], other: dict[str, Any]) -> int:
+    """How well a shikimori-less AniLibria card fits a Kodik/Alloha card.
+
+    AniLibria `year` is its own release year (Death Note: 2017 vs premiere
+    2006), so it only ever adds points, never removes them.
+    """
+    score = 0
+    ya, yb = _year_of(al.get("year")), _year_of(other.get("year"))
+    if ya and yb:
+        gap = abs(ya - yb)
+        score += 4 if gap == 0 else 2 if gap == 1 else 0
+    ea, eb = _int_or_none(al.get("episodes_total")), _int_or_none(other.get("episodes_total"))
+    if ea and eb and ea == eb:
+        score += 3
+    if _season_set(al) & _season_set(other):
+        score += 2
+    en_a = (al.get("title_en") or "").strip().lower()
+    en_b = (other.get("title_en") or "").strip().lower()
+    if en_a and en_a == en_b:
+        score += 1
+    # A plain AniLibria card is not the ONA / OVA / special spin-off row.
+    if _side_kind(other) and not _side_kind(al):
+        score -= 3
+    return score
+
+
+def dedupe_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge duplicates across providers.
+
+    AniLibria cards carry no shikimori_id, so in a single first-come pass they
+    glued onto whichever Kodik row arrived first («Tokyo Ghoul» took Kodik
+    30458 and the real S1 row 22319 was then blocked by the id mismatch).
+    Resolve everything else first, then let each such AniLibria card pick its
+    BEST candidate (year, episode count, season) — at most one per card.
+    """
+    deferred = [
+        c
+        for c in cards
+        if c.get("primary_provider") == "anilibria"
+        and not c.get("shikimori_id")
+        and not c.get("mal_id")
+    ]
+    if not deferred:
+        return _dedupe_pass(cards)
+    deferred_ids = {id(c) for c in deferred}
+    others = _dedupe_pass([c for c in cards if id(c) not in deferred_ids])
+
+    index: dict[str, list[int]] = {}
+    for oi, other in enumerate(others):
+        for key in _index_keys(other):
+            index.setdefault(key, []).append(oi)
+
+    pairs: list[tuple[int, int, int, int]] = []
+    for ai, al in enumerate(deferred):
+        seen: set[int] = set()
+        for key in _index_keys(al):
+            for oi in index.get(key, []):
+                if oi in seen:
+                    continue
+                if _should_merge(others[oi], al, key):
+                    seen.add(oi)
+                    pairs.append((_match_score(al, others[oi]), -_match_key_priority(key), ai, oi))
+
+    claimed_al: set[int] = set()
+    claimed_other: set[int] = set()
+    merged_into: dict[int, dict[str, Any]] = {}
+    for score, _prio, ai, oi in sorted(pairs, key=lambda p: (-p[0], -p[1], p[2], p[3])):
+        if ai in claimed_al or oi in claimed_other:
+            continue
+        claimed_al.add(ai)
+        claimed_other.add(oi)
+        merged_into[oi] = _merge_into(others[oi], deferred[ai])
+
+    out = [merged_into.get(oi, other) for oi, other in enumerate(others)]
+    out.extend(al for ai, al in enumerate(deferred) if ai not in claimed_al)
+
     def sort_key(c: dict[str, Any]) -> tuple:
         return (
             _PROVIDER_RANK.get(c.get("primary_provider") or "", 99),
