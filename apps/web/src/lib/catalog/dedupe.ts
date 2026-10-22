@@ -113,16 +113,41 @@ function yearsCompatible(a: DedupeCard, b: DedupeCard): boolean {
   const ya = Number(a.year) || 0;
   const yb = Number(b.year) || 0;
   if (ya && yb) return Math.abs(ya - yb) <= 1;
-  // A missing year is only trusted when the episode counts agree.
+  // One side knows the year: the English title + season + kind already agree.
+  if (ya || yb) return true;
+  // Neither knows it: only trust identical, known episode counts.
   const ea = Number(a.episodes_total) || 0;
   const eb = Number(b.episodes_total) || 0;
   return ea > 0 && ea === eb;
 }
 
+/** Providers use different vocabularies («TV» / «anime-serial» / «Фильм»). */
+function typeClass(raw: unknown): Kind | "" {
+  const t = String(raw ?? "").toLowerCase();
+  if (!t) return "";
+  if (/movie|film|фильм/.test(t)) return "movie";
+  if (/ova|ona|oad|ова/.test(t)) return "ova";
+  if (/special|спэшл|спешл/.test(t)) return "special";
+  if (/tv|serial|сериал/.test(t)) return "tv";
+  return "";
+}
+
+/**
+ * A 1-episode card next to a long one is NOT proof of a movie: AniLibria often
+ * lists a single released episode of a 37-episode series. Only an explicit
+ * movie marker on the short side counts.
+ */
 function looksLikeMovieVsSeries(a: DedupeCard, b: DedupeCard): boolean {
   const ea = Number(a.episodes_total) || 0;
   const eb = Number(b.episodes_total) || 0;
-  return (ea === 1 && eb > 3) || (eb === 1 && ea > 3);
+  const [short, long] = ea > 0 && ea <= eb ? [a, b] : [b, a];
+  const es = Number(short.episodes_total) || 0;
+  const el = Number(long.episodes_total) || 0;
+  if (!(es === 1 && el > 3)) return false;
+  return (
+    typeClass(short.type) === "movie" ||
+    titleIdentity(short.title, short.title_en).kind === "movie"
+  );
 }
 
 export function isSameCatalogTitle(a: DedupeCard, b: DedupeCard): boolean {
@@ -137,8 +162,8 @@ export function isSameCatalogTitle(a: DedupeCard, b: DedupeCard): boolean {
   const ib = titleIdentity(b.title, b.title_en);
   if (ia.season !== ib.season || ia.kind !== ib.kind) return false;
 
-  const typeA = String(a.type || "").toUpperCase();
-  const typeB = String(b.type || "").toUpperCase();
+  const typeA = typeClass(a.type);
+  const typeB = typeClass(b.type);
   if (typeA && typeB && typeA !== typeB) return false;
   if (looksLikeMovieVsSeries(a, b)) return false;
   if (!yearsCompatible(a, b)) return false;
