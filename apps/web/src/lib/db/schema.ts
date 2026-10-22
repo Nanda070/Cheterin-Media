@@ -653,7 +653,8 @@ export const resolveCache = sqliteTable("resolve_cache", {
  * merged from every resolve. `playable` = max over fresh providers.
  */
 export const titleEpisodeSpans = sqliteTable("title_episode_spans", {
-  shikimoriId: integer("shikimori_id").primaryKey(),
+  /** `s:<shikimori id>` when known, else `c:<catalog id>` (e.g. `c:al10364`). */
+  titleKey: text("title_key").primaryKey(),
   spans: text("spans").notNull(),
   playable: integer("playable").notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),

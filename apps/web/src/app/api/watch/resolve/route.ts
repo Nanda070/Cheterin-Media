@@ -4,7 +4,11 @@ import {
   resolveEpisodeSources,
 } from "@/lib/anicli/client";
 import { getProviderOverride } from "@/lib/matching/overrides";
-import { recordEpisodeSpans, spansFromResolve } from "@/lib/watch/episode-spans";
+import {
+  recordEpisodeSpans,
+  spanKey,
+  spansFromResolve,
+} from "@/lib/watch/episode-spans";
 import { toWatchSources } from "@/lib/watch/sources";
 import {
   checkResolveRateLimit,
@@ -142,9 +146,10 @@ export async function GET(req: Request) {
   }
 
   const sidNum = shikimoriId && Number(shikimoriId) > 0 ? Number(shikimoriId) : null;
-  if (sidNum && metricStatus === 200) {
+  const spansKey = spanKey(sidNum, anilibriaId ? `al${anilibriaId}` : null);
+  if (spansKey && metricStatus === 200) {
     recordEpisodeSpans(
-      sidNum,
+      spansKey,
       spansFromResolve(payload as Parameters<typeof spansFromResolve>[0]),
     );
   }

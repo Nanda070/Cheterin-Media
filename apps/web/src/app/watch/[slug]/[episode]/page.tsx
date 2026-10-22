@@ -39,6 +39,7 @@ import {
   loadProviderPlayable,
   readEpisodeSpan,
   recordEpisodeSpans,
+  spanKey,
   spansFromResolve,
 } from "@/lib/watch/episode-spans";
 import {
@@ -240,7 +241,7 @@ export default async function WatchPage({
       const shikiTotal = shiki?.episodes || 0;
       const isOngoing =
         shiki?.status === "ongoing" || shiki?.status === "airing";
-      const providerPlayable = readEpisodeSpan(shiki?.id)?.playable || 0;
+      const providerPlayable = readEpisodeSpan(spanKey(shiki?.id))?.playable || 0;
       if (
         shiki &&
         !episodeWithinShikimoriBounds({
@@ -332,12 +333,13 @@ export default async function WatchPage({
       .filter((n) => Number.isFinite(n) && n > 0);
     const alShikiId =
       knownSid || (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null);
+    const alKey = spanKey(alShikiId, `al${parsed.id}`);
     if (fromEps.length) {
-      recordEpisodeSpans(alShikiId, { anilibria: Math.max(...fromEps) });
+      recordEpisodeSpans(alKey, { anilibria: Math.max(...fromEps) });
     }
     // Same ceiling as the title page: AniLibria list ∪ Kodik/… playable span.
     const providerPlayable = await loadProviderPlayable({
-      shikimoriId: alShikiId,
+      key: alKey,
       isOngoing,
       // Probe when the URL asks past the AniLibria list (it decides 404) or airing.
       probe: isOngoing || !fromEps.length || episode > Math.max(...fromEps),
@@ -433,7 +435,7 @@ export default async function WatchPage({
         shikimoriAired: shikiAired,
         shikimoriTotal: shikiTotal,
         isOngoing: Boolean(isOngoing),
-        providerPlayable: readEpisodeSpan(shiki?.id)?.playable || 0,
+        providerPlayable: readEpisodeSpan(spanKey(shiki?.id))?.playable || 0,
         playable: false,
         requestedEpisode: episode,
       });
@@ -529,10 +531,10 @@ export default async function WatchPage({
       : null;
 
     const sources = toWatchSources(resolved?.sources || []);
-    const cardShikiId = card.shikimori_id || shiki?.id;
+    const cardSpanKey = spanKey(card.shikimori_id || shiki?.id);
     const providerPlayable = Math.max(
-      resolved ? recordEpisodeSpans(cardShikiId, spansFromResolve(resolved)) : 0,
-      readEpisodeSpan(cardShikiId)?.playable || 0,
+      resolved ? recordEpisodeSpans(cardSpanKey, spansFromResolve(resolved)) : 0,
+      readEpisodeSpan(cardSpanKey)?.playable || 0,
       Number(resolved?.episodes_playable) || 0,
     );
     const episodesTotal = selectableEpisodesTotal({
@@ -610,8 +612,8 @@ export default async function WatchPage({
     resolved?.episodes_total || 0,
   );
   const providerPlayable = Math.max(
-    resolved ? recordEpisodeSpans(parsed.id, spansFromResolve(resolved)) : 0,
-    readEpisodeSpan(parsed.id)?.playable || 0,
+    resolved ? recordEpisodeSpans(spanKey(parsed.id), spansFromResolve(resolved)) : 0,
+    readEpisodeSpan(spanKey(parsed.id))?.playable || 0,
     Number(resolved?.episodes_playable) || 0,
   );
   if (

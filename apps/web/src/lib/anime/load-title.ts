@@ -10,6 +10,7 @@ import {
 import {
   loadProviderPlayable,
   recordEpisodeSpans,
+  spanKey,
 } from "@/lib/watch/episode-spans";
 import {
   selectableEpisodesTotal,
@@ -20,6 +21,13 @@ import {
   softFetchAnimeByTitles,
   type ShikimoriAnime,
 } from "@/lib/shikimori/client";
+
+const SLUG_PREFIX: Record<string, string> = {
+  kodik: "kd",
+  alloha: "ah",
+  collaps: "cl",
+  animevost: "av",
+};
 
 function enrichFromShiki(anime: ShikimoriAnime, shiki: ShikimoriAnime | null | undefined) {
   if (!shiki) return;
@@ -56,14 +64,14 @@ function premiereYear(
  */
 function titleProviderPlayable(opts: {
   anime: ShikimoriAnime;
-  shikimoriId: string | null | undefined;
+  key: string | null;
   release?: AnicliReleaseCard | null;
   isOngoing: boolean;
   /** Primary list looks short next to Shikimori (long-runner pack). */
   primaryLooksShort?: boolean;
 }): Promise<number> {
   return loadProviderPlayable({
-    shikimoriId: opts.shikimoriId,
+    key: opts.key,
     isOngoing: opts.isOngoing,
     probe: opts.isOngoing || Boolean(opts.primaryLooksShort),
     title: opts.anime.russian || opts.anime.name,
@@ -132,12 +140,13 @@ export const loadAnimeTitle = cache(async function loadAnimeTitle(
     const shikimoriId =
       cardShikimoriId(detail.release) ||
       (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null);
+    const key = spanKey(shikimoriId, `al${parsed.id}`);
     if (fromEps.length) {
-      recordEpisodeSpans(shikimoriId, { anilibria: Math.max(...fromEps) });
+      recordEpisodeSpans(key, { anilibria: Math.max(...fromEps) });
     }
     const providerPlayable = await titleProviderPlayable({
       anime,
-      shikimoriId,
+      key,
       release: detail.release,
       isOngoing,
       primaryLooksShort:
@@ -194,7 +203,7 @@ export const loadAnimeTitle = cache(async function loadAnimeTitle(
       (shiki?.id && /^\d+$/.test(shiki.id) ? shiki.id : null);
     const providerPlayable = await titleProviderPlayable({
       anime,
-      shikimoriId,
+      key: spanKey(shikimoriId, `${SLUG_PREFIX[parsed.source] ?? "xx"}${parsed.id}`),
       release: card,
       isOngoing,
       primaryLooksShort: !card.episodes_total,
@@ -223,7 +232,7 @@ export const loadAnimeTitle = cache(async function loadAnimeTitle(
   if (!anime) return null;
   const providerPlayable = await titleProviderPlayable({
     anime,
-    shikimoriId: parsed.id,
+    key: spanKey(parsed.id),
     isOngoing: anime.status === "ongoing" || anime.status === "airing",
     // No catalog card behind a bare Shikimori slug — we know nothing playable.
     primaryLooksShort: true,

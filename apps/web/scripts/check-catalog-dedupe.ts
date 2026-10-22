@@ -121,6 +121,22 @@ assert(
   "explicit movie vs series stays separate",
 );
 
+// AniLibria year = their release year («Тетрадь смерти»: AL 2017, Kodik 2006).
+assert(
+  dedupeCatalogCards([
+    card({ id: "kd1535", primary_provider: "kodik", title: "Тетрадь смерти [ТВ]", title_en: "Death Note", year: 2006, episodes_total: 37, shikimori_id: "1535" }),
+    card({ id: "al5158", primary_provider: "anilibria", title: "Тетрадь смерти", title_en: "Death Note", year: 2017 }),
+  ]).length === 1,
+  "AL year (their release) 2017 vs Kodik premiere 2006 → still one card",
+);
+assert(
+  dedupeCatalogCards([
+    card({ id: "kd136", primary_provider: "kodik", title: "Охотник х Охотник [ТВ-1]", title_en: "Hunter x Hunter", year: 1999 }),
+    card({ id: "kd2011", primary_provider: "kodik", title: "Охотник х Охотник", title_en: "Hunter x Hunter", year: 2011 }),
+  ]).length === 2,
+  "remake gap still separates Kodik/Alloha cards",
+);
+
 // --- Order is stable, merged card sits at the first occurrence ---
 const ordered = dedupeCatalogCards([
   card({ id: "a", primary_provider: "anilibria", title: "A", title_en: "Alpha Title", year: 2020, shikimori_id: "1" }),

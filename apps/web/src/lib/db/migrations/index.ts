@@ -1,6 +1,7 @@
 import { migration001Baseline } from "./001_baseline";
 import { migration002RoomMembers } from "./002_room_members";
 import { migration003TitleEpisodeSpans } from "./003_title_episode_spans";
+import { migration004TitleEpisodeSpansKey } from "./004_title_episode_spans_key";
 import type { Migration } from "./types";
 
 /**
@@ -11,6 +12,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration001Baseline,
   migration002RoomMembers,
   migration003TitleEpisodeSpans,
+  migration004TitleEpisodeSpansKey,
 ];
 
 export type { Migration };
