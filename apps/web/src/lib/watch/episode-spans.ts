@@ -65,9 +65,23 @@ export function episodeSpanIsStale(
   return now - updatedAt > (isOngoing ? STALE_ONGOING_MS : STALE_RELEASED_MS);
 }
 
-function validShikimoriId(id: unknown): number | null {
-  const n = positiveInt(id);
-  return n > 0 ? n : null;
+/**
+ * Store key: the Shikimori id when known, else the catalog id of the title
+ * (`al10364`). Many fresh AniLibria releases have no Shikimori match, and
+ * those are exactly the ones whose Kodik span runs ahead of AniLibria's list.
+ */
+export function spanKey(
+  shikimoriId: unknown,
+  catalogId?: string | number | null,
+): string | null {
+  const sid = positiveInt(shikimoriId);
+  if (sid) return `s:${sid}`;
+  const cid = String(catalogId ?? "").trim().toLowerCase();
+  return /^[a-z]{2}\d+$/.test(cid) ? `c:${cid}` : null;
+}
+
+function shikiFromKey(key: string): number | null {
+  return key.startsWith("s:") ? positiveInt(key.slice(2)) || null : null;
 }
 
 function parseSpans(raw: string | null | undefined): SpanMap {
@@ -108,14 +122,14 @@ export function secondarySeenAt(map: SpanMap): number {
   return at;
 }
 
-export function readEpisodeSpan(shikimoriId: unknown): StoredEpisodeSpan | null {
-  const sid = validShikimoriId(shikimoriId);
+export function readEpisodeSpan(key: string | null | undefined): StoredEpisodeSpan | null {
+  const sid = key || null;
   if (!sid) return null;
   try {
     const row = getDb()
       .select()
       .from(titleEpisodeSpans)
-      .where(eq(titleEpisodeSpans.shikimoriId, sid))
+      .where(eq(titleEpisodeSpans.titleKey, sid))
       .get();
     if (!row) return null;
     const spans = parseSpans(row.spans);
@@ -132,10 +146,10 @@ export function readEpisodeSpan(shikimoriId: unknown): StoredEpisodeSpan | null 
 
 /** Fail-open: a broken store must never break playback or page render. */
 export function recordEpisodeSpans(
-  shikimoriId: unknown,
+  key: string | null | undefined,
   incoming: Record<string, unknown> | null | undefined,
 ): number {
-  const sid = validShikimoriId(shikimoriId);
+  const sid = key || null;
   if (!sid || !incoming || !Object.keys(incoming).length) return 0;
   try {
     const db = getDb();
@@ -143,7 +157,7 @@ export function recordEpisodeSpans(
     const row = db
       .select()
       .from(titleEpisodeSpans)
-      .where(eq(titleEpisodeSpans.shikimoriId, sid))
+      .where(eq(titleEpisodeSpans.titleKey, sid))
       .get();
     const prev = parseSpans(row?.spans);
     const spans = mergeEpisodeSpans(prev, incoming, now);
@@ -163,10 +177,10 @@ export function recordEpisodeSpans(
     if (row) {
       db.update(titleEpisodeSpans)
         .set(values)
-        .where(eq(titleEpisodeSpans.shikimoriId, sid))
+        .where(eq(titleEpisodeSpans.titleKey, sid))
         .run();
     } else {
-      db.insert(titleEpisodeSpans).values({ shikimoriId: sid, ...values }).run();
+      db.insert(titleEpisodeSpans).values({ titleKey: sid, ...values }).run();
     }
     return playable;
   } catch {
@@ -187,13 +201,13 @@ export function spansFromResolve(
   return out;
 }
 
-const inflight = new Map<number, Promise<number>>();
+const inflight = new Map<string, Promise<number>>();
 /** Probe attempts (hit or miss) — titles with no secondary provider are not re-probed every render. */
-const lastProbeAt = new Map<number, number>();
+const lastProbeAt = new Map<string, number>();
 const LAST_PROBE_MAX_KEYS = 5000;
 
 function startProbe(
-  sid: number,
+  sid: string,
   opts: Parameters<typeof loadProviderPlayable>[0],
 ): Promise<number> {
   const running = inflight.get(sid);
@@ -204,7 +218,7 @@ function startProbe(
     title: opts.title,
     titleEn: opts.titleEn,
     episode: 1,
-    shikimoriId: sid,
+    shikimoriId: shikiFromKey(sid),
     skipAnilibria: true,
     kind: opts.kind,
     year: opts.year,
@@ -225,7 +239,8 @@ function startProbe(
  * budget still records its result for the next render.
  */
 export async function loadProviderPlayable(opts: {
-  shikimoriId: unknown;
+  /** From `spanKey(...)`. */
+  key: string | null | undefined;
   isOngoing: boolean;
   /**
    * Allow a bridge probe when the store is stale. Callers pass false for
@@ -238,7 +253,7 @@ export async function loadProviderPlayable(opts: {
   kind?: string | null;
   year?: number | null;
 }): Promise<number> {
-  const sid = validShikimoriId(opts.shikimoriId);
+  const sid = opts.key || null;
   if (!sid) return 0;
   const stored = readEpisodeSpan(sid);
   const now = Date.now();

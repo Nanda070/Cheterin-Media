@@ -12,6 +12,7 @@ import {
   episodeSpanIsStale,
   mergeEpisodeSpans,
   secondarySeenAt,
+  spanKey,
   spanMapPlayable,
   SPAN_PROVIDER_MAX_AGE_MS,
 } from "../src/lib/watch/episode-spans";
@@ -321,6 +322,13 @@ assert(
   secondarySeenAt(mergeEpisodeSpans(alOnly, { kodik: 10 }, T0 + 5000)) === T0 + 5000,
   "spans: Kodik sighting is tracked separately",
 );
+
+// --- Store key: Shikimori id when known, catalog id when not ---
+assert(spanKey("61990", "al10364") === "s:61990", "key: Shikimori id wins");
+assert(spanKey(undefined, "al10364") === "c:al10364", "key: AL-only title (no Shikimori match) still gets a row");
+assert(spanKey(null, "AL10364") === "c:al10364", "key: catalog id is case-folded");
+assert(spanKey("", "not-an-id") === null, "key: junk ids give no row");
+assert(spanKey(0, null) === null, "key: nothing known → no row");
 
 // --- Static alias for the known dead AL 10253 remap ---
 assert(

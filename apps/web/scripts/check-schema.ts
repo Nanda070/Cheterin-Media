@@ -53,6 +53,14 @@ async function main() {
         "003_title_episode_spans recorded in schema_migrations",
       );
       assert(tables.has("title_episode_spans"), "required table exists: title_episode_spans");
+      assert(
+        applied.includes("004_title_episode_spans_key"),
+        "004_title_episode_spans_key recorded in schema_migrations",
+      );
+      const spanCols = (
+        sqlite.prepare("PRAGMA table_info(title_episode_spans)").all() as Array<{ name: string }>
+      ).map((c) => c.name);
+      assert(spanCols.includes("title_key"), "title_episode_spans is keyed by title_key");
     } finally {
       sqlite.close();
     }

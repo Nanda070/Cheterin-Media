@@ -110,6 +110,12 @@ function titleKeys(card: DedupeCard): string[] {
 }
 
 function yearsCompatible(a: DedupeCard, b: DedupeCard): boolean {
+  // AniLibria's `year` is the year of THEIR release, not the premiere
+  // («Тетрадь смерти»: AL 2017, Kodik 2006), so a gap against an AniLibria
+  // card says nothing. Remakes among Kodik/Alloha cards still use the gap.
+  if (a.primary_provider === "anilibria" || b.primary_provider === "anilibria") {
+    return true;
+  }
   const ya = Number(a.year) || 0;
   const yb = Number(b.year) || 0;
   if (ya && yb) return Math.abs(ya - yb) <= 1;
