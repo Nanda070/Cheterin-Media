@@ -9,8 +9,12 @@ export {
   animeYear,
 } from "@/lib/shikimori/types";
 
-const SHIKIMORI_GRAPHQL = "https://shikimori.one/api/graphql";
-const SHIKIMORI_REST = "https://shikimori.one/api";
+/** Tried in order; shikimori.one stalls from some networks while the mirror stays up. */
+const SHIKIMORI_API_HOSTS = (process.env.SHIKIMORI_API_HOSTS || "shikimori.one,shikimori.io")
+  .split(",")
+  .map((h) => h.trim())
+  .filter(Boolean);
+const SHIKIMORI_REST = `https://${SHIKIMORI_API_HOSTS[0]}/api`;
 
 const DEFAULT_UA =
   process.env.SHIKIMORI_USER_AGENT ||
@@ -129,62 +133,74 @@ async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string
   if (!shikiAvailable()) {
     throw new Error("Shikimori circuit open");
   }
-  try {
-    const res = await fetch(SHIKIMORI_GRAPHQL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": DEFAULT_UA,
-      },
-      body: JSON.stringify({ query, variables }),
-      signal: fetchSignal(),
-      next: { revalidate: 3600 },
-    });
+  let lastErr: unknown;
+  for (const host of SHIKIMORI_API_HOSTS) {
+    try {
+      const res = await fetch(`https://${host}/api/graphql`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": DEFAULT_UA,
+        },
+        body: JSON.stringify({ query, variables }),
+        signal: fetchSignal(),
+        next: { revalidate: 3600 },
+      });
 
-    if (!res.ok) {
-      // Auth/4xx from a live host — do not trip the circuit.
-      if (res.status >= 500) markShikiFailure();
-      throw new Error(`Shikimori HTTP ${res.status}`);
-    }
+      if (!res.ok) {
+        // Auth/4xx from a live host — do not trip the circuit or try a mirror.
+        if (res.status < 500) throw new Error(`Shikimori HTTP ${res.status}`);
+        lastErr = new Error(`Shikimori HTTP ${res.status}`);
+        continue;
+      }
 
-    const json = (await res.json()) as GraphQlResponse<T>;
-    if (json.errors?.length) {
-      throw new Error(json.errors.map((e) => e.message).join("; "));
+      const json = (await res.json()) as GraphQlResponse<T>;
+      if (json.errors?.length) {
+        throw new Error(json.errors.map((e) => e.message).join("; "));
+      }
+      if (!json.data) {
+        throw new Error("Shikimori: empty response");
+      }
+      markShikiSuccess();
+      return json.data;
+    } catch (err) {
+      if (!isTimeoutLike(err)) throw err;
+      lastErr = err;
     }
-    if (!json.data) {
-      throw new Error("Shikimori: empty response");
-    }
-    markShikiSuccess();
-    return json.data;
-  } catch (err) {
-    if (isTimeoutLike(err)) markShikiFailure();
-    throw err;
   }
+  markShikiFailure();
+  throw lastErr instanceof Error ? lastErr : new Error("Shikimori unavailable");
 }
 
 async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
   if (!shikiAvailable()) {
     throw new Error("Shikimori circuit open");
   }
-  try {
-    const res = await fetch(`${SHIKIMORI_REST}${path}`, {
-      headers: {
-        "User-Agent": DEFAULT_UA,
-        Accept: "application/json",
-      },
-      signal: fetchSignal(),
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) {
-      if (res.status >= 500) markShikiFailure();
-      throw new Error(`Shikimori HTTP ${res.status}`);
+  let lastErr: unknown;
+  for (const host of SHIKIMORI_API_HOSTS) {
+    try {
+      const res = await fetch(`https://${host}/api${path}`, {
+        headers: {
+          "User-Agent": DEFAULT_UA,
+          Accept: "application/json",
+        },
+        signal: fetchSignal(),
+        next: { revalidate: 3600 },
+      });
+      if (!res.ok) {
+        if (res.status < 500) throw new Error(`Shikimori HTTP ${res.status}`);
+        lastErr = new Error(`Shikimori HTTP ${res.status}`);
+        continue;
+      }
+      markShikiSuccess();
+      return (await res.json()) as T;
+    } catch (err) {
+      if (!isTimeoutLike(err)) throw err;
+      lastErr = err;
     }
-    markShikiSuccess();
-    return (await res.json()) as T;
-  } catch (err) {
-    if (isTimeoutLike(err)) markShikiFailure();
-    throw err;
   }
+  markShikiFailure();
+  throw lastErr instanceof Error ? lastErr : new Error("Shikimori unavailable");
 }
 
 const ANIME_FIELDS = `
