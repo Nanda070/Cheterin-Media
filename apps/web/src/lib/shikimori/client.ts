@@ -16,6 +16,16 @@ const SHIKIMORI_API_HOSTS = (process.env.SHIKIMORI_API_HOSTS || "shikimori.one,s
   .filter(Boolean);
 const SHIKIMORI_REST = `https://${SHIKIMORI_API_HOSTS[0]}/api`;
 
+/** Host that answered last; tried first so a stalled primary costs one timeout, not one per request. */
+let shikiPreferredHost = SHIKIMORI_API_HOSTS[0];
+
+function shikiHostsInOrder(): string[] {
+  return [
+    shikiPreferredHost,
+    ...SHIKIMORI_API_HOSTS.filter((h) => h !== shikiPreferredHost),
+  ];
+}
+
 const DEFAULT_UA =
   process.env.SHIKIMORI_USER_AGENT ||
   "ChetMedia/0.1 (local; https://chetmedia.com; support@chetmedia.com)";
@@ -134,7 +144,7 @@ async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string
     throw new Error("Shikimori circuit open");
   }
   let lastErr: unknown;
-  for (const host of SHIKIMORI_API_HOSTS) {
+  for (const host of shikiHostsInOrder()) {
     try {
       const res = await fetch(`https://${host}/api/graphql`, {
         method: "POST",
@@ -161,6 +171,7 @@ async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string
       if (!json.data) {
         throw new Error("Shikimori: empty response");
       }
+      shikiPreferredHost = host;
       markShikiSuccess();
       return json.data;
     } catch (err) {
@@ -177,7 +188,7 @@ async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
     throw new Error("Shikimori circuit open");
   }
   let lastErr: unknown;
-  for (const host of SHIKIMORI_API_HOSTS) {
+  for (const host of shikiHostsInOrder()) {
     try {
       const res = await fetch(`https://${host}/api${path}`, {
         headers: {
@@ -192,6 +203,7 @@ async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
         lastErr = new Error(`Shikimori HTTP ${res.status}`);
         continue;
       }
+      shikiPreferredHost = host;
       markShikiSuccess();
       return (await res.json()) as T;
     } catch (err) {
