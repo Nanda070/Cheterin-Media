@@ -14,7 +14,6 @@ const SHIKIMORI_API_HOSTS = (process.env.SHIKIMORI_API_HOSTS || "shikimori.one,s
   .split(",")
   .map((h) => h.trim())
   .filter(Boolean);
-const SHIKIMORI_REST = `https://${SHIKIMORI_API_HOSTS[0]}/api`;
 
 /** Host that answered last; tried first so a stalled primary costs one timeout, not one per request. */
 let shikiPreferredHost = SHIKIMORI_API_HOSTS[0];
@@ -183,7 +182,10 @@ async function shikimoriGraphqlFetch<T>(query: string, variables?: Record<string
   throw lastErr instanceof Error ? lastErr : new Error("Shikimori unavailable");
 }
 
-async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
+async function shikimoriRestFetchJson<T>(
+  path: string,
+  opts: { noStore?: boolean } = {},
+): Promise<T> {
   if (!shikiAvailable()) {
     throw new Error("Shikimori circuit open");
   }
@@ -196,7 +198,7 @@ async function shikimoriRestFetchJson<T>(path: string): Promise<T> {
           Accept: "application/json",
         },
         signal: fetchSignal(),
-        next: { revalidate: 3600 },
+        ...(opts.noStore ? { cache: "no-store" as const } : { next: { revalidate: 3600 } }),
       });
       if (!res.ok) {
         if (res.status < 500) throw new Error(`Shikimori HTTP ${res.status}`);
@@ -404,27 +406,15 @@ export async function softFetchAnimeBackdrop(id: string): Promise<string | null>
   let value: string | null = null;
   if (shikiAvailable()) {
     try {
-      const res = await fetch(
-        `${SHIKIMORI_REST}/animes/${encodeURIComponent(normalizedId)}/screenshots`,
-        {
-          headers: {
-            "User-Agent": DEFAULT_UA,
-            Accept: "application/json",
-          },
-          signal: fetchSignal(),
-          cache: "no-store",
-        },
+      // Host fallback + circuit handling live in shikimoriRestFetchJson; no-store keeps
+      // the Next fetch-cache from growing (see in-memory cache below).
+      const screenshots = await shikimoriRestFetchJson<RestScreenshot[]>(
+        `/animes/${encodeURIComponent(normalizedId)}/screenshots`,
+        { noStore: true },
       );
-      if (res.ok) {
-        const screenshots = (await res.json()) as RestScreenshot[];
-        const screenshot = screenshots.find((item) => item.original || item.preview);
-        value = restPosterUrl(screenshot?.original || screenshot?.preview);
-        markShikiSuccess();
-      } else if (res.status >= 500) {
-        markShikiFailure();
-      }
-    } catch (err) {
-      if (isTimeoutLike(err)) markShikiFailure();
+      const screenshot = screenshots.find((item) => item.original || item.preview);
+      value = restPosterUrl(screenshot?.original || screenshot?.preview);
+    } catch {
       // Optional artwork must never make the title page fail.
     }
   }
