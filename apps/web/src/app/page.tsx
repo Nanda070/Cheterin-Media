@@ -25,6 +25,7 @@ import { animePoster, animeSlug } from "@/lib/shikimori/types";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
+import { posterSrc } from "@/lib/media";
 export default async function HomePage() {
   // Session + ongoing in parallel — don't serialize before rails.
   const [user, ongoingRaw, cookieStore] = await Promise.all([
@@ -195,7 +196,7 @@ export default async function HomePage() {
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.poster}
+                      src={posterSrc(item.poster)}
                       alt=""
                       className="anime-card-poster"
                       loading="lazy"
@@ -237,7 +238,7 @@ export default async function HomePage() {
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.poster}
+                      src={posterSrc(item.poster)}
                       alt=""
                       className="anime-card-poster"
                       loading="lazy"

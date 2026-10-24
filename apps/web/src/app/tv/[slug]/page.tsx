@@ -20,6 +20,7 @@ import {
 } from "@/lib/shikimori/client";
 import { tvWatchHref } from "@/lib/tv/links";
 
+import { posterSrc } from "@/lib/media";
 export async function generateMetadata({
   params,
 }: {
@@ -76,7 +77,7 @@ export default async function TvTitlePage({
           {poster ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={poster}
+              src={posterSrc(poster)}
               alt={title}
               className="aspect-[2/3] w-full object-cover"
               fetchPriority="high"

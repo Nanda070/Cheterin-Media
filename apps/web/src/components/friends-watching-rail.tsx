@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CarouselRail } from "@/components/carousel-rail";
 
+import { posterSrc } from "@/lib/media";
 type FeedItem = {
   userId: string;
   username: string;
@@ -57,7 +58,7 @@ export function FriendsWatchingRail() {
               {item.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={item.poster}
+                  src={posterSrc(item.poster)}
                   alt=""
                   className="anime-card-poster"
                   loading="lazy"

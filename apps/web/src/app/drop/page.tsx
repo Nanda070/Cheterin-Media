@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DropCountdown } from "@/components/drop-countdown";
 import { listUpcomingDrops } from "@/lib/drops/lifecycle";
 
+import { posterSrc } from "@/lib/media";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Drop Night" };
 
@@ -37,7 +38,7 @@ export default function DropListPage() {
                 {d.poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={d.poster}
+                    src={posterSrc(d.poster)}
                     alt=""
                     className="h-28 w-20 shrink-0 rounded-xl object-cover"
                   />

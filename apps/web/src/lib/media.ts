@@ -1,10 +1,23 @@
 const ANILIBRIA_CDN = process.env.NEXT_PUBLIC_ANILIBRIA_CDN || "https://aniliberty.top";
 
+/**
+ * shikimori.one is unreachable from some networks while the mirror serves the
+ * same /system/* images. Override with NEXT_PUBLIC_SHIKIMORI_IMG_HOST
+ * (set it to "shikimori.one" to disable the swap).
+ */
+const SHIKIMORI_IMG_HOST = process.env.NEXT_PUBLIC_SHIKIMORI_IMG_HOST || "shikimori.io";
+
+/** Point shikimori.one image URLs at the reachable mirror host. */
+export function posterSrc(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  return url.replace(/^https?:\/\/shikimori\.one(?=\/)/i, `https://${SHIKIMORI_IMG_HOST}`);
+}
+
 /** Absolute Aniliberty CDN URL for posters / episode previews. */
 export function ensureAbsolutePoster(url?: string | null): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (url.startsWith("//")) return `https:${url}`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return posterSrc(url) ?? url;
+  if (url.startsWith("//")) return posterSrc(`https:${url}`) ?? `https:${url}`;
   if (url.startsWith("/")) return `${ANILIBRIA_CDN}${url}`;
   return `${ANILIBRIA_CDN}/${url}`;
 }

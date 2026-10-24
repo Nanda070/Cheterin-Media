@@ -10,6 +10,7 @@ import {
 } from "@/lib/lists/defaults";
 import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
 
+import { posterSrc } from "@/lib/media";
 type ListItem = {
   id: string;
   shikimoriId: number;
@@ -662,7 +663,7 @@ export default function ListPage() {
                         {item.poster ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={item.poster}
+                            src={posterSrc(item.poster)}
                             alt=""
                             className="h-full w-full object-cover"
                           />
@@ -915,7 +916,7 @@ function AnimeGrid({
               {item.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={item.poster}
+                  src={posterSrc(item.poster)}
                   alt=""
                   className="h-full w-full object-cover"
                   loading="lazy"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { posterSrc } from "@/lib/media";
 type FriendItem = {
   id: string;
   status: string;
@@ -249,7 +250,7 @@ export default function FriendsPage() {
                       <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--background-second)]">
                         {item.poster ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={item.poster} alt="" className="h-full w-full object-cover" />
+                          <img src={posterSrc(item.poster)} alt="" className="h-full w-full object-cover" />
                         ) : null}
                       </div>
                       <div className="min-w-0">

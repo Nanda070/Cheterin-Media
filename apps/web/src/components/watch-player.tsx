@@ -129,6 +129,7 @@ import {
 } from "@/lib/watch/pick-source";
 import { useDesktopDiscordPresence } from "@/lib/desktop/use-desktop-presence";
 
+import { posterSrc } from "@/lib/media";
 export type { WatchSource };
 
 const PROVIDER_LABEL: Record<StreamProvider, string> = {
@@ -3048,7 +3049,7 @@ export function WatchPlayer({
         <div className="cm-watch-empty" role="status">
           {poster ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={poster} alt="" className="cm-watch-empty-poster" />
+            <img src={posterSrc(poster)} alt="" className="cm-watch-empty-poster" />
           ) : null}
           <div className="cm-watch-empty-veil" />
           <div className="cm-watch-empty-glow" aria-hidden />

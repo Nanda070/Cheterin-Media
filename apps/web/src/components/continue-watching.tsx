@@ -9,6 +9,7 @@ import {
   type GuestProgress,
 } from "@/lib/guest/storage";
 
+import { posterSrc } from "@/lib/media";
 const MAX_ITEMS = 5;
 
 type ContinueItem = {
@@ -157,7 +158,7 @@ export function ContinueWatching() {
                 {item.poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={item.poster}
+                    src={posterSrc(item.poster)}
                     alt=""
                     className="anime-card-poster"
                     loading="lazy"

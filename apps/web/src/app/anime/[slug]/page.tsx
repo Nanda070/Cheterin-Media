@@ -19,7 +19,7 @@ import { resolveSlugRedirect as resolveCatalogSlugRedirect } from "@/lib/catalog
 import { recoverCanonicalSlugFromDeadProvider } from "@/lib/catalog/recover-anilibria";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AnimeTrailerEmbed } from "@/components/anime-trailer-embed";
-import { preferFullSizePoster } from "@/lib/media";
+import { preferFullSizePoster, posterSrc } from "@/lib/media";
 import {
   animeHeroImage,
   animePoster,
@@ -174,7 +174,7 @@ export default async function AnimePage({
             {poster ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={poster}
+                src={posterSrc(poster)}
                 alt={title}
                 className="aspect-[2/3] w-full object-cover"
                 fetchPriority="high"

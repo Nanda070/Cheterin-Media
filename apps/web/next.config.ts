@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
     // dangerouslyAllowLocalIP: false,
     remotePatterns: [
       { protocol: "https", hostname: "shikimori.one" },
+      { protocol: "https", hostname: "shikimori.io" },
       { protocol: "https", hostname: "nyaa.shikimori.one" },
       { protocol: "https", hostname: "aniliberty.top" },
       { protocol: "https", hostname: "anilibria.top" },

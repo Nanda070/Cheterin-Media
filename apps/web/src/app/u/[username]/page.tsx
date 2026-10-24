@@ -29,6 +29,7 @@ import { getSeasonPass } from "@/lib/season-pass";
 import { canSeeActivity, canSeeListActivity } from "@/lib/social/activity";
 import { getUserStreak } from "@/lib/streaks/record";
 
+import { posterSrc } from "@/lib/media";
 const WATCH_HISTORY_LIMIT = 18;
 const EPISODE_SECONDS = 1440; // ~24 min
 
@@ -397,7 +398,7 @@ export default async function ProfilePage({
                             {item.poster ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={item.poster}
+                                src={posterSrc(item.poster)}
                                 alt=""
                                 className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                               />
@@ -535,7 +536,7 @@ export default async function ProfilePage({
                     {item.poster ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={item.poster}
+                        src={posterSrc(item.poster)}
                         alt=""
                         className="h-full w-full object-cover"
                       />
@@ -595,7 +596,7 @@ export default async function ProfilePage({
                             {item.poster ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={item.poster}
+                                src={posterSrc(item.poster)}
                                 alt=""
                                 className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                               />

@@ -10,6 +10,7 @@ import {
 } from "@/lib/lists/defaults";
 import { groupCompletedFranchises } from "@/lib/lists/franchise-group";
 
+import { posterSrc } from "@/lib/media";
 const PAGE_SIZE = 36;
 
 function isListStatus(value: string | undefined): value is DefaultListStatus {
@@ -111,7 +112,7 @@ export default async function PublicUserListPage({
                   {item.poster ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.poster}
+                      src={posterSrc(item.poster)}
                       alt=""
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                     />

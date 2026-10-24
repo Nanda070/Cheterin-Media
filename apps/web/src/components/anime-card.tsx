@@ -6,6 +6,7 @@ import {
   animeTitle,
   type ShikimoriAnime,
 } from "@/lib/shikimori/types";
+import { posterSrc } from "@/lib/media";
 function statusLabel(status?: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
@@ -46,7 +47,7 @@ export function AnimeCard({
       <div className="anime-card-poster-wrapper">
         {poster ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={poster} alt={title} className="anime-card-poster" loading="lazy" />
+          <img src={posterSrc(poster)} alt={title} className="anime-card-poster" loading="lazy" />
         ) : (
           <div className="flex h-full items-center justify-center bg-[var(--card)] p-3 text-center text-xs text-[var(--muted)]">
             {title}

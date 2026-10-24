@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";
 
+import { posterSrc } from "@/lib/media";
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ publicId: string }> };
@@ -55,7 +56,7 @@ export default async function DropDetailPage({ params }: Props) {
           {drop.poster ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={drop.poster}
+              src={posterSrc(drop.poster)}
               alt=""
               className="mx-auto h-auto w-48 rounded-2xl object-cover shadow-2xl lg:w-full"
             />

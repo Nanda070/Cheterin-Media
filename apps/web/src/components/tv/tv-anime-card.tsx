@@ -8,6 +8,7 @@ import {
 } from "@/lib/shikimori/types";
 import { tvTitleHref } from "@/lib/tv/links";
 
+import { posterSrc } from "@/lib/media";
 function statusLabel(status?: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
@@ -47,7 +48,7 @@ export function TvAnimeCard({
         {poster ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={poster}
+            src={posterSrc(poster)}
             alt={title}
             className="h-full w-full object-cover"
             loading="lazy"

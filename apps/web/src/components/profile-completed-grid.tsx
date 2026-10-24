@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { posterSrc } from "@/lib/media";
 export type ProfileListCard = {
   id: string;
   slug: string;
@@ -68,7 +69,7 @@ export function ProfileCompletedGrid({
               {item.poster ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={item.poster}
+                  src={posterSrc(item.poster)}
                   alt=""
                   className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                 />

@@ -20,6 +20,7 @@ import {
 import { readFranchiseCollapseClient } from "@/lib/search/franchise-pref";
 import type { SearchSuggestion } from "@/lib/search/rank";
 
+import { posterSrc } from "@/lib/media";
 type HeaderSearchProps = {
   compact?: boolean;
 };
@@ -318,7 +319,7 @@ export function HeaderSearch({ compact = false }: HeaderSearchProps) {
                       } ${isLead ? "border-b border-white/[.06]" : ""}`}
                     >
                       <SuggestionPoster
-                        src={item.poster}
+                        src={posterSrc(item.poster) ?? null}
                         alt=""
                         lead={isLead}
                       />
