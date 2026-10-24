@@ -8,11 +8,11 @@ const ANILIBRIA_CDN = process.env.NEXT_PUBLIC_ANILIBRIA_CDN || "https://aniliber
 const SHIKIMORI_IMG_HOST = process.env.NEXT_PUBLIC_SHIKIMORI_IMG_HOST || "shikimori.io";
 
 /**
- * aniliberty.top answers image requests with a 32-byte "queue accepted"
- * stub instead of the jpeg; anilibria.top serves the real file. Set
+ * aniliberty.top / anilibria.top answer image requests with a 32-byte "queue accepted"
+ * stub instead of the jpeg (intermittently); cdn.anilibria.top serves the real file. Set
  * NEXT_PUBLIC_ANILIBRIA_IMG_HOST="aniliberty.top" to disable the swap.
  */
-const ANILIBRIA_IMG_HOST = process.env.NEXT_PUBLIC_ANILIBRIA_IMG_HOST || "anilibria.top";
+const ANILIBRIA_IMG_HOST = process.env.NEXT_PUBLIC_ANILIBRIA_IMG_HOST || "cdn.anilibria.top";
 
 /** Point poster URLs at hosts that actually serve the image bytes. */
 export function posterSrc(url?: string | null): string | undefined {
