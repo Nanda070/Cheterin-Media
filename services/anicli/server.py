@@ -53,6 +53,27 @@ app.add_middleware(
 
 extractor = Extractor()
 
+
+def _route_anilibria_via_proxy(client: Any) -> None:
+    """Send only AniLibria hosts through ANILIBRIA_PROXY (e.g. socks5://127.0.0.1:40000).
+
+    AniLibria answers datacenter IPs with a "queue accepted" stub; a WARP SOCKS
+    proxy on the host gets real JSON. Unset = direct connection, as before.
+    """
+    proxy = (os.environ.get("ANILIBRIA_PROXY") or "").strip()
+    if not proxy:
+        return
+    import httpx
+    from httpx._utils import URLPattern
+
+    transport = httpx.HTTPTransport(proxy=proxy)
+    for host in ("aniliberty.top", "anilibria.top", "cdn.anilibria.top"):
+        client._mounts[URLPattern(f"all://{host}")] = transport
+    client._mounts = dict(sorted(client._mounts.items()))
+
+
+_route_anilibria_via_proxy(extractor.http)
+
 # AniLiberty / AniLibria serve posters as relative /storage/... paths.
 POSTER_CDN = "https://aniliberty.top"
 
