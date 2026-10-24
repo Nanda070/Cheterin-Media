@@ -60,6 +60,75 @@ const astraProjects = [
   },
 ];
 
+const vencordPlugins = [
+  {
+    title: "SoundboardToVoice",
+    body: "Плагин Vencord: звуки саундборда Discord воспроизводятся через микрофон — без Nitro и права «Использовать саундборд».",
+    href: "https://github.com/Nanda070/SoundboardToVoice",
+    kind: "github" as const,
+  },
+  {
+    title: "Vencord-FakeDeafenDetector",
+    body: "Плагин Vencord: помечает участников, которые говорят при включённом self-mute/deafen — признак трюка с фейковым deafen.",
+    href: "https://github.com/Nanda070/Vencord-FakeDeafenDetector",
+    kind: "github" as const,
+  },
+  {
+    title: "Vencord-FakeDeafen",
+    body: "Плагин Vencord: фейковый deafen — выглядишь в наушниках, но продолжаешь слышать канал.",
+    href: "https://github.com/Nanda070/Vencord-FakeDeafen",
+    kind: "github" as const,
+  },
+  {
+    title: "rmcord",
+    body: "Массовое удаление своих сообщений Discord из плавающей панели.",
+    href: "https://github.com/Nanda070/rmcord",
+    kind: "github" as const,
+  },
+  {
+    title: "SilentDelete",
+    body: "Тихое удаление сообщения: подменяет его заглушкой, чтобы обойти логгеры сообщений.",
+    href: "https://github.com/Nanda070/SilentDelete",
+    kind: "github" as const,
+  },
+  {
+    title: "TrustMeBro",
+    body: "Обход проверки возраста Discord, введённой по британскому Online Safety Act.",
+    href: "https://github.com/Nanda070/TrustMeBro",
+    kind: "github" as const,
+  },
+  {
+    title: "vc-betterActivities",
+    body: "Иконки активностей в списке участников и возможность показать все активности.",
+    href: "https://github.com/Nanda070/vc-betterActivities",
+    kind: "github" as const,
+  },
+  {
+    title: "vc-followUser",
+    body: "Пункт «Следовать» в контекстном меню пользователя — всегда быть в том же голосовом канале.",
+    href: "https://github.com/Nanda070/vc-followUser",
+    kind: "github" as const,
+  },
+  {
+    title: "vc-voiceChatUtilities",
+    body: "Массовые действия над целым голосовым каналом: переместить, замутить, отключить и другое.",
+    href: "https://github.com/Nanda070/vc-voiceChatUtilities",
+    kind: "github" as const,
+  },
+  {
+    title: "vencord-antirickroll",
+    body: "Предупреждает о возможных рикроллах в сообщениях, включая замаскированные ссылки (свои правила поддерживаются).",
+    href: "https://github.com/Nanda070/vencord-antirickroll",
+    kind: "github" as const,
+  },
+  {
+    title: "discord-quest-auto-completer",
+    body: "Плагин Vencord, который автоматически выполняет все квесты Discord.",
+    href: "https://github.com/Nanda070/discord-quest-auto-completer",
+    kind: "github" as const,
+  },
+];
+
 const otherProjects = [
   {
     title: "Cheterin",
@@ -68,9 +137,39 @@ const otherProjects = [
     kind: "web" as const,
   },
   {
-    title: "RP-State Bot",
-    body: "Discord-бот для RP-проектов — кросс-серверные документы и доски розыска / поиска.",
-    href: "https://github.com/Nanda070/RP-State",
+    title: "RP-State Mirror",
+    body: "Discord-бот и веб-дашборд для государственных фракций GTA5RP — документы, розыск, штрафы, кадровый аудит и формы.",
+    href: "https://github.com/Nanda070/RP-State-Mirror",
+    kind: "github" as const,
+  },
+  {
+    title: "GTA5RP Wiki API",
+    body: "Неофициальный TypeScript-клиент для живой карты и снимков недвижимости wiki.gta5rp.com — npm-пакет с документацией на EN и RU.",
+    href: "https://github.com/Nanda070/GTA5RP-Wiki-API",
+    kind: "github" as const,
+  },
+  {
+    title: "Neptun ELTE",
+    body: "Неофициальный мобильный клиент ELTE Neptun на Flutter — расписание, оценки, экзамены и почта. Установка: Android APK и iOS.",
+    href: "https://github.com/Nanda070/Neptun-ELTE",
+    kind: "github" as const,
+  },
+  {
+    title: "Lumen",
+    body: "Локальная «жизненная ОС» на Flutter — календарь, задачи, привычки, финансы, питание и тренировки. Все данные хранятся на устройстве.",
+    href: "https://github.com/Nanda070/Lumen",
+    kind: "github" as const,
+  },
+  {
+    title: "V-Shift",
+    body: "Переключатель аккаунтов Riot Games для Windows — VALORANT, League of Legends, Legends of Runeterra и Riot Client.",
+    href: "https://github.com/Nanda070/V-Shift",
+    kind: "github" as const,
+  },
+  {
+    title: "Chettik",
+    body: "Локальный мессенджер: вход по email-коду, личные чаты, группы и каналы, SQLite и доставка через WebSocket.",
+    href: "https://github.com/Nanda070/Chettik",
     kind: "github" as const,
   },
   {
@@ -411,6 +510,17 @@ export default function AuthorsPage() {
             <ul className="mt-2">
               {astraProjects.map((project, index) => (
                 <ProjectRow key={project.title} project={project} delayMs={300 + index * 50} />
+              ))}
+            </ul>
+          </div>
+
+          <div className="mt-10">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
+              Vencord-плагины
+            </p>
+            <ul className="mt-2">
+              {vencordPlugins.map((project, index) => (
+                <ProjectRow key={project.title} project={project} delayMs={450 + index * 50} />
               ))}
             </ul>
           </div>
