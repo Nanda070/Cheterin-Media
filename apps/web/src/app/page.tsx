@@ -20,7 +20,11 @@ import {
   FRANCHISE_COLLAPSE_COOKIE,
   resolveSearchFranchiseCollapse,
 } from "@/lib/search/franchise-pref";
-import { fetchPopularAnime, fetchTopAnime } from "@/lib/shikimori/client";
+import {
+  fetchOngoingAnime,
+  fetchPopularAnime,
+  fetchTopAnime,
+} from "@/lib/shikimori/client";
 import { animePoster, animeSlug } from "@/lib/shikimori/types";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -38,11 +42,13 @@ export default async function HomePage() {
 
   // Skip Shikimori popular when AniLibria ongoing is available (hero/season fallback only).
   // Avoid enrichAnicliBackdrops N+1 /release calls — hero already falls back to posters.
-  const [popularShiki, topShiki, personal, upcomingDrops, streak, because] =
+  const [popularShiki, shikiOngoing, topShiki, personal, upcomingDrops, streak, because] =
     await Promise.all([
       catalog.length
         ? Promise.resolve([])
         : fetchPopularAnime(24),
+      // AniLibria can be IP-blocked; keep "this week" populated from Shikimori.
+      catalog.length ? Promise.resolve([]) : fetchOngoingAnime(24),
       fetchTopAnime(18),
       loadPersonalRecommendations(user?.id, { limit: 18 }),
       Promise.resolve(listUpcomingDrops(3)),
@@ -216,47 +222,55 @@ export default async function HomePage() {
         </CarouselRail>
       </section>
 
-      <section className="page-wrap mt-10 md:mt-12">
-        <div className="mb-2 flex items-end justify-between gap-3">
-          <div>
-            <h2 className="section-title">
-              <span className="section-bar" />
-              На этой неделе
-            </h2>
-            <p className="section-sub">Все онгоинги сезона</p>
-          </div>
-          <Link href="/schedule" className="text-sm font-semibold text-[var(--accent)] hover:underline">
-            Расписание
-          </Link>
-        </div>
-        <CarouselRail ariaLabel="На этой неделе">
-          {ongoing.slice(0, 24).map((item) => {
-            const slug = anilibriaSlug(item);
-            return (
-              <Link key={`week-${item.id}`} href={`/anime/${slug}`} className="anime-card">
-                <div className="anime-card-poster-wrapper">
-                  {item.poster ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={posterSrc(item.poster)}
-                      alt=""
-                      className="anime-card-poster"
-                      loading="lazy"
-                    />
-                  ) : null}
-                  <div className="anime-card-score">онгоинг</div>
-                </div>
-                <p className="anime-card-title">{item.title}</p>
-              </Link>
-            );
-          })}
-          {!ongoing.length ? (
-            <div className="card-panel min-w-[16rem] shrink-0 p-5 text-sm text-[var(--muted)]">
-              Сервис видео временно недоступен
+      {!ongoing.length && shikiOngoing.length ? (
+        <AnimeCarousel
+          title="На этой неделе"
+          subtitle="Онгоинги сезона (Shikimori)"
+          items={shikiOngoing}
+        />
+      ) : (
+        <section className="page-wrap mt-10 md:mt-12">
+          <div className="mb-2 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="section-title">
+                <span className="section-bar" />
+                На этой неделе
+              </h2>
+              <p className="section-sub">Все онгоинги сезона</p>
             </div>
-          ) : null}
-        </CarouselRail>
-      </section>
+            <Link href="/schedule" className="text-sm font-semibold text-[var(--accent)] hover:underline">
+              Расписание
+            </Link>
+          </div>
+          <CarouselRail ariaLabel="На этой неделе">
+            {ongoing.slice(0, 24).map((item) => {
+              const slug = anilibriaSlug(item);
+              return (
+                <Link key={`week-${item.id}`} href={`/anime/${slug}`} className="anime-card">
+                  <div className="anime-card-poster-wrapper">
+                    {item.poster ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={posterSrc(item.poster)}
+                        alt=""
+                        className="anime-card-poster"
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <div className="anime-card-score">онгоинг</div>
+                  </div>
+                  <p className="anime-card-title">{item.title}</p>
+                </Link>
+              );
+            })}
+            {!ongoing.length ? (
+              <div className="card-panel min-w-[16rem] shrink-0 p-5 text-sm text-[var(--muted)]">
+                Сервис видео временно недоступен
+              </div>
+            ) : null}
+          </CarouselRail>
+        </section>
+      )}
 
       <AnimeCarousel
         title="Онгоинги сезона"

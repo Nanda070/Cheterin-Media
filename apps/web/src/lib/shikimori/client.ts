@@ -263,6 +263,24 @@ export async function fetchPopularAnime(limit = 12): Promise<ShikimoriAnime[]> {
   );
 }
 
+/** Currently airing titles, most popular first (fallback when AniLibria ongoing is empty). */
+export async function fetchOngoingAnime(limit = 24): Promise<ShikimoriAnime[]> {
+  return withRestFallback(
+    async () => {
+      const data = await shikimoriGraphqlFetch<{ animes: ShikimoriAnime[] }>(
+        `query ($limit: PositiveInt) {
+          animes(limit: $limit, order: popularity, status: "ongoing", kind: "!special") {
+            ${ANIME_FIELDS}
+          }
+        }`,
+        { limit },
+      );
+      return data.animes;
+    },
+    `/animes?limit=${limit}&order=popularity&status=ongoing&kind=!special`,
+  );
+}
+
 export async function fetchTopAnime(limit = 24): Promise<ShikimoriAnime[]> {
   const pageSize = 50;
   if (limit <= pageSize) {
