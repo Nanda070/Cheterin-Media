@@ -43,6 +43,8 @@ type RestAnime = {
   kind?: string | null;
   episodes?: number | null;
   episodes_aired?: number | null;
+  /** Minutes per episode. */
+  duration?: number | null;
   aired_on?: string | null;
   url?: string | null;
   description?: string | null;
@@ -377,6 +379,18 @@ export async function fetchAnimeById(id: string): Promise<ShikimoriAnime | null>
   try {
     const item = await shikimoriRestFetchJson<RestAnime>(`/animes/${id}`);
     return item ? mapRestAnime(item) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Episode length in minutes from Shikimori REST; null on any failure. */
+export async function softFetchEpisodeMinutes(id: number): Promise<number | null> {
+  if (!Number.isInteger(id) || id <= 0 || !shikiAvailable()) return null;
+  try {
+    const item = await shikimoriRestFetchJson<RestAnime>(`/animes/${id}`);
+    const d = item?.duration;
+    return typeof d === "number" && d > 0 ? d : null;
   } catch {
     return null;
   }

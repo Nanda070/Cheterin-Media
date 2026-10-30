@@ -4,6 +4,8 @@ import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { notifyCommentSocial } from "@/lib/comments/notify";
 import { getDb } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
+import { valqauymView } from "@/lib/valqauym/membership";
+import { canUseValqauymPanel } from "@/lib/valqauym/panel";
 import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 import {
   commentDeleteBodySchema,
@@ -40,6 +42,8 @@ export async function GET(req: Request) {
       userId: comments.userId,
       shadowBanned: users.commentsShadowBanned,
       heldAt: comments.heldAt,
+      authorDiscordId: users.discordId,
+      authorVqMember: users.valqauymMember,
     })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
@@ -97,15 +101,22 @@ export async function GET(req: Request) {
     }
   }
 
-  const items = visible.map(({ shadowBanned, heldAt, userId, quoteOfId, ...rest }) => {
+  // Hold button hint: only for panel users, only on Val Qauym members' visible comments.
+  const vqAccess = canUseValqauymPanel(me);
+  const items = visible.map(({ shadowBanned, heldAt, userId, quoteOfId, authorDiscordId, authorVqMember, ...rest }) => {
     void shadowBanned;
-    void heldAt;
+    const vqHoldable =
+      vqAccess &&
+      !heldAt &&
+      valqauymView({ valqauymMember: authorVqMember, valqauymAdmin: false, discordId: authorDiscordId })
+        .member;
     void userId;
     return {
       ...rest,
       isSpoiler: Boolean(rest.isSpoiler),
       quoteOfId: quoteOfId || null,
       quote: quoteOfId ? quoteMap.get(quoteOfId) || null : null,
+      ...(vqHoldable ? { vqHoldable: true } : {}),
     };
   });
 

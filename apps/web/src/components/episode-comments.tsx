@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { CommentBody, type CommentQuote } from "@/components/comment-body";
 import { ReportButton } from "@/components/report-button";
+import { ValqauymHoldButton } from "@/components/valqauym-hold-button";
 
 type CommentRow = {
   id: string;
@@ -15,6 +16,7 @@ type CommentRow = {
   isSpoiler?: boolean;
   quoteOfId?: string | null;
   quote?: CommentQuote | null;
+  vqHoldable?: boolean;
 };
 
 function formatTime(sec: number) {
@@ -236,6 +238,9 @@ export function EpisodeComments({
                 ) : null}
                 {loggedIn ? (
                   <ReportButton targetType="comment" targetId={c.id} compact />
+                ) : null}
+                {c.vqHoldable ? (
+                  <ValqauymHoldButton commentId={c.id} onHeld={() => void reload()} />
                 ) : null}
               </div>
             </div>

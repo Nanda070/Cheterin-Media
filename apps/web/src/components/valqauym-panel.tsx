@@ -50,8 +50,16 @@ export function ValqauymPanel() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    void fetch("/api/valqauym/panel", { cache: "no-store" }).then(async (res) => {
+      if (cancelled) return;
+      if (res.ok) setData((await res.json()) as Overview);
+      else setMsg("Нет доступа");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function act(body: Record<string, unknown>, ok = "Готово") {
     setBusy(true);
@@ -215,24 +223,12 @@ export function ValqauymPanel() {
         </ul>
       </section>
 
-      <section className={card}>
-        <h2 className="mb-3 font-semibold">Скрыть комментарий до проверки</h2>
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void act({ action: "comment_hold", commentId: String(f.get("commentId") || "") }, "Скрыт, ушёл модераторам");
-          }}
-        >
-          <input name="commentId" required placeholder="ID комментария" className={`${input} w-72`} />
-          <button disabled={busy} className={btn}>Скрыть</button>
-        </form>
-        <p className="mt-2 text-xs text-[var(--muted)]">Только комментарии участников Val Qauym. Решение принимает модератор ChetMedia.</p>
-      </section>
 
       <section className={card}>
         <h2 className="mb-3 font-semibold">Участники Val Qauym на ChetMedia ({data.members.length})</h2>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Комментарий участника можно скрыть до проверки кнопкой «Скрыть до проверки» прямо под ним.
+        </p>
         <ul className="grid gap-1 text-sm sm:grid-cols-2">
           {data.members.map((m) => (
             <li key={m.username}>
