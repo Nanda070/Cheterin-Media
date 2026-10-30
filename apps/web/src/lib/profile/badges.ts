@@ -14,6 +14,8 @@ export type BadgeUserInput = {
   role: string;
   email?: string | null;
   username?: string | null;
+  /** Effective Val Qauym flags (already gated by VALQAUYM_ENABLED) + owner toggle. */
+  valqauym?: { member: boolean; admin: boolean; show: boolean };
 };
 
 export type BadgeStatsInput = {
@@ -45,6 +47,18 @@ const DEFS: Record<
     label: "Модератор",
     rare: true,
     description: "Роль модератора ChetMedia",
+  },
+  valqauym_member: {
+    id: "valqauym_member",
+    label: "VALQAUYM × Chetmedia",
+    rare: true,
+    description: "Участник сервера Val Qauym",
+  },
+  valqauym_admin: {
+    id: "valqauym_admin",
+    label: "ValQauym Admin",
+    rare: true,
+    description: "Админ сервера Val Qauym",
   },
   team404: {
     id: "team404",
@@ -107,6 +121,10 @@ export function computeProfileBadges(
   if (user.role === "admin") out.push(DEFS.admin);
   if (user.role === "moderator") out.push(DEFS.moderator);
   if (isTeam404Member(user)) out.push(DEFS.team404);
+  if (user.valqauym?.show && user.valqauym.member) {
+    out.push(DEFS.valqauym_member);
+    if (user.valqauym.admin) out.push(DEFS.valqauym_admin);
+  }
 
   if (stats.currentStreak >= 7) out.push(DEFS.streak_7);
   if (stats.currentStreak >= 30) out.push(DEFS.streak_30);

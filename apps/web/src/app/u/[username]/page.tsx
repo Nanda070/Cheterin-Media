@@ -24,6 +24,7 @@ import {
   resolveShowcaseBadges,
   type ProfileBadge,
 } from "@/lib/profile/badges";
+import { refreshValqauymMembership, valqauymView } from "@/lib/valqauym/membership";
 import { computeTopGenres } from "@/lib/profile/top-genres";
 import { getSeasonPass } from "@/lib/season-pass";
 import { canSeeActivity, canSeeListActivity } from "@/lib/social/activity";
@@ -140,8 +141,16 @@ export default async function ProfilePage({
   );
   const streak = getUserStreak(user.id);
 
+  // Lazy 10-min re-check so a removed Discord role drops off without re-login.
+  void refreshValqauymMembership(user).catch(() => {});
   const earnedBadges = computeProfileBadges(
-    { id: user.id, role: user.role, email: user.email, username: user.username },
+    {
+      id: user.id,
+      role: user.role,
+      email: user.email,
+      username: user.username,
+      valqauym: { ...valqauymView(user), show: Boolean(user.showValqauymBadge) },
+    },
     {
       currentStreak: streak.currentStreak,
       completedCount: summary.completed,

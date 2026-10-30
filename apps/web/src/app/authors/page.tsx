@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AuthorsCreditsMenu } from "@/components/authors-credits-menu";
+import { valqauymEnabled } from "@/lib/valqauym/config";
 import { DISCORD_INVITE } from "@/lib/utils";
 
 export const metadata = {
@@ -128,6 +129,13 @@ const vencordPlugins = [
     kind: "github" as const,
   },
 ];
+
+const valqauymProject = {
+  title: "Val Qauym",
+  body: "Казахстанское VALORANT-комьюнити — турниры, ивенты и совместные Drop Night с ChetMedia.",
+  href: "https://valqauym.kz/",
+  kind: "web" as const,
+};
 
 const otherProjects = [
   {
@@ -530,7 +538,7 @@ export default function AuthorsPage() {
               Сайты, боты и игры
             </p>
             <ul className="mt-2">
-              {otherProjects.map((project, index) => (
+              {(valqauymEnabled() ? [valqauymProject, ...otherProjects] : otherProjects).map((project, index) => (
                 <ProjectRow key={project.title} project={project} delayMs={450 + index * 50} />
               ))}
             </ul>

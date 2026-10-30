@@ -13,6 +13,7 @@ import {
   sessions,
   users,
 } from "@/lib/db/schema";
+import { valqauymView } from "@/lib/valqauym/membership";
 import { adminUsersPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 export type { AdminUserRow };
@@ -27,6 +28,7 @@ function serializeUser(u: typeof users.$inferSelect): AdminUserRow {
     role: u.role,
     banned: Boolean(u.banned),
     commentsShadowBanned: Boolean(u.commentsShadowBanned),
+    valqauymAdmin: valqauymView(u).admin,
     bannedAt: u.bannedAt ? u.bannedAt.toISOString() : null,
     createdAt: u.createdAt.toISOString(),
   };

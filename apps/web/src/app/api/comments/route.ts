@@ -39,6 +39,7 @@ export async function GET(req: Request) {
       displayName: users.displayName,
       userId: comments.userId,
       shadowBanned: users.commentsShadowBanned,
+      heldAt: comments.heldAt,
     })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
@@ -47,7 +48,7 @@ export async function GET(req: Request) {
     .all();
 
   const visible = rows.filter((r) => {
-    if (!r.shadowBanned) return true;
+    if (!r.shadowBanned && !r.heldAt) return true;
     if (me && (me.id === r.userId || me.canModerate)) return true;
     return false;
   });
@@ -74,6 +75,7 @@ export async function GET(req: Request) {
         username: users.username,
         userId: comments.userId,
         shadowBanned: users.commentsShadowBanned,
+        heldAt: comments.heldAt,
       })
       .from(comments)
       .innerJoin(users, eq(comments.userId, users.id))
@@ -81,7 +83,7 @@ export async function GET(req: Request) {
       .all();
 
     for (const qRow of quoted) {
-      if (qRow.shadowBanned) {
+      if (qRow.shadowBanned || qRow.heldAt) {
         const allow =
           me && (me.id === qRow.userId || me.canModerate);
         if (!allow) continue;
@@ -95,8 +97,9 @@ export async function GET(req: Request) {
     }
   }
 
-  const items = visible.map(({ shadowBanned, userId, quoteOfId, ...rest }) => {
+  const items = visible.map(({ shadowBanned, heldAt, userId, quoteOfId, ...rest }) => {
     void shadowBanned;
+    void heldAt;
     void userId;
     return {
       ...rest,
