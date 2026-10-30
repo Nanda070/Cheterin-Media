@@ -4,6 +4,7 @@ import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { notifyCommentSocial } from "@/lib/comments/notify";
 import { getDb } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 import {
   commentDeleteBodySchema,
   commentGetQuerySchema,
@@ -112,6 +113,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "comments:post", WRITE_LIMIT.comments, user.id);
+  if (limited) return limited;
 
   const parsed = await parseJsonBody(req, commentPostBodySchema);
   if (!parsed.ok) return parsed.response;
