@@ -4,6 +4,13 @@ import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { rooms } from "@/lib/db/schema";
 import {
+  canViewRoom,
+  isRoomHost,
+  readGuestHostToken,
+  roomMemberClaims,
+  ROOM_PRIVATE_BODY,
+} from "@/lib/room/access";
+import {
   issueRoomMembership,
   rateLimitRoomJoin,
   roomClientIp,
@@ -34,6 +41,18 @@ export async function POST(req: Request) {
 
   const room = getDb().select().from(rooms).where(eq(rooms.code, code)).get();
   if (!room) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+  // X5: friends/followers rooms need friendship, an existing membership or an invite.
+  if (
+    !canViewRoom({
+      room,
+      user,
+      isHost: isRoomHost(room, user, await readGuestHostToken(room.code)),
+      isMember: Boolean(roomMemberClaims(req, room)),
+    })
+  ) {
+    return NextResponse.json(ROOM_PRIVATE_BODY, { status: 403 });
+  }
 
   const nickname =
     user?.username || body.nickname?.trim() || "Гость";

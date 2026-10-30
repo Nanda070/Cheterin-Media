@@ -102,7 +102,8 @@ import {
   getPlayerVolume,
   setPlayerVolumePrefs,
 } from "@/lib/player/volume";
-import { readRoomHostClaim, resolveClientIsHost } from "@/lib/room/host";
+import { resolveClientIsHost } from "@/lib/room/host";
+import { useRoomSync, type RoomSyncPayload } from "@/lib/room/use-room-sync";
 import type { StreamProvider } from "@/lib/anicli/client";
 import {
   mergeSelectableEpisodesTotal,
@@ -364,8 +365,6 @@ function shouldShowNextEpisodeControl(
   return currentTime >= duration - nextEpisodeLeadSeconds(duration);
 }
 
-const ROOM_DRIFT_SEC = 2.5;
-
 type SubtitleTrackOption = { id: number; label: string };
 
 export function WatchPlayer({
@@ -424,7 +423,7 @@ export function WatchPlayer({
   const volumeBeforeMute = useRef(getPlayerVolume() || 1);
   const menuOpenRef = useRef(false);
   const preferredDubRef = useRef<string | null>(getPlayerVoice());
-  const lastRoomReportAt = useRef(0);
+  const roomGuestRef = useRef(false);
   const autoNextArmedRef = useRef(true);
   const activeRef = useRef(0);
   const episodeRef = useRef(episode);
@@ -576,15 +575,8 @@ export function WatchPlayer({
   /** HLS adaptive levels for the active master playlist (empty when single-bitrate). */
   const [hlsLevels, setHlsLevels] = useState<{ id: number; height: number }[]>([]);
   const [hlsLevelId, setHlsLevelId] = useState(-1);
-  const [roomRemote, setRoomRemote] = useState<{
-    playing: boolean;
-    currentTime: number;
-  } | null>(null);
   const [roomIsHost, setRoomIsHost] = useState(false);
-  const [roomHostMeta, setRoomHostMeta] = useState<{
-    hostId: string | null;
-    hostName: string;
-  } | null>(null);
+  const [roomPinWarning, setRoomPinWarning] = useState<string | null>(null);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [autoSkipOpening, setAutoSkipOpeningState] = useState(false);
@@ -617,6 +609,7 @@ export function WatchPlayer({
     roomCodeRef.current = roomCode;
     cinemaModeRef.current = cinemaMode;
     playbackRateRef.current = playbackRate;
+    roomGuestRef.current = Boolean(roomCode) && !roomIsHost;
   });
 
   // Solo cinema preference (rooms override via host sync).
@@ -686,7 +679,6 @@ export function WatchPlayer({
       return;
     }
     if (!roomIsHostRef.current) return;
-    const claim = readRoomHostClaim(roomCode) || roomHostMeta?.hostName;
     await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -694,10 +686,9 @@ export function WatchPlayer({
         code: roomCode,
         action: "cinema",
         cinemaMode: next,
-        hostName: claim || undefined,
       }),
     });
-  }, [roomCode, roomHostMeta]);
+  }, [roomCode]);
 
   const openWatchStamp = useCallback(
     (seconds?: number) => {
@@ -748,7 +739,7 @@ export function WatchPlayer({
     autoSkipEdDoneRef.current = false;
     setNextCountdown(null);
     setShowEndedCard(false);
-    const deep = parseDeepLinkTime();
+    const deep = roomCode ? null : parseDeepLinkTime();
     deepLinkSeekRef.current = deep;
     if (deep != null && deep > 0) seekResumeRef.current = deep;
     });
@@ -761,6 +752,7 @@ export function WatchPlayer({
     episode,
     slug,
     providerOrder,
+    roomCode,
     pickSourceOptions,
   ]);
 
@@ -1310,16 +1302,26 @@ export function WatchPlayer({
    * mounted and browser fullscreen is not torn down.
    */
   const goToEpisode = useCallback(
-    (target: number, opts?: { fromNextEpisode?: boolean }) => {
+    (target: number, opts?: { fromNextEpisode?: boolean; fromRoom?: boolean; slug?: string }) => {
       if (!Number.isFinite(target) || target < 1) return;
       const total = episodesTotalRef.current;
       if (total > 0 && target > total) return;
+      if (roomGuestRef.current && !opts?.fromRoom) return;
       const fromNext = Boolean(opts?.fromNextEpisode);
       if (fromNext) markInPlayerNextEpisodeNav();
       const room = roomCodeRef.current;
       const q = room ? `?room=${encodeURIComponent(room)}` : "";
       const base = pathPrefix === "/tv" ? "/tv" : "/watch";
-      const url = `${base}/${slugRef.current}/${target}${q}`;
+      const url = `${base}/${opts?.slug ?? slugRef.current}/${target}${q}`;
+      if (room && roomIsHostRef.current && !opts?.fromRoom) {
+        // A9: tell the room first; keepalive survives the hard navigation.
+        void fetch("/api/rooms", {
+          method: "PATCH",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: room, episode: target, currentTime: 0, playing: true }),
+        }).catch(() => undefined);
+      }
       // Soft-nav whenever FS is active so the shell (fullscreen element) survives.
       if (isPlayerFullscreenActive()) {
         if (!fromNext) markInPlayerNextEpisodeNav();
@@ -1457,30 +1459,12 @@ export function WatchPlayer({
     setPaused(false);
   }, [resumeOffer, shikimoriId]);
 
-  const reportRoomSync = useCallback(
-    (playing: boolean, time?: number) => {
-      if (!roomCode || !roomIsHostRef.current) return;
-      const video = videoRef.current;
-      const currentTime =
-        typeof time === "number" ? time : video?.currentTime || 0;
-      const claim =
-        roomHostMeta && !roomHostMeta.hostId
-          ? readRoomHostClaim(roomCode) || roomHostMeta.hostName
-          : null;
-      lastRoomReportAt.current = Date.now();
-      void fetch("/api/rooms", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: roomCode,
-          playing,
-          currentTime,
-          hostName: claim || undefined,
-        }),
-      }).catch(() => undefined);
-    },
-    [roomCode, roomHostMeta],
-  );
+  // Playback is reported by useRoomSync from <video> events (A5); kept so the
+  // existing call sites need no changes.
+  const reportRoomSync = useCallback((playing: boolean, time?: number) => {
+    void playing;
+    void time;
+  }, []);
 
   const hasOpeningMeta =
     openingStopOf(source?.opening) != null ||
@@ -2001,7 +1985,9 @@ export function WatchPlayer({
     if (!video) return;
     // Keep pause intent across quality switches; only autoplay on fresh episode load.
     const resumeAt = seekResumeRef.current;
-    if (resumeAt == null && !holdForResumeRef.current) userPausedRef.current = false;
+    if (resumeAt == null && !holdForResumeRef.current && !roomCodeRef.current) {
+      userPausedRef.current = false;
+    }
     applyPlayerVolume(video);
     video.playbackRate = playbackRateRef.current;
     queueMicrotask(() => {
@@ -2106,6 +2092,7 @@ export function WatchPlayer({
 
       if (
         autoSkipOpening &&
+        !roomGuestRef.current &&
         !autoSkipDoneRef.current &&
         hasOpeningMeta &&
         inOpeningRange(t, source.opening, video.duration || 0, crowdOpeningEnd)
@@ -2128,6 +2115,7 @@ export function WatchPlayer({
         setShowEd(true);
         if (
           getAutoSkipEnding() &&
+          !roomCodeRef.current &&
           !autoSkipEdDoneRef.current &&
           ep < total
         ) {
@@ -2200,6 +2188,8 @@ export function WatchPlayer({
 
     const goNextEpisode = () => {
       if (!autoNextArmedRef.current) return;
+      // Rooms: only the host advances; guests follow the room's episode (A9/A10).
+      if (roomCodeRef.current && roomGuestRef.current) return;
       const ep = episodeRef.current;
       const total = episodesTotalRef.current;
       if (!(ep < total)) return;
@@ -2210,6 +2200,7 @@ export function WatchPlayer({
     const onEnded = () => {
       const endedAt = Math.floor(video.duration || video.currentTime || 0);
       saveProgressRef.current(endedAt);
+      if (roomGuestRef.current) return; // A10: no ended card / stamp for guests
       openWatchStampRef.current(endedAt);
       setShowEndedCard(true);
       // Delay auto-next so stamp can be shared; still arm next after a beat.
@@ -2840,57 +2831,81 @@ export function WatchPlayer({
     };
   }, [epPickerOpen]);
 
-  // Watch Party: poll room state when opened with ?room=
-  useEffect(() => {
-    if (!roomCode) return;
-    let cancelled = false;
-
-    async function pull() {
-      try {
-        const res = await fetch(`/api/rooms?code=${encodeURIComponent(roomCode!)}`);
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (cancelled || !data.room) return;
-        const hostId = (data.room.hostId as string | null) ?? null;
-        const hostName = String(data.room.hostName || "");
-        const isHost = resolveClientIsHost({
-          code: roomCode!,
-          hostId,
-          hostName,
-          apiIsHost: Boolean(data.isHost),
-        });
-        roomIsHostRef.current = isHost;
-        setRoomIsHost(isHost);
-        setRoomHostMeta({ hostId, hostName });
-        if (typeof data.room.cinemaMode === "boolean") {
-          setCinemaMode(Boolean(data.room.cinemaMode));
-        }
-        setRoomRemote((prev) => {
-          const next = {
-            playing: Boolean(data.room.playing),
-            currentTime: Number(data.room.currentTime) || 0,
-          };
-          if (
-            prev &&
-            prev.playing === next.playing &&
-            Math.abs(prev.currentTime - next.currentTime) < 0.01
-          ) {
-            return prev;
-          }
-          return next;
-        });
-      } catch {
-        /* ignore transient network errors */
-      }
-    }
-
-    void pull();
-    const id = window.setInterval(() => void pull(), 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
+  // Watch Party: same sync hook as /room (SSE + anchored state + drift correction).
+  const roomIframe = Boolean(source && isIframe(source));
+  const onRoomPayload = useCallback((data: RoomSyncPayload) => {
+    const room = data.room as { hostId?: string | null; hostName?: string } | undefined;
+    if (!room) return;
+    const isHost = resolveClientIsHost({
+      code: roomCode ?? "",
+      hostId: room.hostId ?? null,
+      hostName: String(room.hostName || ""),
+      apiIsHost: Boolean(data.isHost),
+    });
+    roomIsHostRef.current = isHost;
+    setRoomIsHost(isHost);
   }, [roomCode]);
+  const onRoomRemote = useCallback(
+    (st: { slug: string; episode: number }) => {
+      // A9: follow the host to another episode / title.
+      if (st.slug !== slugRef.current || st.episode !== episodeRef.current) {
+        goToEpisodeRef.current(st.episode, { fromRoom: true, slug: st.slug });
+      }
+    },
+    [],
+  );
+  const roomSync = useRoomSync({
+    code: roomCode ?? "",
+    isHost: roomIsHost,
+    getVideo: () => videoRef.current,
+    mediaKey: source?.hlsUrl ?? null,
+    controlVideo: !roomIframe,
+    onPayload: onRoomPayload,
+    onRemoteState: onRoomRemote,
+    enabled: Boolean(roomCode),
+  });
+  const roomState = roomSync.state;
+  const roomReport = roomSync.report;
+
+  // A8: guests play the provider/voice pinned by the host; quality stays local.
+  useEffect(() => {
+    if (!roomCode || roomIsHost || !roomState?.provider) return;
+    const prov = roomState.provider;
+    const voice = roomState.voice;
+    queueMicrotask(() => {
+      const pool = sources
+        .map((s, i) => ({ s, i }))
+        .filter(({ s }) => s.provider === prov && !isIframe(s));
+      if (!pool.length) {
+        setRoomPinWarning("Источник хоста недоступен — играет другой");
+        return;
+      }
+      setRoomPinWarning(null);
+      const withVoice = voice ? pool.filter(({ s }) => voiceOf(s) === voice) : pool;
+      const use = withVoice.length ? withVoice : pool;
+      setActive((cur) => {
+        if (use.some(({ i }) => i === cur)) return cur;
+        const q = sources[cur]?.quality || 0;
+        const best = [...use].sort(
+          (a, b) => Math.abs((a.s.quality || 0) - q) - Math.abs((b.s.quality || 0) - q),
+        )[0];
+        return best ? best.i : cur;
+      });
+    });
+  }, [roomCode, roomIsHost, roomState?.provider, roomState?.voice, sources]);
+
+  // Host pins the chosen provider/voice for everyone.
+  const lastPinnedRef = useRef("");
+  useEffect(() => {
+    if (!roomCode || !roomIsHost || !source?.provider || isIframe(source)) return;
+    const key = `${source.provider}|${voiceOf(source)}`;
+    if (lastPinnedRef.current === key) return;
+    lastPinnedRef.current = key;
+    if (roomState && roomState.provider === source.provider && (roomState.voice ?? "") === voiceOf(source)) {
+      return;
+    }
+    void roomReport({ provider: source.provider, voice: voiceOf(source) });
+  }, [roomCode, roomIsHost, source, roomState, roomReport]);
 
   useEffect(() => {
     return () => {
@@ -2944,29 +2959,6 @@ export function WatchPlayer({
     if (inviteCopyTimer.current) window.clearTimeout(inviteCopyTimer.current);
     inviteCopyTimer.current = window.setTimeout(() => setInviteCopied(false), 1600);
   }, [roomCode]);
-
-  // Watch Party: apply remote play/pause + seek (ignore own recent PATCH / small drift)
-  useEffect(() => {
-    if (!roomCode || !roomRemote) return;
-    if (roomIsHost && Date.now() - lastRoomReportAt.current < 700) return;
-
-    const video = videoRef.current;
-    if (!video || !source?.hlsUrl || isIframe(source)) return;
-
-    const drift = Math.abs((video.currentTime || 0) - roomRemote.currentTime);
-    if (Number.isFinite(roomRemote.currentTime) && roomRemote.currentTime >= 0 && drift > ROOM_DRIFT_SEC) {
-      video.currentTime = roomRemote.currentTime;
-      setCurrent(roomRemote.currentTime);
-    }
-
-    if (roomRemote.playing) {
-      userPausedRef.current = false;
-      if (video.paused) void video.play().catch(() => undefined);
-    } else {
-      userPausedRef.current = true;
-      if (!video.paused) video.pause();
-    }
-  }, [roomCode, roomRemote, source, roomIsHost]);
 
   const emptyState = useMemo(() => {
     if (sources.length) return null;
@@ -3263,6 +3255,29 @@ export function WatchPlayer({
                 {`Комната ${roomCode}`}
                 {!roomIsHost ? " · гость" : " · хост"}
               </Link>
+              {roomIframe ? (
+                <span className="cm-chip" title="iframe-плеер не синхронизируется с комнатой">
+                  ⚠ без синка (iframe)
+                </span>
+              ) : (
+                <span className="cm-chip" title="Состояние синхронизации">
+                  {roomSync.connection === "live" ? "●" : "◐"}
+                  {!roomIsHost && !roomSync.hostOnline ? " хост офлайн" : ""}
+                  {!roomIsHost && Math.abs(roomSync.driftSec) >= 1
+                    ? ` ${roomSync.driftSec > 0 ? "+" : ""}${roomSync.driftSec.toFixed(1)}с`
+                    : ""}
+                </span>
+              )}
+              {roomPinWarning ? <span className="cm-chip">{roomPinWarning}</span> : null}
+              {!roomIsHost && (roomSync.needsGesture || roomSync.localPaused) ? (
+                <button
+                  type="button"
+                  className="cm-chip cm-chip-accent"
+                  onClick={roomSync.needsGesture ? roomSync.joinNow : roomSync.syncToHost}
+                >
+                  {roomSync.needsGesture ? "Нажмите, чтобы присоединиться" : "Вернуться к хосту"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="cm-chip"

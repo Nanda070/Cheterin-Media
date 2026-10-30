@@ -393,6 +393,19 @@ export const rooms = sqliteTable("rooms", {
   currentTime: real("current_time").notNull().default(0),
   /** Bumps on every host playback PATCH for reliable client sync. */
   syncRevision: integer("sync_revision").notNull().default(0),
+  /** Server ms when `currentTime` was true (anchor for expected position). */
+  syncAtMs: integer("sync_at_ms"),
+  /** Host-pinned stream provider + voice so guests play the same cut. */
+  provider: text("provider"),
+  voice: text("voice"),
+  /** Shared playback rate. */
+  rate: real("rate").notNull().default(1),
+  /** Bumps on chat / queue / mute / reaction changes (SSE change key). */
+  chatRevision: integer("chat_revision").notNull().default(0),
+  /** Last host heartbeat (ms) — guests show «хост офлайн» when stale. */
+  hostSeenAtMs: integer("host_seen_at_ms"),
+  /** Members (not only host/cohost/dj) may add to the queue. */
+  queueOpen: integer("queue_open", { mode: "boolean" }).notNull().default(false),
   /** Host-driven cinema / theater mode for room guests. */
   cinemaMode: integer("cinema_mode", { mode: "boolean" }).notNull().default(false),
   lastViewerCount: integer("last_viewer_count").notNull().default(0),
@@ -469,10 +482,16 @@ export const roomMutes = sqliteTable(
       .notNull()
       .references(() => rooms.id, { onDelete: "cascade" }),
     nickname: text("nickname").notNull(),
+    /** Roster member id (`u:` / `g:`) — the real mute key (C2). */
+    memberId: text("member_id"),
+    userId: text("user_id"),
     mutedBy: text("muted_by"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
-  (t) => [uniqueIndex("room_mutes_room_nick").on(t.roomId, t.nickname)],
+  (t) => [
+    uniqueIndex("room_mutes_room_nick").on(t.roomId, t.nickname),
+    index("room_mutes_room_member").on(t.roomId, t.memberId),
+  ],
 );
 
 /**

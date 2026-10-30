@@ -69,8 +69,11 @@ assert(
   "route does not grant host via hostName claim",
 );
 assert(invite.includes("verifyRoomHostToken"), "invite verifies host token");
+const access = fs.readFileSync(path.join(root, "src/lib/room/access.ts"), "utf8");
+assert(access.includes("verifyRoomHostToken"), "shared isRoomHost verifies host token");
 assert(
-  stream.includes("verifyRoomHostToken"),
+  stream.includes("verifyRoomHostToken") ||
+    (stream.includes("isRoomHost") && stream.includes("readGuestHostToken")),
   "SSE stream honors guest host cookie (else Play/Pause sync get disabled)",
 );
 assert(

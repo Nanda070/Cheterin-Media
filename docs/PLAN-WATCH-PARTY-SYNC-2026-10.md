@@ -10,7 +10,7 @@
 
 ## Часть 1. Watch Party — этапы
 
-### Этап 1 — сервер ⬜
+### Этап 1 — сервер ✅
 Файлы: `src/lib/db/migrations/005_room_sync.ts` (новый), `src/lib/db/schema.ts`,
 `src/app/api/rooms/route.ts`, `src/app/api/rooms/stream/route.ts`, `src/app/api/rooms/mute/route.ts`,
 `src/app/api/rooms/social/route.ts`, `src/lib/room/{membership,host-token,mute}.ts`,
@@ -36,14 +36,14 @@
   мьют и `set_roles`/`set_visibility` по host cookie для гостевого хоста (C4).
 - Пульс хоста → `host_seen_at_ms` (база для C5).
 
-### Этап 2а — чистая математика ⬜
+### Этап 2а — чистая математика ✅
 `src/lib/room/sync-math.ts` + `scripts/check-room-sync-math.ts` (подключить в `check:invariants`):
 - `expectedPosition(state, serverNowEstimate, duration?)`
 - `clockOffset(samples)` — медиана по `serverNow − (t0 + rtt/2)`
 - `driftDecision(drift, {buffering})` → `none` (<0.3 с) / `rate` (0.3–3 с, ±5 %, пропорционально) / `seek` (>3 с, затем 3 с без перемоток)
 - `acceptSnapshot(rev, lastConfirmedOwnRev)`
 
-### Этап 2б — хук + обычный режим ⬜
+### Этап 2б — хук + обычный режим ✅
 `src/lib/room/use-room-sync.ts`, `src/components/room-player.tsx`, `src/components/room-view.tsx`, `src/app/room/[code]/page.tsx`.
 - Подписка: SSE + backoff, временный опрос, `visibilitychange` → немедленная проверка (A15).
 - Гость: применять состояние после `loadedmetadata`/`canplay` и после смены источника (A1, A2);
@@ -53,7 +53,7 @@
 - UI: play/pause/полноэкранный режим у хоста (D1); у гостя без перемотки, «вернуться к хосту» (D2);
   индикатор синка, задержка, хост онлайн; `rev=` только под `?debug` (D3); `syncRevision` в initialRoom (D4).
 
-### Этап 3 — полноэкранный режим ⬜
+### Этап 3 — полноэкранный режим ✅ (A12: без BroadcastChannel — «На всю страницу» открывается в той же вкладке, /room размонтируется)
 `src/components/watch-player.tsx`, `src/app/watch/[slug]/[episode]/page.tsx`, эндпоинт источников.
 - Тот же хук, удалить старый опрос / `ROOM_DRIFT_SEC` / `lastRoomReportAt` (A2, A4, A5, A7).
 - Гостям отключить автопропуски, auto-next, ended-карточку (A10); стартовые перемотки `?t=`, resume, onVisibility (A11).
@@ -63,10 +63,10 @@
 - Редиректы переносят `room` и `t` (A17); «На всю страницу» в той же вкладке + BroadcastChannel (A12).
 - Проверить `/tv` (использует `watch-player` с `pathPrefix`).
 
-### Этап 4 — хост офлайн и передача прав ⬜
+### Этап 4 — хост офлайн и передача прав 🟨 (C5: «хост офлайн» по `host_seen_at_ms` + права ко-хоста на сервере через `rolesJson`; UI назначения ко-хоста не сделан)
 C5: «хост офлайн» по `host_seen_at_ms`; передача прав / ко-хост через `rolesJson`.
 
-### Этап 5 — проверки и публикация ⬜
+### Этап 5 — проверки и публикация 🟨 (typecheck/lint/invariants/migrations/smoke зелёные; API-e2e `e2e/watch-party-sync.spec.ts` прогнан; двухвкладочный <video> e2e и ручной браузерный проход не выполнены — нет потока; devblog/whats-new не тронуты по правилам сессии)
 - `npm run typecheck`, `lint`, `check:invariants`, `check:migrations`, `smoke`.
 - e2e `e2e/watch-party-sync.spec.ts`: два контекста (play/pause/seek, поздний вход ±1 с, смена качества, смена серии, чат без play).
 - Ручная проверка на `npm run dev`: /room ↔ /watch в смешанных комбинациях, троттлинг, фоновая вкладка, перезагрузка хоста, автоплей.
@@ -85,13 +85,13 @@ C5: «хост офлайн» по `host_seen_at_ms`; передача прав 
 | X2 | там же, `vote` | Ключ голоса гостя = `guest:<ник>` → меняя `sender`, гость голосует сколько угодно. Нужен подписанный guest id / cookie. | 🔴 |
 | X3 | там же | Нет rate limit на чат/голоса лобби и нет Zod (`req.json()` вручную). | 🟠 |
 | X4 | там же, GET | Сообщения читаются целиком и режутся `.slice(-60)` в JS — нужен `ORDER BY DESC LIMIT 60`. | 🟡 |
-| X5 | `rooms.visibility` (`friends` / `followers`) | Значение сохраняется (`social/set_visibility`), но нигде не проверяется: комната «для друзей» открыта всем по коду. | 🟠 |
-| X6 | `src/app/api/rooms/social/route.ts` `timecode_chat` | `body.sender` приоритетнее ника из токена — подмена ника (войдёт в C1). | 🔴 |
-| X7 | `social` `set_roles` / `set_visibility` | Только для залогиненного хоста; гостевой хост не может (войдёт в C4). | 🟡 |
+| X5 ✅ | `rooms.visibility` (`friends` / `followers`) | Значение сохраняется (`social/set_visibility`), но нигде не проверяется: комната «для друзей» открыта всем по коду. | 🟠 |
+| X6 ✅ | `src/app/api/rooms/social/route.ts` `timecode_chat` | `body.sender` приоритетнее ника из токена — подмена ника (войдёт в C1). | 🔴 |
+| X7 ✅ | `social` `set_roles` / `set_visibility` | Только для залогиненного хоста; гостевой хост не может (войдёт в C4). | 🟡 |
 | X8 | POST без rate limit: `comments`, `threads` (+`bulk`, `upload`, `[publicId]`), `reactions`, `support/tickets`, `ratings` (+`import-csv`), `collections`, `follows`, `friends`, `drops`, `vibe/create`, `vibe/[code]` | Залогиненный (или гость, где разрешено) может заспамить. Нужен общий helper лимита на запись. | 🟠 |
 | X9 | `req.json()` без Zod: `account/delete`, `categories`, `collections`, `comments/report`, `drops`, `follows`, `friends`, `guest/merge`, `list-preferences`, `mega`, `notifications`, `player/bookmarks`, `auth/*` | Нет единой валидации — риск 500 на кривом теле и неограниченных строк. Расширить `check-rooms-imports-zod` до общего чек-скрипта. | 🟡 |
 | X10 | `.all()` + сортировка в JS: `categories`, `lists`, `progress`, `u/[username]` (страница), `personal-recommendations` | Полное чтение таблиц пользователя на каждый запрос; при росте данных медленно. Перенести `ORDER BY`/`LIMIT` в SQL. | 🟡 |
-| X11 | `/tv/[slug]` и `/tv/[slug]/[episode]` | `permanentRedirect` теряет query (как A17) — проверить, передаётся ли `room` в TV. | 🟡 |
+| X11 ✅ | `/tv/[slug]` и `/tv/[slug]/[episode]` | `permanentRedirect` теряет query (как A17) — проверить, передаётся ли `room` в TV. | 🟡 |
 
 Предлагаемый порядок: X1, X2, X6 — сразу после этапа 1 (тот же паттерн, что C1); X3–X5, X8 — отдельной веткой
 `fix/write-rate-limits`; X9–X11 — по остаточному принципу.

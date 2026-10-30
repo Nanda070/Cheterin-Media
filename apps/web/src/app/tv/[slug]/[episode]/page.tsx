@@ -40,13 +40,21 @@ export async function generateMetadata({
  */
 export default async function TvWatchPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string; episode: string }>;
+  searchParams: Promise<{ room?: string; t?: string }>;
 }) {
   const { slug, episode: episodeRaw } = await params;
+  const sp = await searchParams;
+  // X11: keep ?room= / ?t= across canonical-slug redirects.
+  const carry = new URLSearchParams();
+  if (sp.room) carry.set("room", sp.room);
+  if (sp.t) carry.set("t", sp.t);
+  const carryQs = carry.toString() ? `?${carry.toString()}` : "";
   const redirected = resolveCatalogSlugRedirect(slug);
   if (redirected && redirected !== slug) {
-    permanentRedirect(`/tv/${redirected}/${episodeRaw}`);
+    permanentRedirect(`/tv/${redirected}/${episodeRaw}${carryQs}`);
   }
 
   const episode = Number(episodeRaw);
@@ -61,7 +69,7 @@ export default async function TvWatchPage({
         deadSlug: slug,
       });
       if (recovered && recovered.slug !== slug) {
-        permanentRedirect(`/tv/${recovered.slug}/${episode}`);
+        permanentRedirect(`/tv/${recovered.slug}/${episode}${carryQs}`);
       }
     }
     notFound();

@@ -20,6 +20,11 @@ function hostTokenSecret(): Buffer {
     process.env.AUTH_SECRET ||
     ""
   ).trim();
+  if (!configured) {
+    console.warn(
+      "[rooms] ROOM_HOST_TOKEN_SECRET/AUTH_SECRET not set: using a random secret, guest host cookies will not survive restarts",
+    );
+  }
   cachedSecret = configured ? Buffer.from(configured, "utf8") : randomBytes(32);
   return cachedSecret;
 }

@@ -16,7 +16,7 @@ const COOKIE_PREFIX = "chetmedia_rm_";
 const CHAT_WINDOW_MS = 60_000;
 const CHAT_MAX = 40;
 const SSE_WINDOW_MS = 60_000;
-const SSE_MAX = 30;
+const SSE_MAX = 120;
 const JOIN_WINDOW_MS = 10 * 60_000;
 const JOIN_MAX = 40;
 
@@ -30,6 +30,12 @@ function memberSecret(): Buffer {
     process.env.OAUTH_STATE_SECRET ||
     ""
   ).trim();
+  if (!configured) {
+    // B8: random secret → member tokens die on every restart / differ per process.
+    console.warn(
+      "[rooms] ROOM_MEMBER_SECRET/AUTH_SECRET not set: using a random secret, member tokens will not survive restarts",
+    );
+  }
   cachedSecret = configured ? Buffer.from(configured, "utf8") : randomBytes(32);
   return cachedSecret;
 }

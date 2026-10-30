@@ -5,6 +5,24 @@ import { shikimoriIdSchema } from "./common";
 const roomCodeSchema = z.string().trim().min(1).max(16);
 const optionalNick = z.string().trim().max(64).optional();
 const optionalMemberToken = z.string().trim().min(1).max(512).optional();
+/** B7: synced position is never negative and capped at 6 h. */
+const positionSecSchema = z.number().finite().min(0).max(6 * 60 * 60);
+const playbackFields = {
+  playing: z.boolean().optional(),
+  currentTime: positionSecSchema.optional(),
+  episode: episodeBoundSchema.optional(),
+  /** Shared playback rate (A7). */
+  rate: z.number().finite().min(0.25).max(2).optional(),
+  /** Host media duration — server clamps `currentTime` to it. */
+  duration: z.number().finite().positive().max(6 * 60 * 60).optional(),
+  /** Host-pinned source (A8). */
+  provider: z.string().trim().max(32).optional(),
+  voice: z.string().trim().max(120).optional(),
+  /** Periodic host pulse (A5/C5): refreshes host_seen and corrects drift. */
+  heartbeat: z.boolean().optional(),
+  /** Revision the sender last saw — stale heartbeats don't override newer state. */
+  baseRevision: z.number().int().min(0).optional(),
+};
 
 /** POST /api/rooms — create a watch party room. */
 export const roomPostCreateBodySchema = z.object({
@@ -77,7 +95,15 @@ export const roomPatchQueuePlaySchema = z.object({
   memberToken: optionalMemberToken,
 });
 
+export const roomPatchQueueOpenSchema = z.object({
+  code: roomCodeSchema,
+  action: z.literal("queue_open"),
+  queueOpen: z.boolean(),
+  memberToken: optionalMemberToken,
+});
+
 export const roomPatchActionBodySchema = z.discriminatedUnion("action", [
+  roomPatchQueueOpenSchema,
   roomPatchCinemaSchema,
   roomPatchSilentSchema,
   roomPatchReactSchema,
@@ -89,9 +115,7 @@ export const roomPatchActionBodySchema = z.discriminatedUnion("action", [
 /** Playback sync + chat when `action` is omitted or empty. */
 export const roomPatchSyncBodySchema = z.object({
   code: roomCodeSchema,
-  playing: z.boolean().optional(),
-  currentTime: z.number().finite().optional(),
-  episode: episodeBoundSchema.optional(),
+  ...playbackFields,
   message: z.string().max(2000).optional(),
   sender: optionalNick,
   hostName: optionalNick,
@@ -105,6 +129,7 @@ const roomPatchKnownActions = [
   "queue_add",
   "queue_remove",
   "queue_play",
+  "queue_open",
 ] as const;
 
 /** Unknown `action` values fall through to playback/chat handling in the route. */
@@ -112,9 +137,7 @@ export const roomPatchFallbackBodySchema = z
   .object({
     code: roomCodeSchema,
     action: z.string().trim().min(1).max(64),
-    playing: z.boolean().optional(),
-    currentTime: z.number().finite().optional(),
-    episode: episodeBoundSchema.optional(),
+    ...playbackFields,
     message: z.string().max(2000).optional(),
     sender: optionalNick,
     hostName: optionalNick,
@@ -140,6 +163,7 @@ export type RoomPatchSilent = z.infer<typeof roomPatchSilentSchema>;
 export type RoomPatchReact = z.infer<typeof roomPatchReactSchema>;
 export type RoomPatchQueueAdd = z.infer<typeof roomPatchQueueAddSchema>;
 export type RoomPatchQueueRemove = z.infer<typeof roomPatchQueueRemoveSchema>;
+export type RoomPatchQueueOpen = z.infer<typeof roomPatchQueueOpenSchema>;
 
 /** POST /api/rooms/social */
 export const roomSocialVoteSchema = z.object({
@@ -209,6 +233,8 @@ export type RoomSocialPostBody = z.infer<typeof roomSocialPostBodySchema>;
 export const roomMutePostBodySchema = z.object({
   code: roomCodeSchema,
   nickname: z.string().trim().min(1).max(64),
+  /** Roster member id — preferred mute key (C2). */
+  memberId: z.string().trim().min(1).max(80).optional(),
   unmute: z.boolean().optional(),
 });
 
