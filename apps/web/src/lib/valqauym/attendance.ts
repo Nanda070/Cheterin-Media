@@ -25,11 +25,20 @@ export function watchedEnough(
   return m.lastSeenAt.getTime() - from >= episodeSec * WATCHED_SHARE * 1000;
 }
 
-/** Stable body so the signature and Val Qauym dedupe are reproducible. */
-export function buildAttendanceBody(dropId: string, finishedAt: Date, discordIds: string[]) {
+/**
+ * Stable body so the signature and Val Qauym dedupe are reproducible.
+ * `coins` (per attendee, from the panel) is omitted entirely when unset.
+ */
+export function buildAttendanceBody(
+  dropId: string,
+  finishedAt: Date,
+  discordIds: string[],
+  coins?: number | null,
+) {
   return JSON.stringify({
     drop_id: dropId,
     finished_at: finishedAt.toISOString(),
+    ...(coins != null && Number.isInteger(coins) ? { coins } : {}),
     discord_ids: [...new Set(discordIds)].sort(),
   });
 }
@@ -79,7 +88,7 @@ export function enqueueFinishedDrops(now = new Date()) {
     db.insert(valqauymAttendance)
       .values({
         dropId: drop.id,
-        body: buildAttendanceBody(drop.id, finishedAt, ids),
+        body: buildAttendanceBody(drop.id, finishedAt, ids, drop.valqauymReward),
         attempts: 0,
         firstAttemptAt: now,
         nextAttemptAt: now,
@@ -149,9 +158,20 @@ export async function deliverPendingAttendance(now = new Date(), fetchImpl?: Fet
 
 /** Panel «повторная отправка»: same body (same drop_id), fresh 24 h window. */
 export function requeueAttendance(dropId: string, now = new Date()) {
-  getDb()
-    .update(valqauymAttendance)
-    .set({ sentAt: null, givenUpAt: null, nextAttemptAt: now, firstAttemptAt: now })
+  const db = getDb();
+  const row = db.select().from(valqauymAttendance).where(eq(valqauymAttendance.dropId, dropId)).get();
+  const drop = db.select().from(dropNights).where(eq(dropNights.id, dropId)).get();
+  if (!row) return;
+  // Re-sign with the panel's current per-person sum; attendees stay as recorded.
+  const prev = JSON.parse(row.body) as { finished_at: string; discord_ids: string[] };
+  const body = buildAttendanceBody(
+    dropId,
+    new Date(prev.finished_at),
+    prev.discord_ids,
+    drop?.valqauymReward,
+  );
+  db.update(valqauymAttendance)
+    .set({ body, sentAt: null, givenUpAt: null, nextAttemptAt: now, firstAttemptAt: now })
     .where(eq(valqauymAttendance.dropId, dropId))
     .run();
 }
