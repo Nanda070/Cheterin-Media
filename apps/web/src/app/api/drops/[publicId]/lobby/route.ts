@@ -1,9 +1,18 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropLobbyMessages, dropLobbyVotes, dropNights } from "@/lib/db/schema";
+import {
+  DROP_GUEST_COOKIE,
+  dropGuestCookieOptions,
+  dropGuestIdFromRequest,
+  guestDisplayName,
+  mintDropGuestToken,
+} from "@/lib/drops/guest";
 import { syncDropLifecycle } from "@/lib/drops/lifecycle";
+import { allowRateLimit, clientIpFromHeaders, rateLimitKey } from "@/lib/http/rate-limit";
+import { dropLobbyPostBodySchema, parseJsonBody } from "@/lib/validation";
 
 const LOBBY_MS = 10 * 60 * 1000;
 
@@ -36,9 +45,10 @@ export async function GET(
     .select()
     .from(dropLobbyMessages)
     .where(eq(dropLobbyMessages.dropId, drop.id))
-    .orderBy(asc(dropLobbyMessages.createdAt))
+    .orderBy(desc(dropLobbyMessages.createdAt))
+    .limit(60)
     .all()
-    .slice(-60)
+    .reverse()
     .map((m) => ({
       id: m.id,
       sender: m.sender,
@@ -47,14 +57,17 @@ export async function GET(
     }));
 
   const votes = db
-    .select()
+    .select({ choice: dropLobbyVotes.choice, n: sql<number>`count(*)` })
     .from(dropLobbyVotes)
     .where(eq(dropLobbyVotes.dropId, drop.id))
+    .groupBy(dropLobbyVotes.choice)
     .all();
 
   const tally: Record<string, number> = {};
+  let voteCount = 0;
   for (const v of votes) {
-    tally[v.choice] = (tally[v.choice] || 0) + 1;
+    tally[v.choice] = Number(v.n);
+    voteCount += Number(v.n);
   }
 
   return NextResponse.json({
@@ -64,7 +77,7 @@ export async function GET(
     lobby: window,
     messages,
     votes: tally,
-    voteCount: votes.length,
+    voteCount,
   });
 }
 
@@ -95,35 +108,55 @@ export async function POST(
     );
   }
 
-  let body: { action?: string; message?: string; choice?: string; sender?: string };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const ip = clientIpFromHeaders(req);
+  if (
+    !(await allowRateLimit(rateLimitKey("drop-lobby", "post", user?.id ?? ip), {
+      max: 20,
+      windowMs: 60_000,
+    }))
+  ) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
-  const action = (body.action || "").trim();
-  const sender = user?.username || body.sender?.trim() || "Гость";
-  const now = new Date();
+  const parsed = await parseJsonBody(req, dropLobbyPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
-  if (action === "chat") {
-    const text = (body.message || "").trim().slice(0, 400);
-    if (!text) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  // Identity comes from the session or a signed guest cookie, never the body.
+  let guestId: string | null = null;
+  let newGuestToken: string | null = null;
+  if (!user) {
+    guestId = dropGuestIdFromRequest(req);
+    if (!guestId) {
+      const minted = mintDropGuestToken();
+      guestId = minted.guestId;
+      newGuestToken = minted.token;
+    }
+  }
+  const sender = user ? user.username : guestDisplayName(body.sender);
+  const voterKey = user ? user.id : `guest:${guestId}`;
+  const now = new Date();
+  const done = (payload: object) => {
+    const res = NextResponse.json(payload);
+    if (newGuestToken) res.cookies.set(DROP_GUEST_COOKIE, newGuestToken, dropGuestCookieOptions());
+    return res;
+  };
+
+  if (body.action === "chat") {
     db.insert(dropLobbyMessages)
       .values({
         id: crypto.randomUUID(),
         dropId: drop.id,
         sender,
-        body: text,
+        body: body.message,
         createdAt: now,
       })
       .run();
-    return NextResponse.json({ ok: true });
+    return done({ ok: true });
   }
 
-  if (action === "vote") {
-    const choice = (body.choice || "keep").trim().slice(0, 80);
-    const voterKey = user?.id || `guest:${sender.toLowerCase()}`;
+  if (body.action === "vote") {
+    const choice = body.choice;
     const existing = db
       .select()
       .from(dropLobbyVotes)
@@ -145,7 +178,7 @@ export async function POST(
         })
         .run();
     }
-    return NextResponse.json({ ok: true });
+    return done({ ok: true });
   }
 
   return NextResponse.json({ error: "bad_action" }, { status: 400 });

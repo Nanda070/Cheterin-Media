@@ -40,7 +40,7 @@ export default async function DropDetailPage({ params }: Props) {
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-cover bg-center opacity-30 blur-2xl"
-          style={{ backgroundImage: `url(${drop.poster})` }}
+          style={{ backgroundImage: `url(${JSON.stringify(posterSrc(drop.poster))})` }}
         />
       ) : null}
 

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
+import { dropCreateBodySchema, parseJsonBody } from "@/lib/validation";
 import { makeDropPublicId } from "@/lib/drops/ids";
 import {
   ensureDropRoom,
@@ -39,29 +40,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  let body: {
-    title?: string;
-    slug?: string;
-    shikimoriId?: number;
-    episode?: number;
-    poster?: string;
-    startsAt?: string;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
-
-  const title = (body.title || "").trim();
-  const slug = (body.slug || "").trim();
-  const shikimoriId = Number(body.shikimoriId);
-  const episode = Math.max(1, Number(body.episode) || 1);
-  const startsAt = body.startsAt ? new Date(body.startsAt) : null;
-
-  if (!title || !slug || !Number.isFinite(shikimoriId) || !startsAt || Number.isNaN(startsAt.getTime())) {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, dropCreateBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const { title, slug, shikimoriId, episode } = body;
+  const startsAt = new Date(body.startsAt);
 
   const now = new Date();
   const id = crypto.randomUUID();

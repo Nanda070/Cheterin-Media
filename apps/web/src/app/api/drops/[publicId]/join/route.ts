@@ -6,7 +6,7 @@ import {
   ensureDropRoom,
   syncDropLifecycle,
 } from "@/lib/drops/lifecycle";
-import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
+import { allowRateLimit, clientIpFromHeaders, rateLimitKey } from "@/lib/http/rate-limit";
 
 type Ctx = { params: Promise<{ publicId: string }> };
 
@@ -14,7 +14,7 @@ type Ctx = { params: Promise<{ publicId: string }> };
 export async function POST(req: Request, ctx: Ctx) {
   const ip = clientIpFromHeaders(req);
   if (
-    !(await allowRateLimit(`drop-join:${ip}`, {
+    !(await allowRateLimit(rateLimitKey("drop-join", "ip", ip), {
       max: 30,
       windowMs: 10 * 60 * 1000,
     }))
