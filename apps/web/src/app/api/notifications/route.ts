@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
+import { notificationPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -47,22 +48,14 @@ export async function GET(req: Request) {
   });
 }
 
-type PatchBody = {
-  action?: "read" | "read_all";
-  id?: string;
-};
-
 export async function PATCH(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  let body: PatchBody;
-  try {
-    body = (await req.json()) as PatchBody;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, notificationPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const now = new Date();

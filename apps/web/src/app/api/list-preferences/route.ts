@@ -11,6 +11,7 @@ import {
   serializeHiddenDefaultLists,
   type DefaultListStatus,
 } from "@/lib/lists/defaults";
+import { listPreferencesPatchBodySchema, parseJsonBody } from "@/lib/validation";
 
 function prefsPayload(hidden: DefaultListStatus[]) {
   const hiddenSet = new Set(hidden);
@@ -38,16 +39,9 @@ export async function PATCH(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as {
-    /** Replace full hidden list */
-    hiddenDefaultLists?: string[];
-    /** Hide one status */
-    hide?: string;
-    /** Unhide one status */
-    show?: string;
-    /** Clear all hides */
-    restoreDefaults?: boolean;
-  };
+  const parsed = await parseJsonBody(req, listPreferencesPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const row = db.select().from(users).where(eq(users.id, user.id)).get();

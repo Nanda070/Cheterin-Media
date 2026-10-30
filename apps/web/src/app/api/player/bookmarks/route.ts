@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { episodeBookmarks, rebufferStats } from "@/lib/db/schema";
+import { parseJsonBody, playerBookmarkPostBodySchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -36,22 +37,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
-  let body: {
-    slug?: string;
-    episode?: number;
-    seconds?: number;
-    note?: string;
-    shikimoriId?: number;
-    action?: string;
-    rebufferCount?: number;
-    rebufferMs?: number;
-    provider?: string;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, playerBookmarkPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   if (body.action === "rebuffer") {
     const slug = String(body.slug || "").trim();
