@@ -128,3 +128,5 @@ export type {
   AdminTicketsPatchBody,
   AdminTicketTemplatesPostBody,
 } from "./admin";
+
+export * from "./public-api";
