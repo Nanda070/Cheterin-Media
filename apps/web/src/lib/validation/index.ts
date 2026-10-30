@@ -128,3 +128,6 @@ export type {
   AdminTicketsPatchBody,
   AdminTicketTemplatesPostBody,
 } from "./admin";
+
+export { dropLobbyPostBodySchema, dropCreateBodySchema } from "./drops";
+export type { DropLobbyPostBody, DropCreateBody } from "./drops";
