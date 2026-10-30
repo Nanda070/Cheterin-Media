@@ -147,7 +147,7 @@ export default async function StatusPage() {
         </ul>
         <p className="text-xs text-[var(--muted)]">
           JSON: <code>/api/public?resource=status</code> · changelog:{" "}
-          <code>/api/public?resource=changelog</code>
+          <code>/api/public?resource=changelog</code> · <a href="/developers">API</a>
         </p>
       </section>
 
