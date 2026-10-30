@@ -81,6 +81,10 @@ async function main() {
     /if \(!valqauymEnabled\(\)\) return null;/.test(panelLib),
     "flag off: panel gate returns null before any lookup",
   );
+  assert(
+    /user\.impersonating[\s\S]*if \(isTeam404Member\(user\)\) return user;/.test(panelLib),
+    "Team 404 may open the panel (after flag + impersonation checks)",
+  );
 
   // --- happy path ---
   const okRes = await fetchValqauymStatus(DISCORD, {
