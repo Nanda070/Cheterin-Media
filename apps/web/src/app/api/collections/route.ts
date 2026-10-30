@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { curatedCollections } from "@/lib/db/schema";
 import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
+import { collectionPostBodySchema, parseJsonBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -30,18 +31,9 @@ export async function POST(req: Request) {
   if (!user?.isAdmin) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const limited = await enforceWriteLimit(req, "collections:post", WRITE_LIMIT.collections, user?.id);
   if (limited) return limited;
-  let body: {
-    slug?: string;
-    title?: string;
-    description?: string;
-    items?: unknown[];
-    published?: boolean;
-  };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, collectionPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const slug = String(body.slug || "")
     .trim()
     .toLowerCase()

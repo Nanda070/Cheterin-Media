@@ -4,6 +4,11 @@ import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { slugifyCategoryName } from "@/lib/auth/totp";
 import { getDb } from "@/lib/db";
 import { userCategories, userCategoryItems } from "@/lib/db/schema";
+import {
+  categoryPatchBodySchema,
+  categoryPostBodySchema,
+  parseJsonBody,
+} from "@/lib/validation";
 
 export async function GET(req: Request) {
   const user = await getCurrentUser();
@@ -53,16 +58,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as {
-    name?: string;
-    isPublic?: boolean;
-    // add item
-    categoryId?: string;
-    shikimoriId?: number;
-    slug?: string;
-    title?: string;
-    poster?: string | null;
-  };
+  const parsed = await parseJsonBody(req, categoryPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const now = new Date();
@@ -145,12 +143,9 @@ export async function PATCH(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const body = (await req.json()) as {
-    id: string;
-    name?: string;
-    isPublic?: boolean;
-  };
-  if (!body.id) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const parsed = await parseJsonBody(req, categoryPatchBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const db = getDb();
   const cat = db

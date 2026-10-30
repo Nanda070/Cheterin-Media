@@ -128,3 +128,39 @@ export type {
   AdminTicketsPatchBody,
   AdminTicketTemplatesPostBody,
 } from "./admin";
+
+export { accountDeleteBodySchema } from "./account";
+export type { AccountDeleteBody } from "./account";
+
+export {
+  categoryPostBodySchema,
+  categoryPatchBodySchema,
+} from "./categories";
+export type { CategoryPostBody, CategoryPatchBody } from "./categories";
+
+export { collectionPostBodySchema } from "./collections";
+export type { CollectionPostBody } from "./collections";
+
+export { commentReportBodySchema } from "./comment-report";
+export type { CommentReportBody } from "./comment-report";
+
+export { followBodySchema } from "./follows";
+export type { FollowBody } from "./follows";
+
+export { friendPostBodySchema } from "./friends";
+export type { FriendPostBody } from "./friends";
+
+export {
+  guestProgressItemSchema,
+  guestMergeBodySchema,
+} from "./guest";
+export type { GuestProgressItem, GuestMergeBody } from "./guest";
+
+export { listPreferencesPatchBodySchema } from "./list-preferences";
+export type { ListPreferencesPatchBody } from "./list-preferences";
+
+export { notificationPatchBodySchema } from "./notifications";
+export type { NotificationPatchBody } from "./notifications";
+
+export { playerBookmarkPostBodySchema } from "./bookmarks";
+export type { PlayerBookmarkPostBody } from "./bookmarks";

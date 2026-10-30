@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isAdminUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { sessions, users } from "@/lib/db/schema";
+import { accountDeleteBodySchema, parseJsonBody } from "@/lib/validation";
 import { removeUserUploadFiles, sweepOrphanThreadUploads } from "@/lib/uploads/cleanup";
 
 export async function POST(req: Request) {
@@ -10,12 +11,9 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const me = gate.user;
 
-  let body: { confirm?: string };
-  try {
-    body = (await req.json()) as { confirm?: string };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, accountDeleteBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   if (String(body.confirm || "").trim() !== me.username) {
     return NextResponse.json(
       { error: "confirm_username", message: "Введите свой юзернейм для подтверждения" },

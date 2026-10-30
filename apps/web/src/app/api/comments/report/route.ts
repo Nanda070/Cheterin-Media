@@ -3,6 +3,7 @@ import { requireMutableUser } from "@/lib/auth/session";
 import { allowRateLimit, clientIpFromHeaders } from "@/lib/http/rate-limit";
 import { createReport } from "@/lib/reports/create";
 import { isReportReason } from "@/lib/reports/reasons";
+import { commentReportBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function POST(req: Request) {
   const gate = await requireMutableUser();
@@ -25,12 +26,9 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { commentId?: string; reason?: string; details?: string };
-  try {
-    body = (await req.json()) as { commentId?: string; reason?: string; details?: string };
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+  const parsed = await parseJsonBody(req, commentReportBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const commentId = typeof body.commentId === "string" ? body.commentId.trim() : "";
   if (!commentId) {
