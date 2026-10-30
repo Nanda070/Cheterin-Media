@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, or } from "drizzle-orm";
 import { getCurrentUser, type AuthUser } from "@/lib/auth/session";
 import { writeAdminAudit } from "@/lib/admin/audit";
+import { isTeam404Member } from "@/lib/auth/team";
 import { getDb } from "@/lib/db";
 import {
   commentReports,
@@ -21,11 +22,12 @@ import { VALQAUYM_COMMUNITY, valqauymEnabled } from "./config";
 import { refreshValqauymMembership, valqauymView } from "./membership";
 import { canHoldComment, isValqauymScoped } from "./scope";
 
-/** Real (non-impersonated) session of a currently confirmed Val Qauym admin. */
+/** Real (non-impersonated) session of Team 404 or a currently confirmed Val Qauym admin. */
 export async function getValqauymAdmin(): Promise<AuthUser | null> {
   if (!valqauymEnabled()) return null;
   const user = await getCurrentUser();
   if (!user || user.impersonating || user.banned) return null;
+  if (isTeam404Member(user)) return user;
   await refreshValqauymMembership(user);
   const fresh = getDb().select().from(users).where(eq(users.id, user.id)).get();
   if (!fresh || !valqauymView(fresh).admin) return null;
