@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { supportTickets } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 function publicId() {
   return `t${crypto.randomUUID().replace(/-/g, "").slice(0, 10)}`;
@@ -13,6 +14,9 @@ export async function GET() {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "support:tickets", WRITE_LIMIT.supportTickets, user.id);
+  if (limited) return limited;
   const rows = getDb()
     .select()
     .from(supportTickets)

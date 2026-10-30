@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { curatedCollections } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user?.isAdmin) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const limited = await enforceWriteLimit(req, "collections:post", WRITE_LIMIT.collections, user?.id);
+  if (limited) return limited;
   let body: {
     slug?: string;
     title?: string;

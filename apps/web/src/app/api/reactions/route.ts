@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { contentReactions } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 const VALID_TYPES = new Set(["thread"]);
 const DEFAULT_EMOJI = "❤️";
@@ -70,6 +71,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "reactions:post", WRITE_LIMIT.reactions, user.id);
+  if (limited) return limited;
 
   const body = (await req.json()) as {
     targetType?: string;

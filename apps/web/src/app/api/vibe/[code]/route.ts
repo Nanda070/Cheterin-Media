@@ -5,6 +5,7 @@ import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { vibeSessionMembers, vibeSessions } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 const MOODS: Record<string, string[]> = {
   cozy: ["повседневность", "романтика", "сёдзё", "музыка"],
@@ -93,6 +94,9 @@ export async function POST(
   const gate = await getMutableUserOrGuest();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "vibe:code", WRITE_LIMIT.vibeCode, user?.id ?? null);
+  if (limited) return limited;
   const now = new Date();
 
   if (action === "create") {

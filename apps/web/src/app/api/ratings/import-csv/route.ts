@@ -5,6 +5,7 @@ import { readCatalogSnapshot } from "@/lib/catalog/snapshot";
 import { getDb } from "@/lib/db";
 import { ratings } from "@/lib/db/schema";
 import { parseJsonBody, ratingsImportCsvBodySchema } from "@/lib/validation";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 function resolveShikimoriId(slugOrId: string): number | null {
   const asNum = Number(slugOrId);
@@ -25,6 +26,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "ratings:import-csv", WRITE_LIMIT.ratingsImport, user.id);
+  if (limited) return limited;
 
   const parsed = await parseJsonBody(req, ratingsImportCsvBodySchema);
   if (!parsed.ok) return parsed.response;

@@ -8,6 +8,7 @@ import {
   sanitizeImageUpload,
   UPLOAD_SANITIZE_LIMITS,
 } from "@/lib/uploads/sanitize";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,9 @@ export async function POST(req: Request) {
   if (!user?.canModerate) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
+
+  const limited = await enforceWriteLimit(req, "threads:upload", WRITE_LIMIT.threadsUpload, user.id);
+  if (limited) return limited;
 
   const form = await req.formData();
   const file = form.get("file");

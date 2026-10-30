@@ -9,6 +9,7 @@ import {
   ratingPostBodySchema,
   shikimoriIdQuerySchema,
 } from "@/lib/validation";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export async function GET(req: Request) {
   const q = parseSearchParams(req.url, shikimoriIdQuerySchema);
@@ -47,6 +48,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "ratings:post", WRITE_LIMIT.ratings, user.id);
+  if (limited) return limited;
 
   const parsed = await parseJsonBody(req, ratingPostBodySchema);
   if (!parsed.ok) return parsed.response;

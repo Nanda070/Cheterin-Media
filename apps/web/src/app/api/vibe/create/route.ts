@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { vibeSessionMembers, vibeSessions } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 function makeCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -11,6 +12,9 @@ export async function POST(req: Request) {
   const gate = await getMutableUserOrGuest();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "vibe:create", WRITE_LIMIT.vibeCreate, user.id);
+  if (limited) return limited;
   let body: { displayLabel?: string; mood?: string };
   try {
     body = (await req.json()) as typeof body;

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,9 @@ export async function DELETE(_req: Request, { params }: Props) {
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
+
+  const limited = await enforceWriteLimit(req, "threads:patch", WRITE_LIMIT.threadsPatch, user.id);
+  if (limited) return limited;
 
   const { publicId } = await params;
   const db = getDb();

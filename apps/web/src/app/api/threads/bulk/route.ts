@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,9 @@ export async function POST(req: Request) {
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
+
+  const limited = await enforceWriteLimit(req, "threads:bulk", WRITE_LIMIT.threadsBulk, user.id);
+  if (limited) return limited;
 
   let body: { publicIds?: unknown; action?: unknown };
   try {

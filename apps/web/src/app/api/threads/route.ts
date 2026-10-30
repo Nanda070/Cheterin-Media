@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 import { generateThreadPublicId } from "@/lib/threads/ids";
 import { sendThreadDiscordWebhook } from "@/lib/threads/webhook";
+import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,9 @@ export async function POST(req: Request) {
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
+
+  const limited = await enforceWriteLimit(req, "threads:post", WRITE_LIMIT.threads, user.id);
+  if (limited) return limited;
 
   let body: {
     title?: unknown;
