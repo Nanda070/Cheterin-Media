@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { listUserPasskeys } from "@/lib/auth/webauthn";
@@ -17,14 +17,34 @@ import {
   fanApiKeys,
   badEpisodeMarks,
 } from "@/lib/db/schema";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { hashFanApiKey } from "@/lib/api/fan-key";
+import { allowRateLimit, clientIpFromHeaders, rateLimitKey } from "@/lib/http/rate-limit";
+import { parseSearchParams } from "@/lib/validation/http";
+import {
+  megaBadEpisodeSchema,
+  megaFanKeyBodySchema,
+  megaGetQuerySchema,
+} from "@/lib/validation/public-api";
 import { hashParentalPin, isValidParentalPinFormat } from "@/lib/auth/parental-pin";
 import { currentSeasonId } from "@/lib/season-pass";
 
 export const dynamic = "force-dynamic";
 
+const MAX_FAN_KEYS_PER_USER = 10;
+
 export async function GET(req: Request) {
-  const kind = new URL(req.url).searchParams.get("kind") || "me";
+  if (
+    !(await allowRateLimit(
+      rateLimitKey("mega", "get", "ip", clientIpFromHeaders(req)),
+      { max: 120, windowMs: 60_000 },
+    ))
+  ) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
+  const q = parseSearchParams(new URL(req.url), megaGetQuerySchema);
+  if (!q.ok) return q.response;
+  const kind = q.data.kind;
   const db = getDb();
   const user = await getCurrentUser();
 
@@ -190,8 +210,13 @@ export async function POST(req: Request) {
 
   if (action === "bad_episode") {
     if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
-    const slug = String(body.slug || "").trim();
-    const episode = Number(body.episode || 1);
+    const be = megaBadEpisodeSchema.safeParse({
+      slug: body.slug,
+      episode: body.episode ?? 1,
+      reason: typeof body.reason === "string" ? body.reason : undefined,
+    });
+    if (!be.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    const { slug, episode } = be.data;
     try {
       db.insert(badEpisodeMarks)
         .values({
@@ -329,14 +354,27 @@ export async function POST(req: Request) {
 
   if (action === "fan_api_key") {
     if (!user) return NextResponse.json({ error: "auth_required" }, { status: 401 });
+    if (!(await allowRateLimit(rateLimitKey("mega", "fan-key", user.id), { max: 5, windowMs: 60 * 60_000 }))) {
+      return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": "3600" } });
+    }
+    const fk = megaFanKeyBodySchema.safeParse(body);
+    if (!fk.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    const existing = db
+      .select({ id: fanApiKeys.id })
+      .from(fanApiKeys)
+      .where(and(eq(fanApiKeys.userId, user.id), isNull(fanApiKeys.revokedAt)))
+      .all();
+    if (existing.length >= MAX_FAN_KEYS_PER_USER) {
+      return NextResponse.json({ error: "key_limit_reached" }, { status: 409 });
+    }
     const raw = `cm_${randomBytes(24).toString("hex")}`;
-    const keyHash = createHash("sha256").update(raw).digest("hex");
+    const keyHash = hashFanApiKey(raw);
     db.insert(fanApiKeys)
       .values({
         id: crypto.randomUUID(),
         userId: user.id,
         keyHash,
-        label: String(body.label || "fan").slice(0, 40),
+        label: fk.data.label || "fan",
         rateLimitPerMin: 60,
         createdAt: now,
         lastUsedAt: null,

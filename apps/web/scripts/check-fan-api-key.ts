@@ -74,7 +74,7 @@ assert(
   "empty header → empty",
 );
 
-assert(isFanApiKeyShape("cm_deadbeef"), "cm_ shape ok");
+assert(isFanApiKeyShape(`cm_${"ab".repeat(24)}`), "cm_ shape ok");
 assert(!isFanApiKeyShape(""), "empty not cm_");
 assert(!isFanApiKeyShape("xk_deadbeef"), "wrong prefix rejected");
 assert(!isFanApiKeyShape("CM_upper"), "case-sensitive cm_");

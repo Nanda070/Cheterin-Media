@@ -1362,6 +1362,8 @@ export const fanApiKeys = sqliteTable("fan_api_keys", {
   rateLimitPerMin: integer("rate_limit_per_min").notNull().default(60),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   lastUsedAt: integer("last_used_at", { mode: "timestamp" }),
+  revokedAt: integer("revoked_at", { mode: "timestamp" }),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
 });
 
 /** White-label club config stub. */
