@@ -427,6 +427,8 @@ export const rooms = sqliteTable("rooms", {
   clubListed: integer("club_listed", { mode: "boolean" }).notNull().default(false),
   /** Partner tag, e.g. "valqauym". */
   community: text("community"),
+  /** Episode length (s) reported by the host player; null until known. */
+  mediaDurationSec: integer("media_duration_sec"),
   /** public | friends | followers */
   visibility: text("visibility").notNull().default("public"),
   /** JSON map nickname → role: host|cohost|dj|muted */

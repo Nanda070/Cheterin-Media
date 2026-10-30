@@ -434,6 +434,11 @@ export async function PATCH(req: Request) {
       const clampPos = (t: number) => Math.max(0, Math.min(maxPos, t));
       const hostSeen = isHost ? { hostSeenAtMs: nowMs } : {};
       const episodeChanged = wantsEpisode && episode !== room.episode;
+      // Remember real episode length for Drop Night attendance (80 % rule).
+      const durSec = typeof duration === "number" && duration >= 60 ? Math.round(duration) : null;
+      if (episodeChanged ? durSec !== room.mediaDurationSec : durSec != null && durSec !== room.mediaDurationSec) {
+        db.update(rooms).set({ mediaDurationSec: durSec }).where(eq(rooms.id, room.id)).run();
+      }
 
       if (heartbeat && !episodeChanged) {
         const expected = roomPositionNow(room, nowMs);

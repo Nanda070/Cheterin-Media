@@ -1,13 +1,14 @@
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { getDb } from "@/lib/db";
+import { softFetchEpisodeMinutes } from "@/lib/shikimori/client";
 import { dropNights, roomMembers, rooms, users, valqauymAttendance } from "@/lib/db/schema";
 import { VALQAUYM_COMMUNITY, VALQAUYM_TIMEOUT_MS, signAttendanceBody, valqauymConfig } from "./config";
 
-/** No per-title durations in the DB — assume a standard TV episode. */
+/** Fallback when neither the room player nor Shikimori knows the length. */
 export const EPISODE_SEC = 24 * 60;
 export const WATCHED_SHARE = 0.8;
-/** Drop counts as finished this long after start (episode + slack for pauses). */
-export const FINISH_AFTER_MS = (EPISODE_SEC + 20 * 60) * 1000;
+/** Drop counts as finished this long after the episode should have ended (pauses). */
+export const FINISH_SLACK_MS = 20 * 60 * 1000;
 export const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -43,12 +44,30 @@ export function buildAttendanceBody(
   });
 }
 
+/**
+ * Episode length for the 80 % rule: host player (room) → Shikimori minutes → 24 min.
+ * Implausible values are ignored.
+ */
+export function resolveEpisodeSec(
+  roomSec: number | null | undefined,
+  shikimoriMinutes: number | null | undefined,
+): number {
+  if (roomSec && roomSec >= 60 && roomSec <= 4 * 3600) return Math.round(roomSec);
+  if (shikimoriMinutes && shikimoriMinutes >= 1 && shikimoriMinutes <= 240) {
+    return Math.round(shikimoriMinutes * 60);
+  }
+  return EPISODE_SEC;
+}
+
 /** Backoff 5 min · 2^n, capped at 6 h. */
 export function nextRetryDelayMs(attempts: number): number {
   return Math.min(5 * 60 * 1000 * 2 ** Math.max(0, attempts - 1), 6 * 60 * 60 * 1000);
 }
 
-export function attendeesForDrop(drop: { roomCode: string | null; startsAt: Date }) {
+export function attendeesForDrop(
+  drop: { roomCode: string | null; startsAt: Date },
+  shikimoriMinutes?: number | null,
+) {
   if (!drop.roomCode) return [];
   const db = getDb();
   const room = db.select().from(rooms).where(eq(rooms.code, drop.roomCode)).get();
@@ -65,26 +84,51 @@ export function attendeesForDrop(drop: { roomCode: string | null; startsAt: Date
     .innerJoin(users, eq(roomMembers.userId, users.id))
     .where(and(eq(roomMembers.roomId, room.id), isNotNull(users.discordId)))
     .all();
-  return rows.filter((r) => watchedEnough(r, drop.startsAt));
+  const episodeSec = resolveEpisodeSec(room.mediaDurationSec, shikimoriMinutes);
+  return rows.filter((r) => watchedEnough(r, drop.startsAt, episodeSec));
 }
 
-/** Queue one outbox row per finished tagged drop (idempotent by drop id). */
-export function enqueueFinishedDrops(now = new Date()) {
+const minutesCache = new Map<number, number | null>();
+
+/**
+ * Queue one outbox row per finished tagged drop (idempotent by drop id).
+ * A drop is finished once its episode length + 20 min slack has passed.
+ */
+export async function enqueueFinishedDrops(
+  now = new Date(),
+  episodeMinutes: (shikimoriId: number) => Promise<number | null> = softFetchEpisodeMinutes,
+) {
   const db = getDb();
-  const due = db
+  const queued = new Set(
+    db.select({ id: valqauymAttendance.dropId }).from(valqauymAttendance).all().map((r) => r.id),
+  );
+  const candidates = db
     .select()
     .from(dropNights)
     .where(
       and(
         eq(dropNights.community, VALQAUYM_COMMUNITY),
         inArray(dropNights.status, ["live", "ended"]),
-        lte(dropNights.startsAt, new Date(now.getTime() - FINISH_AFTER_MS)),
+        lte(dropNights.startsAt, new Date(now.getTime() - FINISH_SLACK_MS)),
       ),
     )
-    .all();
-  for (const drop of due) {
-    const ids = attendeesForDrop(drop).map((a) => a.discordId as string);
-    const finishedAt = new Date(drop.startsAt.getTime() + FINISH_AFTER_MS);
+    .all()
+    .filter((d) => !queued.has(d.id));
+  for (const drop of candidates) {
+    const room = drop.roomCode
+      ? db.select().from(rooms).where(eq(rooms.code, drop.roomCode)).get()
+      : undefined;
+    let minutes: number | null = null;
+    if (!room?.mediaDurationSec) {
+      if (!minutesCache.has(drop.shikimoriId)) {
+        minutesCache.set(drop.shikimoriId, await episodeMinutes(drop.shikimoriId).catch(() => null));
+      }
+      minutes = minutesCache.get(drop.shikimoriId) ?? null;
+    }
+    const episodeSec = resolveEpisodeSec(room?.mediaDurationSec, minutes);
+    const finishedAt = new Date(drop.startsAt.getTime() + episodeSec * 1000 + FINISH_SLACK_MS);
+    if (finishedAt > now) continue;
+    const ids = attendeesForDrop(drop, minutes).map((a) => a.discordId as string);
     db.insert(valqauymAttendance)
       .values({
         dropId: drop.id,
@@ -181,13 +225,8 @@ let running = false;
 export function tickValqauymAttendance(now = new Date()) {
   if (!valqauymConfig().enabled || running) return;
   running = true;
-  try {
-    enqueueFinishedDrops(now);
-  } catch {
-    running = false;
-    return;
-  }
-  void deliverPendingAttendance(now)
+  void enqueueFinishedDrops(now)
+    .then(() => deliverPendingAttendance(now))
     .catch(() => {})
     .finally(() => {
       running = false;

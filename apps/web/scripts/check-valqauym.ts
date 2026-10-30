@@ -10,6 +10,7 @@
  * Usage (from apps/web): npx tsx scripts/check-valqauym.ts
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { signAttendanceBody, valqauymEnabled, valqauymKeyMatches } from "../src/lib/valqauym/config";
 import { fetchValqauymStatus, valqauymView } from "../src/lib/valqauym/membership";
@@ -17,6 +18,7 @@ import { handleByDiscord, type ByDiscordCard } from "../src/lib/valqauym/by-disc
 import { canHoldComment, isValqauymScoped } from "../src/lib/valqauym/scope";
 import {
   EPISODE_SEC,
+  resolveEpisodeSec,
   RETRY_WINDOW_MS,
   buildAttendanceBody,
   nextRetryDelayMs,
@@ -198,6 +200,14 @@ async function main() {
   assert(watchedEnough({ joinedAt: at(-10), lastSeenAt: at(need) }, start), "80 % from start counts");
   assert(!watchedEnough({ joinedAt: at(-10), lastSeenAt: at(need - 1) }, start), "under 80 % does not");
   assert(!watchedEnough({ joinedAt: at(10), lastSeenAt: at(need + 5) }, start), "late joiner below 80 %");
+  assert(resolveEpisodeSec(1420, 24) === 1420, "duration: room player wins");
+  assert(resolveEpisodeSec(null, 45) === 2700, "duration: Shikimori minutes next");
+  assert(resolveEpisodeSec(null, null) === EPISODE_SEC, "duration: 24 min fallback");
+  assert(resolveEpisodeSec(5, 0) === EPISODE_SEC, "duration: implausible values ignored");
+  assert(
+    !watchedEnough({ joinedAt: at(0), lastSeenAt: at(30) }, start, resolveEpisodeSec(null, 45)),
+    "duration: 30 min of a 45-min episode is under 80 %",
+  );
   let total = 0;
   let n = 0;
   while (total < RETRY_WINDOW_MS && n < 100) total += nextRetryDelayMs(++n);
@@ -214,7 +224,7 @@ async function main() {
 
 /** Real SQLite: panel leaves untagged rows alone; outbox signs, retries, then sends. */
 async function dbChecks() {
-  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "chetmedia-vq-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "chetmedia-vq-"));
   process.env.DATABASE_URL = `file:${path.join(root, "vq.db")}`;
   Object.assign(process.env, ON);
   const { getDb, closeDb } = await import("../src/lib/db");
@@ -267,8 +277,8 @@ async function dbChecks() {
   assert(db.select().from(schema.dropNights).where(eq(schema.dropNights.id, "plain")).get()?.status === "scheduled", "db: untagged drop untouched");
   assert(db.select().from(schema.rooms).where(eq(schema.rooms.code, "PLAIN1")).get(), "db: untagged room untouched");
 
-  enqueueFinishedDrops(now);
-  enqueueFinishedDrops(now);
+  await enqueueFinishedDrops(now, async () => null);
+  await enqueueFinishedDrops(now, async () => null);
   const rows = db.select().from(schema.valqauymAttendance).all();
   assert(rows.length === 1 && rows[0].dropId === "vq", "db: one outbox row per tagged drop");
   assert(JSON.parse(rows[0].body).discord_ids[0] === DISCORD, "db: attendee included");

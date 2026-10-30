@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { CommentBody, type CommentQuote } from "@/components/comment-body";
+import { ValqauymHoldButton } from "@/components/valqauym-hold-button";
 
 type Comment = {
   id: string;
@@ -13,6 +14,7 @@ type Comment = {
   isSpoiler?: boolean;
   quoteOfId?: string | null;
   quote?: CommentQuote | null;
+  vqHoldable?: boolean;
 };
 
 export function AnimeSocial({
@@ -207,6 +209,7 @@ export function AnimeSocial({
                           {reported[c.id] ? "Отправлено" : "Жалоба"}
                         </button>
                       ) : null}
+                      {c.vqHoldable ? <ValqauymHoldButton commentId={c.id} /> : null}
                     </div>
                   </div>
                   <CommentBody body={c.body} isSpoiler={c.isSpoiler} quote={c.quote} />

@@ -22,6 +22,23 @@ import { VALQAUYM_COMMUNITY, valqauymEnabled } from "./config";
 import { refreshValqauymMembership, valqauymView } from "./membership";
 import { canHoldComment, isValqauymScoped } from "./scope";
 
+/**
+ * Cached (no network) check for UI hints such as the comment hold button.
+ * The panel API still re-checks via getValqauymAdmin on every action.
+ */
+export function canUseValqauymPanel(
+  user:
+    | (Pick<AuthUser, "impersonating" | "banned" | "email" | "username" | "discordId"> & {
+        valqauymMember: boolean;
+        valqauymAdmin: boolean;
+      })
+    | null
+    | undefined,
+): boolean {
+  if (!valqauymEnabled() || !user || user.impersonating || user.banned) return false;
+  return isTeam404Member(user) || valqauymView(user).admin;
+}
+
 /** Real (non-impersonated) session of Team 404 or a currently confirmed Val Qauym admin. */
 export async function getValqauymAdmin(): Promise<AuthUser | null> {
   if (!valqauymEnabled()) return null;
