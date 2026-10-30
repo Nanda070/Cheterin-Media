@@ -9,6 +9,8 @@ import {
   rooms,
   roomMessages,
 } from "@/lib/db/schema";
+import { isRoomHost, readGuestHostToken } from "@/lib/room/access";
+import { bumpChatRevision, roomPositionNow, roomSyncState, rosterNickname } from "@/lib/room/state";
 import {
   memberTokenFromRequest,
   rateLimitRoomChat,
@@ -65,7 +67,7 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
     if (!membership.ok) return membership.response;
     const queueItemId = body.queueItemId.trim();
     const voterKey = String(
-      body.voterKey || user?.id || membership.claims.memberId || "guest",
+      user?.id || membership.claims.memberId || "guest",
     ).slice(0, 64);
     try {
       getDb()
@@ -85,11 +87,14 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
       .from(roomQueueVotes)
       .where(eq(roomQueueVotes.queueItemId, queueItemId))
       .get();
+    bumpChatRevision(room);
     return NextResponse.json({ ok: true, votes: Number(votes?.n || 0) });
   }
 
   if (action === "set_roles" || action === "set_visibility") {
-    if (!user || (user.id !== room.hostId && !user.isAdmin)) {
+    // X7: guest hosts prove host with their HttpOnly cookie.
+    const guestToken = await readGuestHostToken(code);
+    if (!(user?.isAdmin || isRoomHost(room, user, guestToken))) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
     const patch: Record<string, unknown> = { updatedAt: new Date() };
@@ -100,6 +105,7 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
       patch.visibility = body.visibility;
     }
     getDb().update(rooms).set(patch).where(eq(rooms.id, room.id)).run();
+    bumpChatRevision(room);
     return NextResponse.json({ ok: true });
   }
 
@@ -113,7 +119,7 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
       );
     }
     const emoji = String(body.emoji || "👏").slice(0, 8);
-    const atSec = Number(body.atSec || room.currentTime || 0);
+    const atSec = Number(body.atSec || roomPositionNow(room) || 0);
     const existing = getDb()
       .select()
       .from(roomHighlights)
@@ -162,8 +168,10 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
         { status: 429 },
       );
     }
-    const sender = String(
-      body.sender || user?.username || membership.claims.nickname || "guest",
+    // X6/C1: sender comes from the roster, never from body.sender.
+    const sender = (
+      user?.username ||
+      rosterNickname(room.id, membership.claims.memberId, membership.claims.nickname)
     ).slice(0, 32);
     const at = Math.max(0, Math.floor(Number(body.atSec || 0)));
     const text = body.body.trim().slice(0, 400);
@@ -178,16 +186,18 @@ export const POST = withApiErrorBoundary("/api/rooms/social", async (req) => {
         createdAt: new Date(),
       })
       .run();
+    bumpChatRevision(room);
     return NextResponse.json({ ok: true, body: msg });
   }
 
   if (action === "catch_up") {
     return NextResponse.json({
       ok: true,
-      currentTime: room.currentTime,
+      currentTime: roomPositionNow(room),
       episode: room.episode,
       playing: room.playing,
       syncRevision: room.syncRevision,
+      state: roomSyncState(room),
     });
   }
 

@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { userPartyHistory } from "@/lib/db/schema";
 
+const REFRESH_MIN_MS = 10 * 60_000;
+
 /** Record or refresh a room/drop the user joined (for profile pin picker). */
 export function recordPartyHistory(input: {
   userId: string;
@@ -26,6 +28,8 @@ export function recordPartyHistory(input: {
       )
       .get();
     if (existing) {
+      // B5: refresh at most every 10 min — GET/SSE must not write on each poll.
+      if (now.getTime() - existing.joinedAt.getTime() < REFRESH_MIN_MS) return;
       db.update(userPartyHistory)
         .set({
           title: input.title,
