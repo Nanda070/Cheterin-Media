@@ -266,6 +266,11 @@ export function AdminUsersPanel({
                         ) : (
                           <span className="text-[var(--muted)]">Юзер</span>
                         )}
+                        {u.valqauymAdmin ? (
+                          <span className="ml-1.5 rounded-md bg-[#ff4655]/15 px-2 py-0.5 text-xs font-semibold text-[#ff4655]">
+                            VALQAUYM
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-[var(--muted)]">{formatDate(u.createdAt)}</td>
                       <td className="px-4 py-3">

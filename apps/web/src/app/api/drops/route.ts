@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
 import { dropCreateBodySchema, parseJsonBody } from "@/lib/validation";
+import { VALQAUYM_COMMUNITY, valqauymEnabled } from "@/lib/valqauym/config";
 import { makeDropPublicId } from "@/lib/drops/ids";
 import {
   ensureDropRoom,
@@ -23,13 +24,18 @@ function serialize(d: typeof dropNights.$inferSelect) {
     startsAt: d.startsAt.toISOString(),
     roomCode: d.roomCode,
     status: d.status,
+    community: d.community ?? null,
   };
 }
 
-/** Public list of upcoming / live drops. */
-export async function GET() {
+/** Public list of upcoming / live drops; `?community=valqauym` narrows to tagged ones. */
+export async function GET(req: Request) {
+  const community = new URL(req.url).searchParams.get("community");
+  if (community !== null && (community !== VALQAUYM_COMMUNITY || !valqauymEnabled())) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
   syncDropLifecycle();
-  const rows = listUpcomingDrops(12);
+  const rows = listUpcomingDrops(12, community ?? undefined);
   return NextResponse.json({ drops: rows.map(serialize) });
 }
 

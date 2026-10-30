@@ -7,6 +7,8 @@ export type AdminUserRow = {
   role: string;
   banned: boolean;
   commentsShadowBanned?: boolean;
+  /** Effective Val Qauym admin (false while VALQAUYM_ENABLED is off). */
+  valqauymAdmin?: boolean;
   bannedAt: string | null;
   createdAt: string;
 };

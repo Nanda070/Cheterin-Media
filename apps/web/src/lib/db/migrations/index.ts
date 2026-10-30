@@ -4,6 +4,7 @@ import { migration003TitleEpisodeSpans } from "./003_title_episode_spans";
 import { migration004TitleEpisodeSpansKey } from "./004_title_episode_spans_key";
 import { migration005RoomSync } from "./005_room_sync";
 import { migration007PublicApiKeyLifecycle } from "./007_public_api_key_lifecycle";
+import { migration008Valqauym } from "./008_valqauym";
 import type { Migration } from "./types";
 
 /**
@@ -17,6 +18,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration004TitleEpisodeSpansKey,
   migration005RoomSync,
   migration007PublicApiKeyLifecycle,
+  migration008Valqauym,
 ];
 
 export type { Migration };

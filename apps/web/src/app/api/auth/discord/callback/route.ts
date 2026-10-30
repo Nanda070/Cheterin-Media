@@ -16,6 +16,7 @@ import { users } from "@/lib/db/schema";
 import { hashPassword } from "@/lib/auth/password";
 import { DISCORD_OAUTH_NEXT_COOKIE, DISCORD_OAUTH_STATE_COOKIE } from "@/lib/discord/oauth-constants";
 import { absoluteUrl, getDiscordRedirectUri } from "@/lib/site-url";
+import { refreshValqauymMembership } from "@/lib/valqauym/membership";
 
 function redirectClearingState(path: string) {
   const res = NextResponse.redirect(absoluteUrl(path));
@@ -124,6 +125,7 @@ export async function GET(req: Request) {
       return redirectClearingState("/login?error=banned");
     }
     await createSession(byDiscord.id);
+    await refreshValqauymMembership(byDiscord, { force: true });
     return redirectClearingState(loginNext);
   }
 
@@ -156,5 +158,9 @@ export async function GET(req: Request) {
     .run();
 
   await createSession(id);
+  await refreshValqauymMembership(
+    { id, discordId: me.id, valqauymCheckedAt: null },
+    { force: true },
+  );
   return redirectClearingState(loginNext);
 }

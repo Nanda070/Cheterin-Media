@@ -110,6 +110,11 @@ export const users = sqliteTable("users", {
    * private | friends | followers | public. Default mirrors activityVisible intent.
    */
   listActivityVisible: text("list_activity_visible").notNull().default("friends"),
+  /** Val Qauym membership cache (§24.8.1); trusted only while fresh. */
+  valqauymMember: integer("valqauym_member", { mode: "boolean" }).notNull().default(false),
+  valqauymAdmin: integer("valqauym_admin", { mode: "boolean" }).notNull().default(false),
+  valqauymCheckedAt: integer("valqauym_checked_at", { mode: "timestamp" }),
+  showValqauymBadge: integer("show_valqauym_badge", { mode: "boolean" }).notNull().default(true),
   /** Hide completed titles from catalog/home when true. */
   hideCompletedCatalog: integer("hide_completed_catalog", { mode: "boolean" })
     .notNull()
@@ -310,6 +315,9 @@ export const comments = sqliteTable("comments", {
   isSpoiler: integer("is_spoiler", { mode: "boolean" }).notNull().default(false),
   /** Quoted comment id (reply-with-quote); soft ref — missing parent → null in API. */
   quoteOfId: text("quote_of_id"),
+  /** Held by a Val Qauym admin until a ChetMedia moderator reviews it. */
+  heldAt: integer("held_at", { mode: "timestamp" }),
+  heldBy: text("held_by"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -417,6 +425,8 @@ export const rooms = sqliteTable("rooms", {
   clubSchedule: text("club_schedule"),
   /** Listed on public club rooms page when true. */
   clubListed: integer("club_listed", { mode: "boolean" }).notNull().default(false),
+  /** Partner tag, e.g. "valqauym". */
+  community: text("community"),
   /** public | friends | followers */
   visibility: text("visibility").notNull().default("public"),
   /** JSON map nickname → role: host|cohost|dj|muted */
@@ -891,8 +901,24 @@ export const dropNights = sqliteTable("drop_nights", {
   status: text("status").notNull().default("scheduled"), // scheduled | live | ended | cancelled
   createdBy: text("created_by"),
   trailerUrl: text("trailer_url"),
+  /** Partner tag, e.g. "valqauym" — scopes the partner mini-panel. */
+  community: text("community"),
+  /** Coins per attendee shown in the Val Qauym panel (Val Qauym pays). */
+  valqauymReward: integer("valqauym_reward"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/** Outbox: signed attendance POST to Val Qauym, retried up to 24h. */
+export const valqauymAttendance = sqliteTable("valqauym_attendance", {
+  dropId: text("drop_id").primaryKey(),
+  body: text("body").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  firstAttemptAt: integer("first_attempt_at", { mode: "timestamp_ms" }).notNull(),
+  nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" }).notNull(),
+  sentAt: integer("sent_at", { mode: "timestamp_ms" }),
+  givenUpAt: integer("given_up_at", { mode: "timestamp_ms" }),
+  lastError: text("last_error"),
 });
 
 /** Admin actions: flags, roles, restore, jobs. Additive audit trail. */

@@ -28,6 +28,7 @@ import { ListExportButtons } from "@/components/list-export-buttons";
 import { SettingsDensityToggle } from "@/components/settings-density-toggle";
 import { SettingsDigestTile } from "@/components/settings-digest-tile";
 import { PrivacySettings, ShikimoriImport } from "@/components/settings-privacy";
+import { ValqauymBadgeSetting } from "@/components/settings-valqauym";
 import { PublicProfileSettings } from "@/components/settings-public-profile";
 import {
   SettingsBlacklist,
@@ -97,6 +98,8 @@ type Props = {
     profileAccent?: string | null;
     profileBannerUrl?: string | null;
     profileCardSkin?: string;
+    /** Set only when the integration is on and the user is a Val Qauym member. */
+    valqauymBadge?: boolean | null;
     listActivityVisible?: string;
     profilePinnedPartyKind?: string | null;
     profilePinnedPartyRef?: string | null;
@@ -472,6 +475,9 @@ export function SettingsCabinet({ user, emailFlash, emailMsg, activeTab }: Props
               Аватар, имя, оформление публичной страницы и QR-ссылка.
             </SectionHead>
             <SeasonRecapCard />
+            {user.valqauymBadge != null ? (
+              <ValqauymBadgeSetting initial={user.valqauymBadge} />
+            ) : null}
             <div className="mb-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
               <div className="relative shrink-0">
                 <input

@@ -181,6 +181,11 @@ function applyReportAction(
       })
       .where(eq(commentReports.id, legacyId))
       .run();
+    // Moderator cleared it: release a Val Qauym hold on the comment.
+    db.update(comments)
+      .set({ heldAt: null, heldBy: null })
+      .where(eq(comments.id, report.commentId))
+      .run();
     return { ok: true, dismissed: true };
   }
 

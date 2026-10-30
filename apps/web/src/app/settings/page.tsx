@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { parseBackupCodes } from "@/lib/auth/totp";
 import { SettingsCabinet } from "@/components/settings-cabinet";
 import { isShikimoriLinked, shikimoriOAuthConfigured } from "@/lib/shikimori/oauth";
+import { valqauymView } from "@/lib/valqauym/membership";
 import { parseSettingsTab, type SettingsTabId } from "@/lib/settings/tabs";
 
 export const metadata = { title: "Настройки" };
@@ -58,6 +59,7 @@ export default async function SettingsPage({
           profileAccent: user.profileAccent,
           profileBannerUrl: user.profileBannerUrl,
           profileCardSkin: user.profileCardSkin || "poster",
+          valqauymBadge: valqauymView(user).member ? Boolean(user.showValqauymBadge) : null,
           listActivityVisible: user.listActivityVisible || "friends",
           profilePinnedPartyKind: user.profilePinnedPartyKind,
           profilePinnedPartyRef: user.profilePinnedPartyRef,

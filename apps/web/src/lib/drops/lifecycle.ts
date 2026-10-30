@@ -2,6 +2,7 @@ import { and, asc, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { dropNights, rooms } from "@/lib/db/schema";
 import { absoluteUrl } from "@/lib/site-url";
+import { tickValqauymAttendance } from "@/lib/valqauym/attendance";
 
 function makeRoomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -75,6 +76,8 @@ export function syncDropLifecycle(now = new Date()) {
       and(eq(dropNights.status, "live"), lte(dropNights.startsAt, cutoff)),
     )
     .run();
+
+  tickValqauymAttendance(now);
 }
 
 export function ensureDropRoom(drop: {
@@ -85,6 +88,7 @@ export function ensureDropRoom(drop: {
   shikimoriId: number;
   episode: number;
   createdBy: string | null;
+  community?: string | null;
 }): string {
   const db = getDb();
   // Re-read: concurrent joins may have already attached a room.
@@ -117,6 +121,8 @@ export function ensureDropRoom(drop: {
         currentTime: 0,
         syncRevision: 0,
         cinemaMode: true,
+        // Partner drops keep their tag on the room so the partner panel can moderate it.
+        community: drop.community ?? null,
         createdAt: now,
         updatedAt: now,
       })
@@ -156,7 +162,7 @@ export function ensureDropRoom(drop: {
   return winner?.roomCode || code;
 }
 
-export function listUpcomingDrops(limit = 6) {
+export function listUpcomingDrops(limit = 6, community?: string) {
   syncDropLifecycle();
   const now = new Date();
   const liveCutoff = new Date(now.getTime() - 6 * 60 * 60 * 1000);
@@ -164,12 +170,15 @@ export function listUpcomingDrops(limit = 6) {
     .select()
     .from(dropNights)
     .where(
-      or(
-        and(eq(dropNights.status, "scheduled"), gt(dropNights.startsAt, now)),
-        and(
-          eq(dropNights.status, "live"),
-          gt(dropNights.startsAt, liveCutoff),
+      and(
+        or(
+          and(eq(dropNights.status, "scheduled"), gt(dropNights.startsAt, now)),
+          and(
+            eq(dropNights.status, "live"),
+            gt(dropNights.startsAt, liveCutoff),
+          ),
         ),
+        community ? eq(dropNights.community, community) : undefined,
       ),
     )
     .orderBy(asc(dropNights.startsAt))
