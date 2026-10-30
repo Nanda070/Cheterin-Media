@@ -4,6 +4,7 @@ import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { friendships, users } from "@/lib/db/schema";
 import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
+import { friendPostBodySchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -40,7 +41,9 @@ export async function POST(req: Request) {
   const limited = await enforceWriteLimit(req, "friends:post", WRITE_LIMIT.friends, user.id);
   if (limited) return limited;
 
-  const body = (await req.json()) as { username?: string; action?: string; id?: string };
+  const parsed = await parseJsonBody(req, friendPostBodySchema);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const db = getDb();
 
   if (body.action === "accept" && body.id) {
