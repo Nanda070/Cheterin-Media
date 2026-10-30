@@ -14,9 +14,6 @@ export async function GET() {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
-
-  const limited = await enforceWriteLimit(req, "support:tickets", WRITE_LIMIT.supportTickets, user.id);
-  if (limited) return limited;
   const rows = getDb()
     .select()
     .from(supportTickets)
@@ -41,6 +38,9 @@ export async function POST(req: Request) {
   const gate = await requireMutableUser();
   if (!gate.ok) return gate.response;
   const user = gate.user;
+
+  const limited = await enforceWriteLimit(req, "support:tickets", WRITE_LIMIT.supportTickets, user.id);
+  if (limited) return limited;
 
   let body: { subject?: string; body?: string };
   try {

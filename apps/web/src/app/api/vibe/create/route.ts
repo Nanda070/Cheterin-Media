@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (!gate.ok) return gate.response;
   const user = gate.user;
 
-  const limited = await enforceWriteLimit(req, "vibe:create", WRITE_LIMIT.vibeCreate, user.id);
+  const limited = await enforceWriteLimit(req, "vibe:create", WRITE_LIMIT.vibeCreate, user?.id ?? null);
   if (limited) return limited;
   let body: { displayLabel?: string; mood?: string };
   try {

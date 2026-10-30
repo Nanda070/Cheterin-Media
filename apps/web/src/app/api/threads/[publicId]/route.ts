@@ -16,9 +16,6 @@ export async function DELETE(_req: Request, { params }: Props) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
 
-  const limited = await enforceWriteLimit(req, "threads:patch", WRITE_LIMIT.threadsPatch, user.id);
-  if (limited) return limited;
-
   const { publicId } = await params;
   const db = getDb();
   const row = db.select().from(threads).where(eq(threads.publicId, publicId)).get();
@@ -40,6 +37,9 @@ export async function PATCH(req: Request, { params }: Props) {
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
+
+  const limited = await enforceWriteLimit(req, "threads:patch", WRITE_LIMIT.threadsPatch, user.id);
+  if (limited) return limited;
 
   const { publicId } = await params;
   let body: { pinned?: unknown; status?: unknown };
