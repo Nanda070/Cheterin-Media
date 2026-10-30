@@ -203,14 +203,19 @@ export default async function WatchPage({
   searchParams,
 }: {
   params: Promise<{ slug: string; episode: string }>;
-  searchParams: Promise<{ room?: string }>;
+  searchParams: Promise<{ room?: string; t?: string }>;
 }) {
   const { slug, episode: episodeRaw } = await params;
+  const sp = await searchParams;
+  // A17: redirects keep ?room= and ?t= so room joins / deep links survive.
+  const carry = new URLSearchParams();
+  if (sp.room) carry.set("room", sp.room);
+  if (sp.t) carry.set("t", sp.t);
+  const carryQs = carry.toString() ? `?${carry.toString()}` : "";
   const redirected = resolveCatalogSlugRedirect(slug);
   if (redirected && redirected !== slug) {
-    permanentRedirect(`/watch/${redirected}/${episodeRaw}`);
+    permanentRedirect(`/watch/${redirected}/${episodeRaw}${carryQs}`);
   }
-  const sp = await searchParams;
   const roomCode = sp.room?.trim().toUpperCase() || undefined;
   const parsed = parseCatalogSlug(slug);
   const episode = Number(episodeRaw);
@@ -233,7 +238,7 @@ export default async function WatchPage({
         deadSlug: slug,
       });
       if (recovered && recovered.slug !== slug) {
-        permanentRedirect(`/watch/${recovered.slug}/${episode}`);
+        permanentRedirect(`/watch/${recovered.slug}/${episode}${carryQs}`);
       }
       const hint = (parsed.titleHint || "Аниме").trim();
       const shiki = recovered?.shiki;
@@ -423,7 +428,7 @@ export default async function WatchPage({
         deadSlug: slug,
       });
       if (recovered && recovered.slug !== slug) {
-        permanentRedirect(`/watch/${recovered.slug}/${episode}`);
+        permanentRedirect(`/watch/${recovered.slug}/${episode}${carryQs}`);
       }
       const hint = (parsed.titleHint || "Аниме").trim();
       const shiki = recovered?.shiki;

@@ -58,6 +58,8 @@ type Options = {
   onRemoteState?: (state: RoomSyncSnapshot) => void;
   /** Skip all video control (e.g. iframe-only source) but keep the connection. */
   controlVideo?: boolean;
+  /** false → no connection at all (hook is mounted unconditionally). */
+  enabled?: boolean;
 };
 
 const HEARTBEAT_MS = 5000;
@@ -202,7 +204,9 @@ export function useRoomSync(opts: Options) {
   }, [refresh]);
 
   // --- Subscription: SSE + backoff, temporary poll, visibility re-check (A15) ---
+  const enabled = opts.enabled !== false;
   useEffect(() => {
+    if (!enabled) return;
     let es: EventSource | null = null;
     let pollId: number | null = null;
     let retryId: number | null = null;
@@ -289,7 +293,7 @@ export function useRoomSync(opts: Options) {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("focus", onVisible);
     };
-  }, [code, handlePayload, applyState]);
+  }, [code, enabled, handlePayload, applyState]);
 
   // --- Write path (host) ---
   const report = useCallback(
@@ -357,7 +361,7 @@ export function useRoomSync(opts: Options) {
   // --- <video> bindings: host reports events, guests wait for metadata ---
   useEffect(() => {
     const video = opts.getVideo();
-    if (!video || opts.controlVideo === false) return;
+    if (!enabled || !video || opts.controlVideo === false) return;
     let debounce: number | null = null;
     const schedule = () => {
       if (Date.now() < suppressUntil.current) return;
@@ -435,10 +439,11 @@ export function useRoomSync(opts: Options) {
       video.removeEventListener("playing", onPlaying);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.mediaKey, opts.isHost, opts.controlVideo, applyState, report]);
+  }, [enabled, opts.mediaKey, opts.isHost, opts.controlVideo, applyState, report]);
 
   // --- Host heartbeat (A5) + guest drift loop (A6) ---
   useEffect(() => {
+    if (!enabled) return;
     if (opts.isHost) {
       const id = window.setInterval(() => {
         if (document.visibilityState === "hidden" && !optsRef.current.getVideo()) return;
@@ -482,7 +487,7 @@ export function useRoomSync(opts: Options) {
       }
     }, DRIFT_TICK_MS);
     return () => window.clearInterval(id);
-  }, [opts.isHost, report, serverNow, suppress]);
+  }, [enabled, opts.isHost, report, serverNow, suppress]);
 
   /** A14: user gesture — start playback and re-sync in one go. */
   const joinNow = useCallback(() => {

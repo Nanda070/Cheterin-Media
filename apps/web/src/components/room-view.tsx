@@ -415,7 +415,6 @@ export function RoomView({
           <Link
             href={`/watch/${room.slug}/${room.episode}?room=${encodeURIComponent(room.code)}`}
             className="btn btn-ghost w-full min-h-[2.75rem] !px-3 !py-2 text-center text-sm"
-            target="_blank"
           >
             <span className="hidden sm:inline">На всю страницу</span>
             <span className="sm:hidden">На всю</span>
