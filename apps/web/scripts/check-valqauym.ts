@@ -175,6 +175,23 @@ async function main() {
       "sha256=0ee49b675d0b569682e5e06f265182da79d1d504f95d9506547d5a992fae46a3",
     "attendance signature matches reference",
   );
+  assert(!("coins" in JSON.parse(body)), "attendance body: no coins field when sum is unset");
+  const withCoins = buildAttendanceBody(
+    "drop-test-1",
+    new Date("2026-10-30T18:44:00.000Z"),
+    ["222222222222222222", "111111111111111111"],
+    50,
+  );
+  assert(
+    withCoins ===
+      '{"drop_id":"drop-test-1","finished_at":"2026-10-30T18:44:00.000Z","coins":50,"discord_ids":["111111111111111111","222222222222222222"]}',
+    "attendance body with coins: field order drop_id, finished_at, coins, discord_ids",
+  );
+  assert(
+    signAttendanceBody(withCoins, "test-secret") ===
+      "sha256=8260efce009801a69cfc1a43ee5648fc878b3c94cec3e823fe167c3481c8bf6c",
+    "attendance signature with coins matches reference",
+  );
   const start = new Date("2026-10-30T18:00:00Z");
   const at = (min: number) => new Date(start.getTime() + min * 60_000);
   const need = (EPISODE_SEC * 0.8) / 60;
@@ -203,7 +220,7 @@ async function dbChecks() {
   const { getDb, closeDb } = await import("../src/lib/db");
   const schema = await import("../src/lib/db/schema");
   const { runPanelAction } = await import("../src/lib/valqauym/panel");
-  const { deliverPendingAttendance, enqueueFinishedDrops } = await import(
+  const { deliverPendingAttendance, enqueueFinishedDrops, requeueAttendance } = await import(
     "../src/lib/valqauym/attendance"
   );
   const { eq } = await import("drizzle-orm");
@@ -265,6 +282,11 @@ async function dbChecks() {
   });
   const sent = db.select().from(schema.valqauymAttendance).get()!;
   assert(sent.sentAt && sig === signAttendanceBody(sent.body, "test-secret"), "db: retry sends signed body");
+  assert(!("coins" in JSON.parse(sent.body)), "db: no coins when panel sum unset");
+  db.update(schema.dropNights).set({ valqauymReward: 30 }).where(eq(schema.dropNights.id, "vq")).run();
+  requeueAttendance("vq", now);
+  const resent = db.select().from(schema.valqauymAttendance).get()!;
+  assert(JSON.parse(resent.body).coins === 30 && !resent.sentAt, "db: resend carries current panel sum");
   closeDb?.();
 }
 
