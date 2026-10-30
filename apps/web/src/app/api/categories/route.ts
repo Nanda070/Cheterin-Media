@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { slugifyCategoryName } from "@/lib/auth/totp";
@@ -29,8 +29,8 @@ export async function GET(req: Request) {
       .select()
       .from(userCategoryItems)
       .where(eq(userCategoryItems.categoryId, cat.id))
-      .all()
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      .orderBy(desc(userCategoryItems.createdAt))
+      .all();
     return NextResponse.json({ category: cat, items });
   }
 
@@ -38,8 +38,8 @@ export async function GET(req: Request) {
     .select()
     .from(userCategories)
     .where(eq(userCategories.userId, user.id))
-    .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    .orderBy(desc(userCategories.updatedAt))
+    .all();
 
   const withCounts = categories.map((c) => {
     const count = db

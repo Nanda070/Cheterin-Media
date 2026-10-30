@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -77,7 +77,12 @@ export default async function ProfilePage({
   const topGenres = computeTopGenres(user.id);
   const seasonPass = getSeasonPass(user.id);
 
-  const lists = db.select().from(userLists).where(eq(userLists.userId, user.id)).all();
+  const lists = db
+    .select()
+    .from(userLists)
+    .where(eq(userLists.userId, user.id))
+    .orderBy(desc(userLists.updatedAt))
+    .all();
   const summary = {
     watching: lists.filter((x) => x.status === "watching").length,
     planned: lists.filter((x) => x.status === "planned").length,
@@ -87,8 +92,7 @@ export default async function ProfilePage({
   };
 
   const completedItems = lists
-    .filter((x) => x.status === "completed")
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    .filter((x) => x.status === "completed");
   const franchiseGroups = groupCompletedFranchises(
     completedItems.map((item) => ({
       id: item.id,
@@ -109,17 +113,17 @@ export default async function ProfilePage({
     .select()
     .from(userCategories)
     .where(eq(userCategories.userId, user.id))
+    .orderBy(desc(userCategories.updatedAt))
     .all()
-    .filter((c) => isOwner || c.isPublic)
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    .filter((c) => isOwner || c.isPublic);
 
   const categoriesWithItems = publicCatsQuery.map((cat) => {
     const allItems = db
       .select()
       .from(userCategoryItems)
       .where(eq(userCategoryItems.categoryId, cat.id))
-      .all()
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      .orderBy(desc(userCategoryItems.createdAt))
+      .all();
     return { ...cat, items: allItems.slice(0, 12), itemCount: allItems.length };
   });
 
@@ -127,8 +131,8 @@ export default async function ProfilePage({
     .select()
     .from(episodeProgress)
     .where(eq(episodeProgress.userId, user.id))
-    .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    .orderBy(desc(episodeProgress.updatedAt))
+    .all();
   const watchHistory = allProgress.slice(0, WATCH_HISTORY_LIMIT);
   /** Playback episode + seconds per anime — preferred over list episodesWatched for watch links. */
   const progressByAnime = new Map(

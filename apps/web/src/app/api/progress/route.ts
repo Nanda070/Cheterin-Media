@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   getCurrentUser,
@@ -101,8 +101,8 @@ export async function GET(req: Request) {
     .select()
     .from(episodeProgress)
     .where(filterByAnime)
-    .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    .orderBy(desc(episodeProgress.updatedAt))
+    .all();
 
   const listRows = getDb()
     .select({ shikimoriId: userLists.shikimoriId, status: userLists.status })

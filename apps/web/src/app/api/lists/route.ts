@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getCurrentUser, requireMutableUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -28,9 +28,15 @@ export async function GET(req: Request) {
           .select()
           .from(userLists)
           .where(and(eq(userLists.userId, user.id), eq(userLists.status, status)))
+          .orderBy(desc(userLists.updatedAt))
           .all()
-      : db.select().from(userLists).where(eq(userLists.userId, user.id)).all()
-  ).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+      : db
+          .select()
+          .from(userLists)
+          .where(eq(userLists.userId, user.id))
+          .orderBy(desc(userLists.updatedAt))
+          .all()
+  );
   return NextResponse.json({ items });
 }
 

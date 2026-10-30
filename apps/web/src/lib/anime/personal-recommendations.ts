@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { anicliToAnime } from "@/lib/anicli/client";
 import { loadHomeRecommendations } from "@/lib/anime/recommendations";
 import { getCachedCatalogPage } from "@/lib/catalog/snapshot";
@@ -41,17 +41,17 @@ export async function loadPersonalRecommendations(
         inArray(userLists.status, ["watching", "completed", "rewatching"]),
       ),
     )
-    .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-    .slice(0, 40);
+    .orderBy(desc(userLists.updatedAt))
+    .limit(40)
+    .all();
 
   const progressRows = db
     .select()
     .from(episodeProgress)
     .where(eq(episodeProgress.userId, userId))
-    .all()
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-    .slice(0, 24);
+    .orderBy(desc(episodeProgress.updatedAt))
+    .limit(24)
+    .all();
 
   const ownedIds = new Set<number>([
     ...listRows.map((r) => r.shikimoriId),
