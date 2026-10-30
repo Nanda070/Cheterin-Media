@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RoomPlayer, type RoomPlayerHandle } from "@/components/room-player";
+import { useRoomSync, type RoomSyncPayload } from "@/lib/room/use-room-sync";
 import { readRoomHostClaim } from "@/lib/room/host";
 import {
   readRoomMemberToken,
@@ -22,6 +24,9 @@ type Room = {
   shikimoriId: number;
   syncRevision?: number;
   silentChat?: boolean;
+  provider?: string | null;
+  voice?: string | null;
+  queueOpen?: boolean;
 };
 
 type QueueItem = {
@@ -61,10 +66,13 @@ export function RoomView({
   const [copied, setCopied] = useState(false);
   const [guestInvite, setGuestInvite] = useState<string | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [debug, setDebug] = useState(false);
+  const [mediaKey, setMediaKey] = useState<string | null>(null);
   const playerRef = useRef<RoomPlayerHandle>(null);
   const copyTimer = useRef<number | null>(null);
-  const lastSyncRevision = useRef(initialRoom.syncRevision ?? 0);
   const memberTokenRef = useRef<string | null>(null);
+  const router = useRouter();
+  const loadedMedia = useRef({ slug: initialRoom.slug, episode: initialRoom.episode });
 
   const isHost = useMemo(() => Boolean(apiIsHost), [apiIsHost]);
 
@@ -121,81 +129,57 @@ export function RoomView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, initialIsHost, room.hostName]);
 
-  async function refresh() {
-    const res = await fetch(`/api/rooms?code=${code}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    setRoom(data.room);
-    setMessages(data.messages || []);
-    setQueue(data.queue || []);
-    setReactions(data.reactions || []);
-    setApiIsHost(Boolean(data.isHost));
-
-    const rev = Number(data.room?.syncRevision) || 0;
-    if (rev !== lastSyncRevision.current) {
-      lastSyncRevision.current = rev;
+  const applyPayload = useCallback((data: RoomSyncPayload) => {
+    const d = data as RoomSyncPayload & {
+      room?: Room;
+      messages?: Message[];
+      queue?: QueueItem[];
+      reactions?: Reaction[];
+    };
+    if (d.room) setRoom((prev) => ({ ...prev, ...d.room! }));
+    if (d.messages) setMessages(d.messages);
+    if (d.queue) setQueue(d.queue);
+    if (d.reactions) {
+      setReactions(d.reactions);
+      const last = d.reactions[d.reactions.length - 1];
+      if (last && document.fullscreenElement) {
+        const burst = document.createElement("div");
+        burst.textContent = last.emoji;
+        burst.style.cssText =
+          "position:fixed;inset:0;display:grid;place-items:center;font-size:4rem;pointer-events:none;z-index:9999;animation:cm-burst .7s ease-out forwards";
+        document.body.appendChild(burst);
+        window.setTimeout(() => burst.remove(), 800);
+      }
     }
-  }
+    if (typeof d.isHost === "boolean") setApiIsHost(d.isHost);
+  }, []);
+
+  const getVideo = useCallback(() => playerRef.current?.getVideo() ?? null, []);
+
+  const syncApi = useRoomSync({
+    code,
+    isHost,
+    getVideo,
+    mediaKey,
+    onPayload: applyPayload,
+    onRemoteState: (st) => {
+      // A9: the host moved to another episode/title -> re-resolve sources.
+      if (
+        st.slug !== loadedMedia.current.slug ||
+        st.episode !== loadedMedia.current.episode
+      ) {
+        loadedMedia.current = { slug: st.slug, episode: st.episode };
+        router.refresh();
+      }
+    },
+  });
+  const { refresh, report } = syncApi;
 
   useEffect(() => {
-    const cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) void refresh();
-    });
-    let pollId: number | null = null;
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource(`/api/rooms/stream?code=${encodeURIComponent(code)}`);
-      es.onmessage = (ev) => {
-        try {
-          const data = JSON.parse(ev.data) as {
-            error?: string;
-            room?: Room & { cinemaMode?: boolean; syncRevision?: number };
-            queue?: QueueItem[];
-            messages?: Message[];
-            reactions?: Reaction[];
-            isHost?: boolean;
-          };
-          if (data.error || !data.room) return;
-          setRoom((prev) => ({ ...prev, ...data.room! }));
-          if (data.queue) setQueue(data.queue);
-          if (data.messages) setMessages(data.messages);
-          if (data.reactions) {
-            setReactions(data.reactions);
-            const last = data.reactions[data.reactions.length - 1];
-            if (last && document.fullscreenElement) {
-              // Short fullscreen reaction burst
-              const burst = document.createElement("div");
-              burst.textContent = last.emoji;
-              burst.style.cssText =
-                "position:fixed;inset:0;display:grid;place-items:center;font-size:4rem;pointer-events:none;z-index:9999;animation:cm-burst .7s ease-out forwards";
-              document.body.appendChild(burst);
-              window.setTimeout(() => burst.remove(), 800);
-            }
-          }
-          if (typeof data.isHost === "boolean") setApiIsHost(data.isHost);
-          const rev = Number(data.room.syncRevision) || 0;
-          if (rev !== lastSyncRevision.current) lastSyncRevision.current = rev;
-        } catch {
-          /* ignore */
-        }
-      };
-      es.onerror = () => {
-        es?.close();
-        es = null;
-        if (pollId == null) {
-          pollId = window.setInterval(() => void refresh(), 1500);
-        }
-      };
-    } catch {
-      pollId = window.setInterval(() => void refresh(), 1500);
-    }
-    return () => {
-      es?.close();
-      if (pollId != null) window.clearInterval(pollId);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+    queueMicrotask(() =>
+      setDebug(new URLSearchParams(window.location.search).has("debug")),
+    );
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -210,7 +194,7 @@ export function RoomView({
     const res = await fetch("/api/rooms", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, message: text, sender, ...memberPayload() }),
+      body: JSON.stringify({ code, message: text, ...memberPayload() }),
     });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { message?: string };
@@ -230,31 +214,19 @@ export function RoomView({
         code,
         action: "silent",
         silentChat: !room.silentChat,
-        hostName: guestHostClaim || undefined,
-        sender: guestHostClaim || sender || undefined,
       }),
     });
     await refresh();
   }
 
-  async function sync(playing: boolean, time?: number) {
+  async function sync(playing: boolean) {
     if (!isHost) return;
-    const currentTime =
-      typeof time === "number"
-        ? time
-        : (playerRef.current?.getCurrentTime() ?? room.currentTime);
-    await fetch("/api/rooms", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code,
-        playing,
-        currentTime,
-        hostName: guestHostClaim || undefined,
-        sender: guestHostClaim || sender || undefined,
-      }),
-    });
-    await refresh();
+    const v = playerRef.current?.getVideo();
+    if (v) {
+      if (playing) await v.play().catch(() => undefined);
+      else v.pause();
+    }
+    await report({ playing });
   }
 
   async function sendReaction(emoji: string) {
@@ -266,7 +238,6 @@ export function RoomView({
         code,
         action: "react",
         emoji,
-        sender,
         ...memberPayload(),
       }),
     });
@@ -318,8 +289,6 @@ export function RoomView({
       body: JSON.stringify({
         code,
         action: "queue_play",
-        hostName: guestHostClaim || undefined,
-        sender: guestHostClaim || sender || undefined,
       }),
     });
     if (!res.ok) return;
@@ -387,7 +356,7 @@ export function RoomView({
           </h1>
           <p className="mt-1 truncate text-sm text-[var(--muted)]">
             Хост: {room.hostName} · {room.title} · серия {room.episode}
-            {!isHost ? " · только хост управляет синком" : ""}
+            {!isHost ? " · управляет хост" : ""}
           </p>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -482,14 +451,51 @@ export function RoomView({
             ref={playerRef}
             sources={sources}
             bridgeOk={bridgeOk}
-            remotePlaying={room.playing}
-            remoteTime={room.currentTime}
-            onSeek={isHost ? (time) => void sync(room.playing, time) : undefined}
+            isHost={isHost}
+            remotePlaying={syncApi.state?.playing ?? room.playing}
+            pinned={{
+              provider: syncApi.state?.provider ?? room.provider ?? null,
+              voice: syncApi.state?.voice ?? room.voice ?? null,
+            }}
+            onMediaKey={setMediaKey}
+            onSourceChosen={(pick) => void report({ provider: pick.provider, voice: pick.voice })}
+            needsGesture={!isHost && syncApi.needsGesture}
+            onJoin={syncApi.joinNow}
+            showReturn={!isHost && (syncApi.localPaused || Math.abs(syncApi.driftSec) > 3)}
+            onReturn={syncApi.syncToHost}
           />
-          <p className="text-xs text-[var(--muted)]">
-            Статус: {room.playing ? "▶ playing" : "⏸ paused"} · t=
-            {Math.floor(room.currentTime)}s · rev={room.syncRevision ?? 0}
-            {isHost ? " · вы хост" : " · гость (локальный seek без синка)"}
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted)]">
+            <span>{syncApi.state?.playing ?? room.playing ? "▶ играет" : "⏸ пауза"}</span>
+            <span>
+              {syncApi.connection === "live"
+                ? "● онлайн"
+                : syncApi.connection === "poll"
+                  ? "◐ переподключение…"
+                  : syncApi.connection === "offline"
+                    ? "○ нет сети"
+                    : "… подключение"}
+            </span>
+            {syncApi.latencyMs != null ? <span>{syncApi.latencyMs} мс</span> : null}
+            {isHost ? (
+              <span>вы хост</span>
+            ) : (
+              <>
+                <span>
+                  {Math.abs(syncApi.driftSec) < 1
+                    ? "синхронно"
+                    : `рассинхрон ${syncApi.driftSec > 0 ? "+" : ""}${syncApi.driftSec.toFixed(1)} с`}
+                </span>
+                <span className={syncApi.hostOnline ? "" : "text-amber-300"}>
+                  {syncApi.hostOnline ? "хост в сети" : "хост офлайн"}
+                </span>
+              </>
+            )}
+            {debug ? (
+              <span>
+                rev={syncApi.state?.syncRevision ?? room.syncRevision ?? 0}/
+                {syncApi.state?.chatRevision ?? 0}
+              </span>
+            ) : null}
           </p>
 
           <div className="card-panel p-4">
