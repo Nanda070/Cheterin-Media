@@ -114,6 +114,10 @@ export function pickResumeOffer(
     voice?: string | null;
   } | null,
 ): ResumeOffer | null {
+  // Never offer resume from another title's progress row.
+  const sameTitle = (id: unknown) => Number(id) === Number(shikimoriId);
+  if (guest && !sameTitle(guest.shikimoriId)) guest = undefined;
+  if (api && !sameTitle(api.shikimoriId)) api = null;
   const g = guest ? guestProgressToOffer(guest) : null;
   const a = api
     ? {

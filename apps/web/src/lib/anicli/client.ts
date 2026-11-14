@@ -1,5 +1,6 @@
 import type { ShikimoriAnime } from "@/lib/shikimori/types";
 import { ensureAbsolutePoster, preferFullSizePoster } from "@/lib/media";
+import { structuredLog } from "@/lib/observability/log";
 import { reportError } from "@/lib/observability/report-error";
 
 const ANICLI_API_URL = process.env.ANICLI_API_URL || "http://127.0.0.1:5055";
@@ -7,7 +8,36 @@ const ANICLI_API_URL = process.env.ANICLI_API_URL || "http://127.0.0.1:5055";
 /** Stable user-facing /api/watch/resolve error when the AniCLI bridge is down. */
 export const BRIDGE_UNAVAILABLE = "bridge_unavailable" as const;
 
+/** Non-2xx from the bridge; `status` lets callers tell "not found" from outages. */
+export class AnicliHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`anicli bridge HTTP ${status}`);
+    this.name = "AnicliHttpError";
+  }
+}
+
+/** Next's prerender probe for no-store fetch — control flow, not a failure. */
+function isNextDynamicUsage(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { digest?: unknown }).digest === "DYNAMIC_SERVER_USAGE"
+  );
+}
+
 function reportBridgeFailure(path: string, error: unknown): void {
+  if (isNextDynamicUsage(error)) return;
+  // Unknown / stale ids (404) and rejected params (422) are expected — keep
+  // them out of the error stream so real bridge outages stand out.
+  if (error instanceof AnicliHttpError && (error.status === 404 || error.status === 422)) {
+    structuredLog("warn", "anicli bridge not found", {
+      route: `anicli:${path}`,
+      status: error.status,
+      bridge: true,
+      path,
+    });
+    return;
+  }
   reportError({
     message: "anicli bridge failure",
     error,
@@ -149,9 +179,9 @@ function backdropFromDetail(detail: AnicliReleaseDetail): string | undefined {
 }
 
 type AnicliFetchOpts = {
-  /** Bypass Next Data Cache (streams / resolve only). */
+  /** No-op: every bridge fetch is no-store. Kept as call-site intent. */
   fresh?: boolean;
-  /** ISR seconds when not fresh. Default 120. */
+  /** No-op: every bridge fetch is no-store (fetch-cache disk growth). */
   revalidate?: number;
   /** Soft timeout — hang-prone bridge on 1GB VMs. Default 8s. */
   timeoutMs?: number;
@@ -165,12 +195,12 @@ async function anicliFetch<T>(path: string, opts?: AnicliFetchOpts): Promise<T> 
       : undefined;
   const res = await fetch(`${ANICLI_API_URL}${path}`, {
     signal,
-    ...(opts?.fresh
-      ? { cache: "no-store" as const }
-      : { cache: "no-store" as const }),
+    // Always no-store: bridge responses must not land in Next's on-disk
+    // fetch-cache (unbounded growth on the small VPS — see AGENTS.md).
+    cache: "no-store",
   });
   if (!res.ok) {
-    throw new Error(`anicli bridge HTTP ${res.status}`);
+    throw new AnicliHttpError(res.status);
   }
   return res.json() as Promise<T>;
 }

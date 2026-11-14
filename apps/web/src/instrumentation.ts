@@ -16,7 +16,7 @@ export async function register() {
 
   // Hook is armed so reportError can forward. Swap in vendor capture later:
   //   registerErrorReporter((r) => { vendor.captureException(r.error ?? r.message, { extra: r }); });
-  registerErrorReporter((_report) => {
+  registerErrorReporter(() => {
     /* intentionally empty until a vendor SDK is added */
   });
 }
