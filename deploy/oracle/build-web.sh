@@ -113,6 +113,35 @@ if [[ $MIG_RC -ne 0 ]]; then
   exit 1
 fi
 
+# Prune old pre-migrate backups only after a successful migrate (a failed one
+# keeps every snapshot for rollback). Keeps the newest N sets (+ -wal/-shm).
+KEEP_PREMIGRATE_BACKUPS="${KEEP_PREMIGRATE_BACKUPS:-3}"
+prune_premigrate_backups() {
+  local keep="$1" dir base f name sets=()
+  if ! [[ "$keep" =~ ^[0-9]+$ ]] || (( keep < 1 )); then
+    echo "==> prune backups — skip (bad KEEP_PREMIGRATE_BACKUPS=$keep)"
+    return 0
+  fi
+  dir="$(dirname "$DB_FILE")"
+  base="$(basename "$DB_FILE").bak.pre-migrate."
+  # Glob expands in lexical order = chronological for YYYYMMDDHHMMSS stamps.
+  for f in "$dir/$base"*; do
+    name="${f##*/}"
+    [[ -f "$f" && "${name#"$base"}" =~ ^[0-9]{14}$ ]] && sets+=("$name")
+  done
+  local n=${#sets[@]}
+  if (( n <= keep )); then
+    echo "==> prune backups — $n set(s), keep $keep, nothing to delete"
+    return 0
+  fi
+  echo "==> prune backups — $n set(s), keeping newest $keep"
+  for name in "${sets[@]:0:n-keep}"; do
+    rm -f -- "$dir/$name" "$dir/$name-wal" "$dir/$name-shm"
+    echo "    removed $name"
+  done
+}
+prune_premigrate_backups "$KEEP_PREMIGRATE_BACKUPS"
+
 echo "==> build (npm run build)"
 set +e
 run_as_app "set -euo pipefail; cd '$WEB_DIR' && npm run build"

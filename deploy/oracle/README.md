@@ -115,7 +115,7 @@ SQLite: `DATABASE_URL=file:./data/chetmedia.db` → `/opt/chetmedia/apps/web/dat
 
 ### Pre-deploy DB backup (D14)
 
-`deploy/oracle/build-web.sh` copies `data/chetmedia.db` → `chetmedia.db.bak.pre-migrate.<timestamp>` (plus `-wal`/`-shm` if present) **while services are stopped**, then runs `npm run db:migrate` before restart.
+`deploy/oracle/build-web.sh` copies `data/chetmedia.db` → `chetmedia.db.bak.pre-migrate.<timestamp>` (plus `-wal`/`-shm` if present) **while services are stopped**, then runs `npm run db:migrate` before restart. After a successful migrate it prunes older `.bak.pre-migrate.*` sets, keeping the newest 3 (override with `KEEP_PREMIGRATE_BACKUPS=N`); a failed migrate keeps them all.
 
 Manual (if not using build-web.sh):
 
