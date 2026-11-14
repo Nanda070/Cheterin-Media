@@ -1,6 +1,6 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 import { generateThreadPublicId } from "@/lib/threads/ids";
@@ -75,7 +75,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }

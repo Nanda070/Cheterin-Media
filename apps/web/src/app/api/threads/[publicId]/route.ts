@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
@@ -11,7 +11,10 @@ type Props = { params: Promise<{ publicId: string }> };
 
 /** Soft-delete on site only — Discord message is left as-is. */
 export async function DELETE(_req: Request, { params }: Props) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }
@@ -33,7 +36,10 @@ export async function DELETE(_req: Request, { params }: Props) {
 
 /** Admin: pin / unpin / hide / publish. */
 export async function PATCH(req: Request, { params }: Props) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }

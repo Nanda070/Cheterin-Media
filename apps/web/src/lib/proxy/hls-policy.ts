@@ -576,9 +576,12 @@ export function limitedBodyStream(
   if (!src) return null;
 
   let total = 0;
+  // cancel() must go through the reader start() holds — src.cancel() on a
+  // locked stream rejects (ERR_INVALID_STATE) and leaves upstream downloading.
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   return new ReadableStream<Uint8Array>({
     async start(controller) {
-      const reader = src.getReader();
+      reader = src.getReader();
       try {
         for (;;) {
           const { done, value } = await reader.read();
@@ -601,8 +604,8 @@ export function limitedBodyStream(
         controller.error(e);
       }
     },
-    cancel() {
-      void src.cancel();
+    cancel(reason) {
+      return reader?.cancel(reason).catch(() => {});
     },
   });
 }

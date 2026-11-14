@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { dropNights } from "@/lib/db/schema";
 import { dropCreateBodySchema, parseJsonBody } from "@/lib/validation";
@@ -41,7 +41,10 @@ export async function GET(req: Request) {
 
 /** Admin: schedule a drop night. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.isAdmin) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }

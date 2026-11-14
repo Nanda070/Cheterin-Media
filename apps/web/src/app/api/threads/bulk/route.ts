@@ -1,6 +1,6 @@
 import { and, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { threads } from "@/lib/db/schema";
 import { enforceWriteLimit, WRITE_LIMIT } from "@/lib/http/write-limit";
@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 
 /** Admin bulk actions for Чредс. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.canModerate) {
     return NextResponse.json({ error: "Только для модераторов" }, { status: 403 });
   }

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getMutableUserOrGuest } from "@/lib/auth/session";
 import { getUploadsDir } from "@/lib/db";
 import {
   sanitizeErrorStatus,
@@ -16,7 +16,10 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 /** Admin-only upload for Чредс images → `/api/threads/file/:name`. */
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
+  // Read-only impersonation: admins must not write as the target user.
+  const gate = await getMutableUserOrGuest();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   if (!user?.canModerate) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
