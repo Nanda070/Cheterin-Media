@@ -285,7 +285,7 @@ Unauthenticated `releases/download` для end users **работает** (ка�
 - [x] Nav / footer link «Скачать» / «Приложения».
 - [x] Copy **без** private-monorepo / «исходники не зеркалятся» — публичный project/Releases home = `chetmedia.com` repo.
 - [x] Опционально: deep-link «открыть в приложении» later — не блокер.
-- [x] Обновить README зеркала `Nanda070/chetmedia.com`: секция Desktop / Downloads (как Phase 4c Android) — без private-source wording. *(черновик local: `docs/chetmedia-com-README-DRAFT.md` + `tmp/chetmedia-com-README.md`; push на зеркало — отдельно, не в этом коммите)*
+- [x] Обновить README зеркала `Nanda070/chetmedia.com`: секция Desktop / Downloads (как Phase 4c Android) — без private-source wording. *(черновик local: `docs/chetmedia-com-README-DRAFT.md`; push на зеркало — отдельно, не в этом коммите)*
 
 **DoD Phase 5:** пользователь с сайта находит APK и Windows (и mac placeholder); ссылки ведут на публичные Releases; тон соответствует `no-private-source-docs.mdc`. ✅ local 2026-09-28
 
