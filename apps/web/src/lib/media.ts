@@ -14,19 +14,57 @@ const SHIKIMORI_IMG_HOST = process.env.NEXT_PUBLIC_SHIKIMORI_IMG_HOST || "shikim
  */
 const ANILIBRIA_IMG_HOST = process.env.NEXT_PUBLIC_ANILIBRIA_IMG_HOST || "cdn.anilibria.top";
 
-/** Point poster URLs at hosts that actually serve the image bytes. */
-export function posterSrc(url?: string | null): string | undefined {
-  if (!url) return undefined;
+/**
+ * Those swaps are not enough: BunnyCDN edges of every AniLibria host can serve
+ * (and cache for 7 days) the stub, so which host works depends on the
+ * visitor's edge. Render AniLibria images through our validating relay
+ * (`/api/img/al/…`). Set NEXT_PUBLIC_ANILIBRIA_IMG_PROXY="0" to disable.
+ */
+const ANILIBRIA_IMG_PROXY = process.env.NEXT_PUBLIC_ANILIBRIA_IMG_PROXY !== "0";
+const ANILIBRIA_HOST_RE =
+  /^https?:\/\/(?:cdn\.)?(?:anilibria|aniliberty)\.top(\/storage\/[A-Za-z0-9._/-]+\.(?:jpe?g|png|webp))(?:[?#].*)?$/i;
+
+/** Host swaps only — keeps an absolute URL (safe to persist / use in meta). */
+function canonicalPosterUrl(url: string): string {
   return url
     .replace(/^https?:\/\/shikimori\.one(?=\/)/i, `https://${SHIKIMORI_IMG_HOST}`)
     .replace(/^https?:\/\/aniliberty\.top(?=\/)/i, `https://${ANILIBRIA_IMG_HOST}`);
 }
 
+/**
+ * Point poster URLs at something that actually serves the image bytes (for rendering).
+ * `malId` lets the relay fall back to the Shikimori poster.
+ */
+export function posterSrc(
+  url?: string | null,
+  opts?: { malId?: string | number | null },
+): string | undefined {
+  if (!url) return undefined;
+  if (ANILIBRIA_IMG_PROXY) {
+    const m = url.match(ANILIBRIA_HOST_RE);
+    if (m && !m[1]!.includes("..")) {
+      const mal = opts?.malId != null ? String(opts.malId).trim() : "";
+      return `/api/img/al${m[1]}${/^\d+$/.test(mal) ? `?mal=${mal}` : ""}`;
+    }
+  }
+  return canonicalPosterUrl(url);
+}
+
+/**
+ * Browser-side last resort for AniLibria art: the origin serves real bytes to
+ * residential IPs even when it stubs our VPS. Undefined for other hosts.
+ */
+export function anilibriaDirectFallback(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  const m = url.match(ANILIBRIA_HOST_RE);
+  return m && !m[1]!.includes("..") ? `https://aniliberty.top${m[1]}?direct=1` : undefined;
+}
+
 /** Absolute Aniliberty CDN URL for posters / episode previews. */
 export function ensureAbsolutePoster(url?: string | null): string | null {
   if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return posterSrc(url) ?? url;
-  if (url.startsWith("//")) return posterSrc(`https:${url}`) ?? `https:${url}`;
+  if (url.startsWith("http://") || url.startsWith("https://")) return canonicalPosterUrl(url);
+  if (url.startsWith("//")) return canonicalPosterUrl(`https:${url}`);
   if (url.startsWith("/")) return `${ANILIBRIA_CDN}${url}`;
   return `${ANILIBRIA_CDN}/${url}`;
 }

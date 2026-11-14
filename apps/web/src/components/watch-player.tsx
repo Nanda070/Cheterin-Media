@@ -3135,7 +3135,7 @@ export function WatchPlayer({
         <div
           className="cm-cinema-ambient"
           aria-hidden
-          style={{ backgroundImage: `url(${poster})` }}
+          style={{ backgroundImage: `url(${JSON.stringify(posterSrc(poster))})` }}
         />
       ) : null}
       <div

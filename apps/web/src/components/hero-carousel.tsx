@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { preferFullSizePoster } from "@/lib/media";
+import { preferFullSizePoster, posterSrc } from "@/lib/media";
 import {
   animeHeroImage,
   animeSlug,
@@ -48,7 +48,7 @@ export function HeroCarousel({ items }: { items: ShikimoriAnime[] }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={current.id}
-          src={image}
+          src={posterSrc(image)}
           alt=""
           fetchPriority="high"
           className={

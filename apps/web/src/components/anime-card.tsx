@@ -6,7 +6,8 @@ import {
   animeTitle,
   type ShikimoriAnime,
 } from "@/lib/shikimori/types";
-import { posterSrc } from "@/lib/media";
+import { anilibriaDirectFallback, posterSrc } from "@/lib/media";
+import { PosterImg } from "@/components/poster-img";
 function statusLabel(status?: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
@@ -45,14 +46,12 @@ export function AnimeCard({
   return (
     <Link href={`/anime/${slug}`} className="anime-card group">
       <div className="anime-card-poster-wrapper">
-        {poster ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={posterSrc(poster)} alt={title} className="anime-card-poster" loading="lazy" />
-        ) : (
-          <div className="flex h-full items-center justify-center bg-[var(--card)] p-3 text-center text-xs text-[var(--muted)]">
-            {title}
-          </div>
-        )}
+        <PosterImg
+          src={posterSrc(poster, { malId: anime.malId })}
+          fallbacks={[anilibriaDirectFallback(poster)]}
+          alt={title}
+          className="anime-card-poster"
+        />
         {seasonBadge ? (
           <div className="pointer-events-none absolute left-2 top-2 z-[2] rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent)]">
             {seasonBadge}

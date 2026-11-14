@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { anilibriaSlug, fetchAnicliOngoing } from "@/lib/anicli/client";
-import { ensureAbsolutePoster } from "@/lib/media";
+import { ensureAbsolutePoster, posterSrc } from "@/lib/media";
 
 export const metadata = { title: "Расписание" };
 
@@ -68,7 +68,7 @@ export default async function SchedulePage() {
                       {item.poster ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={ensureAbsolutePoster(item.poster) || item.poster}
+                          src={posterSrc(ensureAbsolutePoster(item.poster) || item.poster)}
                           alt=""
                           className="h-full w-full object-cover"
                         />
@@ -116,7 +116,7 @@ export default async function SchedulePage() {
                         {item.poster ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={ensureAbsolutePoster(item.poster) || item.poster}
+                            src={posterSrc(ensureAbsolutePoster(item.poster) || item.poster)}
                             alt=""
                             className="h-full w-full object-cover"
                           />

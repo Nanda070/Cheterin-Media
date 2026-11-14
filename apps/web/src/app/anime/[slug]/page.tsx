@@ -161,7 +161,7 @@ export default async function AnimePage({
           {heroImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={heroImage}
+              src={posterSrc(heroImage)}
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-35"
               fetchPriority="high"
