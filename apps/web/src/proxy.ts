@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { animeSlugStatus } from "@/lib/anime/title-exists";
 import { applyApiCacheControl } from "@/lib/http/cache-control";
 import { requireMaintenanceAllowed } from "@/lib/maintenance/gate";
 import {
@@ -24,7 +25,28 @@ function withRequestId(
  * Next 16 network boundary (replaces deprecated `middleware.ts`).
  * Runs on Node.js — safe for SQLite maintenance reads.
  */
-export function proxy(req: NextRequest) {
+/** `/anime/<slug>` → decoded slug; anything deeper or malformed → null. */
+function animeSlugFromPath(pathname: string): string | null {
+  const m = pathname.match(/^\/anime\/([^/]+)\/?$/);
+  if (!m) return null;
+  try {
+    const slug = decodeURIComponent(m[1]!);
+    return slug && slug.length <= 300 ? slug : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hover / viewport prefetches — skip the bridge check for those. */
+function isPrefetchRequest(req: NextRequest): boolean {
+  return (
+    req.headers.has("next-router-prefetch") ||
+    req.headers.get("purpose") === "prefetch" ||
+    req.headers.get("sec-purpose")?.includes("prefetch") === true
+  );
+}
+
+export async function proxy(req: NextRequest) {
   const requestId = resolveRequestId(req.headers.get(REQUEST_ID_HEADER));
   const pathname = req.nextUrl.pathname;
 
@@ -60,6 +82,31 @@ export function proxy(req: NextRequest) {
       // Drop only `tv`; keep route params (e.g. `/search?q=` → `/tv/search?q=`).
       url.searchParams.delete("tv");
       return withRequestId(NextResponse.redirect(url), requestId);
+    }
+  }
+
+  // Real 404 for missing titles. The page's own notFound() runs after
+  // loading.tsx started streaming (HTTP 200 + noindex = soft 404), so the
+  // existence check has to happen here, before rendering begins.
+  // Same for the page's alias / dead-id redirects: answer a real 308 here.
+  const animeSlug = animeSlugFromPath(pathname);
+  if (
+    animeSlug &&
+    (req.method === "GET" || req.method === "HEAD") &&
+    !isPrefetchRequest(req)
+  ) {
+    const status = await animeSlugStatus(animeSlug);
+    if (status.kind === "missing") {
+      const missing = NextResponse.rewrite(new URL("/_not-found", req.url), {
+        status: 404,
+      });
+      missing.headers.set("Cache-Control", "no-store");
+      return withRequestId(missing, requestId);
+    }
+    if (status.kind === "redirect") {
+      const url = req.nextUrl.clone();
+      url.pathname = `/anime/${encodeURIComponent(status.to)}`;
+      return withRequestId(NextResponse.redirect(url, 308), requestId);
     }
   }
 
