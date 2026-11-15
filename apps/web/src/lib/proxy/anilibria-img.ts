@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { anilibriaReleaseIdFromPath, shikimoriPosterForAnilibria } from "@/lib/proxy/al-shiki-poster";
 
 /**
  * AniLibria image relay.
@@ -202,6 +203,17 @@ export async function loadAnilibriaImage(
     if (malId) sources.push(`https://${SHIKIMORI_IMG_HOST}/system/animes/original/${malId}.jpg`);
     for (const url of sources) {
       const hit = await fetchImage(url);
+      if (hit) {
+        writeCached(p, hit.bytes);
+        negative.delete(key);
+        return hit;
+      }
+    }
+    // No mal hint (lists, profiles, schedule…): map the release id → Shikimori poster.
+    const alId = malId ? null : anilibriaReleaseIdFromPath(p);
+    const shikiUrl = alId ? await shikimoriPosterForAnilibria(alId) : null;
+    if (shikiUrl) {
+      const hit = await fetchImage(shikiUrl);
       if (hit) {
         writeCached(p, hit.bytes);
         negative.delete(key);

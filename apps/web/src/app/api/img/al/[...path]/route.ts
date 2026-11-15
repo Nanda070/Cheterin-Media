@@ -18,6 +18,17 @@ function fail(status: number) {
   });
 }
 
+/** Temporary redirect to the AniLibria origin; never cached so a later hit can relay. */
+function direct(p: string) {
+  return new Response(null, {
+    status: 307,
+    headers: {
+      Location: `https://aniliberty.top${p}?direct=1`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 /** `/api/img/al/storage/releases/posters/…jpg` → validated AniLibria image bytes. */
 export async function GET(
   req: NextRequest,
@@ -29,13 +40,16 @@ export async function GET(
 
   if (!isAnilibriaImageCached(p)) {
     const ip = clientIpFromHeaders(req);
-    if (!(await allowRateLimit(`img:${ip}`, MISS_RATE_LIMIT))) return fail(429);
+    if (!(await allowRateLimit(`img:${ip}`, MISS_RATE_LIMIT))) return direct(p);
   }
 
   const img = await loadAnilibriaImage(p, {
     malId: req.nextUrl.searchParams.get("mal"),
   });
-  if (!img) return fail(502);
+  // Origin stubs our datacenter IP for most uncached posters but serves real
+  // bytes to visitors — hand the browser the direct URL instead of a 502, so
+  // every bare <img>/background-image gets the fallback, not just PosterImg.
+  if (!img) return direct(p);
 
   return new Response(new Uint8Array(img.bytes), {
     status: 200,
