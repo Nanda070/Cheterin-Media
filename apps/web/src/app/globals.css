@@ -3164,3 +3164,15 @@ body[data-tv="1"] a.anime-card:focus-visible {
   outline: 3px solid color-mix(in oklab, var(--accent) 80%, white);
   outline-offset: 4px;
 }
+
+/* One-time shutdown announcement */
+@keyframes cm-shutdown-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cm-shutdown-rise {
+  from { opacity: 0; transform: translateY(16px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.cm-shutdown-backdrop { animation: cm-shutdown-fade .25s ease-out both; }
+.cm-shutdown-card { animation: cm-shutdown-rise .35s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .cm-shutdown-backdrop, .cm-shutdown-card { animation: none; }
+}

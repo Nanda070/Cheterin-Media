@@ -7,6 +7,7 @@ import {
   serverFalseSnapshot,
   subscribeNever,
 } from "@/lib/react/client-store";
+import { shutdownNoticeSeen } from "@/components/shutdown-notice";
 import { WHATS_NEW, whatsNewStorageKey } from "@/lib/whats-new";
 
 const LEGACY_STORAGE_KEY = "chetmedia:whats-new:dismissed";
@@ -49,6 +50,8 @@ export function WhatsNewBanner() {
     if (!mounted) return;
     if (!WHATS_NEW.id || !WHATS_NEW.items.length) return;
     if (isDismissed()) return;
+    // Never stack two modals — the shutdown announcement goes first.
+    if (!shutdownNoticeSeen()) return;
     // Defer one frame so first paint / hydration finish before overlay.
     const raf = requestAnimationFrame(() => setOpen(true));
     return () => cancelAnimationFrame(raf);

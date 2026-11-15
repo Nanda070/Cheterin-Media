@@ -9,6 +9,7 @@ import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { LegalAckBanner } from "@/components/legal-ack-banner";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { ShutdownNotice } from "@/components/shutdown-notice";
 import { WhatsNewBanner } from "@/components/whats-new-banner";
 import { MaintenanceGate } from "@/components/maintenance-gate";
 import { HideWhenTv } from "@/components/tv/hide-when-tv";
@@ -154,6 +155,7 @@ export default async function RootLayout({
         <HideWhenTv>
           <SiteFooter />
           <MobileTabbar threadsEnabled={threadsEnabled} />
+          <ShutdownNotice />
           <WhatsNewBanner />
           <CookieConsentBanner />
           <LegalAckBanner />
