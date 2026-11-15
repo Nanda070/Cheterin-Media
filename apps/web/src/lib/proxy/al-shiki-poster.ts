@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fetchAnicliRelease } from "@/lib/anicli/client";
-import { animePoster, softFetchAnimeByTitles } from "@/lib/shikimori/client";
+import { getSqlite } from "@/lib/db";
+import {
+  animePoster,
+  fetchAnimeById,
+  pickBestTitleMatch,
+  searchAnime,
+  type ShikimoriAnime,
+} from "@/lib/shikimori/client";
 
 /**
  * AniLibria release id → Shikimori poster URL, for the image relay when the
@@ -72,19 +79,51 @@ function shikiHost(url: string): string {
   return abs.replace(/^https?:\/\/shikimori\.(?:one|io|me)(?=\/)/i, `https://${SHIKIMORI_IMG_HOST}`);
 }
 
-/** undefined = transient failure (bridge down) — don't remember it. */
-async function resolve(alId: string): Promise<string | null | undefined> {
-  const detail = await fetchAnicliRelease(alId);
-  const rel = detail?.release;
-  if (!rel) return undefined;
-  const shikiId = rel.shikimori_id != null ? String(rel.shikimori_id).trim() : "";
-  if (/^\d+$/.test(shikiId)) {
-    return `https://${SHIKIMORI_IMG_HOST}/system/animes/original/${shikiId}.jpg`;
+/** Real Shikimori/MAL id stored with list rows that use this AniLibria poster. */
+function malIdFromLists(alId: string): string | null {
+  try {
+    const row = getSqlite()
+      .prepare("SELECT shikimori_id AS id FROM user_lists WHERE poster LIKE ? AND shikimori_id > 0 LIMIT 1")
+      .get(`%/storage/releases/posters/${alId}/%`) as { id?: number } | undefined;
+    return row?.id ? String(row.id) : null;
+  } catch {
+    return null;
   }
-  const match = await softFetchAnimeByTitles([rel.title_en, rel.title]);
-  const poster = match ? animePoster(match) : null;
-  if (!poster || /missing_/i.test(poster)) return null;
-  return shikiHost(poster);
+}
+
+function usablePoster(anime: ShikimoriAnime | null): string | null {
+  const poster = anime ? animePoster(anime) : null;
+  return poster && !/missing_/i.test(poster) ? shikiHost(poster) : null;
+}
+
+/** undefined = transient failure (bridge / Shikimori down) — don't remember it. */
+async function resolve(alId: string): Promise<string | null | undefined> {
+  let malId = malIdFromLists(alId);
+  // Removed AniLibria releases are gone from the bridge, but list rows keep the id.
+  const rel = malId ? null : (await fetchAnicliRelease(alId))?.release;
+  if (!malId) {
+    const fromBridge = rel?.shikimori_id != null ? String(rel.shikimori_id).trim() : "";
+    if (/^\d+$/.test(fromBridge)) malId = fromBridge;
+  }
+  if (malId) {
+    // New titles keep posters under /uploads/…, so ask the API instead of guessing /system/….
+    const anime = await fetchAnimeById(malId);
+    return anime ? usablePoster(anime) : undefined;
+  }
+  if (!rel) return undefined;
+
+  // Russian first: AniLibria's English names are often localized, not romaji.
+  const queries = [...new Set([rel.title, rel.title_en].map((t) => t?.trim()).filter(Boolean))] as string[];
+  if (!queries.length) return null;
+  let answered = false;
+  for (const q of queries) {
+    const rows = await searchAnime(q, 8).catch(() => []);
+    if (rows.length) answered = true;
+    const match = pickBestTitleMatch(rows, q);
+    if (match) return usablePoster(match);
+  }
+  // searchAnime returns [] on errors / circuit open — don't remember that as "no match".
+  return answered ? null : undefined;
 }
 
 const inflight = new Map<string, Promise<string | null>>();

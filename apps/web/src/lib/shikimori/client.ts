@@ -452,7 +452,7 @@ function normalizeTitleKey(value: string) {
     .trim();
 }
 
-function pickBestTitleMatch(
+export function pickBestTitleMatch(
   results: ShikimoriAnime[],
   query: string,
 ): ShikimoriAnime | null {
