@@ -9,7 +9,7 @@
  *
  * Default client_id = ChetMedia Discord Application (public). Override with
  * DISCORD_RPC_CLIENT_ID or DISCORD_CLIENT_ID. Never set DISCORD_BOT_TOKEN here.
- * See docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md.
+ * See apps/desktop-shell/README.md.
  */
 
 import DiscordRPC from "discord-rpc";

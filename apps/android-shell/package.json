@@ -1,6 +1,7 @@
 {
   "name": "chetmedia-android-shell",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "tv:build": "node ./scripts/gradle-run.js assembleDebug",
     "tv:build:release": "node ./scripts/gradle-run.js assembleRelease",

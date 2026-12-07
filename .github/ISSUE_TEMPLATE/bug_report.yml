@@ -1,0 +1,45 @@
+name: Баг
+description: Что-то работает не так
+labels: [bug]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Компонент
+      options:
+        - apps/web (сайт)
+        - services/anicli (bridge)
+        - apps/android-shell
+        - apps/desktop-shell
+        - deploy / инфраструктура
+        - Документация
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Опишите проблему и что вы ожидали увидеть.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Открыть …
+        2. Нажать …
+        3. Увидеть ошибку …
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Окружение
+      description: ОС, браузер, версия Node/Python, коммит.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи
+      description: Уберите из логов токены, cookie и личные данные.
+      render: shell

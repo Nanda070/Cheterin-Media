@@ -1,6 +1,6 @@
 # ChetMedia production deploy kit
 
-> **Cloud (current):** production runs on **AWS** (`16.16.78.165`).  
+> **Cloud:** production ran on an **AWS** Ubuntu VM.  
 > Path `deploy/oracle/` is **historical** (former Oracle/OCI playbook). Use these scripts for layout/systemd/nginx/build on the live VM — do **not** treat Oracle as the current cloud provider.  
 > Authoritative product/architecture doc: [`docs/TECHNICAL.md`](../../docs/TECHNICAL.md).
 
@@ -11,7 +11,7 @@
 
 | Вариант | Shape | Примечание |
 |--------|--------|------------|
-| Current prod | AWS VM (see `docs/TECHNICAL.md`) | Live: `16.16.78.165`, Ubuntu, nginx + systemd |
+| Reference prod | AWS VM (see `docs/TECHNICAL.md`) | Ubuntu, nginx + systemd |
 | Legacy OCI notes | E3.Flex / A1.Flex | Оставлены как ориентир по RAM/CPU для bootstrap; **не** текущий хостинг |
 
 OS image: **Canonical Ubuntu 24.04**. Disk ≥ 50 GB. Assign public IP.
@@ -206,7 +206,7 @@ App quotas (поверх nginx timeouts): per-IP byte budget + concurrent stream
 
 | Раздел | Настройка |
 |--------|-----------|
-| **DNS** | `@` и `www` — **Proxied** (оранжевое облако) → origin `16.16.78.165` |
+| **DNS** | `@` и `www` — **Proxied** (оранжевое облако) → origin `YOUR_PUBLIC_IP` |
 | **SSL/TLS** | **Full** или **Full (strict)** (на origin уже Let's Encrypt). Не Flexible. |
 | **Speed → Optimization** | **Rocket Loader = Off** (ломает hls.js) |
 | **Caching → Cache Rules** | Bypass cache for URI Path starts with `/api/` (или хотя бы `/api/proxy/`) |

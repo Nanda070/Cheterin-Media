@@ -5,7 +5,6 @@ Thin **Windows** Tauri 2 + WebView2 shell → `https://chetmedia.com` (same idea
 - **UA:** `ChetMediaDesktop/<version>`
 - **Discord Rich Presence:** own Application ID `1533660325725868084` (public; **no bot token**). Classic IPC only — no `partyId` / `partySize` / `joinSecret`.
 - **Public installers home:** [Nanda070/chetmedia.com Releases](https://github.com/Nanda070/chetmedia.com/releases) — **only** this repo (same mirror as Android APK). Auto-update and `/downloads` use that Releases API — **not** Cheterin-Media Releases.
-- Plan / spike: `docs/PLAN-DESKTOP-DISCORD-RPC-DOWNLOADS-2026-09.md`, `docs/SPIKE-DESKTOP-DISCORD-RPC-2026-09.md`
 
 ## How to run
 

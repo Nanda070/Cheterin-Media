@@ -5,6 +5,7 @@
 [![Сайт](https://img.shields.io/badge/сайт-chetmedia.com-e11d48?style=for-the-badge)](https://chetmedia.com)
 [![Discord](https://img.shields.io/badge/Discord-Cheterin%20Group-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cheterin)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 
 **ChetMedia** объединяет каталог аниме, просмотр, личный кабинет и совместный просмотр. Большая часть каталога и плеера доступна без регистрации; аккаунт добавляет синхронизацию прогресса, списки, социальные функции и уведомления.
 
@@ -47,9 +48,20 @@
 | Сообщество | [threads](https://chetmedia.com/threads) · [community](https://chetmedia.com/community) · [authors](https://chetmedia.com/authors) |
 | Сервис · Правовое | [status](https://chetmedia.com/status) · [terms](https://chetmedia.com/legal/terms) · [privacy](https://chetmedia.com/legal/privacy) · [cookies](https://chetmedia.com/legal/cookies) · [DMCA](https://chetmedia.com/legal/dmca) |
 
-## Техническая документация
+## Разработка
 
-Для разработчиков с доступом к репозиторию: [`docs/TECHNICAL.md`](docs/TECHNICAL.md) (не публикуется на сайте).
+Исходный код ChetMedia открыт под лицензией [MIT](LICENSE).
+
+- Локальный запуск, проверки и правила PR — [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Архитектура, API, схема данных, jobs и переменные окружения — [`docs/TECHNICAL.md`](docs/TECHNICAL.md).
+- Уязвимости — приватно, по [`SECURITY.md`](SECURITY.md).
+
+```bash
+npm ci --prefix apps/web
+cp apps/web/.env.example apps/web/.env.local
+npm run anicli   # терминал 1 (нужен Python с services/anicli/requirements.txt)
+npm run dev      # терминал 2 → http://127.0.0.1:3000
+```
 
 ## Инфраструктура
 
@@ -94,5 +106,13 @@ Discord Gateway. Он циклично показывает названия а�
 ## Сообщество и возраст
 
 Общение, новости и поддержка: [discord.gg/cheterin](https://discord.gg/cheterin). Сервис рассчитан на пользователей от 16 лет или возраста цифровой дееспособности в их стране; правила 18+ описаны в [условиях](https://chetmedia.com/legal/terms).
+
+## Правовая оговорка
+
+ChetMedia не хранит видео: каталог и плеер используют публичные API и плееры сторонних сервисов (Shikimori, AniLibria, Kodik и др.). Лицензия MIT распространяется только на исходный код этого репозитория — не на контент, данные и товарные знаки третьих лиц, а также не на название и логотип ChetMedia / Cheterin Group. Разворачивая свой экземпляр, вы сами отвечаете за соблюдение условий использования этих сервисов и законодательства своей страны.
+
+## Лицензия
+
+[MIT](LICENSE) © 2026 Cheterin Group
 
 <p align="center"><strong>ChetMedia</strong> · смотри спокойно, делись моментами, заходи в комнату с друзьями.</p>

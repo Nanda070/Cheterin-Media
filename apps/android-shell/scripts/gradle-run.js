@@ -1,10 +1,11 @@
 /**
  * Cross-platform Gradle runner for the Android shell.
- * Prefers JAVA_HOME / ANDROID_HOME already set; on Windows also falls back to
- * common ChetMedia SDK paths when present.
+ * Prefers JAVA_HOME / ANDROID_HOME already set; otherwise falls back to
+ * common SDK locations under the user's home / %LOCALAPPDATA% when present.
  */
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
@@ -18,13 +19,14 @@ if (!fs.existsSync(gradlew)) {
 }
 
 const env = { ...process.env };
-if (!env.JAVA_HOME && isWin && fs.existsSync("C:\\Users\\adnan\\sdk\\jdk-17")) {
-  env.JAVA_HOME = "C:\\Users\\adnan\\sdk\\jdk-17";
+const homeSdk = path.join(os.homedir(), "sdk");
+if (!env.JAVA_HOME && isWin && fs.existsSync(path.join(homeSdk, "jdk-17"))) {
+  env.JAVA_HOME = path.join(homeSdk, "jdk-17");
 }
 if (!env.ANDROID_HOME && !env.ANDROID_SDK_ROOT) {
   const candidates = [
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Android", "Sdk"),
-    "C:\\Users\\adnan\\sdk\\android",
+    path.join(homeSdk, "android"),
   ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) {

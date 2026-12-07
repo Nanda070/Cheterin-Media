@@ -3,6 +3,7 @@ name = "chetmedia-desktop"
 version = "0.1.0"
 description = "ChetMedia desktop shell (Tauri 2)"
 authors = ["ChetMedia"]
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 

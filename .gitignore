@@ -55,6 +55,16 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Local AI-agent configs (may contain host/access details)
+.cursor/
+.claude/
+
+# Private keys
+*.ppk
+*.pem
+id_rsa*
+id_ed25519*
+
 # Android shell
 apps/android-shell/local.properties
 apps/android-shell/.gradle/

@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   pull_request:
 
+# Public repo: least-privilege token for fork PRs.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -12,7 +16,8 @@ concurrency:
 jobs:
   web:
     name: lint / typecheck / build / smoke
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest migrates to Ubuntu 26 (runner-images#14748).
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: apps/web

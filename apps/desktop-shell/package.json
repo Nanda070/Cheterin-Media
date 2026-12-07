@@ -1,6 +1,7 @@
 {
   "name": "chetmedia-desktop-shell",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "ChetMedia Windows desktop shell (Tauri 2) — thin WebView → chetmedia.com",
   "type": "module",

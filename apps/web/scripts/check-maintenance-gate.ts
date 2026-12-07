@@ -212,7 +212,7 @@ assert(existsSync(gatePath), "src/lib/maintenance/gate.ts exists");
 
 const proxySrc = readFileSync(proxyPath, "utf8");
 assert(
-  /export\s+function\s+proxy\s*\(/.test(proxySrc),
+  /export\s+(async\s+)?function\s+proxy\s*\(/.test(proxySrc),
   "proxy.ts exports function proxy",
 );
 assert(

@@ -1,6 +1,7 @@
 {
   "name": "chetmedia",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "npm run dev --prefix apps/web",
     "build": "npm run build --prefix apps/web",

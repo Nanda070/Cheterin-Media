@@ -1,12 +1,12 @@
 # ChetMedia — техническая документация
 
-> **Аудитория:** разработчики и люди с доступом к репозиторию.  
-> Файл только в git (`docs/TECHNICAL.md`). **Не** публикуется как страница сайта, **не** лежит в `apps/web/public/`, **не** имеет маршрута на chetmedia.com.  
+> **Аудитория:** разработчики и контрибьюторы.  
+> Файл только в git (`docs/TECHNICAL.md`), не публикуется как страница сайта.  
 > Идентификаторы кода, пути, env-переменные и API-маршруты — на английском, как в репозитории.
 
-Последняя сверка с кодовой базой: **2026-09-28** (security/reliability residuals plan A–K local + кабинет/админ/TV). Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`, `docs/PLAN-SECURITY-RELIABILITY-2026-09.md`, `.cursor/rules/`.
+Последняя сверка с кодовой базой: **2026-09-28**. Источники: `apps/web/src/app/**`, `schema.ts`, `jobs/queue.ts`, `lib/catalog/aliases.ts`, `changelog/entries.ts`, `deploy/oracle/`.
 
-**Планы:** audit A–D — `docs/AUDIT-PLAN-2026-09.md`; security/reliability residuals — `docs/PLAN-SECURITY-RELIABILITY-2026-09.md` (authz rooms, RL parity, jobs/notify, vacuum, observability, TV shell).
+> Метки вида `D2`, `D12`, `Phase G`, `B8` в коде и в этом документе — идентификаторы задач из внутреннего аудита (2026-09); сам план аудита в открытый репозиторий не входит.
 
 ---
 
@@ -29,7 +29,7 @@
 15. [Discord и Telegram](#15-discord-и-telegram)
 16. [Отключённые / удалённые функции](#16-отключённые--удалённые-функции)
 17. [Переменные окружения (только имена)](#17-переменные-окружения-только-имена)
-18. [Деплой, QA, notify (Cursor rules)](#18-деплой-qa-notify-cursor-rules)
+18. [Деплой и QA](#18-деплой-и-qa)
 19. [Changelog / devblog](#19-changelog--devblog)
 20. [Ключевые решения «почему так»](#20-ключевые-решения-почему-так)
 21. [Карта важных файлов](#21-карта-важных-файлов)
@@ -51,7 +51,7 @@
 - Целевая аудитория: от 16 лет (или возраста цифровой дееспособности); детали в `/legal/terms`.
 - Сообщество: Discord [discord.gg/cheterin](https://discord.gg/cheterin).
 
-Production на **AWS** (`16.16.78.165`). Скрипты деплоя исторически в `deploy/oracle/` (имя от прежнего Oracle/OCI playbook) — использовать для layout/systemd/nginx, **не** как указание текущего облака.
+Production работал на **AWS** VM. Скрипты деплоя исторически в `deploy/oracle/` (имя от прежнего Oracle/OCI playbook) — использовать для layout/systemd/nginx, **не** как указание текущего облака.
 
 Домен куплен на Namecheap; DNS и orange-cloud proxy — через Cloudflare на origin IP.
 
@@ -68,7 +68,6 @@ Cheterin-Media/
 ├── deploy/oracle/            # Production bootstrap, systemd, nginx, build-web.sh
 ├── scripts/                  # Вспомогательные smoke/debug (Python)
 ├── docs/                     # Документация для разработчиков (этот файл)
-├── .cursor/rules/            # Правила агента: access, deploy, QA, Discord notify
 ├── package.json              # Корневые npm-скрипты → apps/web + anicli + tv:*
 └── README.md                 # Пользовательско-продуктовое описание репо
 ```
@@ -81,7 +80,6 @@ Cheterin-Media/
 | `services/anicli` | Локальный HTTP API на `:5055`: поиск/каталог/resolve стримов |
 | `deploy/oracle` | `setup.sh`, `build-web.sh`, unit-файлы, nginx conf, `.env.production.example` |
 | `scripts/` | `smoke.py`, `debug_stream.py` — ручная диагностика, не runtime |
-| `.cursor/rules/*.mdc` | Ops-факты и post-ship workflow для агентов |
 
 Корневой `package.json`:
 
@@ -130,7 +128,7 @@ Internet
 Cloudflare (DNS + orange proxy, SSL Full/Strict)
    │
    ▼
-AWS VM 16.16.78.165
+AWS VM (origin)
    ufw + nginx :80/:443
    │
    ├─→ 127.0.0.1:3000  Next.js (chetmedia-web)
@@ -762,28 +760,21 @@ Safe cleanup: stop app → удалить `.next/cache/fetch-cache` → rebuild.
 - `REDIS_URL` (required in production for rate limits — §22 / D12)
 - `RATE_LIMIT_TRUST_FORWARDED` (optional; trust XFF / X-Real-IP behind a stripping proxy)
 - `SENTRY_DSN` / `ERROR_TRACKING_DSN` (optional; intent for external error reporter — §25; no vendor SDK required)
+- `TEAM_BADGE_EMAILS`, `TEAM_BADGE_USERNAMES` (optional; comma-separated staff badge allowlist — `lib/auth/team.ts`)
 
 ---
 
-## 18. Деплой, QA, notify (Cursor rules)
+## 18. Деплой и QA
 
-Правила агента в `.cursor/rules/` (не публичный сайт):
+Типовой цикл: push → SSH на сервер → `git pull` → `sudo bash deploy/oracle/build-web.sh` → проверка живого сайта (главная, каталог, плеер, отсутствие ошибок сборки). На время пересборки можно включить `site_maintenance` (UI админки или SQLite, таблица `site_maintenance`).
 
-| Rule file | Назначение |
-|-----------|------------|
-| `production-access.mdc` | IP `16.16.78.165`, SSH `ubuntu`, Cloudflare/AWS; ключ **вне репо** (путь не дублируем здесь) |
-| `post-approval-deploy.mdc` | После approve задачи: push → SSH `git pull` → `sudo bash …/deploy/oracle/build-web.sh` |
-| `post-deploy-qa.mdc` | После деплоя: live checklist на https://chetmedia.com (open, UI, catalog, speed, no build errors/warnings) **до** Discord |
-| `post-update-notify.mdc` | После зелёного QA: Devblog + `whats-new.ts`, Discord DM Nanda; Mark/Bes только по явному yes (или all-three exception). DM только через `apps/web/scripts/discord-dm.mjs` (UTF-8; не PowerShell→plink с кириллицей) |
-
-### Production facts
+### Production layout
 
 | | |
 |--|--|
-| IP | `16.16.78.165` (AWS) |
-| SSH | `ubuntu@…`; SSH-ключ локально (PuTTY `.ppk` / OpenSSH), **не в репозитории** — путь не документируем |
-| Типичный APP_ROOT | `/opt/chetmedia` или `/home/ubuntu/Cheterin-Media` |
-| Deploy kit | `deploy/oracle/` (имя историческое; хост — **AWS**) |
+| Host | Ubuntu VM за Cloudflare (origin IP в репозитории не хранится) |
+| Типичный APP_ROOT | `/opt/chetmedia` |
+| Deploy kit | `deploy/oracle/` (имя историческое) |
 
 ### Rebuild
 
@@ -810,7 +801,7 @@ Pipeline: pull → stop web/bridge → clear `.next/cache` → `npm run build` �
 
 ### Residual: origin firewall / CF-only (ops, not code DoD)
 
-`CF-Connecting-IP` для rate-limit **доверен по дизайну** (accepted). Harden at the **network** layer: origin (`16.16.78.165`) `:443`/`:80` только Cloudflare IP ranges (SG / ufw / nginx allow / tunnel) — иначе клиент может подставить заголовок в обход edge. **Код это не enforce’ит**; при смене CF ranges обновить allowlist.
+`CF-Connecting-IP` для rate-limit **доверен по дизайну** (accepted). Harden at the **network** layer: origin `:443`/`:80` только Cloudflare IP ranges (SG / ufw / nginx allow / tunnel) — иначе клиент может подставить заголовок в обход edge. **Код это не enforce’ит**; при смене CF ranges обновить allowlist.
 
 ### Systemd
 
@@ -958,11 +949,6 @@ Audit + Android TV working draft deleted 2026-09-27 after massive Devblog sync (
 | `apps/web/src/app/sitemap.ts` | `/sitemap.xml` + chunked anime URLs from catalog snapshot (C2) |
 | `apps/web/src/lib/seo/page-metadata.ts` | Shared OG/Twitter/canonical builder (C3) |
 | `apps/web/src/lib/seo/json-ld.tsx` | TVSeries / VideoObject JSON-LD helpers (C3) |
-| `.cursor/rules/production-access.mdc` | SSH / IP (секреты путей ключей — только там, не в публичном doc) |
-| `.cursor/rules/post-approval-deploy.mdc` | Push + deploy |
-| `.cursor/rules/post-deploy-qa.mdc` | Live QA |
-| `.cursor/rules/post-update-notify.mdc` | Devblog + Discord DM |
-| `.cursor/rules/maintenance-deploy.mdc` | SQLite `site_maintenance` around rebuilds |
 
 ---
 
@@ -1043,7 +1029,7 @@ Code lives in `apps/web/src/app/api/admin/db/restore/route.ts` + helpers in `app
 
 ### Required workflow
 
-1. **Enable maintenance** (`site_maintenance.enabled`) before restore — UI mega toggle or SQLite per `maintenance-deploy.mdc`. Users see splash; `/admin` + auth stay reachable.
+1. **Enable maintenance** (`site_maintenance.enabled`) before restore — UI mega toggle or SQLite (`site_maintenance`, row `id='default'`). Users see splash; `/admin` + auth stay reachable.
 2. Admin uploads a `.db` with header `x-restore-confirm: yes-restore-db`.
 3. **Size / stream (D3):** reject when declared `file.size` exceeds `DB_RESTORE_MAX_BYTES` (default 512 MiB) **before** reading body bytes; stream upload to a temp file via `streamFileToDisk` (chunked `pipeline`, hard cap re-enforced as bytes arrive — never `file.arrayBuffer()`). Oversized / failed uploads clean up partial temps; response must **not** expose `backupPath`.
 4. Server probes the upload: `PRAGMA integrity_check` must be `ok`; required tables must exist (`users`, `sessions`, `episode_progress`, `comments`, `user_lists`, `site_maintenance`, `admin_audit_log`, …).

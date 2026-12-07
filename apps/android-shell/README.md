@@ -1,6 +1,6 @@
 # ChetMedia Android shell (Phase 1–4)
 
-Thin **WebView** APK that loads the live site. Stack choice: see `docs/SPIKE-ANDROID-TV-SHELL-2026-09.md` (custom WebView, not Capacitor).
+Thin **WebView** APK that loads the live site (custom WebView, not Capacitor).
 
 - **Phone / tablet:** launcher icon → `START_URL` (default site home).
 - **Android TV / Google TV / Fire TV:** leanback launcher + banner → `TV_START_URL` (default `/tv`).
@@ -29,8 +29,8 @@ UA hint: phone `ChetMediaShell/<versionCode>`; TV `ChetMediaTVShell/<versionCode
 ## Build (Windows PowerShell)
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\adnan\sdk\jdk-17"   # adjust
-$env:ANDROID_HOME = "C:\Users\adnan\sdk\android"
+$env:JAVA_HOME = "C:\path\to\jdk-17"   # adjust
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 cd apps\android-shell
 .\gradlew.bat assembleDebug
 ```
